@@ -4,11 +4,13 @@
 // with ornaments between them, standing face out, or as a plain list.
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { today } from "@/lib/dates";
+import { BULB_COLOURS, bulbsFor, isFestiveDay } from "@/lib/festive";
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import type { ShelfThing } from "@/lib/shelf";
-import { arrange, bookColor, inkOn, leanOf, packRows, spineGradient, spineHeight, spineWidth, thingWidth } from "@/lib/shelf";
+import { arrange, bookColor, faceOutSize, inkOn, leanOf, packRows, spineGradient, spineHeight, spineWidth, thingWidth } from "@/lib/shelf";
 import { BookCover } from "./BookCover";
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
@@ -36,6 +38,10 @@ export interface ShelfItem {
    * then drawn see-through with a dashed outline, and the words are said with its title.
    */
   away?: string | null;
+  /** In the spine view the book shows its cover instead of its spine. */
+  faceOut?: boolean;
+  /** Whether the reader can turn the book from the shelf (spine out or face out). */
+  turnable?: boolean;
 }
 
 /** A run of books under one heading, e.g. everything on the "Reading" list. */
@@ -57,9 +63,79 @@ export interface ShelfSection {
 interface ShelfProps {
   sections: ShelfSection[];
   onClick?: (item: ShelfItem) => void;
+  /**
+   * Turns a book of the spine view to show its cover, or its spine again: by the context
+   * menu (a right click, the context menu key, Shift+F10) or a long press on a touch screen.
+   */
+  onTurn?: (item: ShelfItem) => void;
   /** Sections side by side where there is room, like the bays of a bookcase. */
   grouped?: boolean;
   lively?: boolean;
+}
+
+/**
+ * Whether the boards of the shelves below carry fairy lights (lib/festive.ts). Whoever
+ * draws a shelf decides it: the library from the reader's calendar day and their switch,
+ * the front page from the day alone.
+ */
+const FestiveLights = createContext(false);
+
+export function FestiveShelves({ lights, children }: { lights: boolean; children: ReactNode }) {
+  return <FestiveLights.Provider value={lights}>{children}</FestiveLights.Provider>;
+}
+
+/**
+ * Whether today is in the festive season, as the browser's calendar has it. False until
+ * the browser has taken over: a page the server drew, perhaps weeks ago, never decides it,
+ * so the lights of a page built in December are not still up in February.
+ */
+export function useFestiveDay(): boolean {
+  const [festive, setFestive] = useState(false);
+  useEffect(() => setFestive(isFestiveDay(today())), []);
+  return festive;
+}
+
+/**
+ * A string of fairy lights along the front edge of a board: a thin wire and small warm
+ * bulbs below the books, never on them. Only drawn, and only seen: a screen reader does
+ * not hear it and nothing on it can be clicked. The bulbs twinkle slowly and out of step
+ * where movement is wanted (globals.css), and glow steadily everywhere else.
+ */
+function FairyLights() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    setWidth(element.offsetWidth);
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const bulbs = useMemo(() => (width > 0 ? bulbsFor(width) : []), [width]);
+  // The wire sags a little between the bulbs it carries.
+  const wire = bulbs.length > 0 ? bulbs.reduce((path, bulb, index) => {
+    const x = bulb.at * width;
+    if (index === 0) return `M0 3 Q${(x / 2).toFixed(1)} 6 ${x.toFixed(1)} 5`;
+    const before = bulbs[index - 1].at * width;
+    return `${path} Q${((before + x) / 2).toFixed(1)} 9 ${x.toFixed(1)} 5`;
+  }, "") + ` Q${((bulbs[bulbs.length - 1].at * width + width) / 2).toFixed(1)} 6 ${width} 3` : "";
+  return (
+    <div ref={ref} className="fairy-lights" aria-hidden="true" data-testid="fairy-lights">
+      {width > 0 ? (
+        <svg className="fairy-wire" width={width} height={12} viewBox={`0 0 ${width} 12`} focusable="false">
+          <path d={wire} />
+        </svg>
+      ) : null}
+      {bulbs.map((bulb, index) => (
+        <span
+          key={index}
+          className={`fairy-bulb fairy-bulb-${bulb.colour % BULB_COLOURS}`}
+          style={{ left: `${(bulb.at * 100).toFixed(3)}%`, "--p": `${bulb.period.toFixed(2)}s`, "--s": `${bulb.shift.toFixed(2)}s` } as React.CSSProperties}
+        />
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -82,9 +158,12 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 }
 
 export function ShelfBoard() {
+  const lights = useContext(FestiveLights);
   return (
     <>
-      <div className="board" aria-hidden="true" />
+      <div className="board" aria-hidden="true">
+        {lights ? <FairyLights /> : null}
+      </div>
       <div className="board-shadow" aria-hidden="true" />
     </>
   );
@@ -132,14 +211,95 @@ function EmptyShelf({ hint, sectionKey }: { hint: string; sectionKey: string }) 
   );
 }
 
+/** How long a finger rests on a book before it turns, in milliseconds. */
+const LONG_PRESS_MS = 550;
+/** A finger that moves further than this, in pixels, scrolls the page and turns nothing. */
+const LONG_PRESS_SLACK = 10;
+
+/**
+ * Turning a book from the shelf: the context menu (a right click, the context menu key,
+ * Shift+F10, and on Android a long press, which opens it too) and, where a long press
+ * opens no context menu, a long press of its own. One turn per gesture: whatever comes in
+ * right behind a turn belongs to the same gesture, and the click that ends a long press
+ * does not open the book.
+ */
+function useTurning(item: ShelfItem, onTurn?: (item: ShelfItem) => void) {
+  const latest = useRef({ item, onTurn });
+  latest.current = { item, onTurn };
+  const turnedAt = useRef(0);
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  useEffect(
+    () => () => {
+      if (press.current) window.clearTimeout(press.current.timer);
+    },
+    [],
+  );
+  if (!onTurn || !item.turnable) return {};
+  const turn = () => {
+    if (Date.now() - turnedAt.current < 800) return;
+    turnedAt.current = Date.now();
+    latest.current.onTurn?.(latest.current.item);
+  };
+  const release = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  return {
+    onContextMenu: (event: React.MouseEvent) => {
+      event.preventDefault();
+      turn();
+    },
+    onKeyDown: (event: React.KeyboardEvent) => {
+      // Some browsers open no context menu for the key on a link. Then the key itself turns the book.
+      if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+        event.preventDefault();
+        turn();
+      }
+    },
+    onPointerDown: (event: React.PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      release();
+      press.current = { timer: window.setTimeout(turn, LONG_PRESS_MS), x: event.clientX, y: event.clientY };
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (press.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > LONG_PRESS_SLACK) release();
+    },
+    onPointerUp: release,
+    onPointerCancel: release,
+    onClickCapture: (event: React.MouseEvent) => {
+      if (Date.now() - turnedAt.current < 800) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+  };
+}
+
 /** What a book on the shelf is: a link to its page, a button that opens something, or simply a book. */
-function Clickable({ item, onClick, className, style, children, testId }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; className: string; style?: React.CSSProperties; children: ReactNode; testId?: string }) {
+function Clickable({
+  item,
+  onClick,
+  onTurn,
+  className,
+  style,
+  children,
+  testId,
+}: {
+  item: ShelfItem;
+  onClick?: (item: ShelfItem) => void;
+  onTurn?: (item: ShelfItem) => void;
+  className: string;
+  style?: React.CSSProperties;
+  children: ReactNode;
+  testId?: string;
+}) {
   // A book that is away says so, to whoever hears the page and to whoever rests the pointer on it.
   const name = item.away ? `${item.title}, ${item.away}` : item.title;
   const look = item.away ? `${className} away` : className;
+  const turning = useTurning(item, onTurn);
   if (item.href) {
     return (
-      <Link href={item.href} className={look} style={style} aria-label={name} title={name} data-testid={testId} data-away={item.away ?? undefined}>
+      <Link href={item.href} className={look} style={style} aria-label={name} title={name} data-testid={testId} data-away={item.away ?? undefined} {...turning}>
         {children}
       </Link>
     );
@@ -159,7 +319,7 @@ function Clickable({ item, onClick, className, style, children, testId }: { item
   );
 }
 
-function Spine({ item, onClick, order, lean }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; order: number; lean: { angle: number; offset: number } | null }) {
+function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; lean: { angle: number; offset: number } | null }) {
   const width = spineWidth(item.pageCount);
   const height = spineHeight(item.title, item.format);
   const style: React.CSSProperties & Record<string, string | number> = {
@@ -174,7 +334,7 @@ function Spine({ item, onClick, order, lean }: { item: ShelfItem; onClick?: (ite
     style.rotate = `${-lean.angle}deg`;
   }
   return (
-    <Clickable item={item} onClick={onClick} className={`spine settle ${width >= 44 ? "spine-wide" : ""} ${item.pressed ? "spine-out" : ""} ${item.label ? "spine-marked" : ""}`} style={style} testId={lean ? "leaning" : "spine"}>
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`spine settle ${width >= 44 ? "spine-wide" : ""} ${item.pressed ? "spine-out" : ""} ${item.label ? "spine-marked" : ""}`} style={style} testId={lean ? "leaning" : "spine"}>
       {/* The book itself, apart from the place it stands in: of a book that is away the place keeps its outline and the book is see-through. */}
       <span className="spine-body" style={{ background: spineGradient(item.title) }}>
         <span className="spine-band" style={{ top: 9 }} />
@@ -194,7 +354,21 @@ function Spine({ item, onClick, order, lean }: { item: ShelfItem; onClick?: (ite
   );
 }
 
-function SpineSection({ section, onClick, lively }: { section: ShelfSection; onClick?: (item: ShelfItem) => void; lively: boolean }) {
+/**
+ * A book of the spine view that shows its cover: as tall as its spine would be, upright,
+ * with the ribbon of its list, and away when it is away.
+ */
+function FaceOut({ item, onClick, onTurn, order }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number }) {
+  const [width, height] = faceOutSize(item.title, item.format);
+  return (
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""}`} style={{ width, height, "--i": Math.min(order, 14) } as React.CSSProperties} testId="face-out">
+      <BookCover title={item.title} authors={item.authors} url={item.cover} />
+      {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
+    </Clickable>
+  );
+}
+
+function SpineSection({ section, onClick, onTurn, lively }: { section: ShelfSection; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; lively: boolean }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const ornaments = section.ornaments ?? [];
   const things = useMemo<ShelfThing[]>(
@@ -204,7 +378,7 @@ function SpineSection({ section, onClick, lively }: { section: ShelfSection; onC
         ornaments.map((o) => o.position),
       ).map(([isBook, index]) =>
         isBook
-          ? { type: "spine", index, title: section.items[index].title, pageCount: section.items[index].pageCount, format: section.items[index].format }
+          ? { type: section.items[index].faceOut ? "face" : "spine", index, title: section.items[index].title, pageCount: section.items[index].pageCount, format: section.items[index].format }
           : { type: "deco", index, kind: ornaments[index].kind },
       ),
     [section.items, ornaments],
@@ -223,7 +397,9 @@ function SpineSection({ section, onClick, lively }: { section: ShelfSection; onC
             <div className="shelf-row shelf-row-spines">
               {row.map((thing, position) =>
                 thing.type === "spine" ? (
-                  <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
+                  <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
+                ) : thing.type === "face" ? (
+                  <FaceOut key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} />
                 ) : (
                   <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />
                 ),
@@ -273,13 +449,13 @@ function sectionClass(section: ShelfSection, grouped: boolean): string {
 }
 
 /** Books standing spine out, the way they do on a real shelf. Needs no cover pictures at all. */
-export function SpineShelf({ sections, onClick, grouped = false, lively = true }: ShelfProps) {
+export function SpineShelf({ sections, onClick, onTurn, grouped = false, lively = true }: ShelfProps) {
   return (
     <div className={`bookcase ${grouped ? "bookcase-grouped" : ""}`} data-testid="spine-shelf">
       {sections.map((section) => (
         <section key={section.key} className={sectionClass(section, grouped)}>
           <Heading section={section} decorate />
-          <SpineSection section={section} onClick={onClick} lively={lively} />
+          <SpineSection section={section} onClick={onClick} onTurn={onTurn} lively={lively} />
         </section>
       ))}
     </div>

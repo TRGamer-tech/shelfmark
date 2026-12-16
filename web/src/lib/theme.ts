@@ -209,6 +209,10 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(colors)) out[name] = cssOf(value);
   out["--lamp"] = `${star[0]}, ${star[1]}, ${star[2]}`;
+  // The rim of a snowflake of the festive season (lib/festive.ts): on a dark page the flake
+  // glows, on a light one a grey rim lets a white flake be seen at all.
+  const snowEdge = dark ? ([255, 255, 255] as Rgb) : mix(p.background, p.text, 0.55);
+  out["--snow-edge"] = snowEdge.map((channel) => Math.round(channel)).join(", ");
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }

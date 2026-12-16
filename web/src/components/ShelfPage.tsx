@@ -15,16 +15,18 @@ import { OrnamentDialog } from "@/components/OrnamentDialog";
 import { OrnamentView } from "@/components/Ornaments";
 import { RatingBar } from "@/components/Ratings";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
-import { CoverShelf, ShelfBoard, SpineShelf } from "@/components/Shelves";
+import { CoverShelf, FestiveShelves, ShelfBoard, SpineShelf } from "@/components/Shelves";
 import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
 import type { Book, ReadingStatus, SortOrder, ViewMode } from "@/lib/model";
 import { awayOf, awayWords } from "@/lib/away";
+import { today } from "@/lib/dates";
+import { festiveGreeting, festiveGreetingKey, isFestiveDay } from "@/lib/festive";
 import { READING_STATUSES, SORT_ORDERS, VIEW_MODES } from "@/lib/model";
-import { setPrefs } from "@/lib/mutations";
+import { setFaceOut, setPrefs } from "@/lib/mutations";
 import { progressOf } from "@/lib/rules";
-import { coverAddressOf } from "@/lib/shelf";
+import { coverAddressOf, facesOut } from "@/lib/shelf";
 
 function filterOf(params: URLSearchParams): LibraryFilter {
   const status = params.get("status");
@@ -79,6 +81,35 @@ function DustMotes() {
   );
 }
 
+/**
+ * Snow of the festive season, where the dust drifts the rest of the year: a few slow
+ * flakes behind the shelves, so that they never fall over a book or its words. Like the
+ * dust they only move on a lively shelf, and without movement there is no snow at all.
+ */
+function Snow() {
+  const flakes = useMemo(
+    () =>
+      Array.from({ length: 14 }, (_, i) => {
+        const seed = i * 0.618034;
+        return {
+          left: `${((seed * 7.13) % 1) * 100}%`,
+          size: 3 + (i % 3),
+          duration: `${22 + ((seed * 5.3) % 1) * 18}s`,
+          delay: `${-((seed * 11.7) % 1) * 40}s`,
+          opacity: 0.55 + (i % 4) * 0.1,
+        };
+      }),
+    [],
+  );
+  return (
+    <div className="snow" aria-hidden="true" data-testid="snow">
+      {flakes.map((flake, i) => (
+        <span key={i} className="flake" style={{ left: flake.left, width: flake.size, height: flake.size, "--t": flake.duration, "--d": flake.delay, "--o": flake.opacity } as React.CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
 /** The words for a book that is away, "Lent to Bo", or null for a book that is here. */
 function useAwayWords(): (book: Book) => string | null {
   const { t } = useI18n();
@@ -122,7 +153,7 @@ function BookRow({ book }: { book: Book }) {
 
 export function ShelfPage() {
   const { t, plural } = useI18n();
-  const { vault, prefs, mutate } = useLibrary();
+  const { vault, prefs, mutate, notify } = useLibrary();
   const { count: carted } = useCart();
   const router = useRouter();
   const params = useSearchParams();
@@ -156,9 +187,13 @@ export function ShelfPage() {
   }, [menuOpen]);
 
   const awayText = useAwayWords();
+  // A book the setting for books being read turns is not turned back by itself: its page says why.
+  const forcedOut = (book: Book) => prefs.faceOutReading && book.status === "READING";
   const item = (book: Book): ShelfItem => ({
     key: book.id,
     away: awayText(book),
+    faceOut: facesOut(book, prefs.faceOutReading),
+    turnable: !forcedOut(book),
     title: book.title,
     authors: book.authors,
     cover: coverAddressOf(book),
@@ -167,6 +202,20 @@ export function ShelfPage() {
     ribbon: book.lentTo.trim() !== "" ? "var(--spice)" : book.status === "READING" ? "var(--secondary)" : null,
     href: `/book?id=${book.id}`,
   });
+
+  // A book turned from the shelf, by its context menu or a long press. It says what happened:
+  // the change can be far from where the reader looks.
+  const turn = (shelved: ShelfItem) => {
+    const book = vault.books.find((b) => b.id === shelved.key);
+    if (!book || forcedOut(book)) return;
+    void mutate(setFaceOut(book.id, !book.faceOut, Date.now()));
+    notify(t(book.faceOut ? "book_face_out_off" : "book_face_out_on"));
+  };
+
+  // The festive season, from the reader's own calendar day each time the shelf is drawn (lib/festive.ts).
+  const day = today();
+  const festive = prefs.festive && isFestiveDay(day);
+  const dayGreeting = festive ? festiveGreeting(day) : null;
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && query.trim() === "";
@@ -214,7 +263,7 @@ export function ShelfPage() {
   const currentAway = current ? awayText(current) : null;
   const name = prefs.profileName.trim();
   const time = hour >= 5 && hour <= 10 ? "morning" : hour >= 11 && hour <= 17 ? "day" : hour >= 18 && hour <= 22 ? "evening" : "night";
-  const greeting = name === "" ? t(`greeting_${time}`) : t(`greeting_${time}_name`, name);
+  const greeting = dayGreeting ? t(festiveGreetingKey(dayGreeting, name !== ""), name) : name === "" ? t(`greeting_${time}`) : t(`greeting_${time}_name`, name);
 
   const count = (f: LibraryFilter) => {
     switch (f.kind) {
@@ -279,124 +328,142 @@ export function ShelfPage() {
     <div className="shelf-page page-wide" style={{ margin: "0 auto" }}>
       {/* The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers. */}
       <div className="lamp" aria-hidden="true" />
-      <div style={{ position: "relative" }}>
-        <header className="topbar">
-          {searching ? (
-            <div className="field">
-              <label htmlFor="library-search" className="sr-only">
-                {t("library_search_hint")}
-              </label>
-              <input id="library-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("library_search_hint")} autoFocus data-testid="library-search" />
-            </div>
-          ) : (
-            // On a wide screen the name stands in the sidebar already. It stays the heading of the page for screen readers.
-            <h1 className="topbar-name">Shelfmark</h1>
-          )}
-          <IconButton
-            icon={searching ? "close" : "search"}
-            label={searching ? t("action_close") : t("library_search_hint")}
-            onClick={() => {
-              if (searching) setQuery("");
-              setSearching(!searching);
-            }}
-            data-testid="toggle-search"
-          />
-          <div className="menu-wrap" ref={menuRef}>
-            <IconButton icon="tune" label={t("library_view_options")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} data-testid="view-menu" />
-            {menuOpen ? (
-              <div className="menu" role="group" aria-label={t("library_view_options")}>
-                <div className="menu-heading">{t("library_view")}</div>
-                {VIEW_MODES.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={mode === viewMode}
-                    className="menu-item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (mode !== viewMode) void mutate(setPrefs({ viewMode: mode }));
-                    }}
-                    data-testid={`view-${mode}`}
-                  >
-                    <span className="menu-check">{mode === viewMode ? <Icon name="check" size={22} /> : null}</span>
-                    {t(viewKey(mode))}
-                  </button>
-                ))}
-                <hr />
-                <div className="menu-heading">{t("library_sort")}</div>
-                {SORT_ORDERS.map((order) => (
-                  <button
-                    key={order}
-                    type="button"
-                    aria-pressed={order === sort}
-                    className="menu-item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (order !== sort) void mutate(setPrefs({ sort: order }));
-                    }}
-                    data-testid={`sort-${order}`}
-                  >
-                    <span className="menu-check">{order === sort ? <Icon name="check" size={22} /> : null}</span>
-                    {t(sortKeyOf(order))}
-                  </button>
-                ))}
+      {/* In the festive season snow falls instead, behind the shelves: never over a book. */}
+      {festive ? <Snow /> : null}
+      <FestiveShelves lights={festive}>
+        <div style={{ position: "relative" }}>
+          <header className="topbar">
+            {searching ? (
+              <div className="field">
+                <label htmlFor="library-search" className="sr-only">
+                  {t("library_search_hint")}
+                </label>
+                <input id="library-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("library_search_hint")} autoFocus data-testid="library-search" />
               </div>
-            ) : null}
-          </div>
-          <IconLink href="/settings" icon="settings" label={t("settings_title")} />
-        </header>
-
-        <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")}>
-          {chips.map((chip) => (
-            <Chip key={chip.key} selected={sameFilter(filter, chip.filter)} count={count(chip.filter)} onClick={() => setFilter(chip.filter)} data-testid={`filter-${chip.key}`}>
-              {chip.label}
-            </Chip>
-          ))}
-        </div>
-
-        {vault.books.length === 0 ? (
-          <div className="empty-shelf" data-testid="empty-library">
-            {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
-            <div className="still-life" data-testid="still-life">
-              <OrnamentView kind="LAMP" lively={prefs.motion} decorative />
-              <OrnamentView kind="BOOKSTACK" decorative />
-              <OrnamentView kind="MUG" decorative />
-              <OrnamentView kind="CAT" decorative />
-            </div>
-            <div className="still-life-board">
-              <ShelfBoard />
-            </div>
-            <h2 style={{ marginTop: 8 }}>{t("library_empty_title")}</h2>
-            <p className="muted">{t("library_empty_text")}</p>
-            <Link href="/add" className="btn btn-text">
-              {t("library_empty_action")}
-            </Link>
-          </div>
-        ) : visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "") ? (
-          <p className="empty-hint" style={{ textAlign: "center", padding: "48px 32px" }} data-testid="nothing-matches">
-            {t("library_nothing_matches")}
-          </p>
-        ) : (
-          <>
-            {header}
-            {viewMode === "SPINES" ? (
-              <SpineShelf sections={sections} grouped={grouped} lively={prefs.motion} />
-            ) : viewMode === "LIST" ? (
-              <ul className="book-list" data-testid="book-list">
-                {visible.map((book) => (
-                  <li key={book.id}>
-                    <BookRow book={book} />
-                  </li>
-                ))}
-              </ul>
             ) : (
-              <CoverShelf sections={sections} grouped={grouped} />
+              // On a wide screen the name stands in the sidebar already. It stays the heading of the page for screen readers.
+              <h1 className="topbar-name">Shelfmark</h1>
             )}
-          </>
-        )}
-      </div>
+            <IconButton
+              icon={searching ? "close" : "search"}
+              label={searching ? t("action_close") : t("library_search_hint")}
+              onClick={() => {
+                if (searching) setQuery("");
+                setSearching(!searching);
+              }}
+              data-testid="toggle-search"
+            />
+            <div className="menu-wrap" ref={menuRef}>
+              <IconButton icon="tune" label={t("library_view_options")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} data-testid="view-menu" />
+              {menuOpen ? (
+                <div className="menu" role="group" aria-label={t("library_view_options")}>
+                  <div className="menu-heading">{t("library_view")}</div>
+                  {VIEW_MODES.map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={mode === viewMode}
+                      className="menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (mode !== viewMode) void mutate(setPrefs({ viewMode: mode }));
+                      }}
+                      data-testid={`view-${mode}`}
+                    >
+                      <span className="menu-check">{mode === viewMode ? <Icon name="check" size={22} /> : null}</span>
+                      {t(viewKey(mode))}
+                    </button>
+                  ))}
+                  {/* Next to the view it changes: in the spine view, what is being read shows its cover. */}
+                  <button
+                    type="button"
+                    aria-pressed={prefs.faceOutReading}
+                    className="menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void mutate(setPrefs({ faceOutReading: !prefs.faceOutReading }));
+                    }}
+                    data-testid="menu-face-out-reading"
+                  >
+                    <span className="menu-check">{prefs.faceOutReading ? <Icon name="check" size={22} /> : null}</span>
+                    {t("settings_face_out_reading")}
+                  </button>
+                  <hr />
+                  <div className="menu-heading">{t("library_sort")}</div>
+                  {SORT_ORDERS.map((order) => (
+                    <button
+                      key={order}
+                      type="button"
+                      aria-pressed={order === sort}
+                      className="menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (order !== sort) void mutate(setPrefs({ sort: order }));
+                      }}
+                      data-testid={`sort-${order}`}
+                    >
+                      <span className="menu-check">{order === sort ? <Icon name="check" size={22} /> : null}</span>
+                      {t(sortKeyOf(order))}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <IconLink href="/settings" icon="settings" label={t("settings_title")} />
+          </header>
+
+          <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")}>
+            {chips.map((chip) => (
+              <Chip key={chip.key} selected={sameFilter(filter, chip.filter)} count={count(chip.filter)} onClick={() => setFilter(chip.filter)} data-testid={`filter-${chip.key}`}>
+                {chip.label}
+              </Chip>
+            ))}
+          </div>
+
+          {vault.books.length === 0 ? (
+            <div className="empty-shelf" data-testid="empty-library">
+              {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
+              <div className="still-life" data-testid="still-life">
+                <OrnamentView kind="LAMP" lively={prefs.motion} decorative />
+                <OrnamentView kind="BOOKSTACK" decorative />
+                <OrnamentView kind="MUG" decorative />
+                <OrnamentView kind="CAT" decorative />
+              </div>
+              <div className="still-life-board">
+                <ShelfBoard />
+              </div>
+              <h2 style={{ marginTop: 8 }}>{t("library_empty_title")}</h2>
+              <p className="muted">{t("library_empty_text")}</p>
+              <Link href="/add" className="btn btn-text">
+                {t("library_empty_action")}
+              </Link>
+            </div>
+          ) : visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "") ? (
+            <p className="empty-hint" style={{ textAlign: "center", padding: "48px 32px" }} data-testid="nothing-matches">
+              {t("library_nothing_matches")}
+            </p>
+          ) : (
+            <>
+              {header}
+              {viewMode === "SPINES" ? (
+                <SpineShelf sections={sections} grouped={grouped} lively={prefs.motion} onTurn={turn} />
+              ) : viewMode === "LIST" ? (
+                <ul className="book-list" data-testid="book-list">
+                  {visible.map((book) => (
+                    <li key={book.id}>
+                      <BookRow book={book} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <CoverShelf sections={sections} grouped={grouped} />
+              )}
+            </>
+          )}
+        </div>
+      </FestiveShelves>
       {/* In front of the books, where dust is. */}
-      <DustMotes />
+      {festive ? null : <DustMotes />}
       <Link href="/add" className="fab" data-testid="add-book">
         <Icon name="add" />
         <span>{t("add_book")}</span>

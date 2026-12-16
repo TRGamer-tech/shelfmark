@@ -97,6 +97,19 @@ val Book.away: Away?
         else -> null
     }
 
+/**
+ * Whether the book shows its cover in the spine view: when it was turned, and when books
+ * being read stand face out ([faceOutReading], a setting of the account) and it is being
+ * read. See "Face out" in supabase/README.md.
+ */
+fun Book.standsFaceOut(faceOutReading: Boolean): Boolean = faceOut || (faceOutReading && status == ReadingStatus.READING)
+
+/**
+ * Whether turning the book changes how it stands. A book that stands face out because it is
+ * being read stays so whatever it says itself, until the setting is off or it is read.
+ */
+fun Book.canTurn(faceOutReading: Boolean): Boolean = !(faceOutReading && status == ReadingStatus.READING)
+
 /** Sensible defaults for a book that is being added to the given list. */
 fun Book.withDefaultsFor(newStatus: ReadingStatus, today: Long): Book {
     val owned = if (newStatus == ReadingStatus.WISHLIST) Ownership.NOT_OWNED else ownership

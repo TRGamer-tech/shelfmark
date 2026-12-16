@@ -17,7 +17,7 @@ import {
 } from "../src/lib/model.ts";
 import { old, sample } from "./helpers.ts";
 
-const NAMES = ["vault.json", "library-everything.json", "library-owned-only.json", "loan.json"];
+const NAMES = ["vault.json", "library-everything.json", "library-owned-only.json", "loan.json", "away-cases.json", "festive-season.json"];
 
 test("the copies of the contract samples are the samples", () => {
   // In the repository the samples live next to the server. The website keeps copies so

@@ -16,6 +16,7 @@ import { LANGS } from "@/i18n/index";
 import type { ImportPlan } from "@/lib/csvImport";
 import { decodeText, isZip, parseImport } from "@/lib/csvImport";
 import { toIsoDate, today } from "@/lib/dates";
+import { isFestiveDay } from "@/lib/festive";
 import type { CustomTheme, Vault } from "@/lib/model";
 import { CUSTOM_THEME_PREFIX, ENVELOPE_VERSION, THEME_SYSTEM, inspectVault, isOldRequestFile, looksLikeVault, makeEnvelope, writeEnvelope } from "@/lib/model";
 import { deleteCustomTheme, restoreBackup, saveCustomTheme, setPrefs } from "@/lib/mutations";
@@ -225,6 +226,17 @@ export default function SettingsPage() {
 
       <Card title={t("settings_motion")}>
         <Switch label={t("settings_motion_switch")} hint={t("settings_motion_hint")} checked={prefs.motion} onChange={(value) => void mutate(setPrefs({ motion: value }))} testId="motion" />
+        {/* Only while there is a season to switch off: the rest of the year it would be a switch for nothing. */}
+        {isFestiveDay(today()) ? (
+          <Switch label={t("settings_festive")} hint={t("settings_festive_hint")} checked={prefs.festive} onChange={(value) => void mutate(setPrefs({ festive: value }))} testId="festive" />
+        ) : null}
+        <Switch
+          label={t("settings_face_out_reading")}
+          hint={t("settings_face_out_reading_hint")}
+          checked={prefs.faceOutReading}
+          onChange={(value) => void mutate(setPrefs({ faceOutReading: value }))}
+          testId="face-out-reading"
+        />
       </Card>
 
       <Card title={t("settings_speed")}>

@@ -91,6 +91,11 @@ data class Book(
     /** How many times the book was finished. */
     val readCount: Int = 0,
     val favorite: Boolean = false,
+    /**
+     * Turned to show its cover in the spine view, the way a bookshop puts a book face out
+     * between the others (see "Face out" in supabase/README.md).
+     */
+    @ColumnInfo(defaultValue = "0") val faceOut: Boolean = false,
     /** Genres and tags as display strings, separated by ", ". */
     val genres: String = "",
     val tags: String = "",

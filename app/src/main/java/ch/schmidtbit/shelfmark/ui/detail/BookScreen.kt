@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,6 +92,8 @@ import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.Shelf
 import ch.schmidtbit.shelfmark.data.model.isAudio
 import ch.schmidtbit.shelfmark.data.model.progress
+import ch.schmidtbit.shelfmark.data.model.canTurn
+import ch.schmidtbit.shelfmark.data.model.standsFaceOut
 import ch.schmidtbit.shelfmark.data.model.withStatus
 import ch.schmidtbit.shelfmark.data.model.withStatusOf
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -235,6 +239,7 @@ fun BookScreen(
                     onChange = ::change,
                     onMove = ::move,
                     onLogSession = { logging = true },
+                    faceOutReading = settings?.faceOutReading ?: false,
                 )
                 1 -> ReadingTab(book, sessions, settings?.minutesPerPage ?: 1.5f, onLog = { logging = true }, onTimer = onTimer)
                 2 -> QuotesTab(quotes, onAddQuote, onEditQuote)
@@ -286,6 +291,35 @@ fun BookScreen(
 
 private fun countSuffix(count: Int) = if (count > 0) " ($count)" else ""
 
+/**
+ * Whether the book shows its cover in the spine view. A book that does so because it is being
+ * read and the setting says so cannot be turned here; the words say why.
+ */
+@Composable
+private fun FaceOutRow(book: Book, faceOutReading: Boolean, onTurn: () -> Unit) {
+    val turnable = book.canTurn(faceOutReading)
+    val out = book.standsFaceOut(faceOutReading)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .toggleable(value = out, enabled = turnable, role = Role.Switch) { onTurn() }
+            .testTag("faceOut"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.book_face_out), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(if (turnable) R.string.book_face_out_hint else R.string.settings_face_out_reading_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = out, onCheckedChange = null, enabled = turnable)
+    }
+}
+
 @Composable
 private fun Header(book: Book) {
     // On its own page a book that is away looks as it does on the shelf, and says why in words,
@@ -327,6 +361,7 @@ private fun OverviewTab(
     onChange: ((Book) -> Book) -> Unit,
     onMove: (ReadingStatus) -> Unit,
     onLogSession: () -> Unit,
+    faceOutReading: Boolean = false,
 ) {
     val container = LocalContainer.current
     var pickStart by remember { mutableStateOf(false) }
@@ -355,6 +390,7 @@ private fun OverviewTab(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                FaceOutRow(book, faceOutReading) { onChange { it.copy(faceOut = !it.faceOut) } }
             }
         }
         if (book.status == ReadingStatus.READING) {

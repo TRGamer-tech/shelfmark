@@ -100,6 +100,11 @@ export function setStatus(bookId: number, status: ReadingStatus, today: number, 
   return modifyBook(bookId, (book) => withStatus(book, status, today), now);
 }
 
+/** Turns a book to show its cover in the spine view, or its spine again ("Face out" in the contract). */
+export function setFaceOut(bookId: number, faceOut: boolean, now: number): Change {
+  return modifyBook(bookId, (book) => ({ ...book, faceOut }), now);
+}
+
 /** Deleting a book takes its quotes, sessions, notes, purchases and list memberships with it. */
 export function deleteBook(bookId: number): Change {
   return (vault) => ({

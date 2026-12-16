@@ -92,6 +92,8 @@ export interface Book {
   currentPage: number;
   readCount: number;
   favorite: boolean;
+  /** In the spine view the book shows its cover instead of its spine (lib/shelf.ts, "Face out" in the contract). */
+  faceOut: boolean;
   genres: string;
   tags: string;
   series: string;
@@ -204,6 +206,10 @@ export interface VaultPrefs {
   sort: SortOrder;
   /** The lively shelf: candles flicker, tea steams, books settle in. */
   motion: boolean;
+  /** In the spine view every book that is being read stands with its cover to the front. */
+  faceOutReading: boolean;
+  /** The decoration of the festive season (lib/festive.ts), while it lasts. */
+  festive: boolean;
   _extra?: Extra;
 }
 
@@ -464,6 +470,7 @@ export const bookCodec = codec<Book>([
   opt("currentPage", "number", 0),
   opt("readCount", "number", 0),
   opt("favorite", "boolean", false),
+  opt("faceOut", "boolean", false),
   opt("genres", "string", ""),
   opt("tags", "string", ""),
   opt("series", "string", ""),
@@ -549,6 +556,8 @@ export const prefsCodec = codec<VaultPrefs>([
   opt("viewMode", "string", "COVERS"),
   opt("sort", "string", "ADDED"),
   opt("motion", "boolean", true),
+  opt("faceOutReading", "boolean", false),
+  opt("festive", "boolean", true),
 ]);
 
 export const vaultCodec = codec<Vault>(

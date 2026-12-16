@@ -21,7 +21,7 @@ import { awayOf, awayWords } from "@/lib/away";
 import { backByHand, isOut, lentByHand, loanOf, loansAbout, ownedByHand, tyingLoan } from "@/lib/loans";
 import type { Book, Note, Purchase, Quote, ReadingSession, ReadingStatus } from "@/lib/model";
 import { OWNERSHIPS } from "@/lib/model";
-import { createShelf, deleteBook, deleteSession, modifyBook, setOnShelf, setStatus } from "@/lib/mutations";
+import { createShelf, deleteBook, deleteSession, modifyBook, setFaceOut, setOnShelf, setStatus } from "@/lib/mutations";
 import { minutesLeft, pace, sessionPages, totalMinutes, totalPages } from "@/lib/readingMath";
 import { isAudio, progressOf } from "@/lib/rules";
 import { coverAddressOf } from "@/lib/shelf";
@@ -56,6 +56,7 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
 
   const change = (edit: (b: Book) => Book) => void mutate(modifyBook(book.id, edit, Date.now()));
   const memberOf = new Set(vault.links.filter((l) => l.bookId === book.id).map((l) => l.shelfId));
+  const forcedOut = prefs.faceOutReading && book.status === "READING";
   const progress = progressOf(book);
   const left = minutesLeft(book, sessions, prefs.minutesPerPage);
   const unit = t(isAudio(book) ? "unit_minutes" : "unit_pages");
@@ -71,6 +72,17 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
           ))}
         </div>
         {book.readCount > 1 ? <p className="small muted" style={{ marginTop: 6 }}>{plural("times_read", book.readCount)}</p> : null}
+        <div style={{ marginTop: 10 }}>
+          {/* A book being read that the setting for it shows face out cannot be turned back here: the setting says why. */}
+          <Switch
+            label={t("book_face_out")}
+            hint={t(forcedOut ? "settings_face_out_reading_hint" : "book_face_out_hint")}
+            checked={book.faceOut || forcedOut}
+            disabled={forcedOut}
+            onChange={(on) => void mutate(setFaceOut(book.id, on, Date.now()))}
+            testId="face-out"
+          />
+        </div>
       </Card>
 
       {book.status === "READING" ? (

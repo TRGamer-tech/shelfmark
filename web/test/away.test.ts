@@ -13,7 +13,7 @@ import type { Book, ReadingStatus } from "../src/lib/model.ts";
 import { emptyVault } from "../src/lib/model.ts";
 import { utcZone } from "../src/lib/dates.ts";
 import { THEME_PRESETS, contrast, mix, paletteOf, rgbOfCss } from "../src/lib/theme.ts";
-import { book as bookOf } from "./helpers.ts";
+import { book as bookOf, sample } from "./helpers.ts";
 
 /** A book with what a test says about it. */
 const book = (fields: Partial<Book> = {}): Book => bookOf({ title: "Emma", ...fields });
@@ -81,7 +81,8 @@ test("a wish, a library copy and a wish that says it is owned are not mine", () 
 });
 
 test("every combination is decided as the table of the contract says", () => {
-  const table = JSON.parse(readFileSync(fileURLToPath(new URL("../../supabase/samples/away-cases.json", import.meta.url)), "utf8")) as {
+  // A copy of supabase/samples/away-cases.json, which test/vault.test.ts holds against the original.
+  const table = JSON.parse(sample("away-cases.json")) as {
     cases: { status: ReadingStatus; ownership: Book["ownership"]; lentTo: string; loanId: string; borrowedFrom: string; away: Away["kind"] | null }[];
   };
   assert.equal(table.cases.length, 92);

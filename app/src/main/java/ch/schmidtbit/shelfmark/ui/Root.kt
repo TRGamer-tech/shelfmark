@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import ch.schmidtbit.shelfmark.ui.components.systemAnimationsOff
 import androidx.compose.animation.fadeIn
@@ -132,6 +133,7 @@ import ch.schmidtbit.shelfmark.ui.stats.MilestonesScreen
 import ch.schmidtbit.shelfmark.ui.stats.RecapScreen
 import ch.schmidtbit.shelfmark.ui.stats.StatsScreen
 import ch.schmidtbit.shelfmark.ui.theme.ShelfmarkTheme
+import ch.schmidtbit.shelfmark.util.FestiveSeason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.reflect.KClass
 
@@ -154,10 +156,18 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     val current = settings ?: return
     val context = LocalContext.current
     val importer = remember(container) { ImportController(container, context) }
+    // The festive season is decided from the calendar day, looked at again whenever the app
+    // comes to the front: an app left open over 6 January packs the lights away by itself.
+    var day by remember(container) { mutableStateOf(container.calendarDay()) }
+    LifecycleResumeEffect(container) {
+        day = container.calendarDay()
+        onPauseOrDispose { }
+    }
+    val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
     CompositionLocalProvider(LocalContainer provides container, LocalImporter provides importer) {
         ShelfmarkTheme(current.theme, current.customThemes) {
             // Movement is the user's choice, and off where the phone has animations switched off.
-            CompositionLocalProvider(LocalMotion provides (current.motion && !systemAnimationsOff())) {
+            CompositionLocalProvider(LocalMotion provides (current.motion && !systemAnimationsOff()), LocalFestive provides festive) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (current.onboarded) MainNav(incoming) else Onboarding(current)
                 }

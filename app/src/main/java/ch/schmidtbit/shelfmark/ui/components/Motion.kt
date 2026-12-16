@@ -9,7 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.LinearProgressIndicator
@@ -100,8 +100,12 @@ fun Modifier.settleIn(index: Int): Modifier = composed {
     }
 }
 
-/** A book that can be taken out: it rises a little under the finger and springs back. */
-fun Modifier.bookPress(onClick: () -> Unit): Modifier = composed {
+/**
+ * A book that can be taken out: it rises a little under the finger and springs back. With
+ * [onLongClick] a long press does something else with it, labelled [onLongClickLabel] for a
+ * screen reader. The phone says it with a buzz of its own where the long press is handled.
+ */
+fun Modifier.bookPress(onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val lift by animateFloatAsState(
@@ -113,7 +117,14 @@ fun Modifier.bookPress(onClick: () -> Unit): Modifier = composed {
         translationY = -lift * 7.dp.toPx()
         scaleX = 1f + lift * 0.03f
         scaleY = 1f + lift * 0.03f
-    }.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
+    }.combinedClickable(
+        interactionSource = source,
+        indication = LocalIndication.current,
+        onLongClickLabel = onLongClickLabel,
+        onLongClick = onLongClick,
+        hapticFeedbackEnabled = false,
+        onClick = onClick,
+    )
 }
 
 /** A progress bar that fills up to its value instead of just being there. */

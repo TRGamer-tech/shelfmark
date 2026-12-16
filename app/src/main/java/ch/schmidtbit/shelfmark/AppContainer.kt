@@ -73,6 +73,8 @@ class AppContainer(
     websiteUrl: String = BuildConfig.WEBSITE_URL,
     /** Where the book cart is kept. On a phone a file next to the database, in a test wherever it likes. */
     cartFile: java.io.File? = null,
+    /** The reader's calendar day, for what depends on the time of year. A test names a day of its own. */
+    private val calendar: () -> java.time.LocalDate = { java.time.LocalDate.now() },
 ) {
     private val appContext = context.applicationContext
 
@@ -84,6 +86,9 @@ class AppContainer(
     val library = LibraryRepository(database, covers)
     val social = SocialRepository(database, settings)
     val backup = BackupManager(database, covers)
+
+    /** Today, in the reader's own calendar. */
+    fun calendarDay(): java.time.LocalDate = calendar()
 
     /** The book cart: books found and waiting to be shelved. Kept on this phone only. */
     val cart = CartStore(cartFile ?: java.io.File(appContext.filesDir, "cart.json"))

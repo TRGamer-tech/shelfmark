@@ -69,6 +69,7 @@ import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
 import ch.schmidtbit.shelfmark.data.repo.BackupManager
+import ch.schmidtbit.shelfmark.util.FestiveSeason
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.time.LocalDate
@@ -118,9 +119,21 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
                 TextButton(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
             }
+            // How the shelf shows the books, next to how it looks. The view itself is chosen on the shelf.
+            SectionCard(stringResource(R.string.library_view)) {
+                ToggleRow(stringResource(R.string.settings_face_out_reading), stringResource(R.string.settings_face_out_reading_hint), settings.faceOutReading, "faceOutReading") {
+                    container.launch { container.settings.setFaceOutReading(it) }
+                }
+            }
             SectionCard(stringResource(R.string.settings_motion)) {
                 ToggleRow(stringResource(R.string.settings_motion_switch), stringResource(R.string.settings_motion_hint), settings.motion, "motion") {
                     container.launch { container.settings.setMotion(it) }
+                }
+                // Only while there is something to switch: the rest of the year it would be a switch that does nothing.
+                if (FestiveSeason.contains(container.calendarDay())) {
+                    ToggleRow(stringResource(R.string.settings_festive), stringResource(R.string.settings_festive_hint), settings.festive, "festive") {
+                        container.launch { container.settings.setFestive(it) }
+                    }
                 }
             }
             SectionCard(stringResource(R.string.settings_speed)) {

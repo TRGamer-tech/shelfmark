@@ -28,11 +28,13 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
     ],
     // Every change to the tables gets a new version and a migration, so an update of the
     // app keeps the library. The schema of each version is kept in app/schemas.
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = AppDatabase.LoansReplaceRequests::class),
+        // Version 5: a book can stand face out in the spine view.
+        AutoMigration(from = 4, to = 5),
     ],
     exportSchema = true,
 )

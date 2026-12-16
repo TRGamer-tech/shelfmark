@@ -53,6 +53,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.widget.Toast
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -66,6 +70,8 @@ import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
 import ch.schmidtbit.shelfmark.ui.components.DustMotes
 import ch.schmidtbit.shelfmark.ui.components.LampLight
 import ch.schmidtbit.shelfmark.ui.components.LivelyScope
+import ch.schmidtbit.shelfmark.ui.components.LocalFestive
+import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
 import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
@@ -74,7 +80,9 @@ import androidx.compose.material3.CardDefaults
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.canTurn
 import ch.schmidtbit.shelfmark.data.model.progress
+import ch.schmidtbit.shelfmark.data.model.standsFaceOut
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -92,6 +100,8 @@ import ch.schmidtbit.shelfmark.ui.components.SpineShelf
 import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.util.FestiveGreeting
+import ch.schmidtbit.shelfmark.util.FestiveSeason
 
 /** The order the built-in lists appear in, from what is on the nightstand to what was given up. */
 val StatusOrder = listOf(ReadingStatus.READING, ReadingStatus.NONE, ReadingStatus.READ, ReadingStatus.WISHLIST, ReadingStatus.ABANDONED)
@@ -167,8 +177,11 @@ fun LibraryScreen(
     ) { padding ->
         // The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers.
         LivelyScope {
+            val festive = LocalFestive.current != null
             Box(Modifier.fillMaxSize().padding(padding)) {
                 LampLight(Modifier.matchParentSize())
+                // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
+                if (festive) Snow(Modifier.matchParentSize())
                 Column(Modifier.fillMaxSize()) {
                     if (state.settings.signedOutNotice && container.server.available) {
                         SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
@@ -182,7 +195,7 @@ fun LibraryScreen(
                     }
                 }
                 // In front of the books, where dust is. It is only drawn, so every tap goes through to the shelf.
-                DustMotes(Modifier.matchParentSize())
+                if (!festive) DustMotes(Modifier.matchParentSize())
             }
         }
     }
@@ -299,6 +312,8 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
     val reading = MaterialTheme.colorScheme.secondary
     val lent = LocalShelfColors.current.spice
     val resources = LocalResources.current
+    val container = LocalContainer.current
+    val faceOutReading = state.settings.faceOutReading
     fun item(book: Book) = ShelfItem(
         key = book.id,
         title = book.title,
@@ -313,13 +328,23 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
         },
         // A book that is lent, or was given back unfinished, stands on its shelf as an outline of itself.
         away = awayWords(resources, book),
+        faceOut = book.standsFaceOut(faceOutReading),
+        canTurn = book.canTurn(faceOutReading),
     )
+    // A long press turns a book in the spine view. The finger feels it, the eye reads what happened.
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val turn: (ShelfItem) -> Unit = { shelved ->
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        container.launch { container.library.modify(shelved.key) { it.copy(faceOut = !it.faceOut) } }
+        Toast.makeText(context, if (shelved.faceOut) R.string.book_face_out_off else R.string.book_face_out_on, Toast.LENGTH_SHORT).show()
+    }
     // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
     val grouped = state.filter == LibraryFilter.All && state.query.isBlank()
     val labels = StatusOrder.associateWith { stringResource(it.labelRes()) }
     var decorating by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
     val emptyList = stringResource(R.string.list_empty_shelf)
-    val sections = remember(state.visible, state.ornaments, state.filter, state.shelves, state.links, coverDir, grouped, labels, emptyList, resources) {
+    val sections = remember(state.visible, state.ornaments, state.filter, state.shelves, state.links, coverDir, grouped, labels, emptyList, resources, faceOutReading) {
         fun section(key: String, title: String, books: List<Book>, emptyHint: String? = null, onOpen: (() -> Unit)?) = ShelfSection(
             key = key,
             items = books.map(::item),
@@ -367,7 +392,7 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
     }
     when (state.settings.viewMode) {
         ViewMode.COVERS -> CoverShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header)
-        ViewMode.SPINES -> SpineShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header)
+        ViewMode.SPINES -> SpineShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header, onTurn = turn)
         ViewMode.LIST -> LazyColumn(contentPadding = bottomSpace, modifier = Modifier.fillMaxSize().testTag("bookList")) {
             item(key = "header") { header() }
             items(state.visible, key = { it.id }) { book ->
@@ -419,15 +444,18 @@ fun BookRow(book: Book, cover: Any?, modifier: Modifier = Modifier, onClick: () 
     }
 }
 
-/** A word of welcome that knows what time it is, and how many books are waiting. */
+/**
+ * A word of welcome that knows what time it is, and how many books are waiting. On the
+ * great days of the festive season it is the greeting of the day.
+ */
 @Composable
 private fun Greeting(name: String, bookCount: Int) {
     val hour = remember { java.time.LocalTime.now().hour }
-    val text = when (hour) {
-        in 5..10 -> if (name.isBlank()) stringResource(R.string.greeting_morning) else stringResource(R.string.greeting_morning_name, name)
-        in 11..17 -> if (name.isBlank()) stringResource(R.string.greeting_day) else stringResource(R.string.greeting_day_name, name)
-        in 18..22 -> if (name.isBlank()) stringResource(R.string.greeting_evening) else stringResource(R.string.greeting_evening_name, name)
-        else -> if (name.isBlank()) stringResource(R.string.greeting_night) else stringResource(R.string.greeting_night_name, name)
+    val text = when (LocalFestive.current?.let(FestiveSeason::greeting)) {
+        FestiveGreeting.CHRISTMAS -> if (name.isBlank()) stringResource(R.string.greeting_christmas) else stringResource(R.string.greeting_christmas_name, name)
+        FestiveGreeting.NEW_YEARS_EVE -> if (name.isBlank()) stringResource(R.string.greeting_new_years_eve) else stringResource(R.string.greeting_new_years_eve_name, name)
+        FestiveGreeting.NEW_YEAR -> if (name.isBlank()) stringResource(R.string.greeting_new_year) else stringResource(R.string.greeting_new_year_name, name)
+        null -> usualGreeting(hour, name)
     }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).testTag("greeting")) {
         Text(text, style = MaterialTheme.typography.headlineSmall)
@@ -436,6 +464,16 @@ private fun Greeting(name: String, bookCount: Int) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun usualGreeting(hour: Int, name: String): String {
+    return when (hour) {
+        in 5..10 -> if (name.isBlank()) stringResource(R.string.greeting_morning) else stringResource(R.string.greeting_morning_name, name)
+        in 11..17 -> if (name.isBlank()) stringResource(R.string.greeting_day) else stringResource(R.string.greeting_day_name, name)
+        in 18..22 -> if (name.isBlank()) stringResource(R.string.greeting_evening) else stringResource(R.string.greeting_evening_name, name)
+        else -> if (name.isBlank()) stringResource(R.string.greeting_night) else stringResource(R.string.greeting_night_name, name)
     }
 }
 

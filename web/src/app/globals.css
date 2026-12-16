@@ -73,6 +73,7 @@
   --good: #3a964a;
   --good-text: #307c3d;
   --lamp: 190, 140, 20;
+  --snow-edge: 134, 130, 125;
   color-scheme: light;
 
   --serif: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
@@ -118,6 +119,7 @@
     --good: #8bc878;
     --good-text: #8bc878;
     --lamp: 232, 186, 74;
+    --snow-edge: 255, 255, 255;
     color-scheme: dark;
   }
 }
@@ -1380,6 +1382,107 @@ img {
   opacity: 0;
 }
 
+/* ---- the festive season (lib/festive.ts) ----
+   Snow falls where the dust drifts the rest of the year, but behind the shelves, so that
+   it never falls over a book or its words. Only on a lively shelf. */
+.snow {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 620px;
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+}
+
+/* A white flake, with a rim that lets it be seen on a light page and glows on a dark one. */
+.flake {
+  position: absolute;
+  top: -10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 0 0 1px rgba(var(--snow-edge), 0.3),
+    0 0 6px 1px rgba(var(--snow-edge), 0.3);
+  opacity: 0;
+}
+
+/* Fairy lights along the front edge of a board: the wire runs along its lower edge and the
+   bulbs hang below it, in the shadow of the board, away from the books above. */
+.fairy-lights {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 8px;
+  height: 18px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.fairy-wire {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.fairy-wire path {
+  fill: none;
+  stroke: rgba(48, 32, 22, 0.8);
+  stroke-width: 1.2;
+}
+
+/* A small warm bulb under a dark cap. Its rim lets it be seen on a light wall, its glow on
+   a dark one. */
+.fairy-bulb {
+  position: absolute;
+  top: 5px;
+  width: 6px;
+  height: 9px;
+  margin-left: -3px;
+  border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
+  background: radial-gradient(circle at 42% 38%, #fffaf0 0 16%, var(--bulb) 48%);
+  box-shadow:
+    0 0 0 1px rgba(50, 30, 18, 0.45),
+    0 0 7px 2px var(--glow);
+}
+
+.fairy-bulb::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: -2px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgba(48, 32, 22, 0.85);
+}
+
+.fairy-bulb-0 {
+  --bulb: #ffe6a3;
+  --glow: rgba(255, 214, 130, 0.55);
+}
+
+.fairy-bulb-1 {
+  --bulb: #ffb24a;
+  --glow: rgba(255, 170, 60, 0.5);
+}
+
+.fairy-bulb-2 {
+  --bulb: #ff8a78;
+  --glow: rgba(255, 112, 96, 0.45);
+}
+
+.fairy-bulb-3 {
+  --bulb: #a3e290;
+  --glow: rgba(135, 215, 120, 0.45);
+}
+
+.fairy-bulb-4 {
+  --bulb: #9ccbff;
+  --glow: rgba(130, 190, 255, 0.45);
+}
+
 .greeting {
   padding: 10px 16px 4px;
 }
@@ -1515,6 +1618,7 @@ img {
 
 /* The wooden board a row of books stands on, with the shadow it throws on the wall below. */
 .board {
+  position: relative;
   height: 15px;
   background:
     linear-gradient(90deg, transparent 6%, rgba(0, 0, 0, 0.1) 6%, rgba(0, 0, 0, 0.1) 31%, transparent 31%) 0 9px / 100% 1px no-repeat,
@@ -1545,6 +1649,47 @@ img {
 .spine:hover,
 .spine:focus-visible {
   translate: 0 -7px;
+}
+
+/* A finger that rests on a book turns it (Shelves.tsx): the phone is not to offer its own
+   menu for the link or select the title instead. */
+.spine,
+.face-out {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* A book of the spine view that shows its cover: upright, as tall as its spine would be. */
+.face-out {
+  position: relative;
+  flex: none;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: none;
+  transform-origin: 50% 100%;
+  transition: translate 0.15s ease-out;
+}
+
+.face-out:hover,
+.face-out:focus-visible {
+  translate: 0 -7px;
+}
+
+.face-out .cover {
+  width: 100%;
+  height: 100%;
+}
+
+.face-out .ribbon {
+  left: auto;
+  right: 8px;
+  width: 10px;
+  height: 22px;
+  margin-left: 0;
+  border-radius: 0 0 5px 5px;
+  z-index: 2;
 }
 
 /* The book itself, apart from the place it stands in. */
@@ -1743,6 +1888,7 @@ img {
    change between away and here can fade. */
 .spine,
 .cover-link,
+.face-out,
 .book-row,
 .continue-card,
 .cover-frame {
@@ -1754,6 +1900,7 @@ img {
 }
 
 .cover-link,
+.face-out,
 .cover-frame {
   outline-offset: 3px;
   border-radius: 3px 5px 5px 3px;
@@ -1775,6 +1922,7 @@ img {
 
 .spine.away,
 .cover-link.away,
+.face-out.away,
 .book-row.away,
 .continue-card.away,
 .cover-frame.away {
@@ -1793,6 +1941,7 @@ img {
    book is keep their full contrast. */
 .spine.away .spine-body,
 .cover-link.away .cover,
+.face-out.away .cover,
 .book-row.away .cover,
 .continue-card.away .cover,
 .cover-frame.away .cover {
@@ -1809,6 +1958,7 @@ img {
 /* The ring of the keyboard comes before the outline of a book that is away. */
 .spine:focus-visible,
 .cover-link:focus-visible,
+.face-out:focus-visible,
 .book-row:focus-visible,
 .continue-card:focus-visible {
   outline: 3px solid var(--accent-text);
@@ -2933,6 +3083,21 @@ input[type="range"] {
     animation: mote var(--t, 60s) linear var(--d, 0s) infinite;
   }
 
+  html[data-motion="on"] .snow {
+    display: block;
+  }
+
+  html[data-motion="on"] .flake {
+    animation: snowfall var(--t, 30s) linear var(--d, 0s) infinite;
+  }
+
+  /* The lights twinkle slowly and out of step: every bulb has its own rhythm (lib/festive.ts),
+     and no bulb changes faster than once in more than a second. The front page has no
+     switch for movement, so only the switch that is off stops them. */
+  html:not([data-motion="off"]) .fairy-bulb {
+    animation: twinkle var(--p, 3s) ease-in-out var(--s, 0s) infinite;
+  }
+
   html[data-motion="on"] .settle {
     animation: settle 0.34s cubic-bezier(0.4, 0, 0.2, 1) both;
     animation-delay: calc(var(--i, 0) * 30ms);
@@ -2947,6 +3112,7 @@ input[type="range"] {
   }
 
   html[data-motion="on"] .spine,
+  html[data-motion="on"] .face-out,
   html[data-motion="on"] .cover-link {
     transition:
       translate 0.15s ease-out,
@@ -3014,6 +3180,7 @@ input[type="range"] {
 
 @media (prefers-reduced-motion: reduce) {
   .spine,
+  .face-out,
   .cover-link,
   .switch::after,
   .save-state,
@@ -3023,6 +3190,7 @@ input[type="range"] {
 }
 
 html[data-motion="off"] .spine,
+html[data-motion="off"] .face-out,
 html[data-motion="off"] .cover-link {
   transition: none;
 }
@@ -3109,6 +3277,42 @@ html[data-motion="off"] .lit-only {
   }
   50% {
     transform: scaleY(1.045);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--o, 0.7);
+  }
+  25% {
+    transform: translate(14px, 160px);
+  }
+  50% {
+    transform: translate(-6px, 320px);
+  }
+  75% {
+    transform: translate(12px, 480px);
+  }
+  92% {
+    opacity: var(--o, 0.7);
+  }
+  100% {
+    transform: translate(0, 640px);
+    opacity: 0;
   }
 }
 

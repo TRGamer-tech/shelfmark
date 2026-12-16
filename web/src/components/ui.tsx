@@ -139,7 +139,7 @@ export function digits(text: string, max = 6): string {
   return text.replace(/\D/g, "").slice(0, max);
 }
 
-export function Switch({ checked, onChange, label, hint, testId }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string; testId?: string }) {
+export function Switch({ checked, onChange, label, hint, testId, disabled }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string; testId?: string; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="switch-row">
@@ -147,7 +147,7 @@ export function Switch({ checked, onChange, label, hint, testId }: { checked: bo
         <span>{label}</span>
         {hint ? <span className="switch-hint">{hint}</span> : null}
       </label>
-      <input id={id} type="checkbox" role="switch" className="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} data-testid={testId} />
+      <input id={id} type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} data-testid={testId} />
     </div>
   );
 }

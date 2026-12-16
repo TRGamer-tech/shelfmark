@@ -17,7 +17,7 @@ import { BookCover } from "../BookCover";
 import { I18nProvider } from "../i18n";
 import { RatingBar } from "../Ratings";
 import type { ShelfItem } from "../Shelves";
-import { CoverShelf, SpineShelf } from "../Shelves";
+import { CoverShelf, FestiveShelves, SpineShelf, useFestiveDay } from "../Shelves";
 import { Scaled } from "./Scaled";
 
 // The sample library. Titles and authors are real, the stars are those of a reader who
@@ -68,6 +68,8 @@ interface Props {
 
 function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels; wide: boolean }) {
   const books = useMemo(() => sortBooks(SAMPLE, settings.sort), [settings.sort]);
+  // In the festive season the boards have their lights, as in the library.
+  const festive = useFestiveDay();
   const itemsOf = (status: Book["status"]): ShelfItem[] =>
     books.filter((book) => book.status === status).map((book) => ({ key: book.id, title: book.title, authors: book.authors, cover: null, pageCount: book.pageCount, format: book.format }));
   // One shelf for every list that has books, as in the library. Ornaments stand where the reader put them.
@@ -75,7 +77,13 @@ function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels;
     { key: "READING", title: labels.reading, items: itemsOf("READING"), ornaments: settings.cat ? [{ position: 99, kind: "CAT" }] : [] },
     { key: "READ", title: labels.read, items: itemsOf("READ"), ornaments: [{ position: settings.candle, kind: "CANDLE" }] },
   ];
-  if (settings.view === "COVERS") return <CoverShelf sections={sections} grouped={wide} />;
+  if (settings.view === "COVERS") {
+    return (
+      <FestiveShelves lights={festive}>
+        <CoverShelf sections={sections} grouped={wide} />
+      </FestiveShelves>
+    );
+  }
   if (settings.view === "LIST") {
     return (
       <ul className="book-list">
@@ -98,7 +106,11 @@ function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels;
     );
   }
   // In a wide window the shelves stand side by side, like the bays of a bookcase.
-  return <SpineShelf sections={sections} grouped={wide} lively={false} />;
+  return (
+    <FestiveShelves lights={festive}>
+      <SpineShelf sections={sections} grouped={wide} lively={false} />
+    </FestiveShelves>
+  );
 }
 
 function Controls({ device, settings, texts, labels, onChange }: { device: Device; settings: Settings; texts: LandingTexts["twin"]; labels: Labels; onChange: (next: Settings) => void }) {

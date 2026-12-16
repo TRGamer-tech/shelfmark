@@ -1,0 +1,535 @@
+{
+  "about": "Days and whether they are in the festive season (see \"The festive season\" in supabase/README.md), and the greeting of the day where there is one. The app and the website both test their rule against this table. The season runs from the first Sunday of Advent, the fourth Sunday before 25 December, to 6 January, both included.",
+  "firstAdvent": {
+    "2025": "2025-11-30",
+    "2026": "2026-11-29",
+    "2027": "2027-11-28",
+    "2028": "2028-12-03",
+    "2029": "2029-12-02",
+    "2030": "2030-12-01",
+    "2031": "2031-11-30",
+    "2032": "2032-11-28"
+  },
+  "cases": [
+    {
+      "day": "2025-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2025-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2025-11-29",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2025-11-30",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2025-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2025-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2025-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2025-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2025-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2025-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2026-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2026-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2026-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2026-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2026-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2026-11-28",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2026-11-29",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2026-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2026-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2026-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2026-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2026-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2026-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2027-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2027-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2027-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2027-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2027-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2027-11-27",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2027-11-28",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2027-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2027-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2027-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2027-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2027-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2027-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2028-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2028-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2028-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2028-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2028-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2028-12-02",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2028-12-03",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2028-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2028-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2028-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2028-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2028-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2028-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2029-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2029-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2029-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2029-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2029-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2029-12-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2029-12-02",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2029-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2029-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2029-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2029-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2029-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2029-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2030-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2030-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2030-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2030-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2030-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2030-11-30",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2030-12-01",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2030-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2030-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2030-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2030-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2030-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2030-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2031-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2031-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2031-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2031-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2031-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2031-11-29",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2031-11-30",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2031-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2031-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2031-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2031-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2031-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2031-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2032-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2032-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2032-01-07",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2032-07-01",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2032-11-26",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2032-11-27",
+      "festive": false,
+      "greeting": null
+    },
+    {
+      "day": "2032-11-28",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2032-12-23",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2032-12-24",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2032-12-25",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2032-12-26",
+      "festive": true,
+      "greeting": "christmas"
+    },
+    {
+      "day": "2032-12-27",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2032-12-31",
+      "festive": true,
+      "greeting": "newYearsEve"
+    },
+    {
+      "day": "2033-01-01",
+      "festive": true,
+      "greeting": "newYear"
+    },
+    {
+      "day": "2033-01-06",
+      "festive": true,
+      "greeting": null
+    },
+    {
+      "day": "2033-01-07",
+      "festive": false,
+      "greeting": null
+    }
+  ]
+}

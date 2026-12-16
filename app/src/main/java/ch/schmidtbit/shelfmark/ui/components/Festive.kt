@@ -1,0 +1,131 @@
+package ch.schmidtbit.shelfmark.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.sin
+
+// The festive season on the shelf (see "The festive season" in supabase/README.md): fairy
+// lights along the front edge of the boards and a little snow where the dust drifts the rest
+// of the year. It is decoration and nothing else: no screen reader hears it, nothing in it
+// can be tapped, and it stays off the books and their words. The lights hang from the front
+// of a board and the snow falls behind the shelf, never in front of what stands on it.
+
+/**
+ * The day, when the shelf is festive: in the season, and with the decoration switched on.
+ * Null the rest of the year, and for a reader who switched it off.
+ */
+val LocalFestive = staticCompositionLocalOf<LocalDate?> { null }
+
+/** A few soft, warm colours, as a string of lights has them. */
+private val Bulbs = listOf(Color(0xFFFFE7AE), Color(0xFFFFBE69), Color(0xFFF59A8C), Color(0xFFB5D99C))
+
+/** How far apart the wire is fastened to the board, and how deep it sags in between. */
+private const val SPAN_DP = 68f
+private const val SAG_DP = 4.5f
+
+/** One bulb every this many dp along the board. */
+private const val BULB_STEP_DP = 22.7f
+
+/**
+ * A string of lights along the front edge of a board. [top] is where the front of the board
+ * begins, in this drawing's space; the wire is fastened just below it and the bulbs hang down
+ * into the shadow under the board. They twinkle slowly and each in a time of its own, never
+ * faster than twice a second. Without movement they glow and stand still.
+ */
+@Composable
+fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    val time = LocalShelfTime.current
+    Canvas(modifier.testTag("fairyLights")) {
+        val t = if (motion) time() else 0f
+        val span = SPAN_DP.dp.toPx()
+        val sag = SAG_DP.dp.toPx()
+        val anchor = top.toPx() + 1.5.dp.toPx()
+        // The wire hangs between the points it is fastened to, a flat curve each time.
+        fun wireAt(x: Float): Float {
+            val within = ((x % span) + span) % span / span
+            return anchor + sag * 4f * within * (1f - within)
+        }
+        val wire = Path().apply {
+            moveTo(0f, anchor)
+            var x = 0f
+            while (x < size.width) {
+                quadraticTo(x + span / 2f, anchor + 2f * sag, x + span, anchor)
+                x += span
+            }
+        }
+        drawPath(wire, Color(0xFF2F3A2A).copy(alpha = 0.75f), style = Stroke(width = 1.dp.toPx()))
+        val step = BULB_STEP_DP.dp.toPx()
+        var i = 0
+        var x = step / 2f
+        while (x < size.width) {
+            val colour = Bulbs[i % Bulbs.size]
+            // Each bulb has a slow time of its own, between two and a half and five seconds for a
+            // breath, and starts somewhere else in it: they never light up all at once.
+            val seed = (i * 0.618034f) % 1f
+            val period = 2.5f + 2.5f * ((i * 0.381966f + 0.17f) % 1f)
+            val glow = if (motion) 0.62f + 0.38f * sin(2f * PI.toFloat() * (t / period + seed)) else 0.85f
+            val y = wireAt(x)
+            val socket = 1.6.dp.toPx()
+            val bulbW = 3.4.dp.toPx()
+            val bulbH = 4.8.dp.toPx()
+            val bulbTop = y + socket
+            val centre = Offset(x, bulbTop + bulbH / 2f)
+            drawCircle(
+                Brush.radialGradient(listOf(colour.copy(alpha = 0.42f * glow), Color.Transparent), center = centre, radius = 7.dp.toPx()),
+                radius = 7.dp.toPx(),
+                center = centre,
+            )
+            drawRect(Color(0xFF2F3A2A).copy(alpha = 0.85f), topLeft = Offset(x - bulbW * 0.3f, y), size = Size(bulbW * 0.6f, socket))
+            drawOval(colour.copy(alpha = 0.55f + 0.45f * glow), topLeft = Offset(x - bulbW / 2f, bulbTop), size = Size(bulbW, bulbH))
+            // A spark of light where the glass is thinnest.
+            drawCircle(Color.White.copy(alpha = 0.55f * glow), radius = 0.7.dp.toPx(), center = Offset(x - bulbW * 0.15f, bulbTop + bulbH * 0.35f))
+            i++
+            x += step
+        }
+    }
+}
+
+/**
+ * A little snow behind the shelf, in place of the dust in the lamplight. As restrained as the
+ * dust: a few slow flakes. Without movement there is none.
+ */
+@Composable
+fun Snow(modifier: Modifier = Modifier) {
+    if (!LocalMotion.current) return
+    val time = LocalShelfTime.current
+    // White is lost on a light wall: there the flakes are a cool grey that still reads as snow.
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val flake = if (light) Color(0xFF8FA3B8) else Color(0xFFF4F7FB)
+    Canvas(modifier.testTag("snow")) {
+        val t = time()
+        repeat(FLAKES) { i ->
+            val seed = i * 0.618034f
+            val x0 = (seed * 7.13f) % 1f
+            val y0 = (seed * 3.71f) % 1f
+            // A whole screen in about half a minute to a minute: slow enough to be calm.
+            val fall = 0.018f + ((seed * 5.3f) % 1f) * 0.016f
+            val x = (x0 + 0.03f * sin(t * (0.35f + 0.1f * (i % 3)) + i * 1.7f)) * size.width
+            val y = (((y0 + t * fall) % 1f) + 1f) % 1f * size.height
+            val radius = (1.3f + (i % 4) * 0.4f).dp.toPx()
+            drawCircle(flake.copy(alpha = if (light) 0.5f else 0.65f), radius = radius, center = Offset(x, y))
+        }
+    }
+}
+
+private const val FLAKES = 18

@@ -43,7 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import ch.schmidtbit.shelfmark.ui.theme.Serif
@@ -69,19 +71,38 @@ data class ShelfItem(
     val ribbon: Color? = null,
     /** Why the book is away, in words ("Lent to Bo"), or null for a book that is here. */
     val away: String? = null,
+    /** Stands with its cover to the front in the spine view (see Book.standsFaceOut). */
+    val faceOut: Boolean = false,
+    /** A long press turns it, from its spine to its cover or back. */
+    val canTurn: Boolean = false,
 )
 
-/** The wooden board a row of books stands on, with the shadow it throws on the wall below. */
+/** How deep the board is, and how much of that is its top, the rest is its front edge. */
+private val BoardHeight = 15.dp
+private const val BOARD_TOP = 0.42f
+
+/**
+ * The wooden board a row of books stands on, with the shadow it throws on the wall below.
+ * In the festive season a string of lights hangs along its front edge.
+ */
 @Composable
 fun ShelfBoard(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth()) {
+        Board()
+        if (LocalFestive.current != null) FairyLights(top = BoardHeight * BOARD_TOP, modifier = Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun Board() {
     val c = LocalShelfColors.current
-    Column(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(15.dp)
+                .height(BoardHeight)
                 .drawBehind {
-                    val top = size.height * 0.42f
+                    val top = size.height * BOARD_TOP
                     drawRect(Brush.verticalGradient(listOf(c.woodLight, c.wood), endY = top), size = Size(size.width, top))
                     drawRect(
                         Brush.verticalGradient(listOf(c.wood, c.woodDark), startY = top, endY = size.height),
@@ -168,7 +189,7 @@ private fun EmptyShelf(hint: String, sectionKey: String) {
     }
 }
 
-/** A spine or an ornament: the two kinds of thing that stand on a shelf in the spine view. */
+/** What stands on a shelf in the spine view: a book by its spine, a book face out, or an ornament. */
 internal sealed interface ShelfThing {
     val width: Float
 
@@ -176,10 +197,22 @@ internal sealed interface ShelfThing {
         override val width get() = spineWidth(item.pageCount)
     }
 
+    /** A book that shows its cover. It stands upright and holds its neighbours up as an ornament does. */
+    data class Cover(val item: ShelfItem) : ShelfThing {
+        override val width get() = faceOutWidth(item.title, item.format)
+    }
+
     data class Deco(val kind: OrnamentKind) : ShelfThing {
         override val width get() = ornamentSize(kind).first
     }
 }
+
+/** The books and ornaments of a section in the order they stand, each book by its spine or by its cover. */
+internal fun thingsOf(section: ShelfSection): List<ShelfThing> =
+    arrange(section.items.size, section.ornaments).map { (isBook, index) ->
+        if (!isBook) ShelfThing.Deco(section.ornaments[index].second)
+        else section.items[index].let { if (it.faceOut) ShelfThing.Cover(it) else ShelfThing.Spine(it) }
+    }
 
 /** Puts every ornament behind the book it follows. Ornaments beyond the last book end up at the end. */
 internal fun arrange(itemCount: Int, ornaments: List<Pair<Int, OrnamentKind>>): List<Pair<Boolean, Int>> {
@@ -296,6 +329,9 @@ internal fun spineWidth(pageCount: Int): Float =
 internal fun spineHeight(title: String, format: BookFormat): Float =
     146f + (title.hashCode().absoluteValue % 5) * 6f + if (format == BookFormat.HARDCOVER) 12f else 0f
 
+/** Width in dp of a book that stands face out: its cover, as tall as its spine would be. */
+internal fun faceOutWidth(title: String, format: BookFormat): Float = spineHeight(title, format) * 2f / 3f
+
 /** Breaks a run of widths into rows that each fit [maxWidth]. Returns index ranges. */
 internal fun packRows(widths: List<Float>, maxWidth: Float, gap: Float): List<IntRange> {
     val rows = mutableListOf<IntRange>()
@@ -321,9 +357,10 @@ internal data class Lean(val angle: Float, val offset: Float)
 /**
  * Decides whether the last book of a row leans. It does whenever the shelf is not full and
  * there is a neighbour to lean on, as on a real shelf, where the last book never stands by
- * itself. (An ornament behind it holds the row up, a bookend for instance.) The angle
- * differs from shelf to shelf. The foot of the book stands just far enough out that its
- * edge touches the neighbour.
+ * itself. (An ornament behind it holds the row up, a bookend for instance, and so does a
+ * book that stands face out.) A book face out never leans itself. The angle differs from
+ * shelf to shelf. The foot of the book stands just far enough out that its edge touches the
+ * neighbour.
  */
 internal fun leanOf(sectionKey: String, rowIndex: Int, row: List<ShelfThing>, available: Float): Lean? {
     val last = row.lastOrNull() as? ShelfThing.Spine ?: return null
@@ -339,7 +376,10 @@ internal fun leanOf(sectionKey: String, rowIndex: Int, row: List<ShelfThing>, av
     return if (available - used >= offset + 2f) Lean(angle, offset) else null
 }
 
-/** Books standing spine out, the way they do on a real shelf. Needs no cover pictures at all. */
+/**
+ * Books standing spine out, the way they do on a real shelf, except those turned to show their
+ * cover. A long press on a book that [ShelfItem.canTurn] hands it to [onTurn].
+ */
 @Composable
 fun SpineShelf(
     sections: List<ShelfSection>,
@@ -347,14 +387,22 @@ fun SpineShelf(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
+    onTurn: (ShelfItem) -> Unit = {},
 ) {
+    val turnOut = stringResource(R.string.book_face_out)
+    val turnBack = stringResource(R.string.book_face_out_back)
+    // A long press is something a screen reader cannot do by touch: it is offered by name instead.
+    fun Modifier.press(item: ShelfItem): Modifier {
+        if (!item.canTurn) return bookPress { onClick(item) }
+        val label = if (item.faceOut) turnBack else turnOut
+        return bookPress(onLongClick = { onTurn(item) }, onLongClickLabel = label) { onClick(item) }
+            .semantics { customActions = listOf(CustomAccessibilityAction(label) { onTurn(item); true }) }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val available = maxWidth.value - 32f
         val prepared = remember(sections, available) {
             sections.map { section ->
-                val things = arrange(section.items.size, section.ornaments).map { (isBook, index) ->
-                    if (isBook) ShelfThing.Spine(section.items[index]) else ShelfThing.Deco(section.ornaments[index].second)
-                }
+                val things = thingsOf(section)
                 Triple(section, things, packRows(things.map { it.width }, available, gap = 2f))
             }
         }
@@ -381,13 +429,14 @@ fun SpineShelf(
                                                         rotationZ = -lean.angle
                                                         transformOrigin = TransformOrigin(0f, 1f)
                                                     }
-                                                    .bookPress { onClick(thing.item) }
+                                                    .press(thing.item)
                                                     .testTag("leaning"),
                                             )
                                         }
                                     } else {
-                                        Spine(thing.item, place.bookPress { onClick(thing.item) })
+                                        Spine(thing.item, place.press(thing.item))
                                     }
+                                is ShelfThing.Cover -> FaceOut(thing.item, place, Modifier.press(thing.item))
                                 is ShelfThing.Deco -> {
                                     val name = stringResource(thing.kind.labelRes())
                                     OrnamentView(thing.kind, place.semantics { contentDescription = name })
@@ -398,6 +447,31 @@ fun SpineShelf(
                 }
             }
         }
+    }
+}
+
+/**
+ * A book that shows its cover between the spines: its picture or the drawn cover, as tall as
+ * its spine would be, with the ribbon of its list, and away when it is away. [press] is how it
+ * is taken out and turned.
+ */
+@Composable
+private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier) {
+    Box(place.width(faceOutWidth(item.title, item.format).dp).testTag("faceOut_${item.key}")) {
+        BookCover(
+            title = item.title,
+            authors = item.authors,
+            model = item.cover,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(press)
+                .semantics {
+                    contentDescription = item.title
+                    item.away?.let { stateDescription = it }
+                },
+            away = item.away != null,
+        )
+        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
     }
 }
 

@@ -33,6 +33,23 @@ export function spineHeight(title: string, format: BookFormat | string): number 
   return 146 + (Math.abs(javaHash(title)) % 5) * 6 + (format === "HARDCOVER" ? 12 : 0);
 }
 
+/**
+ * Whether a book stands face out in the spine view ("Face out" in the contract): turned
+ * by the reader, or being read while the reader shows what they read with its cover.
+ */
+export function facesOut(book: { faceOut: boolean; status: string }, faceOutReading: boolean): boolean {
+  return book.faceOut || (faceOutReading && book.status === "READING");
+}
+
+/**
+ * Width and height of a book that stands face out: as tall as it stands spine out, and as
+ * wide as a cover of that height (2 to 3, as every cover is drawn).
+ */
+export function faceOutSize(title: string, format: BookFormat | string): [number, number] {
+  const height = spineHeight(title, format);
+  return [Math.round((height * 2) / 3), height];
+}
+
 /** Breaks a run of widths into rows that each fit [maxWidth]. Returns [first, last] index pairs. */
 export function packRows(widths: number[], maxWidth: number, gap: number): [number, number][] {
   const rows: [number, number][] = [];
@@ -89,13 +106,20 @@ export function ornamentSize(kind: OrnamentKind | string): [number, number] {
   }
 }
 
-/** A spine or an ornament: the two kinds of thing that stand on a shelf in the spine view. */
+/**
+ * What stands on a shelf in the spine view: a spine, a book face out, or an ornament. A
+ * book face out stands upright like an ornament: it never leans, and a book next to it
+ * has nothing to lean on.
+ */
 export type ShelfThing =
   | { type: "spine"; index: number; title: string; pageCount: number; format: BookFormat | string }
+  | { type: "face"; index: number; title: string; pageCount: number; format: BookFormat | string }
   | { type: "deco"; index: number; kind: OrnamentKind | string };
 
 export function thingWidth(thing: ShelfThing): number {
-  return thing.type === "spine" ? spineWidth(thing.pageCount) : ornamentSize(thing.kind)[0];
+  if (thing.type === "spine") return spineWidth(thing.pageCount);
+  if (thing.type === "face") return faceOutSize(thing.title, thing.format)[0];
+  return ornamentSize(thing.kind)[0];
 }
 
 /**
@@ -127,7 +151,8 @@ export interface Lean {
  * and there is a neighbour to lean on, as on a real shelf, where the last book never
  * stands by itself. (An ornament behind it holds the row up, a bookend for instance.)
  * The angle differs from shelf to shelf. The foot of the book stands just far enough out
- * that its edge touches the neighbour.
+ * that its edge touches the neighbour. A book that stands face out neither leans nor is
+ * leant on: it holds the row up as an ornament does.
  */
 export function leanOf(sectionKey: string, rowIndex: number, row: ShelfThing[], available: number): Lean | null {
   const last = row[row.length - 1];

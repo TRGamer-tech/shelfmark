@@ -73,6 +73,8 @@ object VaultMerge {
             viewMode = pick { it.viewMode },
             sort = pick { it.sort },
             motion = pick { it.motion },
+            faceOutReading = pick { it.faceOutReading },
+            festive = pick { it.festive },
         )
     }
 
