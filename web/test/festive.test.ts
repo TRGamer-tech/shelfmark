@@ -120,5 +120,5 @@ test("the decoration keeps still where no movement is wanted, and stays out of t
   const shelves = readFileSync(fileURLToPath(new URL("../src/components/Shelves.tsx", import.meta.url)), "utf8");
   assert.match(shelves, /className="fairy-lights" aria-hidden="true"/);
   const page = readFileSync(fileURLToPath(new URL("../src/components/ShelfPage.tsx", import.meta.url)), "utf8");
-  assert.match(page, /className="snow" aria-hidden="true"/);
+  assert.match(page, /className=\{wall \? "snow snow-wall" : "snow"\} aria-hidden="true"/);
 });

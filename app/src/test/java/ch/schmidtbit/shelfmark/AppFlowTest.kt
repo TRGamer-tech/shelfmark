@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -3150,14 +3152,14 @@ class AppFlowTest {
         assertTrue(SemanticsProperties.ContentDescription !in lights && SemanticsActions.OnClick !in lights)
         // A day in the season without a greeting of its own is greeted as usual.
         assertTrue(!hasText("Frohe Weihnachten"))
-        // The covers have no wall: the snow falls on the page alone.
+        // The snow falls over the whole wall, behind the shelves and the books: one snowfall, not one per shelf.
+        assertTrue(hasTag("wall"))
         assertEquals(1, compose.onAllNodesWithTag("snow").fetchSemanticsNodes().size)
         shot("102_festive_covers")
         appDoes { container.settings.setViewMode(ViewMode.SPINES) }
         waitForTag("spineShelf")
         waitForTag("fairyLights")
-        // In the bookcase it also falls in each bay, in front of the wall and behind the books.
-        waitFor { compose.onAllNodesWithTag("snow").fetchSemanticsNodes().size >= 2 }
+        assertEquals(1, compose.onAllNodesWithTag("snow").fetchSemanticsNodes().size)
         shot("103_festive_spines")
         // In a dark theme too.
         appDoes { container.settings.setTheme("ember") }
@@ -3250,32 +3252,43 @@ class AppFlowTest {
         }
         start()
         waitForTag("spineShelf")
-        waitForTag("bookcase")
+        waitForTag("wall")
         waitForTag("faceOut_$dune")
         waitFor { compose.onAllNodesWithContentDescription("Krabat").fetchSemanticsNodes().isNotEmpty() }
+        // One wall behind everything between the bars, the filter chips included: not one per shelf.
+        assertEquals(1, compose.onAllNodesWithTag("wall").fetchSemanticsNodes().size)
+        val wall = boundsOf("wall")
+        val list = boundsOf("spineShelf")
+        assertTrue(wall.top < list.top)
+        assertEquals(list.bottom, wall.bottom, 1f)
+        assertEquals(list.width, wall.width, 1f)
         // The painted wall of a light theme is light.
         assertTrue(wallLight() > 0.35f)
+        // The words on it stand on labels of paper, in the colour of the page: the greeting and
+        // the name of a shelf, both 16 dp from the edge, with the label reaching 10 dp beyond.
+        val px = 2.625f
+        val paper = Color(245, 241, 234)
+        listOf("greeting", "shelf_READING").forEach { tag ->
+            val seen = onScreen(11f * px, boundsOf(tag).center.y)
+            assertTrue("$tag: $seen", seen.isNear(paper))
+        }
+        assertTrue(!onScreen(3f * px, boundsOf("greeting").center.y).isNear(paper, by = 0.01f))
         // Lent, Krabat stands there see-through, with the wall behind it, and says why.
         assertEquals("Verliehen an Bo", awaySaid("spineShelf", "Krabat"))
         // Its shelf at the top of the screen: face out, see-through, ornaments and a book leaning.
         showShelf("heading_NONE")
         waitForTag("leaning")
-        // The rows stand where they stood, only further apart by the top of the board: the
-        // second bay reaches up to the board of the first, into its shadow (9 dp more wall
-        // above its books than the 14 of a first bay), and below the last bay of the shelf
-        // its board throws that shadow onto the page.
-        val px = 2.625f
+        // The wall stays where it is while the shelves scroll past it.
+        assertEquals(wall, boundsOf("wall"))
+        // Each shelf is a board on the wall with the books on it, as far from the next as before
+        // and the top of the board: 14 dp above the tallest book, the board of 19 and its shadow of 9.
         val heading = boundsOf("shelf_NONE")
-        val bays = compose.onAllNodesWithTag("bookcase").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
-        val shadows = compose.onAllNodesWithTag("boardShadow").fetchSemanticsNodes().map { it.boundsInRoot }
-        val (first, second) = bays
+        val shelves = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
+        val (first, second) = shelves
         assertEquals(first.bottom, second.top, 1f)
         val tallest = listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) }
-        assertEquals((14f + 9f + tallest + 19f) * px, second.height, 3f)
-        assertTrue(shadows.none { kotlin.math.abs(it.top - first.bottom) < 1f })
-        val below = shadows.single { kotlin.math.abs(it.top - second.bottom) < 1f }
-        assertEquals(9f * px, below.height, 1f)
-        assertEquals(second.width, below.width, 1f)
+        assertEquals((14f + tallest + 19f + 9f) * px, second.height, 3f)
+        assertEquals(wall.width, second.width, 1f)
         shot("110_bookcase_light")
 
         // A dark theme has the dark wall.
@@ -3285,16 +3298,29 @@ class AppFlowTest {
         showShelf("heading_NONE")
         shot("111_bookcase_dark")
 
-        // The covers and the list keep their plain look: no bookcase there.
+        // The covers stand on shelves on the same wall; the list keeps its plain page.
         appDoes { container.settings.setViewMode(ViewMode.COVERS) }
         waitForTag("coverShelf")
         settle()
-        assertTrue(!hasTag("bookcase"))
+        assertEquals(1, compose.onAllNodesWithTag("wall").fetchSemanticsNodes().size)
+        assertTrue(hasTag("wallShelf"))
         appDoes { container.settings.setViewMode(ViewMode.LIST) }
         waitForTag("bookList")
         settle()
-        assertTrue(!hasTag("bookcase"))
+        assertTrue(!hasTag("wall"))
+        assertTrue(!hasTag("wallShelf"))
     }
+
+    /** The colour on the screen at [x], [y], in pixels. */
+    private fun onScreen(x: Float, y: Float): Color {
+        settle()
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        return pixels[x.toInt(), y.toInt()]
+    }
+
+    /** Whether two colours are nearly the same, each of red, green and blue within [by] of the other. */
+    private fun Color.isNear(other: Color, by: Float = 0.05f) =
+        kotlin.math.abs(red - other.red) < by && kotlin.math.abs(green - other.green) < by && kotlin.math.abs(blue - other.blue) < by
 
     /** Scrolls the shelf so that the item with [key] stands at the top of the screen. */
     private fun showShelf(key: String) {
@@ -3305,12 +3331,12 @@ class AppFlowTest {
     }
 
     /**
-     * How light the wall of the first bay is, from 0 to 1: the middle of its right half, high
-     * enough above the board that no book of a short row stands in front of it.
+     * How light the wall is behind the first shelf, from 0 to 1: the middle of its right half,
+     * high enough above the board that no book of a short row stands in front of it.
      */
     private fun wallLight(): Float {
         settle()
-        val pixels = compose.onAllNodesWithTag("bookcase").onFirst().captureToImage().toPixelMap()
+        val pixels = compose.onAllNodesWithTag("wallShelf").onFirst().captureToImage().toPixelMap()
         val y = pixels.height / 3
         val xs = (pixels.width * 6 / 10) until (pixels.width * 9 / 10)
         return xs.map { pixels[it, y].luminance() }.average().toFloat()

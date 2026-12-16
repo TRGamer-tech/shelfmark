@@ -15,7 +15,7 @@ import { OrnamentDialog } from "@/components/OrnamentDialog";
 import { OrnamentView } from "@/components/Ornaments";
 import { RatingBar } from "@/components/Ratings";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
-import { CoverShelf, FestiveShelves, ShelfBoard, SpineShelf } from "@/components/Shelves";
+import { CoverShelf, FestiveShelves, ShelfBoard, SpineShelf, WOOD } from "@/components/Shelves";
 import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
@@ -85,24 +85,28 @@ function DustMotes() {
  * Snow of the festive season, where the dust drifts the rest of the year: a few slow
  * flakes behind the shelves, so that they never fall over a book or its words. Like the
  * dust they only move on a lively shelf, and without movement there is no snow at all.
+ * On the painted wall it falls over all of the wall, as in the app: 18 flakes on a phone,
+ * twice as many on a wider wall (globals.css), each taking 29 to 56 seconds to fall its
+ * height. In the list it falls from the top of the page, as it always did.
  */
-function Snow() {
+function Snow({ wall }: { wall: boolean }) {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 18 }, (_, i) => {
+      Array.from({ length: wall ? 36 : 18 }, (_, i) => {
         const seed = i * 0.618034;
+        const pace = (seed * 5.3) % 1;
         return {
           left: `${((seed * 7.13) % 1) * 100}%`,
           size: 3 + (i % 3),
-          duration: `${22 + ((seed * 5.3) % 1) * 18}s`,
-          delay: `${-((seed * 11.7) % 1) * 40}s`,
+          duration: `${(wall ? 1 / (0.018 + pace * 0.016) : 22 + pace * 18).toFixed(1)}s`,
+          delay: `${-((seed * 11.7) % 1) * (wall ? 56 : 40)}s`,
           opacity: 0.75 + (i % 4) * 0.08,
         };
       }),
-    [],
+    [wall],
   );
   return (
-    <div className="snow" aria-hidden="true" data-testid="snow">
+    <div className={wall ? "snow snow-wall" : "snow"} aria-hidden="true" data-testid="snow">
       {flakes.map((flake, i) => (
         <span key={i} className="flake" style={{ left: flake.left, width: flake.size, height: flake.size, "--t": flake.duration, "--d": flake.delay, "--o": flake.opacity } as React.CSSProperties} />
       ))}
@@ -217,11 +221,11 @@ export function ShelfPage() {
   const festive = prefs.festive && isFestiveDay(day);
   const dayGreeting = festive ? festiveGreeting(day) : null;
 
-  // What the page shows: an empty library, nothing that matches, or the books. The spine view
-  // shows them in the bays of a bookcase, with a painted wall behind them.
+  // What the page shows: an empty library, nothing that matches, or the books. In the spine
+  // and the covers view the shelves hang on a painted wall; the list keeps the plain page.
   const empty = vault.books.length === 0;
   const nothing = !empty && visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "");
-  const bays = !empty && !nothing && viewMode === "SPINES";
+  const wall = viewMode !== "LIST";
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && query.trim() === "";
@@ -296,8 +300,10 @@ export function ShelfPage() {
   const header = grouped ? (
     <>
       <div className="greeting" data-testid="greeting">
-        <h2>{greeting}</h2>
-        <p className="muted">{plural("greeting_books", vault.books.length)}</p>
+        <div className="plate">
+          <h2>{greeting}</h2>
+          <p className="muted">{plural("greeting_books", vault.books.length)}</p>
+        </div>
       </div>
       {current ? (
         <Link href={`/book?id=${current.id}`} className={currentAway ? "continue-card away" : "continue-card"} data-testid="continue-reading" data-away={currentAway ?? undefined}>
@@ -326,18 +332,19 @@ export function ShelfPage() {
     </>
   ) : (
     <p className="muted small strong" style={{ padding: "6px 16px" }} data-testid="book-count">
-      {plural("book_count", visible.length)}
+      <span className="plate muted">{plural("book_count", visible.length)}</span>
     </p>
   );
 
   return (
-    <div className="shelf-page page-wide" style={{ margin: "0 auto" }}>
-      {/* The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers. */}
-      <div className="lamp" aria-hidden="true" />
-      {/* In the festive season snow falls instead, behind the shelves: never over a book. In
-          the spine view it falls in every bay of the bookcase, in front of the painted wall. */}
-      {festive && !bays ? <Snow /> : null}
-      <FestiveShelves lights={festive} snow>
+    <div className={wall ? "shelf-page page-wide on-wall" : "shelf-page page-wide"} style={{ margin: "0 auto" }}>
+      {/* The shelf is the one place that lives: lamplight from above, dust in it, a candle that
+          flickers. In the spine and the covers view the shelves hang on a painted wall that
+          stands still behind the page, with its own lamp (globals.css). */}
+      {wall ? <div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" /> : <div className="lamp" aria-hidden="true" />}
+      {/* In the festive season snow falls instead, in front of the wall and behind the shelves: never over a book. */}
+      {festive ? <Snow wall={wall} /> : null}
+      <FestiveShelves lights={festive}>
         <div style={{ position: "relative" }}>
           <header className="topbar">
             {searching ? (
@@ -349,7 +356,7 @@ export function ShelfPage() {
               </div>
             ) : (
               // On a wide screen the name stands in the sidebar already. It stays the heading of the page for screen readers.
-              <h1 className="topbar-name">Shelfmark</h1>
+              <h1 className="topbar-name plate">Shelfmark</h1>
             )}
             <IconButton
               icon={searching ? "close" : "search"}
@@ -430,24 +437,26 @@ export function ShelfPage() {
           {empty ? (
             <div className="empty-shelf" data-testid="empty-library">
               {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
-              <div className="still-life" data-testid="still-life">
-                <OrnamentView kind="LAMP" lively={prefs.motion} decorative />
-                <OrnamentView kind="BOOKSTACK" decorative />
-                <OrnamentView kind="MUG" decorative />
-                <OrnamentView kind="CAT" decorative />
+              <div className="still-life-board" style={WOOD}>
+                <div className="still-life shelf-row" data-testid="still-life">
+                  <OrnamentView kind="LAMP" lively={prefs.motion} decorative standing />
+                  <OrnamentView kind="BOOKSTACK" decorative standing />
+                  <OrnamentView kind="MUG" decorative standing />
+                  <OrnamentView kind="CAT" decorative standing />
+                </div>
+                <ShelfBoard wall />
               </div>
-              <div className="still-life-board">
-                <ShelfBoard />
+              <div className="plate empty-shelf-words">
+                <h2>{t("library_empty_title")}</h2>
+                <p className="muted">{t("library_empty_text")}</p>
+                <Link href="/add" className="btn btn-text">
+                  {t("library_empty_action")}
+                </Link>
               </div>
-              <h2 style={{ marginTop: 8 }}>{t("library_empty_title")}</h2>
-              <p className="muted">{t("library_empty_text")}</p>
-              <Link href="/add" className="btn btn-text">
-                {t("library_empty_action")}
-              </Link>
             </div>
           ) : nothing ? (
             <p className="empty-hint" style={{ textAlign: "center", padding: "48px 32px" }} data-testid="nothing-matches">
-              {t("library_nothing_matches")}
+              <span className="plate muted">{t("library_nothing_matches")}</span>
             </p>
           ) : (
             <>

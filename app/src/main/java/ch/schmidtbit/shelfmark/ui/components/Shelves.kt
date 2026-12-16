@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -191,39 +190,18 @@ data class ShelfSection(
     val emptyHint: String? = null,
 )
 
-/** A shelf with nothing on it yet: the board is there, and a few words say what it is waiting for. */
-@Composable
-private fun EmptyShelf(hint: String, sectionKey: String) {
-    ShelfRow {
-        Box(Modifier.fillMaxWidth().height(96.dp).testTag("emptyShelf_$sectionKey"), contentAlignment = Alignment.Center) {
-            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-    }
-}
-
 /**
- * The same in the bookcase: an empty bay. The wall is a picture, so the words are on a slip
- * pinned to it, in the colour of a card and as readable as on one. Like everything in front
- * of the wall it throws a shadow, and it is narrow enough to leave the wall to be seen.
+ * A shelf with nothing on it yet: the board is there, and a few words say what it is waiting
+ * for. On the wall they are on a label of paper, where they can be read.
  */
 @Composable
-private fun EmptyBay(hint: String, sectionKey: String, look: BookcaseLook) {
-    Bay(seed = sectionKey.hashCode(), look = look, under = false, last = true) {
+private fun EmptyShelf(hint: String, sectionKey: String) {
+    val words: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().height(96.dp).testTag("emptyShelf_$sectionKey"), contentAlignment = Alignment.Center) {
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .drawBehind { castShadow(size.width, size.height, 8.dp.toPx(), standing = false) }
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = quietInk(), textAlign = TextAlign.Center, modifier = Modifier.paperLabel())
         }
     }
+    if (LocalOnWall.current) WallShelf(seed = sectionKey.hashCode()) { words() } else ShelfRow { words() }
 }
 
 /** What stands on a shelf in the spine view: a book by its spine, a book face out, or an ornament. */
@@ -277,24 +255,27 @@ private fun ShelfHeading(section: ShelfSection, decorate: Boolean = false) {
             .testTag("shelf_${section.key}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(
-            section.items.size.toString(),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(start = 10.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(horizontal = 9.dp, vertical = 2.dp),
-        )
-        if (section.onOpen != null) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The name of the shelf, how many are on it and where it leads, on one label on the wall.
+        Row(Modifier.paperLabel(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                section.items.size.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 9.dp, vertical = 2.dp),
+            )
+            if (section.onOpen != null) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = quietInk())
+            }
         }
         if (decorate && section.onDecorate != null) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = section.onDecorate, modifier = Modifier.testTag("decorate_${section.key}")) {
-                Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title), tint = quietInk(), modifier = Modifier.paperLabel())
             }
         }
     }
@@ -309,6 +290,7 @@ fun CoverShelf(
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
 ) {
+    val onWall = LocalOnWall.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
         val prepared = remember(sections, columns) { sections.map { it to it.items.chunked(columns) } }
@@ -319,7 +301,10 @@ fun CoverShelf(
                 if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key) }
                 items(rows.size, key = { "${section.key}_${rows[it].first().key}" }) { index ->
                     val row = rows[index]
-                    ShelfRow {
+                    // In the library the covers stand on shelves on the wall, elsewhere on the plain shelf.
+                    val shelf: @Composable (@Composable RowScope.() -> Unit) -> Unit =
+                        if (onWall) { content -> WallShelf(seed = section.key.hashCode() * 31 + index, spacing = 12.dp, content = content) } else { content -> ShelfRow(content = content) }
+                    shelf {
                         row.forEachIndexed { column, item ->
                             Box(Modifier.weight(1f).settleIn(index * 2 + column)) {
                                 BookCover(
@@ -448,11 +433,11 @@ fun SpineShelf(
             if (header != null) item(key = "header") { header() }
             prepared.forEach { (section, things, rows) ->
                 if (section.title != null) item(key = "heading_${section.key}") { ShelfHeading(section, decorate = true) }
-                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyBay(section.emptyHint, section.key, look) }
+                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key) }
                 items(rows.size, key = { "${section.key}_row$it" }) { index ->
                     val row = rows[index]
                     val lean = remember(section.key, index, things, available) { leanOf(section.key, index, row.map { things[it] }, available) }
-                    Bay(seed = section.key.hashCode() * 31 + index, look = look, under = index > 0, last = index == rows.lastIndex) {
+                    WallShelf(seed = section.key.hashCode() * 31 + index) {
                         for (i in row) {
                             val place = Modifier.settleIn(index * 3 + (i - row.first))
                             when (val thing = things[i]) {

@@ -141,6 +141,44 @@ export function presetFor(key: string, systemDark: boolean, custom: CustomTheme[
   return THEME_PRESETS.find((p) => p.key === (systemDark ? "ember" : "paper")) as ThemePreset;
 }
 
+// ---- the painted wall behind the shelves (1.8.0) ----
+
+/**
+ * The darkest and the lightest pixel of each wall picture (public/shelf/wall-*.webp, painted
+ * by tools/wallpaper/make_wall.py). Words that stand on the wall are made readable on both;
+ * the run in a real browser measures the pictures again (e2e/run.mjs).
+ */
+export const WALL_EXTREMES: Record<"light" | "dark", [Rgb, Rgb]> = {
+  light: [
+    [108, 96, 70],
+    [255, 255, 230],
+  ],
+  dark: [
+    [1, 5, 0],
+    [245, 230, 165],
+  ],
+};
+
+/** The veil of the page's colour over the wall, so that its pattern stays quiet: light and dark themes. */
+export const WALL_VEIL = { light: 0.45, dark: 0.35 };
+/** The warm lamp that lights the wall from the top centre (#FFD9A0), at its brightest. */
+export const WALL_LAMP: Rgb = [255, 217, 160];
+export const WALL_GLOW = { light: 0.1, dark: 0.08 };
+/** A paper label under words that stand on the wall: the page's colour, this opaque. */
+export const PLATE_ALPHA = 0.88;
+
+/**
+ * What a paper label on the wall can look like at its worst: over the darkest and over the
+ * lightest point of the wall, under the veil, with and without the lamp on it.
+ */
+export function plateGrounds(background: Rgb, dark: boolean): Rgb[] {
+  const tone = dark ? "dark" : "light";
+  return WALL_EXTREMES[tone].flatMap((point) => {
+    const veiled = mix(point, background, WALL_VEIL[tone]);
+    return [veiled, mix(veiled, WALL_LAMP, WALL_GLOW[tone])].map((lit) => mix(lit, background, PLATE_ALPHA));
+  });
+}
+
 /** Every colour the pages use, as CSS custom properties. */
 export function paletteOf(p: ThemePreset): Record<string, string> {
   const dark = isDark(p);
@@ -153,6 +191,7 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   const surfaceVariant = mix(p.card, p.text, 0.08);
   const tile = mix(p.card, p.text, 0.09);
   const muted = mix(p.text, p.card, 0.38);
+  const mutedInk = readable(readable(readable(muted, p.card), p.background), tile);
   const wood: Record<string, Rgb> = dark
     ? { light: [185, 136, 98], mid: [154, 106, 72], dark: [107, 70, 48] }
     : { light: [217, 180, 138], mid: [191, 146, 100], dark: [148, 104, 63] };
@@ -186,7 +225,7 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
     "--danger-text": readable(readable(danger, p.background), p.card),
     "--danger-container": mix(p.card, danger, 0.22),
     "--surface-variant": surfaceVariant,
-    "--muted": readable(readable(readable(muted, p.card), p.background), tile),
+    "--muted": mutedInk,
     // The edge of a field has to be seen on a card as well as on the page.
     "--outline": readable(readable(mix(p.card, p.text, 0.38), p.card, 3), p.background, 3),
     "--outline-variant": mix(p.card, p.text, 0.14),
@@ -205,6 +244,9 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
     "--spice": spice,
     "--good": good,
     "--good-text": readable(readable(good, p.card), p.background),
+    // Quieter words on a paper label on the wall: as the muted ink, nudged where a label over
+    // the darkest leaves would leave it a shade short of easy reading.
+    "--plate-muted": plateGrounds(p.background, dark).reduce((ink, ground) => readable(ink, ground), mutedInk),
   };
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(colors)) out[name] = cssOf(value);
@@ -213,13 +255,18 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   // on a light one, where white is lost, a cool grey that still reads as snow.
   out["--snow"] = dark ? "244, 247, 251" : "143, 163, 184";
   out["--snow-alpha"] = dark ? "0.65" : "0.5";
-  // The cozy shelf (1.8.0): the painted wall behind the books, light or dark with the theme,
-  // so that a browser only ever fetches the one picture it shows. A warm lamp shines on it
-  // from above, a little less on the dark wall. The pages of a book standing face out are
-  // cream, a darker cream in the dark.
+  // The cozy shelf (1.8.0): the painted wall behind the shelves, light or dark with the
+  // theme, so that a browser only ever fetches the one picture it shows. A veil of the page's
+  // colour keeps it quiet, and a warm lamp shines on it from above, a little less on the dark
+  // wall. The pages of a book standing face out are cream, a darker cream in the dark.
   out["--wall"] = `url("/shelf/wall-${dark ? "dark" : "light"}.webp")`;
-  out["--bay-glow"] = dark ? "0.08" : "0.1";
+  out["--wall-veil"] = `${Math.round(WALL_VEIL[dark ? "dark" : "light"] * 100)}%`;
+  out["--wall-glow"] = String(WALL_GLOW[dark ? "dark" : "light"]);
   out["--pages"] = dark ? "#cfc4ac" : "#efe6d2";
+  // The iron of the brackets under the boards, and its edge where the light catches it: a
+  // little lighter on the dark wall, where dark iron would be lost.
+  out["--iron"] = dark ? "#4a423c" : "#2c2724";
+  out["--iron-edge"] = dark ? "#8c8178" : "#6e655d";
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }

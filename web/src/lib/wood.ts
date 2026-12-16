@@ -1,7 +1,7 @@
-// The grain of the wood the bookcase is made of: thin streaks of varying darkness and width,
-// and now and then a small knot. It is drawn once, from fixed seeds, as two small pictures
-// that repeat: one along the front of a board, one up an upright. The same every time the
-// shelf is drawn, so nothing about the wood changes from one look to the next.
+// The grain of the wood the shelves are made of: thin streaks of varying darkness and width,
+// and now and then a small knot. It is drawn once, from a fixed seed, as a small picture that
+// repeats along the front of a board. The same every time the shelf is drawn, so nothing
+// about the wood changes from one look to the next.
 
 import { javaHash } from "./shelf.ts";
 
@@ -9,9 +9,6 @@ import { javaHash } from "./shelf.ts";
 export const BOARD_GRAIN_LENGTH = 900;
 /** How high the front of a board is, and so its grain. */
 export const BOARD_FRONT = 15;
-/** How wide an upright is, and how long one picture of its grain is. */
-export const POST_WIDTH = 8;
-export const POST_GRAIN_LENGTH = 360;
 
 const DARK = "#3a2210";
 const LIGHT = "#ffecd0";
@@ -88,25 +85,12 @@ export function boardGrainSvg(seed = 1807): string {
   return svg(period, BOARD_FRONT, lines + knot);
 }
 
-/** The grain up an upright: the same streaks, standing. An upright is too narrow for a knot. */
-export function postGrainSvg(seed = 2611): string {
-  const random = randomFrom(seed);
-  const period = POST_GRAIN_LENGTH;
-  const lines = streaks(random, 9, 3, [50, 200], [1, POST_WIDTH - 1], [0.35, 0.8], period)
-    .map((s) =>
-      wrapped(s, period, (y) => path(`M${n(s.across)} ${n(y)}Q${n(s.across + s.bend * 0.5)} ${n(y + s.length / 2)} ${n(s.across)} ${n(y + s.length)}`, s)),
-    )
-    .join("");
-  return svg(POST_WIDTH, period, lines);
-}
-
 /** A picture as a CSS url(). */
 export function cssUrlOf(svgText: string): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svgText)}")`;
 }
 
 export const BOARD_GRAIN = cssUrlOf(boardGrainSvg());
-export const POST_GRAIN = cssUrlOf(postGrainSvg());
 
 /**
  * Where along its grain a board starts, so that the boards of a bookcase are not all cut

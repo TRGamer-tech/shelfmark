@@ -178,7 +178,7 @@ export function TwinShelves({ lang, texts, labels }: Props) {
       <p className="twin-name">{name === "browser" ? texts.browser : texts.phone}</p>
       <div className="twin-frame paper" data-view={shown[name].view} data-sort={shown[name].sort}>
         <Scaled designWidth={designWidth}>
-          <div className="twin-screen">
+          <div className={shown[name].view === "LIST" ? "twin-screen" : "twin-screen on-wall"}>
             <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} />
           </div>
         </Scaled>

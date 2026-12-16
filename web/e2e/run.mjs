@@ -7,7 +7,7 @@
 //
 // See README.md for what has to be running (a PostgreSQL with the schema loaded).
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   CONFIRM_PORT,
   CONFIRM_SERVER,
@@ -169,6 +169,27 @@ async function newContext({ viewport = DESKTOP, locale = "en-GB", colorScheme = 
 }
 
 const shot = (page, name, options = {}) => page.screenshot({ path: `${SHOTS}${name}.png`, ...options });
+
+/** Where the painted wall of the shelf page stands, and whether it stays there while the page scrolls. */
+const wallPlace = (on) =>
+  on.evaluate(async () => {
+    const at = () => document.querySelector(".shelf-wall").getBoundingClientRect();
+    const before = at();
+    const scroller = document.scrollingElement;
+    scroller.scrollTop = 600;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const after = at();
+    const moved = scroller.scrollTop > 0;
+    scroller.scrollTop = 0;
+    return {
+      moved,
+      left: Math.round(before.left),
+      top: Math.round(before.top),
+      right: Math.round(before.right) === document.documentElement.clientWidth ? "the window" : Math.round(before.right),
+      bottom: Math.round(before.bottom) === Math.round(window.innerHeight - (getComputedStyle(document.querySelector(".bottombar")).display === "none" ? 0 : document.querySelector(".bottombar").getBoundingClientRect().height)) ? "the window" : Math.round(before.bottom),
+      still: before.top === after.top && before.left === after.left && before.height === after.height,
+    };
+  });
 
 /**
  * Makes a page note, frame by frame from before its first paint, whether the front page
@@ -1342,6 +1363,9 @@ async function main() {
         page.evaluate(() => [...new Set(performance.getEntriesByType("resource").map((e) => e.name).filter((name) => name.includes("/shelf/wall-")).map((name) => name.replace(/^.*\/shelf\//, "")))].sort().join(" "));
       await until(async () => (await walls()) !== "", "the wall is loaded");
       equal(await walls(), "wall-dark.webp", "only the dark wall in a dark theme");
+      // One wall behind all of the main area, right of the sidebar, standing still while the page scrolls.
+      const { moved, ...place } = await wallPlace(page);
+      equal(JSON.stringify(place), JSON.stringify({ left: 228, top: 0, right: "the window", bottom: "the window", still: true }), `the wall behind the shelf page (scrolled: ${moved})`);
 
       // A theme of one's own, from four colours.
       await page.goto(`${WEB}/settings`);
@@ -1375,6 +1399,42 @@ async function main() {
       await shot(page, "shelf-light");
       await until(async () => (await walls()) !== "", "the wall is loaded");
       equal(await walls(), "wall-light.webp", "only the light wall in a light theme");
+      // The darkest and the lightest point of each wall picture are the ones the labels and the
+      // outlines of away books are made readable on (WALL_EXTREMES in src/lib/theme.ts).
+      const probe = await page.context().newPage();
+      await probe.goto(`${WEB}/shelf/wall-light.webp`);
+      const measured = await probe.evaluate(async () => {
+        const out = {};
+        for (const name of ["light", "dark"]) {
+          const picture = new Image();
+          picture.src = `/shelf/wall-${name}.webp`;
+          await picture.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = picture.naturalWidth;
+          canvas.height = picture.naturalHeight;
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          context.drawImage(picture, 0, 0);
+          const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          const linear = (c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+          let low = [Infinity, null];
+          let high = [-Infinity, null];
+          for (let i = 0; i < data.length; i += 4) {
+            const l = 0.2126 * linear(data[i]) + 0.7152 * linear(data[i + 1]) + 0.0722 * linear(data[i + 2]);
+            if (l < low[0]) low = [l, [data[i], data[i + 1], data[i + 2]]];
+            if (l > high[0]) high = [l, [data[i], data[i + 1], data[i + 2]]];
+          }
+          out[name] = [low[1], high[1]];
+        }
+        return out;
+      });
+      await probe.close();
+      const written = readFileSync(new URL("../src/lib/theme.ts", import.meta.url), "utf8").match(/WALL_EXTREMES[^=]*=\s*(\{[\s\S]*?\n\});/)[1];
+      const extremes = JSON.parse(written.replace(/(light|dark):/g, '"$1":').replace(/,(\s*[\]}])/g, "$1"));
+      for (const name of ["light", "dark"]) {
+        // Decoders may differ by a step or two in a channel.
+        const near = measured[name].every((rgb, i) => rgb.every((c, k) => Math.abs(c - extremes[name][i][k]) <= 3));
+        assert(near, `the ${name} wall's darkest and lightest point: measured ${JSON.stringify(measured[name])}, written ${JSON.stringify(extremes[name])}`);
+      }
 
       // Reading speed, by keyboard.
       await page.goto(`${WEB}/settings`);
@@ -3114,6 +3174,8 @@ async function main() {
       await shot(phonePage, "shelf-mobile");
       await shot(phonePage, "shelf-mobile-full", { fullPage: true });
       deepAudit(await audit(phonePage), "shelf on a phone");
+      // The wall fills the screen above the bottom bar and stands still while the shelf scrolls over it.
+      equal(JSON.stringify(await wallPlace(phonePage)), JSON.stringify({ moved: true, left: 0, top: 0, right: "the window", bottom: "the window", still: true }), "the wall on a phone");
       // The spines are packed into rows that fit the narrow screen.
       const overflow = await phonePage.evaluate(() => Array.from(document.querySelectorAll(".shelf-row-spines")).filter((row) => row.scrollWidth > row.clientWidth + 1).length);
       equal(overflow, 0, "shelf rows wider than the screen");
@@ -5120,6 +5182,13 @@ async function main() {
             await page.getByTestId(view === "SPINES" ? "spine-shelf" : view === "COVERS" ? "cover-shelf" : "book-list").waitFor();
             const momo = view === "LIST" ? page.getByTestId("book-row").filter({ has: page.locator(".book-row-title", { hasText: exactly("Momo") }) }) : page.locator('.bookcase [aria-label="Momo, Lent to Vera"]');
             await awayIs(momo, true, `Momo in the ${view.toLowerCase()} of the ${theme} theme`);
+            // The spine and the covers view hang on the painted wall, with the words on it on labels; the list keeps the plain page.
+            const onWall = await page.evaluate(() => ({
+              walls: document.querySelectorAll(".shelf-wall").length,
+              labelled: Array.from(document.querySelectorAll(".shelf-page .plate")).every((label) => getComputedStyle(label).backgroundColor !== "rgba(0, 0, 0, 0)"),
+            }));
+            equal(onWall.walls, view === "LIST" ? 0 : 1, `the wall in the ${view.toLowerCase()} of the ${theme} theme`);
+            equal(onWall.labelled, view !== "LIST", `labels under the words in the ${view.toLowerCase()} of the ${theme} theme`);
             await page.waitForTimeout(500);
             await shot(page, `away-${view.toLowerCase()}-${theme}`);
           }
@@ -5680,8 +5749,8 @@ async function main() {
           inStep: bulbs.some((b, i) => i > 0 && b.parentElement === bulbs[i - 1].parentElement && getComputedStyle(b).animationDuration === getComputedStyle(bulbs[i - 1]).animationDuration && getComputedStyle(b).animationDelay === getComputedStyle(bulbs[i - 1]).animationDelay),
           snow: snow ? getComputedStyle(snow).display : null,
           falling: Array.from(document.querySelectorAll(".flake")).filter((f) => getComputedStyle(f).animationName.startsWith("snowfall")).length,
-          bays: document.querySelectorAll(".bay").length,
-          baySnow: document.querySelectorAll(".bay > .bay-snow").length,
+          walls: document.querySelectorAll(".shelf-wall").length,
+          snows: document.querySelectorAll(".snow").length,
           dust: document.querySelectorAll(".dust").length,
           hidden: Array.from(document.querySelectorAll(".fairy-lights, .snow")).every((e) => e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"),
           focusable: document.querySelectorAll(".fairy-lights a, .fairy-lights button, .fairy-lights [tabindex], .snow a, .snow button, .snow [tabindex]").length,
@@ -5697,7 +5766,7 @@ async function main() {
       });
 
     await test(
-      "in the festive season the boards have fairy lights that twinkle slowly and out of step, snow falls in front of the wall and behind the books, and some days have a greeting of their own",
+      "in the festive season the boards have fairy lights that twinkle slowly and out of step, snow falls over the wall and behind the shelves, and some days have a greeting of their own",
       async () => {
         await signUpByApi(noel);
         const books = ["Heidi", "Momo", "Krabat", "Emma", "Dune", "Babel", "The Hobbit", "Der Vorleser"].map((title, i) => ({ id: 400 + i, title, authors: "Somebody", pageCount: 200 + i * 40, status: i < 3 ? "READ" : i === 4 ? "READING" : "NONE", addedAt: 10 - i, updatedAt: 10 - i }));
@@ -5720,32 +5789,30 @@ async function main() {
         assert(now.quickest >= 2.6, `no bulb changes more than twice a second: the quickest twinkle takes ${now.quickest} s`);
         equal(now.inStep, false, "two bulbs side by side in step");
         equal(now.snow, "block", "the snow");
-        // In the spine view the snow falls in every bay of the bookcase, a few flakes in each.
-        assert(now.bays > 0 && now.baySnow === now.bays, `snow in every bay: ${now.baySnow} of ${now.bays}`);
-        assert(now.falling >= now.bays * 2, `flakes falling: ${now.falling} in ${now.bays} bays`);
+        // The snow falls over all of the wall, which stands still behind the page: 36 flakes on a wide screen.
+        equal(now.walls, 1, "the wall");
+        equal(now.snows, 1, "the snow");
+        assert(now.falling >= 30, `flakes falling: ${now.falling}`);
         equal(now.dust, 0, "dust in the season");
         equal(now.hidden, true, "lights and snow are hidden from screen readers and from the pointer");
         equal(now.focusable, 0, "something in the decoration that takes the focus");
         equal(now.onBooks, 0, "bulbs on a book");
-        // The snow falls in front of the painted wall (the bay's own background) and behind the
-        // books (drawn after it), between the uprights, from the board above to the board below.
-        const behind = await np.evaluate(() =>
-          Array.from(document.querySelectorAll(".bay-snow")).every((snow) => {
-            const bay = snow.parentElement.getBoundingClientRect();
-            const fall = snow.getBoundingClientRect();
-            const row = snow.nextElementSibling;
-            return (
-              row.classList.contains("shelf-row-spines") &&
-              getComputedStyle(snow).zIndex === "auto" &&
-              getComputedStyle(row).position === "relative" &&
-              fall.left >= bay.left + 8 &&
-              fall.right <= bay.right - 8 &&
-              fall.top >= bay.top &&
-              fall.bottom <= bay.bottom - 4
-            );
-          }),
-        );
-        assert(behind, "the snow falls in front of the wall, behind the books, between the uprights");
+        // The snow falls in front of the wall and behind the shelves: it is as large as the wall, stands
+        // still with it, comes after it and before the page's content, and nothing lifts it above anything.
+        const behind = await np.evaluate(() => {
+          const wall = document.querySelector(".shelf-wall");
+          const snow = document.querySelector(".snow-wall");
+          const shelves = document.querySelector(".bookcase");
+          const a = wall.getBoundingClientRect();
+          const b = snow.getBoundingClientRect();
+          return {
+            same: Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1,
+            fixed: getComputedStyle(snow).position === "fixed" && getComputedStyle(wall).position === "fixed",
+            order: !!(wall.compareDocumentPosition(snow) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(snow.compareDocumentPosition(shelves) & Node.DOCUMENT_POSITION_FOLLOWING),
+            lifted: [wall, snow].some((e) => getComputedStyle(e).zIndex !== "auto"),
+          };
+        });
+        equal(JSON.stringify(behind), JSON.stringify({ same: true, fixed: true, order: true, lifted: false }), "the snow in front of the wall and behind the shelves");
         // In the covers view the boards have their lights too.
         await np.getByTestId("view-menu").click();
         await np.getByTestId("view-COVERS").click();
@@ -5754,9 +5821,9 @@ async function main() {
         await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
         now = await season(np);
         assert(now.boards > 0 && now.lit === now.boards && now.onBooks === 0, `lights in the covers view: ${JSON.stringify(now)}`);
-        // The covers view has no bays: there the snow falls behind the shelves, as it always did.
-        equal(now.bays, 0, "bays in the covers view");
-        equal(await np.locator(".snow:not(.bay-snow)").count(), 1, "the snow behind the shelves of the covers view");
+        // The covers view has the same wall, and the same snow over it.
+        equal(now.walls, 1, "the wall of the covers view");
+        equal(await np.locator(".snow.snow-wall").count(), 1, "the snow on the wall of the covers view");
         await np.getByTestId("view-menu").click();
         await np.getByTestId("view-SPINES").click();
         await np.getByTestId("spine-shelf").waitFor();

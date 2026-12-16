@@ -75,8 +75,12 @@ html:not([data-visitor="in"]) .splash-home {
   --snow: 244, 247, 251;
   --snow-alpha: 0.65;
   --wall: url("/shelf/wall-dark.webp");
-  --bay-glow: 0.08;
+  --wall-veil: 35%;
+  --wall-glow: 0.08;
   --pages: #cfc4ac;
+  --plate-muted: #b5a89e;
+  --iron: #4a423c;
+  --iron-edge: #8c8178;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -125,8 +129,12 @@ html:not([data-visitor="in"]) .splash-home {
   --snow: 143, 163, 184;
   --snow-alpha: 0.5;
   --wall: url("/shelf/wall-light.webp");
-  --bay-glow: 0.1;
+  --wall-veil: 45%;
+  --wall-glow: 0.1;
   --pages: #efe6d2;
+  --plate-muted: #676563;
+  --iron: #2c2724;
+  --iron-edge: #6e655d;
 
   background: var(--bg);
   color: var(--text);
@@ -352,10 +360,38 @@ html:not([data-visitor="in"]) .splash-home {
 }
 
 .hero-shelf {
-  padding: 0 var(--gutter);
+  position: relative;
+  isolation: isolate;
+  /* Below the board, room for its brackets on the wall. */
+  padding: 0 var(--gutter) calc(12px * var(--shelf-scale));
   /* Room for one row of books before they are there, so that nothing below jumps. */
-  min-height: calc(208px * var(--shelf-scale));
+  min-height: calc(220px * var(--shelf-scale));
   --shelf-scale: 1.2;
+}
+
+/* The shelf hangs on the dark wall, which runs off both edges of the window: one picture as
+   wide as the room, behind the page's books (globals.css, "the cozy shelf"). Its tiles start
+   at the left edge of the window and keep their size; the lamp is over the middle and reaches
+   nine tenths of the window's width. Without scripts no shelf is drawn, and no wall either. */
+.hero-shelf::before {
+  --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: -100vw;
+  right: -100vw;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 90vw at 50% 0, rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0)),
+    linear-gradient(var(--veil), var(--veil)),
+    var(--wall) 100vw 0 / 320px auto repeat,
+    var(--bg);
+}
+
+html:not(.js) .hero-shelf::before {
+  display: none;
 }
 
 .scaled-inner {
@@ -364,20 +400,20 @@ html:not([data-visitor="in"]) .splash-home {
   transform-origin: 0 0;
 }
 
-/* The bay, its wall and its board run off both edges of the window, and its uprights stand
-   at the edges of the window: the bookcase is as wide as the room. The books keep to the
-   page. The shelf is drawn larger than life (Scaled), so the edges of the window lie a
-   gutter, shrunk by the same measure, beyond the books' room. */
-.hero-shelf .bay {
+/* The board, its top and its shadow run off both edges of the window: the shelf is as wide
+   as the room. The books keep to the page, and so do the brackets. */
+.hero-shelf .shelf-row {
   margin-inline: -100vw;
-  padding-inline: 100vw;
-  --post: calc(100vw - var(--gutter) / var(--shelf-scale));
-  --bay-more: calc(var(--gutter) / var(--shelf-scale));
+  padding-inline: calc(100vw + 16px);
 }
 
 .hero-shelf .board,
 .hero-shelf .board-shadow {
   margin-inline: -100vw;
+}
+
+.hero-shelf .board-wall {
+  --bracket-in: calc(100vw + 16px);
 }
 
 .hero-shelf .bookcase {
@@ -641,6 +677,29 @@ html:not(.js) .shelf-hint {
 .twin-screen {
   padding: 10px 0 20px;
   min-height: 250px;
+}
+
+/* In the spine and the covers view the screen of each frame is one painted wall, light as the
+   paper is, with its veil and its lamp, as the library has it. The names of the shelves are
+   on paper labels (globals.css). */
+.twin-screen.on-wall {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+
+.twin-screen.on-wall::before {
+  --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 90cqw at 50% 0, rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0)),
+    linear-gradient(var(--veil), var(--veil)),
+    var(--wall) 0 0 / 320px auto repeat,
+    var(--bg);
 }
 
 .twin-screen .book-row:hover {

@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +76,14 @@ import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
 import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
+import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.ShelfWall
+import ch.schmidtbit.shelfmark.ui.components.WallBoard
+import ch.schmidtbit.shelfmark.ui.components.accentInk
+import ch.schmidtbit.shelfmark.ui.components.paperLabel
+import ch.schmidtbit.shelfmark.ui.components.quietInk
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import ch.schmidtbit.shelfmark.R
@@ -178,20 +187,25 @@ fun LibraryScreen(
         // The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers.
         LivelyScope {
             val festive = LocalFestive.current != null
+            // The shelves of the spine and the covers view hang on the painted wall; the list keeps its page.
+            val onWall = state.settings.viewMode != ViewMode.LIST
             Box(Modifier.fillMaxSize().padding(padding)) {
-                LampLight(Modifier.matchParentSize())
+                // The wall has a lamp of its own above it; the page has the lamplight it always had.
+                if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
                 // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
                 if (festive) Snow(Modifier.matchParentSize())
-                Column(Modifier.fillMaxSize()) {
-                    if (state.settings.signedOutNotice && container.server.available) {
-                        SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
-                    }
-                    FilterRow(state, viewModel::setFilter)
-                    when {
-                        state.loading -> Unit
-                        state.all.isEmpty() -> EmptyLibrary(onAdd)
-                        state.visible.isEmpty() -> NothingMatches()
-                        else -> Shelves(state, onOpenBook, viewModel::setFilter)
+                CompositionLocalProvider(LocalOnWall provides onWall) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (state.settings.signedOutNotice && container.server.available) {
+                            SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
+                        }
+                        FilterRow(state, viewModel::setFilter)
+                        when {
+                            state.loading -> Unit
+                            state.all.isEmpty() -> EmptyLibrary(onAdd)
+                            state.visible.isEmpty() -> NothingMatches()
+                            else -> Shelves(state, onOpenBook, viewModel::setFilter)
+                        }
                     }
                 }
                 // In front of the books, where dust is. It is only drawn, so every tap goes through to the shelf.
@@ -303,6 +317,8 @@ private fun Chip(label: String, count: Int, selected: Boolean, onClick: () -> Un
         selected = selected,
         onClick = onClick,
         label = { Text("$label  $count", maxLines = 1) },
+        // On the wall a chip is filled, so that the picture does not show through behind its words.
+        colors = if (LocalOnWall.current) FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface) else FilterChipDefaults.filterChipColors(),
     )
 }
 
@@ -385,8 +401,8 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
             Text(
                 pluralStringResource(R.plurals.book_count, state.visible.size, state.visible.size),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                color = quietInk(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).paperLabel(),
             )
         }
     }
@@ -457,13 +473,16 @@ private fun Greeting(name: String, bookCount: Int) {
         FestiveGreeting.NEW_YEAR -> if (name.isBlank()) stringResource(R.string.greeting_new_year) else stringResource(R.string.greeting_new_year_name, name)
         null -> usualGreeting(hour, name)
     }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).testTag("greeting")) {
-        Text(text, style = MaterialTheme.typography.headlineSmall)
-        Text(
-            pluralStringResource(R.plurals.greeting_books, bookCount, bookCount),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).testTag("greeting")) {
+        // On the wall the greeting and what it says about the books are on one label.
+        Column(Modifier.paperLabel()) {
+            Text(text, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                pluralStringResource(R.plurals.greeting_books, bookCount, bookCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = quietInk(),
+            )
+        }
     }
 }
 
@@ -533,18 +552,21 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
             OrnamentView(OrnamentKind.MUG)
             OrnamentView(OrnamentKind.CAT)
         }
-        ShelfBoard()
+        // On the wall it is a shelf on its brackets, and the words below are on a label.
+        if (LocalOnWall.current) WallBoard(seed = 0) else ShelfBoard()
         Spacer(Modifier.height(20.dp))
-        Text(stringResource(R.string.library_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.library_empty_text),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onAdd) { Text(stringResource(R.string.library_empty_action)) }
+        Column(Modifier.paperLabel(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.library_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.library_empty_text),
+                style = MaterialTheme.typography.bodyLarge,
+                color = quietInk(),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = onAdd, colors = ButtonDefaults.textButtonColors(contentColor = accentInk())) { Text(stringResource(R.string.library_empty_action)) }
+        }
     }
 }
 
@@ -554,8 +576,9 @@ private fun NothingMatches() {
         Text(
             stringResource(R.string.library_nothing_matches),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = quietInk(),
             textAlign = TextAlign.Center,
+            modifier = Modifier.paperLabel(),
         )
     }
 }
