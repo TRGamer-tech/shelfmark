@@ -1,0 +1,173 @@
+{
+  "about": "Which material a spine has. h = title.hashCode() (Java's String.hashCode over UTF-16 code units, 32-bit). x = h xor (h ushr 16); x = x * 0x45d9f3b (32-bit wrap-around); x = x xor (x ushr 16); bucket = floorMod(x, 20). 0-7 cloth, 8-11 leather, 12-16 paperback, 17-19 jacket. The mixing keeps the material independent of the colour, which is abs(h) mod 12.",
+  "cases": [
+    {
+      "title": "Heidi",
+      "style": "paperback"
+    },
+    {
+      "title": "Momo",
+      "style": "cloth"
+    },
+    {
+      "title": "Krabat",
+      "style": "cloth"
+    },
+    {
+      "title": "Emma",
+      "style": "paperback"
+    },
+    {
+      "title": "Dune",
+      "style": "cloth"
+    },
+    {
+      "title": "Babel",
+      "style": "jacket"
+    },
+    {
+      "title": "The Hobbit",
+      "style": "paperback"
+    },
+    {
+      "title": "Der Vorleser",
+      "style": "leather"
+    },
+    {
+      "title": "Siddhartha",
+      "style": "cloth"
+    },
+    {
+      "title": "Homo faber",
+      "style": "leather"
+    },
+    {
+      "title": "Die unendliche Geschichte",
+      "style": "cloth"
+    },
+    {
+      "title": "Der Steppenwolf",
+      "style": "cloth"
+    },
+    {
+      "title": "Tschick",
+      "style": "leather"
+    },
+    {
+      "title": "Der Process",
+      "style": "cloth"
+    },
+    {
+      "title": "Faust",
+      "style": "cloth"
+    },
+    {
+      "title": "Die Verwandlung",
+      "style": "jacket"
+    },
+    {
+      "title": "Effi Briest",
+      "style": "leather"
+    },
+    {
+      "title": "Der Schimmelreiter",
+      "style": "leather"
+    },
+    {
+      "title": "Wilhelm Tell",
+      "style": "cloth"
+    },
+    {
+      "title": "Pride and Prejudice",
+      "style": "cloth"
+    },
+    {
+      "title": "Jane Eyre",
+      "style": "cloth"
+    },
+    {
+      "title": "Middlemarch",
+      "style": "jacket"
+    },
+    {
+      "title": "Moby-Dick",
+      "style": "paperback"
+    },
+    {
+      "title": "Frankenstein",
+      "style": "cloth"
+    },
+    {
+      "title": "Dracula",
+      "style": "paperback"
+    },
+    {
+      "title": "Ulysses",
+      "style": "cloth"
+    },
+    {
+      "title": "Les Misérables",
+      "style": "paperback"
+    },
+    {
+      "title": "Krieg und Frieden",
+      "style": "leather"
+    },
+    {
+      "title": "Anna Karenina",
+      "style": "paperback"
+    },
+    {
+      "title": "Die Blechtrommel",
+      "style": "leather"
+    },
+    {
+      "title": "Schöne neue Welt",
+      "style": "cloth"
+    },
+    {
+      "title": "Über Menschen",
+      "style": "cloth"
+    },
+    {
+      "title": "Der Zauberberg",
+      "style": "cloth"
+    },
+    {
+      "title": "Sofies Welt",
+      "style": "cloth"
+    },
+    {
+      "title": "Das Parfum",
+      "style": "cloth"
+    },
+    {
+      "title": "",
+      "style": "cloth"
+    },
+    {
+      "title": "A",
+      "style": "paperback"
+    },
+    {
+      "title": "Ünd",
+      "style": "cloth"
+    },
+    {
+      "title": "Mädchen für alles",
+      "style": "cloth"
+    },
+    {
+      "title": "Night 🌙 Train",
+      "style": "leather"
+    },
+    {
+      "title": "1984",
+      "style": "cloth"
+    },
+    {
+      "title": "Fahrenheit 451",
+      "style": "jacket"
+    }
+  ]
+}

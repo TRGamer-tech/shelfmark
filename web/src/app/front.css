@@ -74,6 +74,9 @@ html:not([data-visitor="in"]) .splash-home {
   --lamp: 232, 186, 74;
   --snow: 244, 247, 251;
   --snow-alpha: 0.65;
+  --wall: url("/shelf/wall-dark.webp");
+  --bay-glow: 0.08;
+  --pages: #cfc4ac;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -121,6 +124,9 @@ html:not([data-visitor="in"]) .splash-home {
   --lamp: 190, 140, 20;
   --snow: 143, 163, 184;
   --snow-alpha: 0.5;
+  --wall: url("/shelf/wall-light.webp");
+  --bay-glow: 0.1;
+  --pages: #efe6d2;
 
   background: var(--bg);
   color: var(--text);
@@ -358,11 +364,15 @@ html:not([data-visitor="in"]) .splash-home {
   transform-origin: 0 0;
 }
 
-/* The board, and the wall darkening above it, run off both edges of the window. The
-   books keep to the page. */
-.hero-shelf .shelf-row {
+/* The bay, its wall and its board run off both edges of the window, and its uprights stand
+   at the edges of the window: the bookcase is as wide as the room. The books keep to the
+   page. The shelf is drawn larger than life (Scaled), so the edges of the window lie a
+   gutter, shrunk by the same measure, beyond the books' room. */
+.hero-shelf .bay {
   margin-inline: -100vw;
-  padding-inline: calc(100vw + 16px);
+  padding-inline: 100vw;
+  --post: calc(100vw - var(--gutter) / var(--shelf-scale));
+  --bay-more: calc(var(--gutter) / var(--shelf-scale));
 }
 
 .hero-shelf .board,

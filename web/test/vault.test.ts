@@ -18,7 +18,7 @@ import {
 import { setFaceOut, setPrefs } from "../src/lib/mutations.ts";
 import { old, sample } from "./helpers.ts";
 
-const NAMES = ["vault.json", "library-everything.json", "library-owned-only.json", "loan.json", "away-cases.json", "festive-season.json"];
+const NAMES = ["vault.json", "library-everything.json", "library-owned-only.json", "loan.json", "away-cases.json", "festive-season.json", "spine-styles.json"];
 
 test("the copies of the contract samples are the samples", () => {
   // In the repository the samples live next to the server. The website keeps copies so

@@ -57,6 +57,10 @@ available in English and German.
   ones, also while it is still empty.
 - Book spines on wooden boards, covers, or a plain list. Books without a cover picture get a
   drawn cloth cover, so every book looks like a book.
+- Each row stands in a wooden bay papered with willow branches (fireflies in the dark themes),
+  with wood grain, lamplight and soft shadows. Spines come in cloth, leather, paperback and
+  dust jacket. The wall picture is painted by `tools/wallpaper/make_wall.py` from a fixed seed,
+  so anyone can paint it again or change it.
 - Between the spines, single books can stand face out, the way a bookshop shows a book it
   likes: turn one on its page or with a long press on the shelf, or let every book you are
   reading show its cover.

@@ -22,6 +22,78 @@ export function bookColor(seed: string): string {
   return BOOK_COLORS[Math.abs(javaHash(seed)) % BOOK_COLORS.length];
 }
 
+/** What a spine is made of ("The books" in the 1.8.0 design, supabase/samples/spine-styles.json). */
+export type SpineStyle = "cloth" | "leather" | "paperback" | "jacket";
+
+/**
+ * The material bucket of a title, 0 to 19, counted with the wrap-around of a Kotlin Int so
+ * that the app and the website give a book the same spine. The seed is the one that picks
+ * its colour (abs(hash) mod 12); the hash is mixed first, because 12 and 20 share a factor
+ * and without the mixing some colours would never come in some materials.
+ */
+export function spineBucket(title: string): number {
+  const h = javaHash(title);
+  let x = h ^ (h >>> 16);
+  x = Math.imul(x, 0x45d9f3b);
+  x = x ^ (x >>> 16);
+  return ((x % 20) + 20) % 20;
+}
+
+/** Cloth for about two in five books, leather for one in five, paperbacks for a quarter, the rest in jackets. */
+export function spineStyle(title: string): SpineStyle {
+  const bucket = spineBucket(title);
+  if (bucket < 8) return "cloth";
+  if (bucket < 12) return "leather";
+  if (bucket < 17) return "paperback";
+  return "jacket";
+}
+
+/** The warm gold of the title on a leather spine. */
+export const LEATHER_GOLD = "#D9B26A";
+
+/**
+ * Leather is a deeper finish than cloth: the colour of the book, this much darker. Without it
+ * a gold title would be harder to read than the light one it replaces on nearly every colour.
+ */
+export const LEATHER_DEPTH = 0.25;
+
+/** The contrast a gold title must reach, the usual rule for small text. Short of it the title keeps its light ink. */
+export const GOLD_CONTRAST = 4.5;
+
+/** How a spine looks: the colour it is bound in, the ink of its title and, on a jacket, the label the title is on. */
+export interface SpineLook {
+  color: string;
+  ink: string;
+  band?: string;
+}
+
+/**
+ * The look of a spine of colour [base] made of [style]. Leather is a shade deeper, with its
+ * title in gold where gold can be read well, else in light ink. A jacket has a light label
+ * behind its title, so the title on it is dark and far easier to read than on the bare spine.
+ */
+export function spineLookOf(base: string, style: SpineStyle): SpineLook {
+  if (style === "leather") {
+    const hide = darker(base, LEATHER_DEPTH);
+    return { color: hide, ink: contrastOf(LEATHER_GOLD, spineMiddle(hide)) >= GOLD_CONTRAST ? LEATHER_GOLD : inkOn(hide) };
+  }
+  if (style === "jacket") {
+    const band = lighter(base, 0.8);
+    return { color: base, ink: inkOn(band), band };
+  }
+  return { color: base, ink: inkOn(base) };
+}
+
+/** The lightest part of a spine's round shading: the middle, where the title is. */
+export function spineMiddle(color: string): string {
+  return lighter(color, 0.1);
+}
+
+/** The look of the spine of a book, from its title. */
+export function spineLook(title: string, style: SpineStyle = spineStyle(title)): SpineLook {
+  return spineLookOf(bookColor(title), style);
+}
+
 /** Width of a spine. Thick books get thick spines. */
 export function spineWidth(pageCount: number): number {
   if (pageCount <= 0) return 34;
@@ -186,19 +258,28 @@ export function lighter(hex: string, amount: number): string {
   return toHex(channels(hex).map((c) => c + (255 - c) * amount));
 }
 
-/** Ink for a cloth cover: dark on a light cloth, cream on a dark one. */
-export function inkOn(hex: string): string {
+function luminanceOf(hex: string): number {
   const linear = channels(hex).map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   });
-  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-  return luminance > 0.45 ? "#211D17" : "#F8F1E1";
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+/** The contrast of two colours, 1 to 21, as WCAG measures it. */
+export function contrastOf(a: string, b: string): number {
+  const [light, dark] = [luminanceOf(a), luminanceOf(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** Ink for a cloth cover: dark on a light cloth, cream on a dark one. */
+export function inkOn(hex: string): string {
+  return luminanceOf(hex) > 0.45 ? "#211D17" : "#F8F1E1";
 }
 
 /** Lighter in the middle, darker at the edges: a spine is rounded. */
-export function spineGradient(title: string): string {
-  const base = bookColor(title);
+export function spineGradient(title: string, style: SpineStyle = spineStyle(title)): string {
+  const base = spineLook(title, style).color;
   return `linear-gradient(90deg, ${darker(base, 0.28)}, ${lighter(base, 0.1)}, ${darker(base, 0.22)})`;
 }
 

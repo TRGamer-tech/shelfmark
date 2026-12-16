@@ -1337,6 +1337,11 @@ async function main() {
       await page.waitForTimeout(900);
       await shot(page, "shelf-dark");
       deepAudit(await audit(page), "shelf in the dark");
+      // The wall behind the books is the picture of the theme in use, and the other one is never fetched.
+      const walls = () =>
+        page.evaluate(() => [...new Set(performance.getEntriesByType("resource").map((e) => e.name).filter((name) => name.includes("/shelf/wall-")).map((name) => name.replace(/^.*\/shelf\//, "")))].sort().join(" "));
+      await until(async () => (await walls()) !== "", "the wall is loaded");
+      equal(await walls(), "wall-dark.webp", "only the dark wall in a dark theme");
 
       // A theme of one's own, from four colours.
       await page.goto(`${WEB}/settings`);
@@ -1368,6 +1373,8 @@ async function main() {
       await page.getByTestId("spine-shelf").waitFor();
       await page.waitForTimeout(900);
       await shot(page, "shelf-light");
+      await until(async () => (await walls()) !== "", "the wall is loaded");
+      equal(await walls(), "wall-light.webp", "only the light wall in a light theme");
 
       // Reading speed, by keyboard.
       await page.goto(`${WEB}/settings`);
@@ -5672,7 +5679,9 @@ async function main() {
           quickest: Math.min(...bulbs.map((b) => seconds(getComputedStyle(b).animationDuration))),
           inStep: bulbs.some((b, i) => i > 0 && b.parentElement === bulbs[i - 1].parentElement && getComputedStyle(b).animationDuration === getComputedStyle(bulbs[i - 1]).animationDuration && getComputedStyle(b).animationDelay === getComputedStyle(bulbs[i - 1]).animationDelay),
           snow: snow ? getComputedStyle(snow).display : null,
-          falling: Array.from(document.querySelectorAll(".flake")).filter((f) => getComputedStyle(f).animationName === "snowfall").length,
+          falling: Array.from(document.querySelectorAll(".flake")).filter((f) => getComputedStyle(f).animationName.startsWith("snowfall")).length,
+          bays: document.querySelectorAll(".bay").length,
+          baySnow: document.querySelectorAll(".bay > .bay-snow").length,
           dust: document.querySelectorAll(".dust").length,
           hidden: Array.from(document.querySelectorAll(".fairy-lights, .snow")).every((e) => e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"),
           focusable: document.querySelectorAll(".fairy-lights a, .fairy-lights button, .fairy-lights [tabindex], .snow a, .snow button, .snow [tabindex]").length,
@@ -5688,7 +5697,7 @@ async function main() {
       });
 
     await test(
-      "in the festive season the boards have fairy lights that twinkle slowly and out of step, snow falls behind the shelves, and some days have a greeting of their own",
+      "in the festive season the boards have fairy lights that twinkle slowly and out of step, snow falls in front of the wall and behind the books, and some days have a greeting of their own",
       async () => {
         await signUpByApi(noel);
         const books = ["Heidi", "Momo", "Krabat", "Emma", "Dune", "Babel", "The Hobbit", "Der Vorleser"].map((title, i) => ({ id: 400 + i, title, authors: "Somebody", pageCount: 200 + i * 40, status: i < 3 ? "READ" : i === 4 ? "READING" : "NONE", addedAt: 10 - i, updatedAt: 10 - i }));
@@ -5711,18 +5720,32 @@ async function main() {
         assert(now.quickest >= 2.6, `no bulb changes more than twice a second: the quickest twinkle takes ${now.quickest} s`);
         equal(now.inStep, false, "two bulbs side by side in step");
         equal(now.snow, "block", "the snow");
-        assert(now.falling >= 10, `flakes falling: ${now.falling}`);
+        // In the spine view the snow falls in every bay of the bookcase, a few flakes in each.
+        assert(now.bays > 0 && now.baySnow === now.bays, `snow in every bay: ${now.baySnow} of ${now.bays}`);
+        assert(now.falling >= now.bays * 2, `flakes falling: ${now.falling} in ${now.bays} bays`);
         equal(now.dust, 0, "dust in the season");
         equal(now.hidden, true, "lights and snow are hidden from screen readers and from the pointer");
         equal(now.focusable, 0, "something in the decoration that takes the focus");
         equal(now.onBooks, 0, "bulbs on a book");
-        // The snow falls behind the shelves: what comes later on the page is drawn over it.
-        const behind = await np.evaluate(() => {
-          const snow = document.querySelector(".snow");
-          const shelf = document.querySelector(".bookcase");
-          return Boolean(snow.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING) && getComputedStyle(snow).zIndex === "auto";
-        });
-        assert(behind, "the snow lies behind the shelves");
+        // The snow falls in front of the painted wall (the bay's own background) and behind the
+        // books (drawn after it), between the uprights, from the board above to the board below.
+        const behind = await np.evaluate(() =>
+          Array.from(document.querySelectorAll(".bay-snow")).every((snow) => {
+            const bay = snow.parentElement.getBoundingClientRect();
+            const fall = snow.getBoundingClientRect();
+            const row = snow.nextElementSibling;
+            return (
+              row.classList.contains("shelf-row-spines") &&
+              getComputedStyle(snow).zIndex === "auto" &&
+              getComputedStyle(row).position === "relative" &&
+              fall.left >= bay.left + 8 &&
+              fall.right <= bay.right - 8 &&
+              fall.top >= bay.top &&
+              fall.bottom <= bay.bottom - 4
+            );
+          }),
+        );
+        assert(behind, "the snow falls in front of the wall, behind the books, between the uprights");
         // In the covers view the boards have their lights too.
         await np.getByTestId("view-menu").click();
         await np.getByTestId("view-COVERS").click();
@@ -5731,6 +5754,9 @@ async function main() {
         await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
         now = await season(np);
         assert(now.boards > 0 && now.lit === now.boards && now.onBooks === 0, `lights in the covers view: ${JSON.stringify(now)}`);
+        // The covers view has no bays: there the snow falls behind the shelves, as it always did.
+        equal(now.bays, 0, "bays in the covers view");
+        equal(await np.locator(".snow:not(.bay-snow)").count(), 1, "the snow behind the shelves of the covers view");
         await np.getByTestId("view-menu").click();
         await np.getByTestId("view-SPINES").click();
         await np.getByTestId("spine-shelf").waitFor();

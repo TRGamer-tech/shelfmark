@@ -10,7 +10,8 @@ import { today } from "@/lib/dates";
 import { BULB_COLOURS, bulbsFor, isFestiveDay } from "@/lib/festive";
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import type { ShelfThing } from "@/lib/shelf";
-import { arrange, bookColor, faceOutSize, inkOn, leanOf, packRows, spineGradient, spineHeight, spineWidth, thingWidth } from "@/lib/shelf";
+import { arrange, faceOutSize, javaHash, leanOf, packRows, spineGradient, spineHeight, spineLook, spineStyle, spineWidth, thingWidth } from "@/lib/shelf";
+import { BOARD_GRAIN, POST_GRAIN, grainOffset } from "@/lib/wood";
 import { BookCover } from "./BookCover";
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
@@ -74,14 +75,15 @@ interface ShelfProps {
 }
 
 /**
- * Whether the boards of the shelves below carry fairy lights (lib/festive.ts). Whoever
- * draws a shelf decides it: the library from the reader's calendar day and their switch,
- * the front page from the day alone.
+ * Whether the boards of the shelves below carry fairy lights (lib/festive.ts), and whether
+ * snow falls in their bays. Whoever draws a shelf decides it: the library from the reader's
+ * calendar day and their switch, the front page from the day alone, and without snow.
  */
-const FestiveLights = createContext(false);
+const FestiveLights = createContext({ lights: false, snow: false });
 
-export function FestiveShelves({ lights, children }: { lights: boolean; children: ReactNode }) {
-  return <FestiveLights.Provider value={lights}>{children}</FestiveLights.Provider>;
+export function FestiveShelves({ lights, snow = false, children }: { lights: boolean; snow?: boolean; children: ReactNode }) {
+  const value = useMemo(() => ({ lights, snow: lights && snow }), [lights, snow]);
+  return <FestiveLights.Provider value={value}>{children}</FestiveLights.Provider>;
 }
 
 /**
@@ -157,15 +159,70 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, width];
 }
 
-export function ShelfBoard() {
-  const lights = useContext(FestiveLights);
+/**
+ * The board a row stands on. In a bay of the bookcase (the spine view) it is the front of
+ * a board whose top the bay shows (globals.css), with its own grain: [grainAt] is where
+ * along the grain this board was cut. A board with another bay right below it throws its
+ * shadow into that bay instead of onto the page.
+ */
+export function ShelfBoard({ bay = false, shadow = true, grainAt = 0 }: { bay?: boolean; shadow?: boolean; grainAt?: number }) {
+  const { lights } = useContext(FestiveLights);
   return (
     <>
-      <div className="board" aria-hidden="true">
+      <div className={bay ? "board board-bay" : "board"} style={bay ? ({ "--grain-at": `${-grainAt}px` } as React.CSSProperties) : undefined} aria-hidden="true">
         {lights ? <FairyLights /> : null}
       </div>
-      <div className="board-shadow" aria-hidden="true" />
+      {shadow ? <div className="board-shadow" aria-hidden="true" /> : null}
     </>
+  );
+}
+
+/**
+ * The page has 18 flakes over about 400 by 800 pixels: in a bay, as the app has it, one for
+ * every this many square pixels of wall, and they fall as slowly, 16 to 31 pixels a second.
+ */
+const WALL_AREA_PER_FLAKE = 17_000;
+/** How high the wall of a bay is, near enough: the tallest book with the room above it. */
+const BAY_WALL_HEIGHT = 190;
+
+/**
+ * Snow of the festive season in one bay: it falls in front of the painted wall and behind
+ * the books, from the board above to the board below. Each flake has its own place, size and
+ * pace, the same every time the bay is drawn.
+ */
+function BaySnow({ seed, width }: { seed: number; width: number }) {
+  const flakes = useMemo(() => {
+    const count = Math.min(12, Math.max(2, Math.round((width * BAY_WALL_HEIGHT) / WALL_AREA_PER_FLAKE)));
+    const part = (value: number) => ((value % 1) + 1) % 1;
+    return Array.from({ length: count }, (_, i) => ({
+      left: `${(((i + 0.5 + (part(seed * 9.7 + i * 0.37) - 0.5) * 0.8) / count) * 100).toFixed(2)}%`,
+      size: 3 + ((i + Math.floor(seed * 3)) % 3),
+      duration: `${(BAY_WALL_HEIGHT / (16 + part(seed * 5.3 + i * 0.71) * 15)).toFixed(2)}s`,
+      delay: `${(-part(seed * 11.7 + i * 0.43) * 12).toFixed(2)}s`,
+      opacity: 0.75 + (i % 4) * 0.08,
+    }));
+  }, [seed, width]);
+  return (
+    <div className="snow bay-snow" aria-hidden="true" data-testid="snow">
+      {flakes.map((flake, i) => (
+        <span key={i} className="flake" style={{ left: flake.left, width: flake.size, height: flake.size, "--t": flake.duration, "--d": flake.delay, "--o": flake.opacity } as React.CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One bay of the bookcase: the painted wall between two wooden uprights, where a row of
+ * the spine view stands (globals.css draws it). [under] is a bay right below another one:
+ * it reaches up to the board above and takes the shadow that board throws.
+ */
+function Bay({ width, under, snowSeed, className, children }: { width: number; under: boolean; snowSeed: number; className: string; children: ReactNode }) {
+  const { snow } = useContext(FestiveLights);
+  return (
+    <div className={`bay ${under ? "bay-under" : ""}`} style={{ "--bay": `${width}px` } as React.CSSProperties}>
+      {snow ? <BaySnow seed={snowSeed} width={width} /> : null}
+      <div className={className}>{children}</div>
+    </div>
   );
 }
 
@@ -200,7 +257,18 @@ function Heading({ section, decorate }: { section: ShelfSection; decorate: boole
   );
 }
 
-function EmptyShelf({ hint, sectionKey }: { hint: string; sectionKey: string }) {
+function EmptyShelf({ hint, sectionKey, bayWidth }: { hint: string; sectionKey: string; bayWidth?: number }) {
+  if (bayWidth !== undefined) {
+    // An empty bay of the bookcase: the words are on a slip on the wall, where they can be read.
+    return (
+      <>
+        <Bay width={bayWidth} under={false} snowSeed={0} className="shelf-row shelf-row-empty">
+          <p data-testid={`empty-shelf-${sectionKey}`}>{hint}</p>
+        </Bay>
+        <ShelfBoard bay grainAt={grainOffset(sectionKey, 0)} />
+      </>
+    );
+  }
   return (
     <>
       <div className="shelf-row shelf-row-empty" data-testid={`empty-shelf-${sectionKey}`}>
@@ -341,24 +409,33 @@ function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClic
   if (item.faceOut) return faceOutOf(item, order, onClick, onTurn);
   const width = spineWidth(item.pageCount);
   const height = spineHeight(item.title, item.format);
+  // What the book is bound in, from its title: cloth, leather, a paperback or a jacket.
+  const material = spineStyle(item.title);
+  const look = spineLook(item.title, material);
   const style: React.CSSProperties & Record<string, string | number> = {
     width,
     height,
-    color: inkOn(bookColor(item.title)),
+    color: look.ink,
     "--i": Math.min(order, 14),
   };
+  if (look.band) style["--band"] = look.band;
   if (lean) {
     // The last book of a shelf that is not full leans on its neighbour.
     style.marginLeft = lean.offset;
     style.rotate = `${-lean.angle}deg`;
   }
   return (
-    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`spine settle ${width >= 44 ? "spine-wide" : ""} ${item.pressed ? "spine-out" : ""} ${item.label ? "spine-marked" : ""}`} style={style} testId={lean ? "leaning" : "spine"}>
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`spine spine-${material} settle ${width >= 44 ? "spine-wide" : ""} ${item.pressed ? "spine-out" : ""} ${item.label ? "spine-marked" : ""}`} style={style} testId={lean ? "leaning" : "spine"}>
       {/* The book itself, apart from the place it stands in: of a book that is away the place keeps its outline and the book is see-through. */}
-      <span className="spine-body" style={{ background: spineGradient(item.title) }}>
-        <span className="spine-band" style={{ top: 9 }} />
-        <span className="spine-band spine-band-thin" style={{ top: 13 }} />
-        {item.label ? null : <span className="spine-band" style={{ bottom: 10 }} />}
+      <span className="spine-body" style={{ background: spineGradient(item.title, material) }}>
+        {/* Head and tail bands belong to a book bound in cloth. Leather has raised ribs instead, the others neither (globals.css). */}
+        {material === "cloth" ? (
+          <>
+            <span className="spine-band" style={{ top: 9 }} />
+            <span className="spine-band spine-band-thin" style={{ top: 13 }} />
+            {item.label ? null : <span className="spine-band" style={{ bottom: 10 }} />}
+          </>
+        ) : null}
         <span className="spine-title" aria-hidden="true">
           <span>{item.title}</span>
         </span>
@@ -405,24 +482,26 @@ function SpineSection({ section, onClick, onTurn, lively }: { section: ShelfSect
   // The board is as wide as the section, the books keep 16 pixels from either end.
   const available = width - 32;
   const rows = width > 0 ? packRows(things.map(thingWidth), available, 2) : [];
+  // Every bay has its own snow, from the shelf and the row, so that two bays never snow alike.
+  const snowSeed = (row: number) => (((Math.imul(javaHash(section.key), 31) + row * 7919) >>> 0) % 10007) / 10007;
   return (
     <div ref={ref}>
-      {things.length === 0 && section.emptyHint ? <EmptyShelf hint={section.emptyHint} sectionKey={section.key} /> : null}
+      {things.length === 0 && section.emptyHint ? <EmptyShelf hint={section.emptyHint} sectionKey={section.key} bayWidth={width} /> : null}
       {rows.map(([first, last], rowIndex) => {
         const row = things.slice(first, last + 1);
         const lean = leanOf(section.key, rowIndex, row, available);
         return (
           <div key={rowIndex}>
-            <div className="shelf-row shelf-row-spines">
+            <Bay width={width} under={rowIndex > 0} snowSeed={snowSeed(rowIndex)} className="shelf-row shelf-row-spines">
               {row.map((thing, position) =>
                 thing.type !== "deco" ? (
                   <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
                 ) : (
-                  <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />
+                  <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} standing className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />
                 ),
               )}
-            </div>
-            <ShelfBoard />
+            </Bay>
+            <ShelfBoard bay shadow={rowIndex === rows.length - 1} grainAt={grainOffset(section.key, rowIndex)} />
           </div>
         );
       })}
@@ -465,10 +544,13 @@ function sectionClass(section: ShelfSection, grouped: boolean): string {
   return `shelf-section ${grouped && section.items.length > 12 ? "shelf-section-wide" : ""}`;
 }
 
+/** The grain of the boards and uprights, drawn once (lib/wood.ts) and shared by every bay of a bookcase. */
+const WOOD = { "--board-grain": BOARD_GRAIN, "--post-grain": POST_GRAIN } as React.CSSProperties;
+
 /** Books standing spine out, the way they do on a real shelf. Needs no cover pictures at all. */
 export function SpineShelf({ sections, onClick, onTurn, grouped = false, lively = true }: ShelfProps) {
   return (
-    <div className={`bookcase ${grouped ? "bookcase-grouped" : ""}`} data-testid="spine-shelf">
+    <div className={`bookcase ${grouped ? "bookcase-grouped" : ""}`} style={WOOD} data-testid="spine-shelf">
       {sections.map((section) => (
         <section key={section.key} className={sectionClass(section, grouped)}>
           <Heading section={section} decorate />

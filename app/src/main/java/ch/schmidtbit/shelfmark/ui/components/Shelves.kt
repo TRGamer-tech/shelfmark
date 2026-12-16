@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,9 +37,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.style.TextAlign
@@ -185,6 +197,31 @@ private fun EmptyShelf(hint: String, sectionKey: String) {
     ShelfRow {
         Box(Modifier.fillMaxWidth().height(96.dp).testTag("emptyShelf_$sectionKey"), contentAlignment = Alignment.Center) {
             Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/**
+ * The same in the bookcase: an empty bay. The wall is a picture, so the words are on a slip
+ * pinned to it, in the colour of a card and as readable as on one. Like everything in front
+ * of the wall it throws a shadow, and it is narrow enough to leave the wall to be seen.
+ */
+@Composable
+private fun EmptyBay(hint: String, sectionKey: String, look: BookcaseLook) {
+    Bay(seed = sectionKey.hashCode(), look = look, under = false, last = true) {
+        Box(Modifier.fillMaxWidth().height(96.dp).testTag("emptyShelf_$sectionKey"), contentAlignment = Alignment.Center) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .widthIn(max = 280.dp)
+                    .drawBehind { castShadow(size.width, size.height, 8.dp.toPx(), standing = false) }
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
     }
 }
@@ -398,6 +435,7 @@ fun SpineShelf(
         return bookPress(onLongClick = { onTurn(item) }, onLongClickLabel = label) { onClick(item) }
             .semantics { customActions = listOf(CustomAccessibilityAction(label) { onTurn(item); true }) }
     }
+    val look = rememberBookcase()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val available = maxWidth.value - 32f
         val prepared = remember(sections, available) {
@@ -410,11 +448,11 @@ fun SpineShelf(
             if (header != null) item(key = "header") { header() }
             prepared.forEach { (section, things, rows) ->
                 if (section.title != null) item(key = "heading_${section.key}") { ShelfHeading(section, decorate = true) }
-                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key) }
+                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyBay(section.emptyHint, section.key, look) }
                 items(rows.size, key = { "${section.key}_row$it" }) { index ->
                     val row = rows[index]
                     val lean = remember(section.key, index, things, available) { leanOf(section.key, index, row.map { things[it] }, available) }
-                    ShelfRow(spacing = 2.dp) {
+                    Bay(seed = section.key.hashCode() * 31 + index, look = look, under = index > 0, last = index == rows.lastIndex) {
                         for (i in row) {
                             val place = Modifier.settleIn(index * 3 + (i - row.first))
                             when (val thing = things[i]) {
@@ -424,6 +462,7 @@ fun SpineShelf(
                                         Box(place.padding(start = lean.offset.dp)) {
                                             Spine(
                                                 thing.item,
+                                                look,
                                                 Modifier
                                                     .graphicsLayer {
                                                         rotationZ = -lean.angle
@@ -431,15 +470,16 @@ fun SpineShelf(
                                                     }
                                                     .press(thing.item)
                                                     .testTag("leaning"),
+                                                lean = lean.angle,
                                             )
                                         }
                                     } else {
-                                        Spine(thing.item, place.press(thing.item))
+                                        Spine(thing.item, look, place.press(thing.item))
                                     }
                                 is ShelfThing.Cover -> FaceOut(thing.item, place, Modifier.press(thing.item))
                                 is ShelfThing.Deco -> {
                                     val name = stringResource(thing.kind.labelRes())
-                                    OrnamentView(thing.kind, place.semantics { contentDescription = name })
+                                    OrnamentView(thing.kind, place.ornamentShadows(thing.kind).semantics { contentDescription = name })
                                 }
                             }
                         }
@@ -450,57 +490,145 @@ fun SpineShelf(
     }
 }
 
+/** The pages of a closed book, seen past its cover: cream on a light shelf, a little dimmer on a dark one. */
+private val PagesLight = Color(0xFFEFE6D2)
+private val PagesDark = Color(0xFFCFC4AC)
+
+/** How much of the pages shows along the right and the bottom of a book face out, in dp. */
+internal const val PAGE_BLOCK_DP = 3f
+
 /**
  * A book that shows its cover between the spines: its picture or the drawn cover, as tall as
- * its spine would be, with the ribbon of its list, and away when it is away. [press] is how it
- * is taken out and turned.
+ * its spine would be, with the ribbon of its list, and away when it is away. It is a closed
+ * book: its pages show along the right and the bottom, and it throws its shadow as the spines
+ * do. [press] is how it is taken out and turned.
  */
 @Composable
 private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier) {
-    Box(place.width(faceOutWidth(item.title, item.format).dp).testTag("faceOut_${item.key}")) {
-        BookCover(
-            title = item.title,
-            authors = item.authors,
-            model = item.cover,
-            modifier = Modifier
-                .fillMaxWidth()
+    val pages = if (LocalShelfColors.current.dark) PagesDark else PagesLight
+    val shape = coverShape()
+    Box(place.size(faceOutWidth(item.title, item.format).dp, spineHeight(item.title, item.format).dp).testTag("faceOut_${item.key}")) {
+        Box(
+            Modifier
+                .fillMaxSize()
                 .then(press)
+                .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
+                .drawBehind {
+                    castShadow(size.width, size.height, 3.dp.toPx())
+                    contactShadow(0f, size.width, size.height)
+                    pageBlock(pages)
+                }
+                .drawWithContent {
+                    drawContent()
+                    coverLight(shape)
+                }
                 .semantics {
                     contentDescription = item.title
                     item.away?.let { stateDescription = it }
                 },
-            away = item.away != null,
-        )
-        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
+        ) {
+            BookCover(
+                title = item.title,
+                authors = item.authors,
+                model = item.cover,
+                modifier = Modifier.padding(end = PAGE_BLOCK_DP.dp, bottom = PAGE_BLOCK_DP.dp).fillMaxSize(),
+                elevation = 0.dp,
+                ratio = null,
+            )
+        }
+        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = (8 + PAGE_BLOCK_DP).dp)) }
     }
 }
 
+/** The fine lines between the leaves of a page block: a dark brown, as the edges of paper are. */
+private val Leaves = Color(0xFF463219)
+
+/**
+ * The pages of a closed book face out: as large as the book, behind its cover and
+ * [PAGE_BLOCK_DP] further right and down, so that they show along the right and at the foot,
+ * rounded where the cover is. Two fine lines run along each, between the leaves.
+ */
+private fun DrawScope.pageBlock(pages: Color) {
+    val block = PAGE_BLOCK_DP.dp.toPx()
+    val w = size.width
+    val h = size.height
+    val round = CornerRadius(2.dp.toPx())
+    val outline = Path().apply { addRoundRect(RoundRect(block, block, w, h, topRightCornerRadius = round, bottomRightCornerRadius = round)) }
+    drawPath(outline, pages)
+    val thin = 0.5.dp.toPx()
+    clipPath(outline) {
+        // Two and a half and one and a quarter dp in from the edge, the outer one fainter.
+        listOf(2.5f to 0.30f, 1.25f to 0.22f).forEach { (from, alpha) ->
+            val colour = Leaves.copy(alpha = alpha)
+            drawRect(colour, Offset(w - from.dp.toPx(), block), Size(thin, h - block))
+            drawRect(colour, Offset(block, h - from.dp.toPx()), Size(w - block, thin))
+        }
+    }
+}
+
+/**
+ * The light on the cover of a book face out, which takes all but the last [PAGE_BLOCK_DP] at
+ * the right and the bottom: a faint gloss where the lamp catches its upper left, and the
+ * board of the cover a dp thicker at the spine, where it is hinged.
+ */
+private fun DrawScope.coverLight(shape: Shape) {
+    val block = PAGE_BLOCK_DP.dp.toPx()
+    val cover = Size(size.width - block, size.height - block)
+    clipPath(Path().apply { addOutline(shape.createOutline(cover, layoutDirection, this@coverLight)) }) {
+        // Across the cover at 45 degrees, from its upper left corner to its lower right one.
+        val half = (cover.width + cover.height) / 4f
+        val centre = Offset(cover.width / 2f, cover.height / 2f)
+        drawRect(
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.06f), 0.3f to Color.White.copy(alpha = 0.06f), 0.5f to Color.Transparent,
+                start = centre - Offset(half, half), end = centre + Offset(half, half),
+            ),
+            size = cover,
+        )
+        drawRect(Color.Black.copy(alpha = 0.30f), size = Size(1.dp.toPx(), cover.height))
+    }
+}
+
+/**
+ * A book standing spine out. Its material follows from its title (see [spineStyleOf]): cloth
+ * with a fine weave and bands at head and tail, leather with raised ribs and a gold title,
+ * a flat paperback with a glossy strip and a publisher's block, or a jacket with the title on a
+ * lighter label. Every spine is round, a little faded at the top where the sun reaches it, and
+ * throws its shadows. A book that leans by [lean] degrees stands on its corner.
+ */
 @Composable
-private fun Spine(item: ShelfItem, modifier: Modifier = Modifier) {
-    val base = remember(item.title) { bookColor(item.title) }
-    val ink = remember(base) { contentColorOn(base) }
+private fun Spine(item: ShelfItem, look: BookcaseLook, modifier: Modifier = Modifier, lean: Float = 0f) {
+    val style = remember(item.title) { spineStyleOf(item.title) }
+    val paint = remember(item.title, style) { spineLook(bookColor(item.title), style) }
     val width = spineWidth(item.pageCount).dp
     val height = spineHeight(item.title, item.format).dp
     val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
     Box(
         modifier
-            .awayLook(item.away != null, shape)
+            .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
             .width(width)
             .height(height)
+            .drawBehind {
+                castShadow(size.width, size.height, 3.dp.toPx())
+                if (lean == 0f) {
+                    contactShadow(0f, size.width, size.height)
+                } else {
+                    // Back into the board's own direction: the book leans, the board does not.
+                    rotate(lean, pivot = Offset(0f, size.height)) { footShadow(Offset(0f, size.height), size.width * 0.45f) }
+                }
+            }
             .clip(shape)
             // Lighter in the middle, darker at the edges: the spine is rounded.
-            .background(Brush.horizontalGradient(listOf(lerpDark(base, 0.28f), lerpLight(base, 0.10f), lerpDark(base, 0.22f))))
+            .background(Brush.horizontalGradient(listOf(lerpDark(paint.colour, 0.28f), spineMiddle(paint.colour), lerpDark(paint.colour, 0.22f))))
+            .drawBehind { material(style, paint, look.weave) }
             .semantics {
                 contentDescription = item.title
                 item.away?.let { stateDescription = it }
             },
     ) {
-        Box(Modifier.fillMaxWidth().padding(top = 9.dp).height(2.dp).background(ink.copy(alpha = 0.45f)))
-        Box(Modifier.fillMaxWidth().padding(top = 13.dp).height(1.dp).background(ink.copy(alpha = 0.30f)))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 10.dp).height(2.dp).background(ink.copy(alpha = 0.45f)))
         Text(
             text = item.title,
-            color = ink,
+            color = paint.ink,
             fontFamily = Serif,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
@@ -510,12 +638,69 @@ private fun Spine(item: ShelfItem, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(vertical = 20.dp)
-                .vertical(),
+                .vertical()
+                .then(paint.label?.let { Modifier.label(it) } ?: Modifier),
         )
         item.ribbon?.let {
             Box(Modifier.align(Alignment.TopCenter).size(width = 8.dp, height = 16.dp).clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)).background(it))
         }
     }
+}
+
+/**
+ * The label of a jacket behind its title, across the spine. Inside [vertical], so "height" is
+ * across the spine here and "width" along it.
+ */
+private fun Modifier.label(colour: Color): Modifier = this
+    .fillMaxHeight()
+    .padding(vertical = 3.dp)
+    .background(colour, RoundedCornerShape(2.dp))
+    .padding(horizontal = 6.dp)
+    .wrapContentHeight()
+
+/** What a spine is made of, drawn over its colour and under its title. */
+private fun DrawScope.material(style: SpineStyle, paint: SpineLook, weave: Brush) {
+    val w = size.width
+    val h = size.height
+    fun band(top: Float, height: Float, alpha: Float) = drawRect(paint.ink.copy(alpha = alpha), Offset(0f, top.dp.toPx()), Size(w, height.dp.toPx()))
+    when (style) {
+        SpineStyle.CLOTH -> {
+            drawRect(weave)
+            band(9f, 2f, 0.45f)
+            band(13f, 1f, 0.30f)
+            band(h.toDp().value - 12f, 2f, 0.45f)
+        }
+        SpineStyle.LEATHER -> {
+            // Raised ribs: the light catches their upper side, the lower one is in shade.
+            val one = 1.dp.toPx()
+            listOf(6.5.dp.toPx(), 12.5.dp.toPx(), h - 14.5.dp.toPx(), h - 8.5.dp.toPx()).forEach { y ->
+                drawRect(Color.White.copy(alpha = 0.26f), Offset(0f, y), Size(w, one))
+                drawRect(Color.Black.copy(alpha = 0.32f), Offset(0f, y + one), Size(w, one))
+            }
+        }
+        SpineStyle.PAPERBACK -> {
+            val left = 2.dp.toPx()
+            val strip = 4.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent), startX = left, endX = left + strip),
+                Offset(left, 0f),
+                Size(strip, h),
+            )
+            // Where the publisher's sign would be: a plain block, nothing on it.
+            val blockWidth = maxOf(w * 0.5f, 10.dp.toPx()).coerceAtMost(w - 6.dp.toPx())
+            val blockHeight = 9.dp.toPx()
+            drawRoundRect(
+                paint.ink.copy(alpha = 0.85f),
+                Offset((w - blockWidth) / 2f, h - 8.dp.toPx() - blockHeight),
+                Size(blockWidth, blockHeight),
+                CornerRadius(2.dp.toPx()),
+            )
+        }
+        SpineStyle.JACKET -> Unit
+    }
+    // The top of a spine fades in the sun: a little lighter over the top part.
+    val faded = h * 0.08f
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent), endY = faded), size = Size(w, faded))
 }
 
 /** Lays the content out rotated by 90 degrees so text runs down the spine. */

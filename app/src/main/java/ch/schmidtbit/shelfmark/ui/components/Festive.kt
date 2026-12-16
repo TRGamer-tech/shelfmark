@@ -10,20 +10,25 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import java.time.LocalDate
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // The festive season on the shelf (see "The festive season" in supabase/README.md): fairy
 // lights along the front edge of the boards and a little snow where the dust drifts the rest
 // of the year. It is decoration and nothing else: no screen reader hears it, nothing in it
 // can be tapped, and it stays off the books and their words. The lights hang from the front
-// of a board and the snow falls behind the shelf, never in front of what stands on it.
+// of a board and the snow falls behind the shelf, never in front of what stands on it: on
+// the page behind everything, and in the bookcase in front of its wall but behind its books.
 
 /**
  * The day, when the shelf is festive: in the season, and with the decoration switched on.
@@ -51,7 +56,8 @@ private const val BULB_STEP_DP = 25.3f
 fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
     val time = LocalShelfTime.current
-    Canvas(modifier.testTag("fairyLights")) {
+    // A layer of its own, so that a twinkle repaints the lights and not the board behind them.
+    Canvas(modifier.testTag("fairyLights").graphicsLayer()) {
         val t = if (motion) time() else 0f
         val span = SPAN_DP.dp.toPx()
         val sag = SAG_DP.dp.toPx()
@@ -109,23 +115,52 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
 fun Snow(modifier: Modifier = Modifier) {
     if (!LocalMotion.current) return
     val time = LocalShelfTime.current
-    // White is lost on a light wall: there the flakes are a cool grey that still reads as snow.
+    // White is lost on a light page: there the flakes are a cool grey that still reads as snow.
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val flake = if (light) Color(0xFF8FA3B8) else Color(0xFFF4F7FB)
     Canvas(modifier.testTag("snow")) {
-        val t = time()
-        repeat(FLAKES) { i ->
-            val seed = i * 0.618034f
-            val x0 = (seed * 7.13f) % 1f
-            val y0 = (seed * 3.71f) % 1f
-            // A whole screen in about half a minute to a minute: slow enough to be calm.
-            val fall = 0.018f + ((seed * 5.3f) % 1f) * 0.016f
-            val x = (x0 + 0.03f * sin(t * (0.35f + 0.1f * (i % 3)) + i * 1.7f)) * size.width
-            val y = (((y0 + t * fall) % 1f) + 1f) % 1f * size.height
-            val radius = (1.3f + (i % 4) * 0.4f).dp.toPx()
-            drawCircle(flake.copy(alpha = if (light) 0.5f else 0.65f), radius = radius, center = Offset(x, y))
-        }
+        // A whole screen in about half a minute to a minute: slow enough to be calm.
+        flakes(FLAKES, seed = 0, time(), light, fall = { 0.018f + it * 0.016f }, sway = 0.03f * size.width)
+    }
+}
+
+/**
+ * The snow in a bay of the bookcase: in front of its painted wall, behind its books. As much
+ * of it for the size of the wall as falls on the rest of the page, and as slowly. [seed] keeps
+ * the flakes of one bay from falling in step with those of the next.
+ */
+@Composable
+fun WallSnow(seed: Int, modifier: Modifier = Modifier) {
+    if (!LocalMotion.current) return
+    val time = LocalShelfTime.current
+    val light = !LocalShelfColors.current.dark
+    Canvas(modifier.testTag("snow")) {
+        val area = size.width * size.height / (density * density)
+        val count = (area / WALL_AREA_PER_FLAKE_DP).roundToInt().coerceIn(2, 12)
+        // The same pace as on the page, in dp a second: about 16 to 31.
+        flakes(count, seed, time(), light, fall = { (16f + it * 15f) * density / size.height }, sway = 12f * density)
+    }
+}
+
+/**
+ * Draws [count] flakes at [t] seconds. [fall] gives how much of the height a flake falls in a
+ * second, from a number between 0 and 1 that is its own; [sway] how far it drifts to the sides.
+ */
+private fun DrawScope.flakes(count: Int, seed: Int, t: Float, light: Boolean, fall: (Float) -> Float, sway: Float) {
+    val flake = if (light) Color(0xFF8FA3B8) else Color(0xFFF4F7FB)
+    val alpha = if (light) 0.5f else 0.65f
+    repeat(count) { i ->
+        val golden = (i + seed * 0.37f) * 0.618034f
+        val x0 = ((golden * 7.13f) % 1f + 1f) % 1f
+        val y0 = ((golden * 3.71f) % 1f + 1f) % 1f
+        val pace = ((golden * 5.3f) % 1f + 1f) % 1f
+        val x = x0 * size.width + sway * sin(t * (0.35f + 0.1f * (i % 3)) + i * 1.7f)
+        val y = (((y0 + t * fall(pace)) % 1f) + 1f) % 1f * size.height
+        val radius = (1.3f + (i % 4) * 0.4f).dp.toPx()
+        drawCircle(flake.copy(alpha = alpha), radius = radius, center = Offset(x, y))
     }
 }
 
 private const val FLAKES = 18
+
+/** On the page 18 flakes fall over about 400 by 800 dp: one for every this many square dp. */
+private const val WALL_AREA_PER_FLAKE_DP = 17_000f

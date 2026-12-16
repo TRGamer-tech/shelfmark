@@ -36,7 +36,7 @@ import coil3.compose.AsyncImage
 import kotlin.math.absoluteValue
 
 /** Cloth and leather tones for books that have no cover picture. */
-private val BookColors = listOf(
+internal val BookColors = listOf(
     Color(0xFF1F4D46), Color(0xFF7B2D26), Color(0xFF2F3E5C), Color(0xFF8A6529),
     Color(0xFF4A3B52), Color(0xFF3F5D3A), Color(0xFFA6522F), Color(0xFF22475E),
     Color(0xFF6B4226), Color(0xFF5C2A44), Color(0xFF39524F), Color(0xFF8C7A3B),
@@ -64,13 +64,15 @@ fun BookCover(
     tiny: Boolean = false,
     /** Drawn as a book that is away (see Away.kt). What a screen reader hears of it is the caller's to say. */
     away: Boolean = false,
+    /** Width to height of a cover. Null where the caller gives the cover its size. */
+    ratio: Float? = 2f / 3f,
 ) {
     val shape = coverShape(cornerRadius)
     Box(
         modifier
             .awayLook(away, shape)
-            .aspectRatio(2f / 3f)
-            .shadow(elevation, shape)
+            .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier)
+            .then(if (elevation > 0.dp) Modifier.shadow(elevation, shape) else Modifier)
             .clip(shape),
     ) {
         GeneratedCover(title, authors, Modifier.fillMaxSize(), tiny)

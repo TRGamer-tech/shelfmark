@@ -379,14 +379,88 @@ interface Props {
   lively?: boolean;
   /** Leave the name out where the ornament stands next to its name anyway. */
   decorative?: boolean;
+  /** It stands on a board of the bookcase, and has a soft shadow where it touches it. */
+  standing?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
 
-export function OrnamentView({ kind, scale = 1, lively = true, decorative = false, className, style }: Props) {
+/**
+ * Where an ornament touches the board, from its left to its right as parts of its width:
+ * the foot of a pot, the base of a lamp, the round of a pumpkin.
+ */
+const FOOT: Record<string, [number, number]> = {
+  PLANT: [0.28, 0.72],
+  CACTUS: [0.28, 0.72],
+  CANDLE: [0.06, 0.94],
+  MUG: [0.08, 0.74],
+  VASE: [0.3, 0.7],
+  LAMP: [0.22, 0.78],
+  GLOBE: [0.18, 0.82],
+  CLOCK: [0.14, 0.86],
+  TROPHY: [0.18, 0.82],
+  FRAME: [0.04, 0.96],
+  PUMPKIN: [0.16, 0.84],
+  BOOKEND: [0.1, 0.96],
+  CAT: [0.3, 0.9],
+  BOOKSTACK: [0.02, 0.98],
+};
+
+export function OrnamentView({ kind, scale = 1, lively = true, decorative = false, standing = false, className, style }: Props) {
   const { t } = useI18n();
   const id = useId();
   const [w, h] = ornamentSize(kind);
+  const drawing = drawingOf(kind, w, h, id, lively);
+  const label = decorative || drawing === null ? undefined : t(ornamentLabelKey(kind));
+  const foot = FOOT[String(kind)];
+  return (
+    <svg
+      className={`ornament ${className ?? ""}`}
+      style={style}
+      width={w * scale}
+      height={h * scale}
+      viewBox={`0 0 ${w} ${h}`}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      data-ornament={kind}
+    >
+      {standing && foot ? (
+        <>
+          <defs>
+            <radialGradient id={`${id}-foot`}>
+              <stop offset="0" stopColor="#000000" stopOpacity="0.25" />
+              <stop offset="1" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {/* Where it touches the board, under its own picture, which hides the upper half: an svg on a shelf lets it show (globals.css). */}
+          <ellipse className="ornament-foot" cx={(w * (foot[0] + foot[1])) / 2} cy={h + 1} rx={(w * (foot[1] - foot[0])) / 2 + 2} ry={2.5} fill={`url(#${id}-foot)`} />
+        </>
+      ) : null}
+      {drawing}
+      {drawing !== null ? (
+        <>
+          {/* The light of the shelf falls from the upper left: brighter there, darker to the lower right, on the ornament and nowhere else. */}
+          <defs>
+            <linearGradient id={`${id}-light`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.2" />
+              <stop offset="0.45" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="0.55" stopColor="#000000" stopOpacity="0" />
+              <stop offset="1" stopColor="#000000" stopOpacity="0.2" />
+            </linearGradient>
+            <mask id={`${id}-shape`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h} style={{ maskType: "alpha" }}>
+              {drawingOf(kind, w, h, `${id}-m`, lively)}
+            </mask>
+          </defs>
+          <rect className="ornament-light" width={w} height={h} fill={`url(#${id}-light)`} mask={`url(#${id}-shape)`} />
+        </>
+      ) : null}
+    </svg>
+  );
+}
+
+/** The drawing of an ornament, or null for one a newer app knows and this website does not. */
+function drawingOf(kind: OrnamentKind | string, w: number, h: number, id: string, lively: boolean): ReactNode {
   let drawing: ReactNode;
   switch (kind) {
     case "PLANT":
@@ -435,20 +509,5 @@ export function OrnamentView({ kind, scale = 1, lively = true, decorative = fals
       // An ornament a newer app knows and this website does not. It keeps its place.
       drawing = null;
   }
-  const label = decorative || drawing === null ? undefined : t(ornamentLabelKey(kind));
-  return (
-    <svg
-      className={`ornament ${className ?? ""}`}
-      style={style}
-      width={w * scale}
-      height={h * scale}
-      viewBox={`0 0 ${w} ${h}`}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      data-ornament={kind}
-    >
-      {drawing}
-    </svg>
-  );
+  return drawing;
 }

@@ -116,9 +116,13 @@ fun schemeOf(p: ThemePreset): ColorScheme {
     )
 }
 
-/** Colours that Material has no slot for: the wooden shelf, stars and chillies. */
+/**
+ * Colours that Material has no slot for: the wooden shelf, stars and chillies. [dark] says
+ * which of the two painted walls the shelf has behind its books.
+ */
 @Immutable
 data class ShelfColors(
+    val dark: Boolean,
     val woodLight: Color,
     val wood: Color,
     val woodDark: Color,
@@ -130,6 +134,7 @@ data class ShelfColors(
 
 private fun shelfColorsOf(p: ThemePreset): ShelfColors = if (p.dark) {
     ShelfColors(
+        dark = true,
         woodLight = Color(0xFFB98862),
         wood = Color(0xFF9A6A48),
         woodDark = Color(0xFF6B4630),
@@ -140,6 +145,7 @@ private fun shelfColorsOf(p: ThemePreset): ShelfColors = if (p.dark) {
     )
 } else {
     ShelfColors(
+        dark = false,
         woodLight = Color(0xFFD9B48A),
         wood = Color(0xFFBF9264),
         woodDark = Color(0xFF94683F),

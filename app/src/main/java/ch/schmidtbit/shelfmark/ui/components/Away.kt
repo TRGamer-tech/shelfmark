@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -86,12 +88,30 @@ private fun Modifier.standsBack(amount: () -> Float): Modifier = graphicsLayer {
 /**
  * Draws a spine or a cover as away when [away] is set, and as usual otherwise. Only the
  * look: what a screen reader hears is up to the place that knows whether the words are
- * shown next to the book.
+ * shown next to the book. In front of a picture, the painted wall of the bookcase, [backing]
+ * is the colour of the page: the dashes lie on a soft strip of it, so that they can be seen
+ * on the leaves as well as between them.
  */
 @Composable
-fun Modifier.awayLook(away: Boolean, shape: Shape): Modifier {
+fun Modifier.awayLook(away: Boolean, shape: Shape, backing: Color = Color.Unspecified): Modifier {
     val amount = awayAmount(away)
     return this
+        .then(if (backing.isSpecified) Modifier.underTheDashes({ amount.value }, shape, backing) else Modifier)
         .dashedOutline({ amount.value }, shape, awayLine())
         .standsBack { amount.value }
+}
+
+/** How much of the page's colour lies under the dashes on the wall, and how wide that strip is. */
+internal const val AWAY_BACKING = 0.80f
+internal const val AWAY_BACKING_DP = 2f
+
+/** The strip under the dashes: along the inside of the edge, as wide as [AWAY_BACKING_DP]. */
+private fun Modifier.underTheDashes(amount: () -> Float, shape: Shape, colour: Color): Modifier = drawBehind {
+    val strength = amount()
+    if (strength > 0f) {
+        val width = AWAY_BACKING_DP.dp.toPx()
+        inset(width / 2) {
+            drawOutline(shape.createOutline(size, layoutDirection, this), color = colour.copy(alpha = AWAY_BACKING * strength), style = Stroke(width))
+        }
+    }
 }

@@ -1,5 +1,5 @@
 {
-  "about": "Which material a spine has. bucket = floorMod(title.hashCode() * 31 + 7, 20) with 32-bit wrap-around, title.hashCode() being Java's String.hashCode over UTF-16 code units. 0-7 cloth, 8-11 leather, 12-16 paperback, 17-19 jacket.",
+  "about": "Which material a spine has. h = title.hashCode() (Java's String.hashCode over UTF-16 code units, 32-bit). x = h xor (h ushr 16); x = x * 0x45d9f3b (32-bit wrap-around); x = x xor (x ushr 16); bucket = floorMod(x, 20). 0-7 cloth, 8-11 leather, 12-16 paperback, 17-19 jacket. The mixing keeps the material independent of the colour, which is abs(h) mod 12.",
   "cases": [
     {
       "title": "Heidi",
@@ -7,15 +7,15 @@
     },
     {
       "title": "Momo",
-      "style": "paperback"
+      "style": "cloth"
     },
     {
       "title": "Krabat",
-      "style": "leather"
+      "style": "cloth"
     },
     {
       "title": "Emma",
-      "style": "leather"
+      "style": "paperback"
     },
     {
       "title": "Dune",
@@ -27,11 +27,11 @@
     },
     {
       "title": "The Hobbit",
-      "style": "cloth"
+      "style": "paperback"
     },
     {
       "title": "Der Vorleser",
-      "style": "cloth"
+      "style": "leather"
     },
     {
       "title": "Siddhartha",
@@ -43,7 +43,7 @@
     },
     {
       "title": "Die unendliche Geschichte",
-      "style": "leather"
+      "style": "cloth"
     },
     {
       "title": "Der Steppenwolf",
@@ -51,31 +51,31 @@
     },
     {
       "title": "Tschick",
-      "style": "cloth"
+      "style": "leather"
     },
     {
       "title": "Der Process",
-      "style": "leather"
+      "style": "cloth"
     },
     {
       "title": "Faust",
-      "style": "paperback"
+      "style": "cloth"
     },
     {
       "title": "Die Verwandlung",
-      "style": "leather"
-    },
-    {
-      "title": "Effi Briest",
-      "style": "paperback"
-    },
-    {
-      "title": "Der Schimmelreiter",
       "style": "jacket"
     },
     {
+      "title": "Effi Briest",
+      "style": "leather"
+    },
+    {
+      "title": "Der Schimmelreiter",
+      "style": "leather"
+    },
+    {
       "title": "Wilhelm Tell",
-      "style": "paperback"
+      "style": "cloth"
     },
     {
       "title": "Pride and Prejudice",
@@ -95,43 +95,43 @@
     },
     {
       "title": "Frankenstein",
-      "style": "paperback"
-    },
-    {
-      "title": "Dracula",
-      "style": "jacket"
-    },
-    {
-      "title": "Ulysses",
-      "style": "jacket"
-    },
-    {
-      "title": "Les Misérables",
-      "style": "leather"
-    },
-    {
-      "title": "Krieg und Frieden",
-      "style": "jacket"
-    },
-    {
-      "title": "Anna Karenina",
-      "style": "leather"
-    },
-    {
-      "title": "Die Blechtrommel",
       "style": "cloth"
     },
     {
+      "title": "Dracula",
+      "style": "paperback"
+    },
+    {
+      "title": "Ulysses",
+      "style": "cloth"
+    },
+    {
+      "title": "Les Misérables",
+      "style": "paperback"
+    },
+    {
+      "title": "Krieg und Frieden",
+      "style": "leather"
+    },
+    {
+      "title": "Anna Karenina",
+      "style": "paperback"
+    },
+    {
+      "title": "Die Blechtrommel",
+      "style": "leather"
+    },
+    {
       "title": "Schöne neue Welt",
-      "style": "jacket"
+      "style": "cloth"
     },
     {
       "title": "Über Menschen",
-      "style": "jacket"
+      "style": "cloth"
     },
     {
       "title": "Der Zauberberg",
-      "style": "jacket"
+      "style": "cloth"
     },
     {
       "title": "Sofies Welt",
@@ -147,27 +147,27 @@
     },
     {
       "title": "A",
-      "style": "cloth"
-    },
-    {
-      "title": "Ünd",
-      "style": "jacket"
-    },
-    {
-      "title": "Mädchen für alles",
       "style": "paperback"
     },
     {
-      "title": "Night 🌙 Train",
+      "title": "Ünd",
       "style": "cloth"
     },
     {
-      "title": "1984",
+      "title": "Mädchen für alles",
+      "style": "cloth"
+    },
+    {
+      "title": "Night 🌙 Train",
       "style": "leather"
     },
     {
+      "title": "1984",
+      "style": "cloth"
+    },
+    {
       "title": "Fahrenheit 451",
-      "style": "leather"
+      "style": "jacket"
     }
   ]
 }

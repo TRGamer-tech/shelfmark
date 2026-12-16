@@ -213,6 +213,13 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   // on a light one, where white is lost, a cool grey that still reads as snow.
   out["--snow"] = dark ? "244, 247, 251" : "143, 163, 184";
   out["--snow-alpha"] = dark ? "0.65" : "0.5";
+  // The cozy shelf (1.8.0): the painted wall behind the books, light or dark with the theme,
+  // so that a browser only ever fetches the one picture it shows. A warm lamp shines on it
+  // from above, a little less on the dark wall. The pages of a book standing face out are
+  // cream, a darker cream in the dark.
+  out["--wall"] = `url("/shelf/wall-${dark ? "dark" : "light"}.webp")`;
+  out["--bay-glow"] = dark ? "0.08" : "0.1";
+  out["--pages"] = dark ? "#cfc4ac" : "#efe6d2";
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }

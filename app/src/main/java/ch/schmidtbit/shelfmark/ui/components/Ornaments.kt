@@ -7,7 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.graphics.Color
@@ -71,33 +76,72 @@ fun OrnamentKind.labelRes(): Int = when (this) {
 /**
  * Draws an ornament. Some of them are alive when movement is switched on: the candle
  * flickers, the tea steams, leaves stir, the cat breathes, and the clock tells the time.
+ * The light falls on it from the upper left, as on the books.
  */
 @Composable
 fun OrnamentView(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float = 1f) {
     val (width, height) = ornamentSize(kind)
     val motion = LocalMotion.current
     val time = LocalShelfTime.current
-    Canvas(modifier.size((width * scale).dp, (height * scale).dp)) {
+    // A layer of its own: a moving ornament repaints itself, not the bookcase it stands in.
+    Canvas(modifier.graphicsLayer().size((width * scale).dp, (height * scale).dp)) {
         // Read here, while drawing: a moving ornament repaints itself and nothing around it.
         val t = if (motion) time() else 0f
+        // What gives light, or rises from it, is not lit itself.
         when (kind) {
-            OrnamentKind.PLANT -> plant(t)
-            OrnamentKind.CACTUS -> cactus()
-            OrnamentKind.CANDLE -> candle(t, motion)
-            OrnamentKind.MUG -> mug(t, motion)
-            OrnamentKind.VASE -> vase()
-            OrnamentKind.LAMP -> lamp(t)
-            OrnamentKind.GLOBE -> globe()
-            OrnamentKind.CLOCK -> clock(motion)
-            OrnamentKind.TROPHY -> trophy()
-            OrnamentKind.FRAME -> frame()
-            OrnamentKind.PUMPKIN -> pumpkin()
-            OrnamentKind.BOOKEND -> bookend()
-            OrnamentKind.CAT -> cat(t)
-            OrnamentKind.BOOKSTACK -> bookstack()
+            OrnamentKind.CANDLE -> candleGlow(t, motion)
+            OrnamentKind.MUG -> steam(t, motion)
+            OrnamentKind.LAMP -> lampGlow(t)
+            else -> Unit
         }
+        lit { ornament(kind, t, motion) }
     }
 }
+
+/** The body of an ornament, without the light it gives or the steam it makes. */
+internal fun DrawScope.ornament(kind: OrnamentKind, t: Float, motion: Boolean) {
+    when (kind) {
+        OrnamentKind.PLANT -> plant(t)
+        OrnamentKind.CACTUS -> cactus()
+        OrnamentKind.CANDLE -> candle(t, motion)
+        OrnamentKind.MUG -> mug()
+        OrnamentKind.VASE -> vase()
+        OrnamentKind.LAMP -> lamp()
+        OrnamentKind.GLOBE -> globe()
+        OrnamentKind.CLOCK -> clock(motion)
+        OrnamentKind.TROPHY -> trophy()
+        OrnamentKind.FRAME -> frame()
+        OrnamentKind.PUMPKIN -> pumpkin()
+        OrnamentKind.BOOKEND -> bookend()
+        OrnamentKind.CAT -> cat(t)
+        OrnamentKind.BOOKSTACK -> bookstack()
+    }
+}
+
+/**
+ * The light of the lamp on what [body] draws: a soft highlight at its upper left and a little
+ * shade at its lower right. It falls only on the ornament itself, not on the wall around it.
+ */
+private fun DrawScope.lit(body: DrawScope.() -> Unit) {
+    val reach = 2.dp.toPx()
+    drawIntoCanvas { it.saveLayer(Rect(-reach, -reach, size.width + reach, size.height + reach), Paint()) }
+    body()
+    drawRect(
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = ORNAMENT_LIGHT),
+            0.5f to Color.Transparent,
+            1f to Color.Black.copy(alpha = ORNAMENT_SHADE),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height),
+        ),
+        blendMode = BlendMode.SrcAtop,
+    )
+    drawIntoCanvas { it.restore() }
+}
+
+/** How much lighter an ornament is at its upper left, and how much darker at its lower right. */
+internal const val ORNAMENT_LIGHT = 0.18f
+internal const val ORNAMENT_SHADE = 0.18f
 
 private fun DrawScope.pot(top: Float) {
     val w = size.width
@@ -138,20 +182,27 @@ private fun DrawScope.cactus() {
     pot(h * 0.68f)
 }
 
+/** Two waves that never quite line up make a flame that does not repeat itself. */
+private fun candleFlicker(t: Float, lit: Boolean): Float = if (lit) 0.5f * sin(t * 9.1f) + 0.5f * sin(t * 13.7f + 1.3f) else 0f
+
+private fun DrawScope.candleGlow(t: Float, lit: Boolean) {
+    if (!lit) return
+    val w = size.width
+    val h = size.height
+    val flicker = candleFlicker(t, lit)
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x55FFC766), Color.Transparent), center = Offset(w / 2, h * 0.12f), radius = w * (1.5f + 0.12f * flicker)),
+        radius = w * (1.5f + 0.12f * flicker),
+        center = Offset(w / 2, h * 0.12f),
+    )
+}
+
 private fun DrawScope.candle(t: Float = 0f, lit: Boolean = false) {
     val w = size.width
     val h = size.height
-    // Two waves that never quite line up make a flame that does not repeat itself.
-    val flicker = if (lit) 0.5f * sin(t * 9.1f) + 0.5f * sin(t * 13.7f + 1.3f) else 0f
+    val flicker = candleFlicker(t, lit)
     val lean = w * 0.05f * flicker
     val stretch = 1f + 0.10f * flicker
-    if (lit) {
-        drawCircle(
-            Brush.radialGradient(listOf(Color(0x55FFC766), Color.Transparent), center = Offset(w / 2, h * 0.12f), radius = w * (1.5f + 0.12f * flicker)),
-            radius = w * (1.5f + 0.12f * flicker),
-            center = Offset(w / 2, h * 0.12f),
-        )
-    }
     val flameHeight = h * 0.24f * stretch
     drawOval(Color(0xFFF2A33A), Offset(w * 0.28f + lean, h * 0.24f - flameHeight), Size(w * 0.44f, flameHeight))
     drawOval(Color(0xFFFFE08A), Offset(w * 0.38f + lean * 0.6f, h * 0.23f - h * 0.15f * stretch), Size(w * 0.24f, h * 0.15f * stretch))
@@ -160,22 +211,26 @@ private fun DrawScope.candle(t: Float = 0f, lit: Boolean = false) {
     drawRect(GoldDark, Offset(w * 0.06f, h * 0.93f), Size(w * 0.88f, h * 0.07f))
 }
 
-private fun DrawScope.mug(t: Float = 0f, steaming: Boolean = false) {
+private fun DrawScope.steam(t: Float, steaming: Boolean) {
+    if (!steaming) return
     val w = size.width
     val h = size.height
-    if (steaming) {
-        // Three wisps that rise, sway and thin out, one after the other.
-        repeat(3) { i ->
-            val phase = ((t * 0.28f + i / 3f) % 1f)
-            val rise = h * (0.05f - 0.75f * phase)
-            val x = w * (0.26f + 0.14f * i) + w * 0.05f * sin(t * 1.3f + i * 2f + phase * 4f)
-            val wisp = Path().apply {
-                moveTo(x, rise)
-                quadraticTo(x + w * 0.07f, rise - h * 0.12f, x, rise - h * 0.24f)
-            }
-            drawPath(wisp, Color.White.copy(alpha = 0.42f * (1f - phase) * phase * 4f), style = Stroke(w * 0.045f, cap = StrokeCap.Round))
+    // Three wisps that rise, sway and thin out, one after the other.
+    repeat(3) { i ->
+        val phase = ((t * 0.28f + i / 3f) % 1f)
+        val rise = h * (0.05f - 0.75f * phase)
+        val x = w * (0.26f + 0.14f * i) + w * 0.05f * sin(t * 1.3f + i * 2f + phase * 4f)
+        val wisp = Path().apply {
+            moveTo(x, rise)
+            quadraticTo(x + w * 0.07f, rise - h * 0.12f, x, rise - h * 0.24f)
         }
+        drawPath(wisp, Color.White.copy(alpha = 0.42f * (1f - phase) * phase * 4f), style = Stroke(w * 0.045f, cap = StrokeCap.Round))
     }
+}
+
+private fun DrawScope.mug() {
+    val w = size.width
+    val h = size.height
     drawArc(Color(0xFF9FB8C8), -90f, 180f, false, Offset(w * 0.56f, h * 0.24f), Size(w * 0.36f, h * 0.46f), style = Stroke(w * 0.09f))
     drawRoundRect(Color(0xFFC9DCE6), Offset(w * 0.08f, h * 0.10f), Size(w * 0.66f, h * 0.90f), CornerRadius(w * 0.1f))
     drawRect(Color(0xFF9FB8C8), Offset(w * 0.08f, h * 0.34f), Size(w * 0.66f, h * 0.12f))
@@ -202,7 +257,7 @@ private fun DrawScope.vase() {
     drawRect(Color.White.copy(alpha = 0.35f), Offset(w * 0.20f, h * 0.72f), Size(w * 0.60f, h * 0.05f))
 }
 
-private fun DrawScope.lamp(t: Float = 0f) {
+private fun DrawScope.lampGlow(t: Float) {
     val w = size.width
     val h = size.height
     // The light under the shade. It is always on, a lamp that is off is no comfort.
@@ -212,6 +267,11 @@ private fun DrawScope.lamp(t: Float = 0f) {
         Offset(-w * 0.25f, h * 0.36f),
         Size(w * 1.5f, h * 0.5f),
     )
+}
+
+private fun DrawScope.lamp() {
+    val w = size.width
+    val h = size.height
     val shade = Path().apply {
         moveTo(w * 0.26f, h * 0.04f)
         lineTo(w * 0.74f, h * 0.04f)

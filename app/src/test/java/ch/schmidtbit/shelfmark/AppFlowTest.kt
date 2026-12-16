@@ -8,6 +8,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -66,6 +70,7 @@ import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
+import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.util.Dates
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -3145,10 +3150,14 @@ class AppFlowTest {
         assertTrue(SemanticsProperties.ContentDescription !in lights && SemanticsActions.OnClick !in lights)
         // A day in the season without a greeting of its own is greeted as usual.
         assertTrue(!hasText("Frohe Weihnachten"))
+        // The covers have no wall: the snow falls on the page alone.
+        assertEquals(1, compose.onAllNodesWithTag("snow").fetchSemanticsNodes().size)
         shot("102_festive_covers")
         appDoes { container.settings.setViewMode(ViewMode.SPINES) }
         waitForTag("spineShelf")
         waitForTag("fairyLights")
+        // In the bookcase it also falls in each bay, in front of the wall and behind the books.
+        waitFor { compose.onAllNodesWithTag("snow").fetchSemanticsNodes().size >= 2 }
         shot("103_festive_spines")
         // In a dark theme too.
         appDoes { container.settings.setTheme("ember") }
@@ -3217,5 +3226,93 @@ class AppFlowTest {
         calendarDay = LocalDate.of(2027, 1, 2)
         comeBack()
         waitFor { !hasText("Frohes neues Jahr") }
+    }
+
+    @Test fun theSpineViewIsABookcaseWithAPaintedWall() {
+        val dune = runBlocking {
+            container.library.addBook(Book(title = "Der Vorleser", authors = "Bernhard Schlink", pageCount = 208, status = ReadingStatus.READING, currentPage = 40))
+            // The newest stand first: these three end up on a second row, the last of them leaning.
+            container.library.addBook(Book(title = "Middlemarch", authors = "George Eliot", pageCount = 880))
+            container.library.addBook(Book(title = "Heidi", authors = "Johanna Spyri", pageCount = 260))
+            container.library.addBook(Book(title = "Tschick", authors = "Wolfgang Herrndorf", pageCount = 254))
+            val dune = container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 896, format = BookFormat.HARDCOVER, faceOut = true))
+            container.library.addBook(Book(title = "Emma", authors = "Jane Austen", pageCount = 474))
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.library.addBook(Book(title = "Babel", authors = "R. F. Kuang", pageCount = 545))
+            container.library.addBook(Book(title = "Krabat", authors = "Otfried Preussler", pageCount = 256, lentTo = "Bo", lentSince = 20_000))
+            container.library.addBook(Book(title = "The Hobbit", authors = "J. R. R. Tolkien", pageCount = 310))
+            container.library.addOrnament("NONE", OrnamentKind.PLANT, 3)
+            container.library.addOrnament("NONE", OrnamentKind.CANDLE, 6)
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setTheme("paper")
+            container.settings.setMotion(false)
+            dune
+        }
+        start()
+        waitForTag("spineShelf")
+        waitForTag("bookcase")
+        waitForTag("faceOut_$dune")
+        waitFor { compose.onAllNodesWithContentDescription("Krabat").fetchSemanticsNodes().isNotEmpty() }
+        // The painted wall of a light theme is light.
+        assertTrue(wallLight() > 0.35f)
+        // Lent, Krabat stands there see-through, with the wall behind it, and says why.
+        assertEquals("Verliehen an Bo", awaySaid("spineShelf", "Krabat"))
+        // Its shelf at the top of the screen: face out, see-through, ornaments and a book leaning.
+        showShelf("heading_NONE")
+        waitForTag("leaning")
+        // The rows stand where they stood, only further apart by the top of the board: the
+        // second bay reaches up to the board of the first, into its shadow (9 dp more wall
+        // above its books than the 14 of a first bay), and below the last bay of the shelf
+        // its board throws that shadow onto the page.
+        val px = 2.625f
+        val heading = boundsOf("shelf_NONE")
+        val bays = compose.onAllNodesWithTag("bookcase").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
+        val shadows = compose.onAllNodesWithTag("boardShadow").fetchSemanticsNodes().map { it.boundsInRoot }
+        val (first, second) = bays
+        assertEquals(first.bottom, second.top, 1f)
+        val tallest = listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) }
+        assertEquals((14f + 9f + tallest + 19f) * px, second.height, 3f)
+        assertTrue(shadows.none { kotlin.math.abs(it.top - first.bottom) < 1f })
+        val below = shadows.single { kotlin.math.abs(it.top - second.bottom) < 1f }
+        assertEquals(9f * px, below.height, 1f)
+        assertEquals(second.width, below.width, 1f)
+        shot("110_bookcase_light")
+
+        // A dark theme has the dark wall.
+        appDoes { container.settings.setTheme("ember") }
+        scrollListTo("spineShelf", "shelf_READING")
+        waitFor { wallLight() < 0.15f }
+        showShelf("heading_NONE")
+        shot("111_bookcase_dark")
+
+        // The covers and the list keep their plain look: no bookcase there.
+        appDoes { container.settings.setViewMode(ViewMode.COVERS) }
+        waitForTag("coverShelf")
+        settle()
+        assertTrue(!hasTag("bookcase"))
+        appDoes { container.settings.setViewMode(ViewMode.LIST) }
+        waitForTag("bookList")
+        settle()
+        assertTrue(!hasTag("bookcase"))
+    }
+
+    /** Scrolls the shelf so that the item with [key] stands at the top of the screen. */
+    private fun showShelf(key: String) {
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("spineShelf").performScrollToKey(key)
+        compose.mainClock.autoAdvance = false
+        settle()
+    }
+
+    /**
+     * How light the wall of the first bay is, from 0 to 1: the middle of its right half, high
+     * enough above the board that no book of a short row stands in front of it.
+     */
+    private fun wallLight(): Float {
+        settle()
+        val pixels = compose.onAllNodesWithTag("bookcase").onFirst().captureToImage().toPixelMap()
+        val y = pixels.height / 3
+        val xs = (pixels.width * 6 / 10) until (pixels.width * 9 / 10)
+        return xs.map { pixels[it, y].luminance() }.average().toFloat()
     }
 }

@@ -217,6 +217,12 @@ export function ShelfPage() {
   const festive = prefs.festive && isFestiveDay(day);
   const dayGreeting = festive ? festiveGreeting(day) : null;
 
+  // What the page shows: an empty library, nothing that matches, or the books. The spine view
+  // shows them in the bays of a bookcase, with a painted wall behind them.
+  const empty = vault.books.length === 0;
+  const nothing = !empty && visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "");
+  const bays = !empty && !nothing && viewMode === "SPINES";
+
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && query.trim() === "";
   const section = (key: string, title: string, books: Book[], emptyHint: string | null, onOpen: (() => void) | null): ShelfSection => ({
@@ -328,9 +334,10 @@ export function ShelfPage() {
     <div className="shelf-page page-wide" style={{ margin: "0 auto" }}>
       {/* The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers. */}
       <div className="lamp" aria-hidden="true" />
-      {/* In the festive season snow falls instead, behind the shelves: never over a book. */}
-      {festive ? <Snow /> : null}
-      <FestiveShelves lights={festive}>
+      {/* In the festive season snow falls instead, behind the shelves: never over a book. In
+          the spine view it falls in every bay of the bookcase, in front of the painted wall. */}
+      {festive && !bays ? <Snow /> : null}
+      <FestiveShelves lights={festive} snow>
         <div style={{ position: "relative" }}>
           <header className="topbar">
             {searching ? (
@@ -420,7 +427,7 @@ export function ShelfPage() {
             ))}
           </div>
 
-          {vault.books.length === 0 ? (
+          {empty ? (
             <div className="empty-shelf" data-testid="empty-library">
               {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
               <div className="still-life" data-testid="still-life">
@@ -438,7 +445,7 @@ export function ShelfPage() {
                 {t("library_empty_action")}
               </Link>
             </div>
-          ) : visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "") ? (
+          ) : nothing ? (
             <p className="empty-hint" style={{ textAlign: "center", padding: "48px 32px" }} data-testid="nothing-matches">
               {t("library_nothing_matches")}
             </p>

@@ -75,6 +75,9 @@
   --lamp: 190, 140, 20;
   --snow: 143, 163, 184;
   --snow-alpha: 0.5;
+  --wall: url("/shelf/wall-light.webp");
+  --bay-glow: 0.1;
+  --pages: #efe6d2;
   color-scheme: light;
 
   --serif: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
@@ -122,6 +125,9 @@
     --lamp: 232, 186, 74;
     --snow: 244, 247, 251;
     --snow-alpha: 0.65;
+    --wall: url("/shelf/wall-dark.webp");
+    --bay-glow: 0.08;
+    --pages: #cfc4ac;
     color-scheme: dark;
   }
 }
@@ -1539,6 +1545,11 @@ img {
   .bookcase-grouped .shelf-row-empty {
     min-height: 196px;
   }
+
+  /* In a bay the row also holds the top of the board. */
+  .bookcase-grouped .bay > .shelf-row {
+    min-height: 200px;
+  }
 }
 
 .shelf-section {
@@ -1629,6 +1640,213 @@ img {
   background: linear-gradient(rgba(0, 0, 0, 0.2), transparent);
 }
 
+/* ---- the cozy shelf (1.8.0) ----
+   The spine view is a bookcase. Every row stands in a bay: a painted wall at the back (one
+   320 pixel tile of public/shelf, painted by tools/wallpaper/make_wall.py, light or dark with
+   the theme), a wooden upright on either side, and a board below whose top the bay shows.
+   Over the wall, from the back: the shadow of the board above, the shadows of the uprights
+   and the warm light of a lamp from above. Snow falls in front of the wall, and the books
+   stand in front of the snow, throwing their shadows onto the wall to their right. The
+   covers view and the list keep their plain shelves. */
+.bay {
+  /* How far the uprights stand in from the ends of the bay: at the ends, but on the front
+     page, whose shelf runs off the window, at the edges of the window (front.css). */
+  --post: 0px;
+  position: relative;
+  background:
+    /* The top of the board the books stand on, seen from a little above: lighter than its front. */
+    linear-gradient(var(--wood), var(--wood-light)) 0 100% / 100% 4px no-repeat,
+    radial-gradient(circle calc((var(--bay, 600px) + 2 * var(--bay-more, 0px)) * 0.9) at 50% 0, rgba(255, 217, 160, var(--bay-glow)), rgba(255, 217, 160, 0)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0)) calc(var(--post) + 8px) 0 / 10px 100% no-repeat,
+    linear-gradient(270deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0)) right calc(var(--post) + 8px) top 0 / 10px 100% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 0 0 / 100% 18px no-repeat,
+    var(--wall) 0 0 / 320px auto repeat,
+    var(--shelf-back);
+}
+
+/* A bay right under another one reaches up to the board above, into the shadow it throws. */
+.bay-under {
+  padding-top: 9px;
+}
+
+/* The uprights: lit on their left edge, as everything here is lit from the upper left, with
+   the grain running up them. */
+.bay::before,
+.bay::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0 1px, rgba(255, 255, 255, 0) 1px calc(100% - 1px), rgba(0, 0, 0, 0.22) calc(100% - 1px)),
+    var(--post-grain) 0 var(--post-at, 0px) / 8px 360px repeat-y,
+    linear-gradient(90deg, var(--wood-light), var(--wood) 35%, var(--wood) 70%, var(--wood-dark));
+}
+
+.bay::before {
+  left: var(--post);
+}
+
+.bay::after {
+  right: var(--post);
+  --post-at: -173px;
+}
+
+/* The row stands on the top of the board, in front of the wall. */
+.bay > .shelf-row {
+  background: none;
+  padding-bottom: 4px;
+}
+
+/* A bay with nothing in it yet says so on a slip pinned to the wall, where it can be read. */
+.bay > .shelf-row-empty p {
+  max-width: 36ch;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+  box-shadow: 3px 0 4px rgba(0, 0, 0, 0.18);
+}
+
+/* The front of the board of a bay: grain along it (lib/wood.ts, cut at its own place), the
+   rounded front edge catching the light, and a darker lower edge. As high as before; its
+   top is the strip at the foot of the bay. */
+.board-bay {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3)) 0 100% / 100% 3px no-repeat,
+    var(--board-grain) var(--grain-at, 0px) 0 / 900px 15px repeat-x,
+    linear-gradient(var(--wood), var(--wood-dark));
+}
+
+/* Snow in a bay: from the board above to the top of the board below, between the uprights. */
+.bay-snow {
+  inset: 0 calc(var(--post) + 8px) 4px;
+  height: auto;
+  max-height: none;
+  container-type: size;
+}
+
+/* A book stands on the board: a soft dark line where it touches it, and its shadow on the
+   wall to its right, as the light comes from the upper left. A leaning book's shadow leans
+   with it. A book that is away throws less of a shadow, as there is less of it. */
+.spine,
+.face-out {
+  box-shadow: 3px 0 4px rgba(0, 0, 0, 0.18);
+}
+
+.spine::after,
+.face-out::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 100%;
+  height: 3px;
+  pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0));
+}
+
+/* A book taken off the shelf on the front page no longer touches the board. */
+.spine-out::after {
+  opacity: 0;
+}
+
+.bay .ornament {
+  filter: drop-shadow(3px 0 4px rgba(0, 0, 0, 0.18));
+}
+
+/* ---- what a spine is made of (lib/shelf.ts, spineStyle) ----
+   Every spine keeps its round shading and has a top a little faded by the sun: six percent
+   lighter over its top eighth. On that, cloth has a fine weave, leather raised ribs and a
+   gold title, a paperback a glossy strip and its publisher's block, a jacket a label band. */
+.spine-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
+}
+
+.spine-cloth .spine-body::before {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, rgba(255, 255, 255, 0) 1px 2px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.045) 0 1px, rgba(0, 0, 0, 0) 1px 2px);
+}
+
+/* A raised rib: a light line where the light catches its upper side, a dark one in its shade.
+   Two at the head and two at the tail, as in the app; on a book with a label the tail ones
+   would run through it, so there is one above the label instead. */
+.spine-leather .spine-body::before {
+  --rib: linear-gradient(rgba(255, 255, 255, 0.26) 0 1px, rgba(0, 0, 0, 0.32) 1px 2px);
+  background:
+    var(--rib) 0 6.5px / 100% 2px no-repeat,
+    var(--rib) 0 12.5px / 100% 2px no-repeat,
+    var(--rib) 0 calc(100% - 14.5px) / 100% 2px no-repeat,
+    var(--rib) 0 calc(100% - 8.5px) / 100% 2px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
+}
+
+.spine-leather.spine-marked .spine-body::before {
+  background:
+    var(--rib) 0 6.5px / 100% 2px no-repeat,
+    var(--rib) 0 12.5px / 100% 2px no-repeat,
+    var(--rib) 0 calc(100% - 25px) / 100% 2px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
+}
+
+.spine-paperback .spine-body::before {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0) 2px, rgba(255, 255, 255, 0.16) 4px, rgba(255, 255, 255, 0) 6px);
+}
+
+/* The publisher's block: a plain rounded patch in the ink of the title, no name, no sign.
+   Half the spine wide but at least 10px, and 3px clear of either edge. */
+.spine-paperback .spine-body::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: min(max(50%, 10px), calc(100% - 6px));
+  height: 9px;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.spine-paperback.spine-marked .spine-body::after {
+  bottom: 24px;
+  height: 6px;
+}
+
+/* The label of a jacket: across the spine, 3px in from either side, with rounded corners,
+   behind the title and 6px beyond its ends. On a wide spine the title keeps its two lines
+   at most, in the middle of the label. */
+.spine.spine-jacket .spine-title {
+  left: 3px;
+  right: 3px;
+}
+
+.spine-jacket .spine-title span {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding: 6px 0;
+  align-content: center;
+  border-radius: 2px;
+  background: var(--band);
+}
+
+.spine-jacket.spine-wide .spine-title span {
+  max-width: none;
+  padding-inline: calc((100% - 26px) / 2);
+}
+
 .spine {
   position: relative;
   flex: none;
@@ -1636,7 +1854,6 @@ img {
   padding: 0;
   border: 0;
   border-radius: 3px 3px 0 0;
-  overflow: hidden;
   text-decoration: none;
   transform-origin: 0 100%;
   transition: translate 0.15s ease-out;
@@ -1673,9 +1890,36 @@ img {
   translate: 0 -7px;
 }
 
+/* A book face out is a closed book: its cover, a little thicker at the spine side, with a
+   faint gloss, and the block of its pages showing along the right and at the foot. */
 .face-out .cover {
-  width: 100%;
-  height: 100%;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
+  box-shadow: none;
+}
+
+.face-out::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 2px 2px 0;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 2.5px), rgba(70, 50, 25, 0.3) calc(100% - 2.5px) calc(100% - 2px), transparent calc(100% - 2px) calc(100% - 1.25px), rgba(70, 50, 25, 0.22) calc(100% - 1.25px) calc(100% - 0.75px), transparent calc(100% - 0.75px)),
+    linear-gradient(transparent calc(100% - 2.5px), rgba(70, 50, 25, 0.3) calc(100% - 2.5px) calc(100% - 2px), transparent calc(100% - 2px) calc(100% - 1.25px), rgba(70, 50, 25, 0.22) calc(100% - 1.25px) calc(100% - 0.75px), transparent calc(100% - 0.75px)),
+    var(--pages);
+}
+
+.face-out .cover::after {
+  width: auto;
+  max-width: none;
+  right: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 1px, rgba(0, 0, 0, 0) 1px),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 30%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 0 0 / min(7px, 12%) 100% no-repeat;
 }
 
 .face-out .ribbon {
@@ -1931,6 +2175,30 @@ img {
 .spine.away .spine-body {
   inset: 3px;
   border-radius: 2px 2px 0 0;
+}
+
+/* On the painted wall of a bay the dashes lie on a soft strip of the page's colour, so that
+   they can be seen on the leaves as well as between them (test/bookcase.test.ts). A book that is
+   away throws less of a shadow, and its pages are see-through with its cover. */
+.spine.away {
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--bg) 72%, transparent),
+    3px 0 4px rgba(0, 0, 0, 0.08);
+}
+
+.face-out.away {
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--bg) 72%, transparent),
+    3px 0 4px rgba(0, 0, 0, 0.08);
+}
+
+.spine.away::after,
+.face-out.away::after {
+  background: linear-gradient(rgba(0, 0, 0, 0.11), rgba(0, 0, 0, 0));
+}
+
+.face-out.away::before {
+  opacity: var(--away-opacity);
 }
 
 /* Only the picture is see-through. Titles, authors and the words that say where the
@@ -3087,6 +3355,10 @@ input[type="range"] {
     animation: snowfall var(--t, 30s) linear var(--d, 0s) infinite;
   }
 
+  html[data-motion="on"] .bay-snow .flake {
+    animation-name: snowfall-bay;
+  }
+
   /* The lights twinkle slowly and out of step on a lively shelf: every bulb has its own
      rhythm (lib/festive.ts), and no bulb changes faster than once in more than a second. The
      front page, where nothing moves once the books have settled, has them glow. */
@@ -3309,6 +3581,30 @@ html[data-motion="off"] .lit-only {
   }
   100% {
     transform: translate(0, 640px);
+    opacity: 0;
+  }
+}
+
+/* A flake in a bay falls as far as the bay is high (container units of .bay-snow). */
+@keyframes snowfall-bay {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--o, 0.7);
+  }
+  35% {
+    transform: translate(5px, 35cqh);
+  }
+  70% {
+    transform: translate(-3px, 70cqh);
+  }
+  88% {
+    opacity: var(--o, 0.7);
+  }
+  100% {
+    transform: translate(3px, calc(100cqh + 8px));
     opacity: 0;
   }
 }
