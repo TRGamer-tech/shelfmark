@@ -57,6 +57,12 @@ available in English and German.
   ones, also while it is still empty.
 - Book spines on wooden boards, covers, or a plain list. Books without a cover picture get a
   drawn cloth cover, so every book looks like a book.
+- Between the spines, single books can stand face out, the way a bookshop shows a book it
+  likes: turn one on its page or with a long press on the shelf, or let every book you are
+  reading show its cover.
+- From the first Sunday of Advent to 6 January the shelf is festive: fairy lights along the
+  boards, a little snow, a greeting on the holidays. It can be switched off, and it packs
+  itself away on 7 January.
 - It lives a little: lamplight falls on the shelf and dust drifts in it, books settle into
   place and rise under your finger, and the last book of a shelf that is not full leans on its
   neighbour.
