@@ -27,7 +27,7 @@ export function findProblems() {
         walk(path);
         continue;
       }
-      if (/\.(png|jpe?g|ttf|ico|woff2?)$/i.test(name)) continue;
+      if (/\.(png|jpe?g|webp|avif|gif|ttf|ico|woff2?)$/i.test(name)) continue;
       const lines = readFileSync(path, "utf8").split("\n");
       lines.forEach((line, index) => {
         for (const [character, what] of forbidden) {

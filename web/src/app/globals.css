@@ -73,7 +73,8 @@
   --good: #3a964a;
   --good-text: #307c3d;
   --lamp: 190, 140, 20;
-  --snow-edge: 134, 130, 125;
+  --snow: 143, 163, 184;
+  --snow-alpha: 0.5;
   color-scheme: light;
 
   --serif: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
@@ -119,7 +120,8 @@
     --good: #8bc878;
     --good-text: #8bc878;
     --lamp: 232, 186, 74;
-    --snow-edge: 255, 255, 255;
+    --snow: 244, 247, 251;
+    --snow-alpha: 0.65;
     color-scheme: dark;
   }
 }
@@ -1395,15 +1397,13 @@ img {
   display: none;
 }
 
-/* A white flake, with a rim that lets it be seen on a light page and glows on a dark one. */
+/* A flake, white on a dark wall and a cool grey on a light one (theme.ts), softly edged. */
 .flake {
   position: absolute;
   top: -10px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 0 0 1px rgba(var(--snow-edge), 0.3),
-    0 0 6px 1px rgba(var(--snow-edge), 0.3);
+  background: rgba(var(--snow), var(--snow-alpha));
+  box-shadow: 0 0 4px 1px rgba(var(--snow), calc(var(--snow-alpha) * 0.5));
   opacity: 0;
 }
 
@@ -1428,7 +1428,7 @@ img {
 
 .fairy-wire path {
   fill: none;
-  stroke: rgba(48, 32, 22, 0.8);
+  stroke: rgba(47, 58, 42, 0.75);
   stroke-width: 1.2;
 }
 
@@ -1437,50 +1437,46 @@ img {
 .fairy-bulb {
   position: absolute;
   top: 5px;
-  width: 6px;
-  height: 9px;
-  margin-left: -3px;
+  width: 7px;
+  height: 10px;
+  margin-left: -3.5px;
   border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
-  background: radial-gradient(circle at 42% 38%, #fffaf0 0 16%, var(--bulb) 48%);
+  background: radial-gradient(circle at 42% 36%, #fffaf0 0 12%, var(--bulb) 46%);
   box-shadow:
-    0 0 0 1px rgba(50, 30, 18, 0.45),
+    0 0 0 1px rgba(47, 58, 42, 0.45),
     0 0 7px 2px var(--glow);
 }
 
 .fairy-bulb::before {
   content: "";
   position: absolute;
-  left: 1px;
+  left: 1.5px;
   top: -2px;
   width: 4px;
   height: 3px;
   border-radius: 1px;
-  background: rgba(48, 32, 22, 0.85);
+  background: rgba(47, 58, 42, 0.85);
 }
 
+/* The four colours of the app's lights: warm white, amber, a soft red and a soft green. */
 .fairy-bulb-0 {
-  --bulb: #ffe6a3;
-  --glow: rgba(255, 214, 130, 0.55);
+  --bulb: #ffe7ae;
+  --glow: rgba(255, 220, 140, 0.6);
 }
 
 .fairy-bulb-1 {
-  --bulb: #ffb24a;
-  --glow: rgba(255, 170, 60, 0.5);
+  --bulb: #ffbe69;
+  --glow: rgba(255, 180, 90, 0.55);
 }
 
 .fairy-bulb-2 {
-  --bulb: #ff8a78;
-  --glow: rgba(255, 112, 96, 0.45);
+  --bulb: #f59a8c;
+  --glow: rgba(245, 140, 120, 0.5);
 }
 
 .fairy-bulb-3 {
-  --bulb: #a3e290;
-  --glow: rgba(135, 215, 120, 0.45);
-}
-
-.fairy-bulb-4 {
-  --bulb: #9ccbff;
-  --glow: rgba(130, 190, 255, 0.45);
+  --bulb: #b5d99c;
+  --glow: rgba(160, 215, 130, 0.5);
 }
 
 .greeting {
@@ -3091,10 +3087,10 @@ input[type="range"] {
     animation: snowfall var(--t, 30s) linear var(--d, 0s) infinite;
   }
 
-  /* The lights twinkle slowly and out of step: every bulb has its own rhythm (lib/festive.ts),
-     and no bulb changes faster than once in more than a second. The front page has no
-     switch for movement, so only the switch that is off stops them. */
-  html:not([data-motion="off"]) .fairy-bulb {
+  /* The lights twinkle slowly and out of step on a lively shelf: every bulb has its own
+     rhythm (lib/festive.ts), and no bulb changes faster than once in more than a second. The
+     front page, where nothing moves once the books have settled, has them glow. */
+  html[data-motion="on"] .fairy-bulb {
     animation: twinkle var(--p, 3s) ease-in-out var(--s, 0s) infinite;
   }
 
@@ -3280,13 +3276,14 @@ html[data-motion="off"] .lit-only {
   }
 }
 
+/* A bulb breathes between full light and a little less than two thirds of it, as in the app. */
 @keyframes twinkle {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.45;
+    opacity: 0.62;
   }
 }
 

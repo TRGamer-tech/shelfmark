@@ -55,8 +55,8 @@ export interface Bulb {
   shift: number;
 }
 
-/** So many colours the bulbs come in: warm white, amber, a soft red, a soft green, a soft blue. */
-export const BULB_COLOURS = 5;
+/** So many colours the bulbs come in, as in the app: warm white, amber, a soft red and a soft green. */
+export const BULB_COLOURS = 4;
 /** About this far apart the bulbs hang, in pixels. */
 export const BULB_SPACING = 34;
 
@@ -64,14 +64,15 @@ export function bulbsFor(width: number): Bulb[] {
   const count = Math.max(2, Math.round(width / BULB_SPACING));
   const bulbs: Bulb[] = [];
   for (let i = 0; i < count; i++) {
-    // A fixed scatter rather than chance: the golden ratio spreads the values evenly.
-    const scatter = (i * 0.618034) % 1;
+    // A fixed scatter rather than chance: the golden ratio spreads the values evenly. The
+    // rhythm is the app's: every bulb breathes once in 2.5 to 5 seconds.
+    const scatter = (i * 0.381966 + 0.17) % 1;
     bulbs.push({
       at: (i + 0.5) / count,
-      // Every colour in turn, starting further along on every second bulb, so that neighbours differ.
+      // Every colour in turn, starting further along on every fourth bulb, so that neighbours differ.
       colour: (i * 2 + (i >> 2)) % BULB_COLOURS,
-      period: 2.6 + scatter * 2.6,
-      shift: -((i * 0.382 + scatter) % 1) * 5,
+      period: 2.5 + scatter * 2.5,
+      shift: -((i * 0.618034) % 1) * 5,
     });
   }
   return bulbs;

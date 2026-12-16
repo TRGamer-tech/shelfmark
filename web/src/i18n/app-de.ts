@@ -70,6 +70,7 @@ export const strings: Record<string, string> = {
   book_delete_text: "«%1$s» wird mit allen Zitaten, Notizen und Lesesitzungen entfernt.",
   book_delete_title: "Dieses Buch löschen?",
   book_face_out: "Cover im Regal zeigen",
+  book_face_out_back: "Rücken im Regal zeigen",
   book_face_out_hint: "In der Rücken-Ansicht steht dieses Buch mit dem Cover nach vorne, die übrigen zeigen weiter ihren Rücken.",
   book_face_out_off: "Wieder mit dem Rücken nach vorne",
   book_face_out_on: "Zeigt sein Cover",

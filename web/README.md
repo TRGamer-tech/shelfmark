@@ -45,7 +45,7 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   loans between friends (`loans.ts`), what is news and how the reader is told (`news.ts`,
   `notices.ts`, `browserNotices.ts`), the earlier versions the server keeps (`history.ts`),
   statistics (`stats.ts`, `insights.ts`), the shelf (`shelf.ts`), which books are away
-  (`away.ts`), the book cart (`cart.ts`), themes (`theme.ts`),
+  (`away.ts`), the book cart (`cart.ts`), the festive season (`festive.ts`), themes (`theme.ts`),
   the seven book catalogues (`catalogue/`), lists of books from other apps
   (`csvImport.ts`) and the reading timer (`timer.ts`). Most of it is a port of the Kotlin
   code of the app, file by file, and says so at the top.
@@ -150,7 +150,10 @@ timer, which books are away (every case of the contract, the loans that move a b
 and out of it, and that its outline can be seen in every theme), the book cart (putting
 books on it and off, the settings for all and for one, books that stand on the shelf
 already, shelving as one change, and what the browser keeps of it, also when it is
-damaged), and the texts. The
+damaged), books that stand face out (the rule, their size, that they never lean and nobody
+leans on them), the festive season against the table of the contract
+(`test/fixtures/samples/festive-season.json`) with its lights and snow kept still where
+no movement is wanted, and the texts. The
 importer of lists from other apps is tested with the cases of
 the app's Kotlin test on the same two files (`test/fixtures/goodreads_export.csv` and
 `storygraph_export.csv`, copies of the app's test fixtures that are compared with the
@@ -265,6 +268,27 @@ The website does what the app does, with these exceptions:
   to it, and the shelf's entry in the navigation and the button that adds a book count
   them. A picture uploaded for a book typed in by hand goes onto the cart with it, and
   is taken off the server when the book leaves the cart without being shelved.
+- Face out (`../supabase/README.md`, "Face out"). In the spine view a book can show its
+  cover instead of its spine: as tall as its spine would be and as wide as a cover of that
+  height, upright, and nobody leans on it. It is turned on its page ("Show the cover on
+  the shelf"), and on the shelf by its context menu: a right click, the context menu key or
+  Shift+F10 on a book that has the focus (the focus stays on it), or a long press on a
+  touch screen. A notice says which way it turned. "Show what I am reading with its
+  cover", in the settings and in the shelf's menu next to the view, turns every book that
+  is being read; such a book is not turned back by itself, and its page says why. The
+  cover view and the list do not change.
+- The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
+  From the first Sunday of Advent to 6 January, decided in the browser from the reader's
+  own calendar day each time the shelf is drawn and stored nowhere, every board carries a
+  string of fairy lights below the books, snow falls behind the shelves where the dust
+  drifts the rest of the year, and 24 to 26 December, 31 December and 1 January greet the
+  reader with a greeting of their own. The bulbs twinkle slowly and out of step; with the
+  lively shelf off or less movement asked for they glow and no snow falls. It is all
+  decoration, hidden from screen readers and from the pointer. "Festive decoration" in the
+  settings switches it off for the account and is only shown during the season. The front
+  page's shelves have the lights too, glowing without twinkling as everything there stands
+  still once the books have settled: the server draws none, the browser adds them on the
+  days of the season.
 - Lists from other apps are imported in the settings ("Import from other apps"): a
   Goodreads or StoryGraph export, or any CSV with a title column. The file is read in
   the browser. A preview says how many books were found, which are new, which are here

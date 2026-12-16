@@ -89,14 +89,14 @@ function DustMotes() {
 function Snow() {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 14 }, (_, i) => {
+      Array.from({ length: 18 }, (_, i) => {
         const seed = i * 0.618034;
         return {
           left: `${((seed * 7.13) % 1) * 100}%`,
           size: 3 + (i % 3),
           duration: `${22 + ((seed * 5.3) % 1) * 18}s`,
           delay: `${-((seed * 11.7) % 1) * 40}s`,
-          opacity: 0.55 + (i % 4) * 0.1,
+          opacity: 0.75 + (i % 4) * 0.08,
         };
       }),
     [],

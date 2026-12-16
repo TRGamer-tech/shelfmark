@@ -213,6 +213,19 @@ const act = (who, loanId, action, more = {}) => rpc(who.session.token, "shelfmar
 /** Makes a page look at the server now, as it does by itself every minute and whenever its window comes to the front. */
 const lookNow = (page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
+/**
+ * Makes a page look at the server until it shows [locator]. A look joins one that is on
+ * its way already instead of starting another, so a single look right after a change on
+ * the server can come back with what the server said before it, and the next look by
+ * itself is a minute away.
+ */
+async function lookUntilShown(page, locator, what, seconds = 15) {
+  await until(async () => {
+    await lookNow(page);
+    return (await locator.count()) > 0;
+  }, what, seconds);
+}
+
 const FRONT_LINK_FAILED =
   "This link does not work any more: it is too old, or it was used before. If your address is confirmed already, sign in. If signing in tells you to confirm your address, you can have the mail sent again from there. For a new password, choose “Forgot the password?”.";
 
@@ -1681,13 +1694,11 @@ async function main() {
 
       // Time passes and the day comes. (The page offers no day in the past, so the server is told directly.)
       await act(ben, loanId, "set_due", { p_due: today });
-      await lookNow(benPage);
       // On the day itself the book is due, and not late yet.
-      await benPage.locator('[data-testid="loan-due"][data-late="false"]').filter({ hasText: "Heute fällig" }).waitFor();
+      await lookUntilShown(benPage, benPage.locator('[data-testid="loan-due"][data-late="false"]').filter({ hasText: "Heute fällig" }), "due today, at Ben's");
       const dueAtBens = benPage.locator('[data-testid="loan-due"][data-late="true"]');
       await act(ben, loanId, "set_due", { p_due: today - 2 });
-      await lookNow(benPage);
-      await dueAtBens.filter({ hasText: `War am ${deDay(today - 2)} fällig` }).waitFor();
+      await lookUntilShown(benPage, dueAtBens.filter({ hasText: `War am ${deDay(today - 2)} fällig` }), "late, at Ben's");
       const warning = (locator) => locator.evaluate((line) => {
         const probe = document.createElement("span");
         probe.style.color = "var(--danger-text)";
@@ -4008,6 +4019,12 @@ async function main() {
   await test(
     "what the website wrote is kept for the Android app to read",
     async () => {
+      // One book turned face out, so that the app reads that field too.
+      const before = (await vaultOf(anna)).vault;
+      const turned = bookOf(before, "Dracula") ?? before.books[0];
+      await page.goto(`${WEB}/book?id=${turned.id}`);
+      await page.getByTestId("face-out-switch").check();
+      await untilVault(anna, (v) => v.books.some((b) => b.faceOut === true), "a book face out");
       await waitSaved(page);
       const { vault } = await vaultOf(anna);
       const rated = vault.books.find((b) => b.rating > 0 && b.review && b.startedOn && b.finishedOn);
@@ -4019,6 +4036,7 @@ async function main() {
       const lent = vault.books.find((b) => b.loanId);
       assert(lent && lent.lentTo === "Carl" && Number.isSafeInteger(lent.lentSince) && /^[0-9a-f-]{36}$/.test(lent.loanId), "a book that is out on a loan, with who has it, since when, and the loan");
       assert(vault.prefs && vault.prefs.profileName === "Anna" && vault.prefs.viewMode === "SPINES", "the settings");
+      assert(vault.books.some((b) => b.faceOut === true), "a book that stands face out");
       const text = JSON.stringify(vault, null, 2) + "\n";
       // The app reads strictly: a null where it expects a value, or a missing field without a default, and it reads nothing.
       assert(!/\bnull\b/.test(text), "no nulls in the document");
@@ -5443,6 +5461,387 @@ async function main() {
         await coraContext.close();
       },
       () => cp,
+    );
+  }
+
+  // ------------------------------------------------------------------------------
+  console.log("\nBooks face out, and the festive season");
+  {
+    const shelfBook = (page, name) => page.locator(`.bookcase [aria-label="${name}"]`);
+    const notice = (page, words) => page.locator(".toast").filter({ hasText: words });
+    /** The books of the spine view in the order they stand, each with how it stands and whether it leans. */
+    const standing = (page) =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('.bookcase [data-testid="spine"], .bookcase [data-testid="leaning"], .bookcase [data-testid="face-out"]')).map((element) => ({
+          name: element.getAttribute("aria-label"),
+          kind: element.getAttribute("data-testid"),
+          before: element.previousElementSibling?.getAttribute("data-testid") ?? null,
+          rotate: getComputedStyle(element).rotate,
+          width: element.getBoundingClientRect().width,
+          height: element.getBoundingClientRect().height,
+        })),
+      );
+
+    // Wren turns books around.
+    const wren = account("Wren");
+    let wrenContext = null;
+    let wp = null;
+
+    await test(
+      "a book turned to show its cover stands face out among the spines: from its page, from the shelf by mouse and by keyboard, and books being read by a setting",
+      async () => {
+        await signUpByApi(wren);
+        const books = [
+          ["Heidi", "Johanna Spyri", 250, "READ", { finishedOn: today - 30 }],
+          ["Momo", "Michael Ende", 304, "READ", { finishedOn: today - 20 }],
+          ["The Hobbit", "J. R. R. Tolkien", 310, "READ", { format: "HARDCOVER", finishedOn: today - 10 }],
+          ["Emma", "Jane Austen", 474, "NONE", {}],
+          ["Krabat", "Otfried Preussler", 320, "NONE", {}],
+          ["Babel", "R. F. Kuang", 545, "NONE", {}],
+          ["Dune", "Frank Herbert", 896, "READING", { currentPage: 120, startedOn: today - 9 }],
+        ].map(([title, authors, pageCount, status, more], i) => ({ id: 300 + i, title, authors, pageCount, status, addedAt: 10 - i, updatedAt: 10 - i, ...more }));
+        await rpc(wren.session.token, "shelfmark_vault_push", { p_payload: { exportedAt: 1, books, shelves: [], links: [], quotes: [], prefs: { viewMode: "SPINES", profileName: "Wren" } }, p_expected: 0 });
+        wrenContext = await newContext();
+        wp = await wrenContext.newPage();
+        await signInOnPage(wp, wren);
+        await wp.getByTestId("spine-shelf").waitFor();
+        equal(await wp.locator('.bookcase [data-testid="face-out"]').count(), 0, "books face out at first");
+
+        // On its page: a switch that says what it does.
+        await openBook(wp, wren, "Momo");
+        const turnSwitch = wp.getByTestId("face-out-switch");
+        equal(await turnSwitch.isChecked(), false, "the switch of a book that shows its spine");
+        assert((await wp.getByTestId("book-overview").innerText()).includes("Show the cover on the shelf\nIn the spine view this book stands with its cover to the front, the others keep their spines."), "the switch and its hint");
+        await turnSwitch.check();
+        await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");
+        await wp.goto(`${WEB}/`);
+        await wp.getByTestId("spine-shelf").waitFor();
+        equal(await shelfBook(wp, "Momo").getAttribute("data-testid"), "face-out", "Momo on the shelf");
+        // As tall as its spine would be and as wide as a cover of that height, upright, with its cover.
+        const momo = (await standing(wp)).find((b) => b.name === "Momo");
+        assert(Math.abs(momo.height / momo.width - 1.5) < 0.03, `Momo stands as a cover: ${momo.width} x ${momo.height}`);
+        equal(momo.rotate, "none", "Momo stands upright");
+        equal(await shelfBook(wp, "Momo").locator(".cover").count(), 1, "the cover of Momo");
+        // The others keep their spines, and nobody leans on a cover.
+        for (const book of await standing(wp)) {
+          if (book.name !== "Momo") assert(book.kind !== "face-out", `${book.name} shows its spine`);
+          if (book.kind === "leaning") equal(book.before, "spine", `what ${book.name} leans on`);
+          if (book.kind === "face-out") equal(book.rotate, "none", `${book.name} stands upright`);
+        }
+
+        // From the shelf, by mouse: the context menu turns a book, and says so.
+        await shelfBook(wp, "Emma").click({ button: "right" });
+        await notice(wp, "Turned to show its cover").waitFor();
+        equal(await shelfBook(wp, "Emma").getAttribute("data-testid"), "face-out", "Emma after a right click");
+        await untilVault(wren, (v) => bookOf(v, "Emma").faceOut === true, "Emma face out on the server");
+        await wp.waitForTimeout(900);
+        await shelfBook(wp, "Emma").click({ button: "right" });
+        await notice(wp, "Turned back to its spine").waitFor();
+        assert(["spine", "leaning"].includes(await shelfBook(wp, "Emma").getAttribute("data-testid")), "Emma shows her spine again");
+        await untilVault(wren, (v) => !("faceOut" in bookOf(v, "Emma")), "Emma's spine on the server, the default left out");
+        equal(wp.url(), `${WEB}/`, "a right click does not open the book");
+
+        // By keyboard: the context menu key, and Shift+F10. The focus stays on the book.
+        const focused = () => wp.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+        await shelfBook(wp, "Krabat").focus();
+        await wp.keyboard.press("ContextMenu");
+        await until(async () => (await shelfBook(wp, "Krabat").getAttribute("data-testid")) === "face-out", "Krabat turned by the context menu key");
+        await until(async () => (await focused()) === "Krabat", "the focus stays on Krabat");
+        await wp.waitForTimeout(900);
+        await wp.keyboard.press("Shift+F10");
+        await until(async () => (await shelfBook(wp, "Krabat").getAttribute("data-testid")) !== "face-out", "Krabat turned back by Shift+F10");
+        await until(async () => (await focused()) === "Krabat", "the focus stays on Krabat after turning back");
+        equal(wp.url(), `${WEB}/`, "the keys do not open the book");
+        await untilVault(wren, (v) => !("faceOut" in bookOf(v, "Krabat")), "Krabat's spine on the server");
+
+        // The covers and the list do not change: the one shows every book face out, the other none.
+        for (const [view, shelf] of [
+          ["COVERS", "cover-shelf"],
+          ["LIST", "book-list"],
+        ]) {
+          await wp.getByTestId("view-menu").click();
+          await wp.getByTestId(`view-${view}`).click();
+          await wp.getByTestId(shelf).waitFor();
+          equal(await wp.locator('[data-testid="face-out"]').count(), 0, `books face out in the ${view.toLowerCase()} view`);
+        }
+        await wp.getByTestId("view-menu").click();
+        await wp.getByTestId("view-SPINES").click();
+        await wp.getByTestId("spine-shelf").waitFor();
+
+        // The books being read show their cover, by the setting in the settings.
+        await wp.goto(`${WEB}/settings`);
+        const reading = wp.getByTestId("face-out-reading");
+        equal(await reading.isChecked(), false, "the setting at first");
+        assert((await wp.locator(".switch-row").filter({ has: reading }).innerText()).includes("Show what I am reading with its cover\nIn the spine view, books you are reading stand with their cover to the front."), "the setting and its hint");
+        await reading.check();
+        await untilVault(wren, (v) => v.prefs?.faceOutReading === true, "the setting on the server");
+        await wp.goto(`${WEB}/`);
+        await wp.getByTestId("spine-shelf").waitFor();
+        equal(await shelfBook(wp, "Dune").getAttribute("data-testid"), "face-out", "Dune, being read");
+        // Turned by the setting, the book cannot be turned back on its own: its page says why, the shelf leaves it.
+        await shelfBook(wp, "Dune").click({ button: "right" });
+        await wp.waitForTimeout(600);
+        equal(await notice(wp, "Turned").count(), 0, "a notice for a book the setting turns");
+        equal(await shelfBook(wp, "Dune").getAttribute("data-testid"), "face-out", "Dune after a right click");
+        await openBook(wp, wren, "Dune");
+        equal(await wp.getByTestId("face-out-switch").isChecked(), true, "the switch of a book the setting turns");
+        equal(await wp.getByTestId("face-out-switch").isDisabled(), true, "and it cannot be changed there");
+        assert((await wp.getByTestId("book-overview").innerText()).includes("In the spine view, books you are reading stand with their cover to the front."), "the page says why");
+        // Next to the view, in the shelf's menu, the same setting.
+        await wp.goto(`${WEB}/`);
+        await wp.getByTestId("view-menu").click();
+        equal(await wp.getByTestId("menu-face-out-reading").getAttribute("aria-pressed"), "true", "the setting in the menu of the shelf");
+        await wp.getByTestId("menu-face-out-reading").click();
+        await until(async () => (await shelfBook(wp, "Dune").getAttribute("data-testid")) !== "face-out", "Dune shows its spine again");
+        await untilVault(wren, (v) => !("faceOutReading" in (v.prefs ?? {})), "the setting off on the server, left out");
+
+        // Another device turns a book. The shelf shows it the next time it looks at the server.
+        const { vault, revision } = await vaultOf(wren);
+        await rpc(wren.session.token, "shelfmark_vault_push", { p_payload: { ...vault, books: vault.books.map((b) => (b.title === "Babel" ? { ...b, faceOut: true } : b)) }, p_expected: revision });
+        await until(async () => {
+          await lookNow(wp);
+          return (await shelfBook(wp, "Babel").getAttribute("data-testid")) === "face-out";
+        }, "Babel, turned on another device");
+        deepAudit(await audit(wp), "the shelf with books face out");
+        await wp.waitForTimeout(500);
+        await shot(wp, "face-out");
+      },
+      () => wp,
+    );
+
+    await test(
+      "on a touch screen a long press turns a book face out, and does not open it",
+      async () => {
+        const phone = await newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
+        const pp = await phone.newPage();
+        await signInOnPage(pp, wren);
+        await pp.getByTestId("spine-shelf").waitFor();
+        const press = async (name, ms) => {
+          const target = shelfBook(pp, name);
+          await target.scrollIntoViewIfNeeded();
+          const box = await target.boundingBox();
+          const at = { pointerType: "touch", isPrimary: true, pointerId: 7, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+          await target.dispatchEvent("pointerdown", at);
+          await pp.waitForTimeout(ms);
+          await target.dispatchEvent("pointerup", at);
+        };
+        // A short tap turns nothing.
+        await press("Heidi", 150);
+        await pp.waitForTimeout(700);
+        assert((await shelfBook(pp, "Heidi").getAttribute("data-testid")) !== "face-out", "Heidi after a tap");
+        // A finger that rests turns it.
+        await press("Heidi", 800);
+        await notice(pp, "Turned to show its cover").waitFor();
+        equal(await shelfBook(pp, "Heidi").getAttribute("data-testid"), "face-out", "Heidi after a long press");
+        await untilVault(wren, (v) => bookOf(v, "Heidi").faceOut === true, "Heidi face out on the server");
+        deepAudit(await audit(pp), "the shelf with books face out on a phone");
+        await pp.waitForTimeout(500);
+        await shot(pp, "face-out-phone");
+        await phone.close();
+        // The other window of Wren follows.
+        await until(async () => {
+          await lookNow(wp);
+          return (await shelfBook(wp, "Heidi").getAttribute("data-testid")) === "face-out";
+        }, "Heidi face out in the other window");
+        await wrenContext.close();
+      },
+      () => wp,
+    );
+
+    // Noel's shelf in the festive season. The day is set in the browser: the season is decided from it.
+    const noel = account("Noel");
+    let festiveContext = null;
+    let np = null;
+    const onDay = async (iso, path = "/") => {
+      await festiveContext.clock.setFixedTime(new Date(`${iso}T09:00:00Z`));
+      await np.goto(`${WEB}${path}`);
+      if (path === "/") await np.getByTestId("greeting").waitFor();
+    };
+    const greetingOf = async (page) => (await page.locator('[data-testid="greeting"] h2').innerText()).trim();
+    /** What there is of the season on the page: boards with lights, how the bulbs move, and the snow. */
+    const season = (page) =>
+      page.evaluate(() => {
+        const bulbs = Array.from(document.querySelectorAll(".fairy-bulb"));
+        const snow = document.querySelector(".snow");
+        const seconds = (text) => parseFloat(text) * (text.endsWith("ms") ? 0.001 : 1);
+        return {
+          boards: document.querySelectorAll(".board").length,
+          lit: document.querySelectorAll(".board > .fairy-lights").length,
+          bulbs: bulbs.length,
+          twinkling: bulbs.filter((b) => getComputedStyle(b).animationName === "twinkle").length,
+          quickest: Math.min(...bulbs.map((b) => seconds(getComputedStyle(b).animationDuration))),
+          inStep: bulbs.some((b, i) => i > 0 && b.parentElement === bulbs[i - 1].parentElement && getComputedStyle(b).animationDuration === getComputedStyle(bulbs[i - 1]).animationDuration && getComputedStyle(b).animationDelay === getComputedStyle(bulbs[i - 1]).animationDelay),
+          snow: snow ? getComputedStyle(snow).display : null,
+          falling: Array.from(document.querySelectorAll(".flake")).filter((f) => getComputedStyle(f).animationName === "snowfall").length,
+          dust: document.querySelectorAll(".dust").length,
+          hidden: Array.from(document.querySelectorAll(".fairy-lights, .snow")).every((e) => e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"),
+          focusable: document.querySelectorAll(".fairy-lights a, .fairy-lights button, .fairy-lights [tabindex], .snow a, .snow button, .snow [tabindex]").length,
+          // No bulb on a book: every bulb lies below every book of its shelf.
+          onBooks: bulbs.filter((bulb) => {
+            const r = bulb.getBoundingClientRect();
+            return Array.from(document.querySelectorAll(".spine, .face-out, .cover-link")).some((book) => {
+              const s = book.getBoundingClientRect();
+              return r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top;
+            });
+          }).length,
+        };
+      });
+
+    await test(
+      "in the festive season the boards have fairy lights that twinkle slowly and out of step, snow falls behind the shelves, and some days have a greeting of their own",
+      async () => {
+        await signUpByApi(noel);
+        const books = ["Heidi", "Momo", "Krabat", "Emma", "Dune", "Babel", "The Hobbit", "Der Vorleser"].map((title, i) => ({ id: 400 + i, title, authors: "Somebody", pageCount: 200 + i * 40, status: i < 3 ? "READ" : i === 4 ? "READING" : "NONE", addedAt: 10 - i, updatedAt: 10 - i }));
+        books[1].faceOut = true;
+        await rpc(noel.session.token, "shelfmark_vault_push", {
+          p_payload: { exportedAt: 1, books, shelves: [{ id: 51, name: "Winter", position: 0, createdAt: 1 }], links: [{ bookId: 401, shelfId: 51 }], quotes: [], prefs: { viewMode: "SPINES", profileName: "Noel" } },
+          p_expected: 0,
+        });
+        festiveContext = await newContext();
+        await festiveContext.clock.setFixedTime(new Date("2025-12-24T09:00:00Z"));
+        np = await festiveContext.newPage();
+        await signInOnPage(np, noel);
+        await np.getByTestId("greeting").waitFor();
+        await np.waitForTimeout(400);
+        equal(await greetingOf(np), "Merry Christmas, Noel", "the greeting on 24 December");
+        let now = await season(np);
+        assert(now.boards > 0 && now.lit === now.boards, `every board has its lights: ${now.lit} of ${now.boards}`);
+        assert(now.bulbs >= now.boards * 5, `bulbs on the boards: ${now.bulbs}`);
+        equal(now.twinkling, now.bulbs, "bulbs that twinkle");
+        assert(now.quickest >= 2.6, `no bulb changes more than twice a second: the quickest twinkle takes ${now.quickest} s`);
+        equal(now.inStep, false, "two bulbs side by side in step");
+        equal(now.snow, "block", "the snow");
+        assert(now.falling >= 10, `flakes falling: ${now.falling}`);
+        equal(now.dust, 0, "dust in the season");
+        equal(now.hidden, true, "lights and snow are hidden from screen readers and from the pointer");
+        equal(now.focusable, 0, "something in the decoration that takes the focus");
+        equal(now.onBooks, 0, "bulbs on a book");
+        // The snow falls behind the shelves: what comes later on the page is drawn over it.
+        const behind = await np.evaluate(() => {
+          const snow = document.querySelector(".snow");
+          const shelf = document.querySelector(".bookcase");
+          return Boolean(snow.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING) && getComputedStyle(snow).zIndex === "auto";
+        });
+        assert(behind, "the snow lies behind the shelves");
+        // In the covers view the boards have their lights too.
+        await np.getByTestId("view-menu").click();
+        await np.getByTestId("view-COVERS").click();
+        await np.getByTestId("cover-shelf").waitFor();
+        // The boards of the covers view can come a frame after the shelf itself.
+        await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
+        now = await season(np);
+        assert(now.boards > 0 && now.lit === now.boards && now.onBooks === 0, `lights in the covers view: ${JSON.stringify(now)}`);
+        await np.getByTestId("view-menu").click();
+        await np.getByTestId("view-SPINES").click();
+        await np.getByTestId("spine-shelf").waitFor();
+        deepAudit(await audit(np), "the festive shelf");
+        await np.waitForTimeout(1200);
+        await shot(np, "festive-light");
+        // The switch is in the settings during the season.
+        await np.goto(`${WEB}/settings`);
+        const festiveSwitch = np.getByTestId("festive");
+        equal(await festiveSwitch.isChecked(), true, "the festive switch");
+        assert((await np.locator(".switch-row").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves and a little snow"), "the switch and its hint");
+
+        // The days with a greeting of their own, and the days around the season.
+        await onDay("2025-12-26");
+        equal(await greetingOf(np), "Merry Christmas, Noel", "the greeting on 26 December");
+        await onDay("2025-12-27");
+        assert(!/Christmas|Happy/.test(await greetingOf(np)) && (await season(np)).bulbs > 0, "27 December: the lights, and the greeting of every day");
+        await onDay("2025-12-31");
+        equal(await greetingOf(np), "Happy New Year's Eve, Noel", "the greeting on 31 December");
+        await onDay("2026-01-01");
+        equal(await greetingOf(np), "Happy New Year, Noel", "the greeting on 1 January");
+        await onDay("2026-01-06");
+        assert(!/Happy|Christmas/.test(await greetingOf(np)) && (await season(np)).bulbs > 0, "6 January: the last day of the lights");
+        await onDay("2026-01-07");
+        now = await season(np);
+        equal(now.bulbs + now.lit, 0, "lights on 7 January");
+        equal(now.snow, null, "snow on 7 January");
+        equal(now.dust, 1, "the dust is back on 7 January");
+        await onDay("2026-01-07", "/settings");
+        await np.getByTestId("motion").waitFor();
+        equal(await np.getByTestId("festive").count(), 0, "the festive switch after the season");
+        await onDay("2025-11-29");
+        equal((await season(np)).bulbs, 0, "lights on the day before the first Sunday of Advent");
+        await onDay("2025-11-30");
+        assert((await season(np)).bulbs > 0, "lights on the first Sunday of Advent");
+        await onDay("2026-11-28");
+        equal((await season(np)).bulbs, 0, "lights before Advent of the next year");
+        await onDay("2026-11-29");
+        assert((await season(np)).bulbs > 0, "lights on the first Sunday of Advent of the next year");
+      },
+      () => np,
+    );
+
+    await test(
+      "the festive decoration can be switched off, keeps still without movement, and the front page has its lights in the season only",
+      async () => {
+        // Switched off in the settings: no lights, no snow, the greeting of every day. The account remembers it.
+        await onDay("2025-12-24", "/settings");
+        await np.getByTestId("festive").uncheck();
+        await untilVault(noel, (v) => v.prefs?.festive === false, "the switch off on the server");
+        await onDay("2025-12-24");
+        let now = await season(np);
+        equal(now.bulbs + now.lit, 0, "lights with the switch off");
+        equal(now.snow, null, "snow with the switch off");
+        assert(!/Christmas/.test(await greetingOf(np)), "the greeting with the switch off");
+        await onDay("2025-12-24", "/settings");
+        await np.getByTestId("festive").check();
+        await untilVault(noel, (v) => !("festive" in (v.prefs ?? {})), "the switch on again, the default left out");
+        // The lively shelf switched off: the lights glow without twinkling, and no snow falls.
+        await np.getByTestId("motion").uncheck();
+        await waitSaved(np);
+        await onDay("2025-12-24");
+        now = await season(np);
+        assert(now.bulbs > 0 && now.twinkling === 0, `lights on a still shelf: ${JSON.stringify(now)}`);
+        equal(now.snow, "none", "snow on a still shelf");
+        equal(now.falling, 0, "flakes falling on a still shelf");
+        await onDay("2025-12-24", "/settings");
+        await np.getByTestId("motion").check();
+        await waitSaved(np);
+        await festiveContext.close();
+
+        // Less movement asked for by the system, in a dark theme.
+        const still = await newContext({ colorScheme: "dark", reducedMotion: "reduce" });
+        await still.clock.setFixedTime(new Date("2025-12-25T09:00:00Z"));
+        const sp = await still.newPage();
+        await signInOnPage(sp, noel);
+        await sp.getByTestId("greeting").waitFor();
+        equal(await greetingOf(sp), "Merry Christmas, Noel", "the greeting on 25 December");
+        now = await season(sp);
+        assert(now.bulbs > 0 && now.twinkling === 0, `lights with less movement: ${JSON.stringify(now)}`);
+        equal(now.snow, "none", "snow with less movement");
+        await sp.waitForTimeout(500);
+        await shot(sp, "festive-dark");
+        await still.close();
+
+        // The front page: the server draws no lights, the browser adds them in the season.
+        const html = await (await fetch(`${WEB}/`)).text();
+        assert(!html.includes("fairy-lights"), "lights in the page the server drew");
+        const visit = await newContext();
+        await visit.clock.setFixedTime(new Date("2025-12-24T09:00:00Z"));
+        const vp = await visit.newPage();
+        await vp.goto(`${WEB}/`);
+        await vp.getByTestId("hero-shelf").waitFor();
+        await vp.locator('[data-testid="hero-shelf"] .fairy-lights').first().waitFor();
+        now = await season(vp);
+        assert(now.lit >= 1 && now.lit === now.boards, `lights on the boards of the front page: ${now.lit} of ${now.boards}`);
+        equal(now.onBooks, 0, "bulbs on a book of the front page");
+        // Nothing on the front page moves without end: there the lights glow.
+        equal(now.twinkling, 0, "bulbs that twinkle on the front page");
+        deepAudit(await audit(vp), "the front page in the season");
+        await vp.evaluate(() => document.querySelector('[data-testid="hero-shelf"] .board').scrollIntoView({ block: "center" }));
+        await vp.waitForTimeout(1500);
+        await shot(vp, "festive-front");
+        await visit.clock.setFixedTime(new Date("2026-01-07T09:00:00Z"));
+        await vp.reload();
+        await vp.getByTestId("hero-shelf").waitFor();
+        await vp.waitForTimeout(600);
+        equal(await vp.locator(".fairy-lights").count(), 0, "lights on the front page on 7 January");
+        await visit.close();
+      },
+      () => np,
     );
   }
 

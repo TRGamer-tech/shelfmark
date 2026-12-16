@@ -22,6 +22,7 @@
       "currentPage": 206,
       "readCount": 1,
       "favorite": true,
+      "faceOut": true,
       "genres": "Roman",
       "tags": "Schule, Klassiker",
       "addedAt": 1791944000000,
@@ -192,6 +193,8 @@
     ],
     "viewMode": "SPINES",
     "sort": "TITLE",
-    "motion": false
+    "motion": false,
+    "faceOutReading": true,
+    "festive": false
   }
 }

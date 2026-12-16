@@ -13,7 +13,7 @@ import { emptyVault, prefsOf, readVault, writeVault } from "../src/lib/model.ts"
 import { utcZone } from "../src/lib/dates.ts";
 import type { Loan } from "../src/lib/loans.ts";
 import { followLoans, loanBookId, readLoan } from "../src/lib/loans.ts";
-import { addBook, addOrnament, createShelf, logSession, saveCustomTheme, saveGoal, saveNote, savePurchase, saveQuote, setOnShelf, setPrefs, setStatus } from "../src/lib/mutations.ts";
+import { addBook, addOrnament, createShelf, logSession, saveCustomTheme, saveGoal, saveNote, savePurchase, saveQuote, setFaceOut, setOnShelf, setPrefs, setStatus } from "../src/lib/mutations.ts";
 import { scaledSize } from "../src/lib/picture.ts";
 import { book, goal, purchase, session } from "./helpers.ts";
 
@@ -32,7 +32,7 @@ const BOOK: Shape = {
   status: [STATUS, false], ownership: [["OWNED", "BORROWED", "NOT_OWNED"], false], borrowedFrom: ["string", false],
   lendable: ["boolean", false], lentTo: ["string", false], lentSince: ["long", false], loanId: ["string", false], rating: ["float", false], spice: ["int", false],
   review: ["string", false], startedOn: ["long", false], finishedOn: ["long", false], currentPage: ["int", false],
-  readCount: ["int", false], favorite: ["boolean", false], genres: ["string", false], tags: ["string", false],
+  readCount: ["int", false], favorite: ["boolean", false], faceOut: ["boolean", false], genres: ["string", false], tags: ["string", false],
   series: ["string", false], seriesPosition: ["float", false], addedAt: ["long", false], updatedAt: ["long", false],
 };
 const THEME: Shape = { id: ["string", true], name: ["string", true], background: ["int", true], card: ["int", true], accent: ["int", true], text: ["int", true] };
@@ -47,7 +47,7 @@ const VAULT: Shape = {
   goals: [{ list: { id: ["long", false], name: ["string", false], kind: [["BOOKS", "PAGES", "MINUTES"], false], target: ["int", true], startDay: ["long", true], endDay: ["long", true], repeat: [["ONCE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"], false], archived: ["boolean", false], createdAt: ["long", false] } }, false],
   purchases: [{ list: { id: ["long", false], bookId: ["long", true], day: ["long", true], price: ["float", false], currency: ["string", false], store: ["string", false], note: ["string", false] } }, false],
   ornaments: [{ list: { id: ["long", false], shelfKey: ["string", true], kind: [ORNAMENTS, true], position: ["int", false] } }, false],
-  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false] } }, false],
+  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false], faceOutReading: ["boolean", false], festive: ["boolean", false] } }, false],
 };
 
 /** Everything the app would trip over, or would silently drop because it has no field for it. */
@@ -124,6 +124,9 @@ test("whatever the website does to a library, the app can read the result", () =
     savePurchase(purchase({ id: 1795400000000008, bookId: novel.id, day: 20770, price: 9.95, currency: "GBP", store: "Shop" })),
     addOrnament(1795400000000009, "list_1795400000000002", "CAT", 2),
     addOrnament(1795400000000010, "READ", "CANDLE", 0),
+    // A book turned face out, the books being read face out, and no festive season.
+    setFaceOut(1795400000000003, true, 1795400000008),
+    setPrefs({ faceOutReading: true, festive: false }),
     // Ben has Emma on loan, and a book of Cleo's is here on loan: what the loans do to the library.
     followLoans([lent, borrowed], () => undefined, utcZone, 1795400000009),
   ];
@@ -143,6 +146,9 @@ test("whatever the website does to a library, the app can read the result", () =
   assert.equal(back.sessions[0].minutes, 312.5);
   assert.equal(prefsOf(back).sort, "RATING");
   assert.equal(prefsOf(back).motion, false);
+  assert.equal(back.books.find((b) => b.id === 1795400000000003)!.faceOut, true);
+  assert.equal(prefsOf(back).faceOutReading, true);
+  assert.equal(prefsOf(back).festive, false);
   assert.deepEqual(writeVault(back), written);
   // An empty library is a document too.
   assert.deepEqual(problemsOf(JSON.parse(JSON.stringify(writeVault(emptyVault()))), VAULT, "vault"), []);
@@ -166,6 +172,7 @@ test("the vault a real session of the website left on the server is one the app 
   assert.equal("requests" in vault, false);
   assert.ok(vault.books.some((b: Record<string, unknown>) => typeof b.loanId === "string" && b.loanId !== ""), "a book with a loan");
   assert.equal(typeof vault.prefs.profileName, "string");
+  assert.ok(vault.books.some((b: Record<string, unknown>) => b.faceOut === true), "a book face out");
   // Reading it here and writing it back changes nothing.
   assert.deepEqual(writeVault(readVault(vault)), vault);
 });

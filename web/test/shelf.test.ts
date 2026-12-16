@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ORNAMENT_KINDS, customThemeCodec, readVault } from "../src/lib/model.ts";
 import type { ShelfThing } from "../src/lib/shelf.ts";
-import { BOOK_COLORS, arrange, bookColor, javaHash, leanOf, ornamentSize, spineHeight, spineWidth, thingWidth } from "../src/lib/shelf.ts";
+import { BOOK_COLORS, arrange, bookColor, faceOutSize, facesOut, javaHash, leanOf, ornamentSize, packRows, spineHeight, spineWidth, thingWidth } from "../src/lib/shelf.ts";
 import { THEME_PRESETS, argbOfRgb, contrast, hexOf, hsvOfRgb, isDark, paletteOf, parseHex, presetFor, rgbOfArgb, rgbOfCss, rgbOfHsv } from "../src/lib/theme.ts";
 import { sample } from "./helpers.ts";
 
@@ -51,6 +51,54 @@ test("the last book leans when there is room and something to lean on", () => {
   assert.ok(numbers.every((i) => leanOf("READ", i, [spine("Emma")], 300) === null));
   assert.ok(numbers.every((i) => leanOf("READ", i, [...row, deco], 300) === null));
   assert.ok(numbers.every((i) => leanOf("READ", i, [deco, spine("Emma")], 300) === null));
+});
+
+test("a book stands face out when it was turned, or when it is being read and the reader shows that with its cover", () => {
+  const STATUSES = ["NONE", "WISHLIST", "READING", "READ", "ABANDONED"];
+  for (const status of STATUSES) {
+    for (const faceOut of [false, true]) {
+      for (const faceOutReading of [false, true]) {
+        assert.equal(facesOut({ faceOut, status }, faceOutReading), faceOut || (faceOutReading && status === "READING"), `${status} ${faceOut} ${faceOutReading}`);
+      }
+    }
+  }
+  // A status this website does not know is not "being read".
+  assert.equal(facesOut({ faceOut: false, status: "PAUSED" }, true), false);
+});
+
+test("a book face out is as tall as its spine and as wide as a cover of that height, and holds the row up like an ornament", () => {
+  const spine = (title: string, pages = 300): ShelfThing => ({ type: "spine", index: 0, title, pageCount: pages, format: "UNKNOWN" });
+  const face = (title: string, format = "UNKNOWN"): ShelfThing => ({ type: "face", index: 0, title, pageCount: 300, format });
+  for (const [title, format] of [
+    ["Momo", "UNKNOWN"],
+    ["Der Vorleser", "HARDCOVER"],
+    ["Emma", "PAPERBACK"],
+  ]) {
+    const [width, height] = faceOutSize(title, format);
+    assert.equal(height, spineHeight(title, format));
+    assert.equal(width, Math.round((height * 2) / 3));
+    assert.equal(thingWidth(face(title, format)), width);
+    // Wider than any spine: a cover takes the room of a few books.
+    assert.ok(width > spineWidth(1000));
+  }
+  // A hardcover stands taller face out too, as it does spine out.
+  assert.ok(faceOutSize("Emma", "HARDCOVER")[1] > faceOutSize("Emma", "PAPERBACK")[1]);
+  const numbers = Array.from({ length: 40 }, (_, i) => i);
+  // A book face out at the end of a row never leans, however much room there is.
+  assert.ok(numbers.every((i) => leanOf("READ", i, [spine("Emma"), spine("Dune"), face("Momo")], 900) === null));
+  // The spine behind it has nothing to lean on: the cover holds the row up, as a bookend would.
+  assert.ok(numbers.every((i) => leanOf("READ", i, [spine("Emma"), face("Momo"), spine("Dune")], 900) === null));
+  // With a spine between them, the last book leans on that spine as before.
+  assert.ok(numbers.every((i) => leanOf("READ", i, [face("Momo"), spine("Emma"), spine("Dune")], 900) !== null));
+  // The width of a cover is counted when a row is filled: it takes room the spines no longer get.
+  const things = [spine("Emma"), face("Momo"), spine("Dune"), spine("Babel"), face("Heidi")];
+  const widths = things.map(thingWidth);
+  const rows = packRows(widths, 220, 2);
+  for (const [first, last] of rows) {
+    const used = widths.slice(first, last + 1).reduce((a, b) => a + b, 0) + 2 * (last - first);
+    assert.ok(used <= 220 || first === last, `row ${first}..${last} takes ${used}`);
+  }
+  assert.ok(rows.length >= 2);
 });
 
 test("every ornament has a size", () => {

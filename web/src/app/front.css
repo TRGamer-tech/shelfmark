@@ -72,7 +72,8 @@ html:not([data-visitor="in"]) .splash-home {
   --good: #8bc878;
   --good-text: #8bc878;
   --lamp: 232, 186, 74;
-  --snow-edge: 255, 255, 255;
+  --snow: 244, 247, 251;
+  --snow-alpha: 0.65;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -118,7 +119,8 @@ html:not([data-visitor="in"]) .splash-home {
   --good: #3a964a;
   --good-text: #2f793c;
   --lamp: 190, 140, 20;
-  --snow-edge: 134, 130, 125;
+  --snow: 143, 163, 184;
+  --snow-alpha: 0.5;
 
   background: var(--bg);
   color: var(--text);

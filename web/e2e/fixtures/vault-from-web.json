@@ -1,27 +1,28 @@
 {
   "books": [
     {
-      "id": 1795552577834981,
+      "id": 1797438578495665,
       "spice": 5,
       "title": "Dracula",
       "format": "HARDCOVER",
       "genres": "Horror, Classics",
       "lentTo": "Carl",
-      "loanId": "f66ff7ce-3d59-4679-ba96-355c5e1cbd05",
+      "loanId": "33c43ae3-f66d-4745-9e0c-3e0e6a4b1cc0",
       "rating": 4,
       "review": "Fangs. Written on a train, in a tunnel.",
       "series": "Gothic",
-      "addedAt": 1795552577834,
+      "addedAt": 1797438578495,
       "authors": "Bram Stoker",
-      "coverUrl": "http://127.0.0.1:54340/storage/v1/object/public/shelfmark-covers/e7ab8a2f-b4a1-492c-9a36-d059015093a4/4fa4bd65-b877-4c83-ac11-d32680471863.jpg",
-      "lentSince": 20781,
+      "faceOut": true,
+      "coverUrl": "http://127.0.0.1:54340/storage/v1/object/public/shelfmark-covers/8672801d-61d1-4973-beb2-f11b0f435200/76ca8232-f61e-478e-996d-4d24f8484f8b.jpg",
+      "lentSince": 20803,
       "pageCount": 418,
-      "updatedAt": 1795552702446,
+      "updatedAt": 1797438762360,
       "publishedYear": "1897",
       "seriesPosition": 1.5
     },
     {
-      "id": 1795552579384595,
+      "id": 1797438580160919,
       "isbn": "9783257229530",
       "spice": 2,
       "title": "Der Vorleser",
@@ -29,7 +30,7 @@
       "rating": 4.5,
       "review": "Quiet and hard at once.",
       "status": "READ",
-      "addedAt": 1795552579384,
+      "addedAt": 1797438580160,
       "authors": "Bernhard Schlink",
       "coverUrl": "https://covers.openlibrary.org/b/id/8782586-L.jpg",
       "favorite": true,
@@ -39,55 +40,55 @@
       "publisher": "Diogenes",
       "readCount": 1,
       "startedOn": 20759,
-      "updatedAt": 1795552582050,
-      "finishedOn": 20781,
+      "updatedAt": 1797438582997,
+      "finishedOn": 20803,
       "currentPage": 206,
       "description": "Sie ist reizbar, rätselhaft und viel älter als er.\n\nEin Roman über Schuld & Scham.",
       "publishedYear": "1997"
     },
     {
-      "id": 1795552587283275,
+      "id": 1797438589260013,
       "title": "Faust",
-      "addedAt": 1795552587283,
+      "addedAt": 1797438589260,
       "authors": "Johann Wolfgang von Goethe",
       "coverUrl": "https://example.org/faust.jpg",
       "pageCount": 320,
-      "updatedAt": 1795552594649
+      "updatedAt": 1797438596826
     },
     {
-      "id": 1795552587833090,
+      "id": 1797438589860179,
       "title": "Emma",
-      "addedAt": 1795552587833,
+      "addedAt": 1797438589860,
       "authors": "Jane Austen",
       "coverPath": "cover_emma.jpg",
       "pageCount": 474,
       "publisher": "John Murray",
-      "updatedAt": 1795552595383
+      "updatedAt": 1797438597577
     }
   ],
   "goals": [
     {
-      "id": 1795552585403166,
+      "id": 1797438587316752,
       "endDay": 20818,
       "repeat": "YEARLY",
       "target": 12,
       "startDay": 20454,
-      "createdAt": 1795552585403
+      "createdAt": 1797438587316
     }
   ],
   "links": [
     {
-      "bookId": 1795552577834981,
-      "shelfId": 1795552582417085
+      "bookId": 1797438578495665,
+      "shelfId": 1797438583377891
     }
   ],
   "notes": [
     {
-      "id": 1795552584967089,
+      "id": 1797438586860190,
       "text": "Hanna keeps the secret to the end.",
       "title": "People",
-      "bookId": 1795552579384595,
-      "createdAt": 1795552584967
+      "bookId": 1797438580160919,
+      "createdAt": 1797438586860
     }
   ],
   "prefs": {
@@ -96,7 +97,7 @@
     "profileName": "Anna",
     "customThemes": [
       {
-        "id": "b5c07e07-5602-4a6a-bf28-f10688742fe2",
+        "id": "6f3684a6-dbee-480f-8bed-b7bd52c92a53",
         "card": -14932964,
         "name": "Moor",
         "text": -1511192,
@@ -108,45 +109,45 @@
   },
   "quotes": [
     {
-      "id": 1795552584017080,
+      "id": 1797438585381867,
       "page": 129,
       "text": "I revealed nothing that I should have kept silent about.",
-      "bookId": 1795552579384595,
-      "createdAt": 1795552584017
+      "bookId": 1797438580160919,
+      "createdAt": 1797438585381
     }
   ],
   "shelves": [
     {
-      "id": 1795552582417085,
+      "id": 1797438583377891,
       "name": "Holiday",
-      "createdAt": 1795552582417
+      "createdAt": 1797438583377
     }
   ],
   "sessions": [
     {
-      "id": 1795552581884702,
-      "bookId": 1795552579384595,
+      "id": 1797438582810513,
+      "bookId": 1797438580160919,
       "endPage": 100,
       "minutes": 50,
-      "startedAt": 1795549581884
+      "startedAt": 1797435582810
     },
     {
-      "id": 1795552582050515,
-      "bookId": 1795552579384595,
+      "id": 1797438582997555,
+      "bookId": 1797438580160919,
       "endPage": 206,
       "minutes": 95,
       "startPage": 120,
-      "startedAt": 1795546882050
+      "startedAt": 1797432882997
     }
   ],
   "ornaments": [
     {
-      "id": 1795552589835991,
+      "id": 1797438591547131,
       "kind": "CANDLE",
       "shelfKey": "READ"
     },
     {
-      "id": 1795552589952904,
+      "id": 1797438591647472,
       "kind": "CAT",
       "position": 1,
       "shelfKey": "READ"
@@ -154,13 +155,13 @@
   ],
   "purchases": [
     {
-      "id": 1795552585133178,
-      "day": 20781,
+      "id": 1797438587059586,
+      "day": 20803,
       "price": 14.9,
       "store": "Orell",
-      "bookId": 1795552579384595,
+      "bookId": 1797438580160919,
       "currency": "CHF"
     }
   ],
-  "exportedAt": 1795552702446
+  "exportedAt": 1797438762360
 }

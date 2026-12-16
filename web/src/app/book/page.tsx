@@ -80,7 +80,7 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
             checked={book.faceOut || forcedOut}
             disabled={forcedOut}
             onChange={(on) => void mutate(setFaceOut(book.id, on, Date.now()))}
-            testId="face-out"
+            testId="face-out-switch"
           />
         </div>
       </Card>

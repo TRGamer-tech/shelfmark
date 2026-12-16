@@ -15,6 +15,7 @@ import {
   writeEnvelope,
   writeVault,
 } from "../src/lib/model.ts";
+import { setFaceOut, setPrefs } from "../src/lib/mutations.ts";
 import { old, sample } from "./helpers.ts";
 
 const NAMES = ["vault.json", "library-everything.json", "library-owned-only.json", "loan.json", "away-cases.json", "festive-season.json"];
@@ -166,6 +167,34 @@ test("what the app could not read is never written", () => {
   assert.deepEqual(writeVault(withBook).books, [{ id: 5, title: "T" }]);
   const text = JSON.stringify(writeVault(readVault(JSON.parse(sample("vault.json")))));
   assert.equal(text.includes("null"), false);
+});
+
+test("a book turned face out, the books being read face out and the festive season travel in the vault, and are left out at their defaults", () => {
+  // Defaults: every book shows its spine, the reading ones too, and the season is festive.
+  assert.equal(DEFAULT_PREFS.faceOutReading, false);
+  assert.equal(DEFAULT_PREFS.festive, true);
+  const plain = readVault({ exportedAt: 1, books: [{ id: 1, title: "Momo" }], shelves: [], links: [], quotes: [] });
+  assert.equal(plain.books[0].faceOut, false);
+  assert.deepEqual((writeVault(plain).books as unknown[])[0], { id: 1, title: "Momo" });
+  // Set, they are written, and read back as they were.
+  const set = readVault({ exportedAt: 1, books: [{ id: 1, title: "Momo", faceOut: true }], shelves: [], links: [], quotes: [], prefs: { faceOutReading: true, festive: false } });
+  assert.equal(set.books[0].faceOut, true);
+  assert.equal(prefsOf(set).faceOutReading, true);
+  assert.equal(prefsOf(set).festive, false);
+  assert.deepEqual((writeVault(set).books as unknown[])[0], { id: 1, title: "Momo", faceOut: true });
+  assert.deepEqual(writeVault(set).prefs, { faceOutReading: true, festive: false });
+  assert.deepEqual(writeVault(readVault(JSON.parse(JSON.stringify(writeVault(set))))), writeVault(set));
+  // The festive season switched back on is the default again, and left out.
+  const back = { ...set, prefs: { ...prefsOf(set), faceOutReading: false, festive: true } };
+  assert.deepEqual(writeVault(back).prefs, {});
+  // A value of another kind is not read as something else.
+  assert.equal(inspectVault({ exportedAt: 1, books: [{ id: 1, title: "Momo", faceOut: "yes" }], shelves: [], links: [], quotes: [] }).ok, false);
+  assert.equal(inspectVault({ exportedAt: 1, books: [], shelves: [], links: [], quotes: [], prefs: { festive: 1 } }).ok, false);
+  // On a conflict the change is made again on what the other device saved: both stay.
+  const theirs = readVault({ exportedAt: 1, books: [{ id: 1, title: "Momo", rating: 4 }], shelves: [], links: [], quotes: [], prefs: { motion: false } });
+  const turned = setFaceOut(1, true, 9)(theirs);
+  assert.deepEqual((writeVault(turned).books as unknown[])[0], { id: 1, title: "Momo", rating: 4, faceOut: true, updatedAt: 9 });
+  assert.deepEqual(writeVault(setPrefs({ festive: false, faceOutReading: true })(theirs)).prefs, { motion: false, faceOutReading: true, festive: false });
 });
 
 test("the settings a shelf is drawn with travel in the vault", () => {

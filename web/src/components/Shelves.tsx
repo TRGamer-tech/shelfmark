@@ -238,7 +238,20 @@ function useTurning(item: ShelfItem, onTurn?: (item: ShelfItem) => void) {
   const turn = () => {
     if (Date.now() - turnedAt.current < 800) return;
     turnedAt.current = Date.now();
+    // A book that is turned is wider or narrower, and may move to the next row, where it is
+    // drawn anew. The keyboard stays with it: the same book in the same place of the page.
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const href = active?.closest(".bookcase") ? active.getAttribute("href") : null;
+    const same = (address: string) => Array.from(document.querySelectorAll<HTMLElement>(".bookcase a")).filter((link) => link.getAttribute("href") === address);
+    const place = href ? same(href).indexOf(active as HTMLElement) : -1;
     latest.current.onTurn?.(latest.current.item);
+    if (href && place >= 0) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!active?.isConnected) same(href)[place]?.focus();
+        }),
+      );
+    }
   };
   const release = () => {
     if (press.current) window.clearTimeout(press.current.timer);
@@ -319,7 +332,13 @@ function Clickable({
   );
 }
 
+/**
+ * A book of the spine view: its spine, or, turned face out, its cover. It is one link
+ * either way, so that the focus stays on a book that is turned by keyboard.
+ */
 function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; lean: { angle: number; offset: number } | null }) {
+  // Called, not drawn as a component of its own: the link has to stay the same element.
+  if (item.faceOut) return faceOutOf(item, order, onClick, onTurn);
   const width = spineWidth(item.pageCount);
   const height = spineHeight(item.title, item.format);
   const style: React.CSSProperties & Record<string, string | number> = {
@@ -358,7 +377,7 @@ function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClic
  * A book of the spine view that shows its cover: as tall as its spine would be, upright,
  * with the ribbon of its list, and away when it is away.
  */
-function FaceOut({ item, onClick, onTurn, order }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number }) {
+function faceOutOf(item: ShelfItem, order: number, onClick?: (item: ShelfItem) => void, onTurn?: (item: ShelfItem) => void) {
   const [width, height] = faceOutSize(item.title, item.format);
   return (
     <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""}`} style={{ width, height, "--i": Math.min(order, 14) } as React.CSSProperties} testId="face-out">
@@ -396,10 +415,8 @@ function SpineSection({ section, onClick, onTurn, lively }: { section: ShelfSect
           <div key={rowIndex}>
             <div className="shelf-row shelf-row-spines">
               {row.map((thing, position) =>
-                thing.type === "spine" ? (
+                thing.type !== "deco" ? (
                   <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
-                ) : thing.type === "face" ? (
-                  <FaceOut key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} />
                 ) : (
                   <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />
                 ),
