@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -21,7 +22,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.Lifecycle
@@ -62,6 +65,7 @@ import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
 import ch.schmidtbit.shelfmark.util.Dates
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -89,6 +93,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /** A catalogue that answers from memory, so the add-a-book flows can run without a network. */
@@ -142,6 +147,12 @@ class AppFlowTest {
     private val fakeServer = FakeServer()
     private val serverConfig = ServerConfig("https://example.supabase.co", "sb_publishable_test")
 
+    /**
+     * The calendar day the app believes it is. A day in summer, outside the festive season, so
+     * that no test depends on the time of year it happens to run at; the festive ones name theirs.
+     */
+    private var calendarDay: LocalDate = LocalDate.of(2026, 7, 1)
+
     /** Rebuilds the app's container with a server to talk to. Call before [start]. */
     private fun useServer() {
         container.scope.cancel()
@@ -156,6 +167,7 @@ class AppFlowTest {
             serverPoster = fakeServer,
             // With a slash at the end, as somebody might type it into the build settings.
             websiteUrl = "https://shelfmark.example/",
+            calendar = { calendarDay },
         )
         app.container = container
         // Asking for the permission would open a system dialog that nobody answers here.
@@ -178,6 +190,7 @@ class AppFlowTest {
             coverProbeOverride = ImageProbe { false },
             // No server unless a test asks for one with useServer().
             serverConfig = null,
+            calendar = { calendarDay },
         )
         app.container = container
         // The clock is advanced by hand in waitFor, so an endless animation (a blinking
@@ -425,6 +438,34 @@ class AppFlowTest {
         settle()
     }
 
+    /** The app goes to the background and comes back, as it does when the reader looks at something else for a while. */
+    private fun comeBack() {
+        scenario!!.moveToState(Lifecycle.State.STARTED)
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        settle()
+    }
+
+    /** A long press with a finger on the first node [title] names. */
+    private fun longPress(title: String) {
+        waitFor { compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty() }
+        pause()
+        compose.mainClock.autoAdvance = true
+        compose.onAllNodesWithContentDescription(title).onFirst().performTouchInput { longClick() }
+        compose.mainClock.autoAdvance = false
+        pause()
+    }
+
+    /** The names of what a screen reader can do with the first node [title] names, beyond tapping it. */
+    private fun actionsOf(title: String): List<String> =
+        compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+
+    /** Does what a screen reader offers by [label] on the first node [title] names. */
+    private fun doAction(title: String, label: String) {
+        val action = compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+        scenario!!.onActivity { action.action() }
+        pause()
+    }
+
     /** A book as it stands on the shelf of the app's account, seen from a friend's phone. */
     private fun Phone.onMyShelf(me: String, title: String) = runBlocking { social.friendBooks(me).first().first { it.title == title } }
 
@@ -623,7 +664,7 @@ class AppFlowTest {
         shot("50_book_reading")
         // The timer is one small button on the reading tab, not a headline of the book page.
         assertTrue(compose.onAllNodesWithTag("openTimer").fetchSemanticsNodes().isEmpty())
-        tapText("Lesen")
+        tap("bookTabReading")
         waitForTag("openTimer")
         shot("51_book_reading_tab")
         tap("openTimer")
@@ -646,11 +687,11 @@ class AppFlowTest {
         assertEquals(120, sessions.single().startPage)
         assertEquals(180, sessions.single().endPage)
         assertEquals(90f, sessions.single().minutes)
-        tapText("Lesen")
+        tap("bookTabReading")
         waitForText("120 bis 180")
 
         // Reading to the last page finishes the book.
-        tapText("Übersicht")
+        tap("bookTabOverview")
         scrollListTo("bookOverview", "logSession")
         tap("logSession")
         type("sessionTo", "256")
@@ -1643,7 +1684,7 @@ class AppFlowTest {
         // A reading session, by the bin beside it.
         openBook("Dune")
         waitForTag("bookOverview")
-        tapText("Lesen")
+        tap("bookTabReading")
         tap("deleteSession")
         waitForTag("confirmDelete")
         waitForText("Diese Lesesitzung löschen?")
@@ -1656,7 +1697,7 @@ class AppFlowTest {
         waitFor { sessions().isEmpty() }
 
         // A note, from the dialog it is edited in.
-        tapText("Notizen")
+        tap("bookTabNotes")
         tapText("Wer ist Duncan?")
         // The dialog with its text fields takes a frame more to stand than a look at it right away allows.
         settle()
@@ -1731,7 +1772,7 @@ class AppFlowTest {
         // The timer already holds time for Dune. Starting it for Emma asks before that time is dropped.
         openBook("Emma")
         waitForTag("bookOverview")
-        tapText("Lesen")
+        tap("bookTabReading")
         tap("openTimer")
         tap("timerToggle")
         waitForTag("confirmDelete")
@@ -1761,7 +1802,7 @@ class AppFlowTest {
         start()
         openBook("Dune")
         waitForTag("bookOverview")
-        tapText("Notizen")
+        tap("bookTabNotes")
         settle()
         fun dialog() = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
         // A tap beside a dialog and Back come to the same: the dialog is asked to go.
@@ -2890,6 +2931,7 @@ class AppFlowTest {
             settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "again.preferences_pb") },
             coverProbeOverride = ImageProbe { false },
             serverConfig = null,
+            calendar = { calendarDay },
         )
         app.container = container
         start()
@@ -2991,5 +3033,189 @@ class AppFlowTest {
         letGo()
         waitFor { !hasTag("bookOverview") }
         waitForTag("coverShelf")
+    }
+
+    @Test fun aBookIsTurnedToShowItsCoverAmongTheSpines() {
+        val (dune, emma) = runBlocking {
+            val dune = container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 896, format = BookFormat.HARDCOVER))
+            val emma = container.library.addBook(Book(title = "Emma", authors = "Jane Austen", pageCount = 474))
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.library.addBook(Book(title = "Faust", authors = "Johann Wolfgang von Goethe", pageCount = 500))
+            container.settings.setViewMode(ViewMode.SPINES)
+            // A test waits for the shelf to stand still, which a lively one never does.
+            container.settings.setMotion(false)
+            dune to emma
+        }
+        start()
+        waitForTag("spineShelf")
+        assertTrue(!hasTag("faceOut_$dune"))
+        // A spine offers to be turned, by name for a screen reader.
+        assertEquals(listOf("Cover im Regal zeigen"), actionsOf("Dune"))
+
+        // A long press turns it. The phone says so, and the book shows its cover between the spines.
+        longPress("Dune")
+        waitFor { book("Dune").faceOut }
+        waitFor { latestToast() == "Zeigt sein Cover" }
+        waitForTag("faceOut_$dune")
+        // As wide as a cover as tall as its spine would be, at 2.625 pixels a dp.
+        assertEquals(faceOutWidth("Dune", BookFormat.HARDCOVER) * 2.625f, boundsOf("faceOut_$dune").width, 3f)
+        shot("58_face_out")
+        // Turned, it offers to be turned back.
+        assertEquals(listOf("Rücken im Regal zeigen"), actionsOf("Dune"))
+        doAction("Dune", "Rücken im Regal zeigen")
+        waitFor { !book("Dune").faceOut }
+        waitFor { latestToast() == "Wieder mit dem Rücken nach vorne" }
+        waitFor { !hasTag("faceOut_$dune") }
+        doAction("Emma", "Cover im Regal zeigen")
+        waitFor { book("Emma").faceOut }
+        waitForTag("faceOut_$emma")
+
+        // On its page a switch says the same and turns it as well.
+        openBook("Emma")
+        waitForTag("bookOverview")
+        scrollListTo("bookOverview", "faceOut")
+        waitForText("Cover im Regal zeigen")
+        assertEquals(ToggleableState.On, compose.onNodeWithTag("faceOut").fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
+        tap("faceOut")
+        waitFor { !book("Emma").faceOut }
+        tap("faceOut")
+        waitFor { book("Emma").faceOut }
+        back()
+        waitForTag("faceOut_$emma")
+        // The covers and the list know nothing of it.
+        appDoes { container.settings.setViewMode(ViewMode.COVERS) }
+        waitForTag("coverShelf")
+        assertTrue(!hasTag("faceOut_$emma"))
+        assertTrue(actionsOf("Emma").isEmpty())
+    }
+
+    @Test fun whatIsBeingReadStandsFaceOutWhenTheSettingsSaySo() {
+        val faust = runBlocking {
+            val faust = container.library.addBook(Book(title = "Faust", authors = "Johann Wolfgang von Goethe", pageCount = 500, status = ReadingStatus.READING, currentPage = 120))
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 896, status = ReadingStatus.READ))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setMotion(false)
+            faust
+        }
+        start()
+        waitForTag("spineShelf")
+        assertTrue(!hasTag("faceOut_$faust"))
+
+        tap("openSettings")
+        scrollTo("faceOutReading")
+        waitForText("Was ich lese, mit dem Cover zeigen")
+        tap("faceOutReading")
+        waitFor { settingsNow().faceOutReading }
+        back()
+        // Faust is being read and shows its cover. The others keep their spines.
+        waitForTag("faceOut_$faust")
+        assertEquals(1, compose.onAllNodes(SemanticsMatcher("a book face out") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("faceOut_") == true }).fetchSemanticsNodes().size)
+        // The setting holds it there: a long press has nothing to turn.
+        assertTrue(actionsOf("Faust").isEmpty())
+        shot("59_face_out_reading")
+
+        // Its page says why its switch cannot be moved.
+        openBook("Faust")
+        waitForTag("bookOverview")
+        scrollListTo("bookOverview", "faceOut")
+        val switch = compose.onNodeWithTag("faceOut").fetchSemanticsNode().config
+        assertEquals(ToggleableState.On, switch[SemanticsProperties.ToggleableState])
+        assertTrue(SemanticsProperties.Disabled in switch)
+        waitForText("In der Rücken-Ansicht stehen Bücher, die du gerade liest, mit dem Cover nach vorne.")
+        // Finished, it goes back to its spine.
+        scrollListTo("bookOverview", "status_READ")
+        tap("status_READ")
+        waitFor { book("Faust").status == ReadingStatus.READ }
+        back()
+        waitForTag("spineShelf")
+        waitFor { !hasTag("faceOut_$faust") }
+    }
+
+    @Test fun theShelfIsFestiveInItsSeasonAndPlainAfterIt() {
+        calendarDay = LocalDate.of(2026, 12, 16)
+        runBlocking { SampleBooks.create(Dates.today()).forEach { container.library.addBook(it) } }
+        start()
+        waitForTag("coverShelf")
+        // Lights along the boards, and snow where the dust would be.
+        waitForTag("fairyLights")
+        waitForTag("snow")
+        // Decoration says nothing to a screen reader and takes no taps.
+        val lights = compose.onAllNodesWithTag("fairyLights").onFirst().fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.ContentDescription !in lights && SemanticsActions.OnClick !in lights)
+        // A day in the season without a greeting of its own is greeted as usual.
+        assertTrue(!hasText("Frohe Weihnachten"))
+        shot("102_festive_covers")
+        appDoes { container.settings.setViewMode(ViewMode.SPINES) }
+        waitForTag("spineShelf")
+        waitForTag("fairyLights")
+        shot("103_festive_spines")
+        // In a dark theme too.
+        appDoes { container.settings.setTheme("ember") }
+        settle()
+        shot("104_festive_spines_dark")
+
+        // Without movement the lights glow and stand still, and no snow falls.
+        appDoes { container.settings.setMotion(false) }
+        waitFor { !hasTag("snow") }
+        waitForTag("fairyLights")
+
+        // The switch is in the settings during the season, and puts it all away.
+        tap("openSettings")
+        scrollTo("festive")
+        waitForText("Festliche Dekoration")
+        tap("festive")
+        waitFor { !settingsNow().festive }
+        back()
+        waitForTag("spineShelf")
+        settle()
+        assertTrue(!hasTag("fairyLights"))
+        assertTrue(!hasTag("snow"))
+
+        // Switched on again it comes back, and on 7 January it is gone by itself, switch and all.
+        appDoes {
+            container.settings.setFestive(true)
+            container.settings.setMotion(true)
+        }
+        waitForTag("fairyLights")
+        calendarDay = LocalDate.of(2027, 1, 7)
+        comeBack()
+        waitFor { !hasTag("fairyLights") }
+        assertTrue(!hasTag("snow"))
+        tap("openSettings")
+        scrollTo("motion")
+        settle()
+        assertTrue(!hasTag("festive"))
+    }
+
+    @Test fun theGreatDaysOfTheSeasonHaveAGreetingOfTheirOwn() {
+        calendarDay = LocalDate.of(2026, 12, 24)
+        runBlocking {
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende"))
+            container.settings.setProfileName("Martin")
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForText("Frohe Weihnachten, Martin")
+        shot("105_greeting_christmas")
+        calendarDay = LocalDate.of(2026, 12, 31)
+        comeBack()
+        waitForText("Guten Rutsch, Martin")
+        calendarDay = LocalDate.of(2027, 1, 1)
+        comeBack()
+        waitForText("Frohes neues Jahr, Martin")
+        // Without a name the greeting stands by itself.
+        appDoes { container.settings.setProfileName("") }
+        waitFor { compose.onAllNodesWithText("Frohes neues Jahr", substring = false).fetchSemanticsNodes().isNotEmpty() }
+        // With the festive shelf switched off, the day is greeted as any other.
+        appDoes { container.settings.setFestive(false) }
+        waitFor { !hasText("Frohes neues Jahr") }
+        assertTrue(hasTag("greeting"))
+        appDoes { container.settings.setFestive(true) }
+        waitForText("Frohes neues Jahr")
+        // And the day after, as well.
+        calendarDay = LocalDate.of(2027, 1, 2)
+        comeBack()
+        waitFor { !hasText("Frohes neues Jahr") }
     }
 }

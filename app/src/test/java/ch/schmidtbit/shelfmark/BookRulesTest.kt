@@ -4,7 +4,9 @@ import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.canTurn
 import ch.schmidtbit.shelfmark.data.model.progress
+import ch.schmidtbit.shelfmark.data.model.standsFaceOut
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.model.withStatus
 import org.junit.Assert.assertEquals
@@ -57,5 +59,20 @@ class BookRulesTest {
         assertFalse(book.copy(ownership = Ownership.BORROWED).availableToLend)
         assertFalse(book.copy(lentTo = "Anna").availableToLend)
         assertFalse(book.withDefaultsFor(ReadingStatus.WISHLIST, 1).availableToLend)
+    }
+
+    @Test fun aBookStandsFaceOutWhenTurnedOrWhenItIsReadAndTheShelfSaysSo() {
+        ReadingStatus.entries.forEach { status ->
+            val book = book.copy(status = status)
+            // Not turned: only a book being read, and only with the setting.
+            assertFalse(status.name, book.standsFaceOut(faceOutReading = false))
+            assertEquals(status.name, status == ReadingStatus.READING, book.standsFaceOut(faceOutReading = true))
+            // Turned: face out in every list, with the setting and without.
+            assertTrue(status.name, book.copy(faceOut = true).standsFaceOut(faceOutReading = false))
+            assertTrue(status.name, book.copy(faceOut = true).standsFaceOut(faceOutReading = true))
+            // It can be turned unless the setting holds it face out because it is being read.
+            assertTrue(status.name, book.canTurn(faceOutReading = false))
+            assertEquals(status.name, status != ReadingStatus.READING, book.canTurn(faceOutReading = true))
+        }
     }
 }

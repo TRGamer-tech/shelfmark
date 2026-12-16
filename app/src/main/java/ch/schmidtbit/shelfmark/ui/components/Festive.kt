@@ -35,11 +35,11 @@ val LocalFestive = staticCompositionLocalOf<LocalDate?> { null }
 private val Bulbs = listOf(Color(0xFFFFE7AE), Color(0xFFFFBE69), Color(0xFFF59A8C), Color(0xFFB5D99C))
 
 /** How far apart the wire is fastened to the board, and how deep it sags in between. */
-private const val SPAN_DP = 68f
-private const val SAG_DP = 4.5f
+private const val SPAN_DP = 76f
+private const val SAG_DP = 5f
 
 /** One bulb every this many dp along the board. */
-private const val BULB_STEP_DP = 22.7f
+private const val BULB_STEP_DP = 25.3f
 
 /**
  * A string of lights along the front edge of a board. [top] is where the front of the board
@@ -69,7 +69,7 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
                 x += span
             }
         }
-        drawPath(wire, Color(0xFF2F3A2A).copy(alpha = 0.75f), style = Stroke(width = 1.dp.toPx()))
+        drawPath(wire, Color(0xFF2F3A2A).copy(alpha = 0.75f), style = Stroke(width = 1.2.dp.toPx()))
         val step = BULB_STEP_DP.dp.toPx()
         var i = 0
         var x = step / 2f
@@ -81,20 +81,20 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
             val period = 2.5f + 2.5f * ((i * 0.381966f + 0.17f) % 1f)
             val glow = if (motion) 0.62f + 0.38f * sin(2f * PI.toFloat() * (t / period + seed)) else 0.85f
             val y = wireAt(x)
-            val socket = 1.6.dp.toPx()
-            val bulbW = 3.4.dp.toPx()
-            val bulbH = 4.8.dp.toPx()
+            val socket = 2.dp.toPx()
+            val bulbW = 4.4.dp.toPx()
+            val bulbH = 6.dp.toPx()
             val bulbTop = y + socket
             val centre = Offset(x, bulbTop + bulbH / 2f)
             drawCircle(
-                Brush.radialGradient(listOf(colour.copy(alpha = 0.42f * glow), Color.Transparent), center = centre, radius = 7.dp.toPx()),
-                radius = 7.dp.toPx(),
+                Brush.radialGradient(listOf(colour.copy(alpha = 0.42f * glow), Color.Transparent), center = centre, radius = 9.dp.toPx()),
+                radius = 9.dp.toPx(),
                 center = centre,
             )
             drawRect(Color(0xFF2F3A2A).copy(alpha = 0.85f), topLeft = Offset(x - bulbW * 0.3f, y), size = Size(bulbW * 0.6f, socket))
             drawOval(colour.copy(alpha = 0.55f + 0.45f * glow), topLeft = Offset(x - bulbW / 2f, bulbTop), size = Size(bulbW, bulbH))
             // A spark of light where the glass is thinnest.
-            drawCircle(Color.White.copy(alpha = 0.55f * glow), radius = 0.7.dp.toPx(), center = Offset(x - bulbW * 0.15f, bulbTop + bulbH * 0.35f))
+            drawCircle(Color.White.copy(alpha = 0.55f * glow), radius = 0.9.dp.toPx(), center = Offset(x - bulbW * 0.15f, bulbTop + bulbH * 0.35f))
             i++
             x += step
         }

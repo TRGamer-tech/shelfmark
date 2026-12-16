@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,6 +101,9 @@ class MigrationTest {
             assertEquals("", book.loanId)
             assertEquals(20000L, book.lentSince)
             assertTrue(db.social().loans().isEmpty())
+
+            // Version 5: it shows its spine, as every book did before.
+            assertFalse(book.faceOut)
         } finally {
             db.close()
         }
@@ -162,6 +166,38 @@ class MigrationTest {
             db.social().deleteLoan("second")
             db.social().clearLoans()
             assertTrue(db.social().loans().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun aLibraryOfVersionFourKeepsEverythingAndItsBooksShowTheirSpines() = runBlocking {
+        createOldDatabase(4) { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, subtitle, authors, isbn, publisher, publishedYear, language, pageCount, format, description, " +
+                    "coverUrl, coverPath, status, ownership, borrowedFrom, lendable, lentTo, lentSince, loanId, rating, spice, review, startedOn, finishedOn, " +
+                    "currentPage, readCount, favorite, genres, tags, series, seriesPosition, addedAt, updatedAt) VALUES " +
+                    "(7, 'Dune', '', 'Frank Herbert', '', '', '', '', 896, 'HARDCOVER', '', " +
+                    "'', '', 'READING', 'OWNED', '', 1, 'Ben', 20000, '3f2a9c1e-7b4d-4e8a-9c0d-112233445566', 4.5, 0, 'Sand.', 19990, NULL, 300, 0, 1, '', '', 'Dune', 1, 1000, 2000)",
+            )
+            db.execSQL("INSERT INTO shelves (id, name, position, createdAt) VALUES (3, 'Favoriten', 0, 5000)")
+            db.execSQL("INSERT INTO book_shelf (bookId, shelfId) VALUES (7, 3)")
+        }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            val dune = db.books().get(7)!!
+            assertEquals("Dune", dune.title)
+            assertEquals(ReadingStatus.READING, dune.status)
+            assertEquals("Ben", dune.lentTo)
+            assertEquals("3f2a9c1e-7b4d-4e8a-9c0d-112233445566", dune.loanId)
+            assertEquals(4.5f, dune.rating)
+            assertEquals(300, dune.currentPage)
+            assertEquals(3L, db.shelves().allLinks().single().shelfId)
+            assertFalse(dune.faceOut)
+            // And it can be turned to show its cover.
+            db.books().update(dune.copy(faceOut = true))
+            assertTrue(db.books().get(7)!!.faceOut)
         } finally {
             db.close()
         }

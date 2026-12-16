@@ -61,6 +61,8 @@ class ContractSamplesTest {
             language = "de", pageCount = 206, format = BookFormat.PAPERBACK, description = "Sie ist reizbar, rätselhaft und viel älter als er.",
             coverUrl = "https://covers.openlibrary.org/b/id/10527919-L.jpg", status = ReadingStatus.READ, rating = 4.5f, spice = 2,
             review = "Leise und hart zugleich.", startedOn = day - 12, finishedOn = day - 3, currentPage = 206, readCount = 1, favorite = true,
+            // Turned to show its cover in the spine view, a favourite between the others.
+            faceOut = true,
             genres = "Roman", tags = "Schule, Klassiker", addedAt = moment - 40 * 86_400_000L, updatedAt = moment - 3 * 86_400_000L,
         ),
         Book(
@@ -100,6 +102,8 @@ class ContractSamplesTest {
             profileName = "Anna", shareStatus = true, shareRatings = false, minutesPerPage = 2f, theme = "custom:moor",
             customThemes = listOf(CustomTheme("moor", "Moor", 0xFF101510.toInt(), 0xFF1C241C.toInt(), 0xFF7BC47F.toInt(), 0xFFE8F0E8.toInt())),
             viewMode = "SPINES", sort = "TITLE", motion = false,
+            // What is being read (Der Prozess) stands face out too, and the shelf stays plain in December.
+            faceOutReading = true, festive = false,
         ),
     )
 
@@ -190,6 +194,13 @@ class ContractSamplesTest {
 
     @Test fun aVaultIsReadBackTheSame() {
         assertEquals(vault, ShareCodec.decodeVault(ShareCodec.encodeVault(vault)))
+        // A book that shows its spine and settings at their defaults say nothing about it: a vault from before reads the same.
+        val written = ShareCodec.encodeVault(vault).toString()
+        assertEquals(1, Regex("\"faceOut\"").findAll(written).count())
+        val plain = ShareCodec.decodeVault(Json.parseToJsonElement("""{"exportedAt":1,"books":[{"id":9,"title":"X"}],"shelves":[],"links":[],"quotes":[],"prefs":{"profileName":"Anna"}}"""))!!
+        assertEquals(false, plain.books.single().faceOut)
+        assertEquals(false, plain.prefs!!.faceOutReading)
+        assertEquals(true, plain.prefs!!.festive)
         // A document from a newer client may hold things this app does not know. They do no harm.
         val newer = Json.parseToJsonElement("""{"exportedAt":1,"books":[{"id":9,"title":"X","somethingNew":true}],"shelves":[],"links":[],"quotes":[],"fromTheFuture":{"a":1}}""")
         assertEquals("X", ShareCodec.decodeVault(newer)!!.books.single().title)

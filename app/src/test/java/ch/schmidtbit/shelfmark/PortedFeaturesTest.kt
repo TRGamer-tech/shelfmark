@@ -35,11 +35,16 @@ import ch.schmidtbit.shelfmark.data.stats.Milestones
 import ch.schmidtbit.shelfmark.data.stats.ReaderType
 import ch.schmidtbit.shelfmark.data.stats.TimeOfDay
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
+import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.ShelfThing
 import ch.schmidtbit.shelfmark.ui.components.arrange
 import ch.schmidtbit.shelfmark.ui.components.labelRes
 import ch.schmidtbit.shelfmark.ui.components.leanOf
 import ch.schmidtbit.shelfmark.ui.components.ornamentSize
+import ch.schmidtbit.shelfmark.ui.components.packRows
+import ch.schmidtbit.shelfmark.ui.components.spineHeight
+import ch.schmidtbit.shelfmark.ui.components.spineWidth
+import ch.schmidtbit.shelfmark.ui.components.thingsOf
 import ch.schmidtbit.shelfmark.ui.detail.formatPrice
 import ch.schmidtbit.shelfmark.ui.settings.hexOf
 import ch.schmidtbit.shelfmark.ui.settings.parseHex
@@ -354,6 +359,46 @@ class ShelfBitsTest {
         assertTrue((0 until 40).all { leanOf("READ", it, listOf(spine("Emma")), 300f) == null })
         assertTrue((0 until 40).all { leanOf("READ", it, row + ShelfThing.Deco(OrnamentKind.PLANT), 300f) == null })
         assertTrue((0 until 40).all { leanOf("READ", it, listOf(ShelfThing.Deco(OrnamentKind.PLANT), spine("Emma")), 300f) == null })
+    }
+
+    @Test fun aBookFaceOutStandsAsWideAsItsCoverAndNeverLeans() {
+        fun book(title: String, pages: Int = 300, faceOut: Boolean = false, format: BookFormat = BookFormat.PAPERBACK) =
+            ShelfItem(key = title.hashCode().toLong(), title = title, authors = "", cover = null, pageCount = pages, format = format, faceOut = faceOut)
+        val section = ShelfSection(
+            key = "READING",
+            items = listOf(book("Emma"), book("Dune", faceOut = true, format = BookFormat.HARDCOVER), book("Momo"), book("Faust", faceOut = true)),
+            ornaments = listOf(1 to OrnamentKind.CANDLE),
+        )
+        val things = thingsOf(section)
+        // In order, ornaments where they stand, each book by its spine or by its cover.
+        assertEquals(listOf("Spine Emma", "Deco", "Cover Dune", "Spine Momo", "Cover Faust"), things.map {
+            when (it) {
+                is ShelfThing.Spine -> "Spine ${it.item.title}"
+                is ShelfThing.Cover -> "Cover ${it.item.title}"
+                is ShelfThing.Deco -> "Deco"
+            }
+        })
+        // A cover is as tall as the spine would be, and two thirds of that wide: far wider than a spine.
+        val dune = things[2] as ShelfThing.Cover
+        assertEquals(spineHeight("Dune", BookFormat.HARDCOVER) * 2f / 3f, dune.width, 0.001f)
+        assertTrue(dune.width > 100f && dune.width < 125f)
+        assertTrue(things.filterIsInstance<ShelfThing.Cover>().all { it.width > 3 * spineWidth(300) / 2 })
+        // So fewer books fit in a row, and a row breaks earlier.
+        val narrow = 220f
+        val spinesOnly = packRows(listOf(book("Emma"), book("Dune"), book("Momo"), book("Faust")).map { spineWidth(it.pageCount) }, narrow, gap = 2f)
+        val withCovers = packRows(things.map { it.width }, narrow, gap = 2f)
+        assertEquals(1, spinesOnly.size)
+        assertTrue(withCovers.size > 1)
+        withCovers.forEach { row -> assertTrue(row.sumOf { things[it].width.toDouble() } + 2.0 * (row.count() - 1) <= narrow || row.count() == 1) }
+
+        // A book face out at the end of a row stands upright, and a book next to one leans on nothing:
+        // the cover holds it up as an ornament does. Among spines the last book leans as before.
+        fun spine(title: String) = ShelfThing.Spine(book(title))
+        fun cover(title: String) = ShelfThing.Cover(book(title, faceOut = true))
+        assertTrue((0 until 40).all { leanOf("READING", it, listOf(spine("Emma"), cover("Dune")), 380f) == null })
+        assertTrue((0 until 40).all { leanOf("READING", it, listOf(spine("Emma"), cover("Dune"), spine("Momo")), 380f) == null })
+        assertTrue((0 until 40).all { leanOf("READING", it, listOf(cover("Dune"), spine("Emma"), spine("Momo")), 380f) != null })
+        assertTrue((0 until 40).all { leanOf("READING", it, listOf(cover("Dune")), 380f) == null })
     }
 
     @Test fun everyOrnamentHasASizeAndAName() {

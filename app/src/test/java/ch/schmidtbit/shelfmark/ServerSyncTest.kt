@@ -697,6 +697,48 @@ abstract class ServerStory {
         phones.forEach { runBlocking { runCatching { it.server.deleteAccount() } }; it.close() }
     }
 
+    @Test fun aBookFaceOutAndHowTheShelfLooksInItsSeasonAreTheSameOnEveryDevice() = runBlocking {
+        val phone = phone("Anna")
+        val dune = phone.library.addBook(Book(title = "Dune", authors = "Frank Herbert"))
+        val emma = phone.library.addBook(Book(title = "Emma", authors = "Jane Austen", status = ReadingStatus.READING))
+        phone.library.modify(dune) { it.copy(faceOut = true) }
+        phone.settings.setFaceOutReading(true)
+        phone.settings.setFestive(false)
+        assertTrue(phone.join() is SyncResult.Done)
+
+        // A second device has the turned book and both settings.
+        val tablet = secondDevice(phone, "Tablet")
+        assertTrue(tablet.library.getBook(dune)!!.faceOut)
+        assertFalse(tablet.library.getBook(emma)!!.faceOut)
+        assertTrue(tablet.settings.current().faceOutReading)
+        assertFalse(tablet.settings.current().festive)
+
+        // The tablet turns Dune back and Emma out, the phone switches the festive shelf on again: all of it arrives.
+        tablet.library.modify(dune) { it.copy(faceOut = false) }
+        tablet.library.modify(emma) { it.copy(faceOut = true) }
+        phone.settings.setFestive(true)
+        assertTrue(tablet.server.sync() is SyncResult.Done)
+        assertTrue(phone.server.sync() is SyncResult.Done)
+        assertTrue(tablet.server.sync() is SyncResult.Done)
+        for (device in listOf(phone, tablet)) {
+            assertFalse(device.name, device.library.getBook(dune)!!.faceOut)
+            assertTrue(device.name, device.library.getBook(emma)!!.faceOut)
+            assertTrue(device.name, device.settings.current().faceOutReading)
+            assertTrue(device.name, device.settings.current().festive)
+        }
+
+        // One device changes one setting and the other the other, while neither is looking: both stay.
+        phone.settings.setFaceOutReading(false)
+        tablet.settings.setFestive(false)
+        assertTrue(phone.server.sync() is SyncResult.Done)
+        assertTrue(tablet.server.sync() is SyncResult.Done)
+        assertTrue(phone.server.sync() is SyncResult.Done)
+        for (device in listOf(phone, tablet)) {
+            assertFalse(device.name, device.settings.current().faceOutReading)
+            assertFalse(device.name, device.settings.current().festive)
+        }
+    }
+
     @Test fun twoFriendsFindEachOtherAndSeeEachOthersShelves() = runBlocking {
         val anna = phone("Anna")
         val ben = phone("Ben")

@@ -224,7 +224,7 @@ fun BookScreen(
                     stringResource(R.string.book_tab_quotes) + countSuffix(quotes.size),
                     stringResource(R.string.book_tab_notes) + countSuffix(notes.size),
                 ).forEachIndexed { index, title ->
-                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1) })
+                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1) }, modifier = Modifier.testTag(BookTabTags[index]))
                 }
             }
             when (tab) {
@@ -290,6 +290,9 @@ fun BookScreen(
 }
 
 private fun countSuffix(count: Int) = if (count > 0) " ($count)" else ""
+
+/** The tabs of a book's page by a name of their own: "Lesen" is also part of "Am Lesen". */
+private val BookTabTags = listOf("bookTabOverview", "bookTabReading", "bookTabQuotes", "bookTabNotes")
 
 /**
  * Whether the book shows its cover in the spine view. A book that does so because it is being

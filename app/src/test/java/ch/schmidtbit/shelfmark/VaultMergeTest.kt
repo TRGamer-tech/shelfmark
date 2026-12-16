@@ -165,6 +165,23 @@ class VaultMergeTest {
         assertEquals("Anna B.", VaultMerge.merge(base, both, remote).prefs!!.profileName)
     }
 
+    @Test fun howTheShelfShowsWhatIsReadAndItsSeasonAreSettingsOfTheirOwn() {
+        val base = vault(prefs = VaultPrefs(profileName = "Anna"))
+        // The phone has what is being read stand face out, the website switches the festive shelf off.
+        val local = vault(prefs = VaultPrefs(profileName = "Anna", faceOutReading = true))
+        val remote = vault(prefs = VaultPrefs(profileName = "Anna", festive = false))
+        assertEquals(VaultPrefs(profileName = "Anna", faceOutReading = true, festive = false), VaultMerge.merge(base, local, remote).prefs)
+        assertEquals(VaultPrefs(profileName = "Anna", faceOutReading = true, festive = false), VaultMerge.merge(base, remote, local).prefs)
+    }
+
+    @Test fun aBookTurnedOnOneSideStaysTurned() {
+        val dune = Book(id = 1, title = "Dune", updatedAt = 10)
+        val turned = dune.copy(faceOut = true, updatedAt = 20)
+        // Turned on the phone, untouched on the website: turned everywhere. And back the other way round.
+        assertEquals(true, VaultMerge.merge(vault(dune), vault(turned), vault(dune)).books.single().faceOut)
+        assertEquals(false, VaultMerge.merge(vault(turned), vault(turned), vault(dune.copy(updatedAt = 30))).books.single().faceOut)
+    }
+
     @Test fun idsNeverRepeatAndFitTheWebsite() {
         val ids = (1..5000).map { Ids.next() }
         assertEquals(5000, ids.toSet().size)
