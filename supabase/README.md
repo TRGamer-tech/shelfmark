@@ -71,9 +71,11 @@ is taught to the app first.
 `prefs` is everything that makes the shelf look the way its owner left it, so that it looks
 the same on every device: `profileName`, `shareStatus` and `shareRatings` (what friends may
 see), `minutesPerPage`, `theme` (a theme key, `system`, or `custom:<id>`), `customThemes`,
-`viewMode` (`COVERS`, `SPINES` or `LIST`), `sort` (`ADDED`, `TITLE`, `AUTHOR` or `RATING`)
-and `motion` (the lively shelf on or off). Ornaments and lists are part of the library
-itself.
+`viewMode` (`COVERS`, `SPINES` or `LIST`), `sort` (`ADDED`, `TITLE`, `AUTHOR` or `RATING`),
+`motion` (the lively shelf on or off), `faceOutReading` (books being read stand with their
+cover to the front, see [Face out](#face-out); default `false`) and `festive` (the festive
+decoration, see [The festive season](#the-festive-season); default `true`). Ornaments and
+lists are part of the library itself.
 
 Saving works by revision:
 
@@ -156,6 +158,43 @@ differ calls `shelfmark_hello(p_name)` with the name from the vault.
 A book is `available` to friends when it is owned, may be lent (`lendable`), is not lent
 by hand (`lentTo` is empty), is not away (see [Books that are away](#books-that-are-away)),
 and no loan of it is `agreed`, `handed`, `on_loan` or `given_back`. A client publishes again when a loan changes that.
+
+## Face out
+
+In the spine view every book shows its spine. A book can be turned to show its **cover**
+instead, the way a bookshop puts a book it likes face out between the others: `faceOut`
+on the book (`true`, default `false`, left out when `false`). With `prefs.faceOutReading`
+every book that is `READING` stands face out as well, whatever its own `faceOut` says.
+
+- A book that stands face out takes the width of its cover on the shelf and does not lean;
+  the books next to it keep their spines and lean as before.
+- It is drawn as everywhere else: its cover picture, or the drawn cover, with the ribbon
+  of its list, and away when it is away.
+- Only the spine view knows it. The cover view shows every book face out anyway, the list
+  shows none.
+- The reader turns a book on its page ("Show the cover on the shelf") and, in the app, by
+  a long press on the spine or the cover on the shelf; the website offers the same from the
+  book's spine with the context key and in its menu.
+
+## The festive season
+
+From the first Sunday of Advent (the fourth Sunday before 25 December) until 6 January,
+both included, the shelf is festive: fairy lights along the front edge of every shelf
+board, a little snow drifting where the dust drifts the rest of the year, and on a few
+days a greeting of the day instead of the usual one (24 to 26 December "Merry Christmas",
+31 December "Happy New Year's Eve", 1 January "Happy New Year"). On 7 January it is all gone
+again by itself: the season is decided from the reader's own calendar day each time a page
+is drawn, nothing is stored about it.
+
+- `prefs.festive` switches it off and on for the account. The switch is shown in the
+  settings only during the season.
+- The lights twinkle slowly (no light changes more than twice a second, and never all at
+  once) and the snow falls slowly. With the lively shelf off or with less movement asked for
+  by the system, the lights glow without twinkling and no snow falls.
+- It is decoration: a screen reader does not hear it, nothing can be tapped, and it never
+  covers a book or its words.
+- The website's front page shows the lights on its shelf during the season as well, without
+  a switch.
 
 ## Books that are away
 
