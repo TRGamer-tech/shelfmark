@@ -155,8 +155,9 @@ leans on them), the festive season against the table of the contract
 (`test/fixtures/samples/festive-season.json`) with its lights and snow kept still where
 no movement is wanted, the cozy shelf (the material of every spine against
 `test/fixtures/samples/spine-styles.json`, that no title is harder to read than before,
-the grain of the wood, the light on the wall, that only the wall of the theme in use is
-loaded and that the outline of a book that is away can be seen on it), and the texts. The
+the grain of the wood, the wall and the light on it, that only the wall of the theme in
+use is loaded, that the words on its labels and the outline of a book that is away can be
+read on every point of it), and the texts. The
 importer of lists from other apps is tested with the cases of
 the app's Kotlin test on the same two files (`test/fixtures/goodreads_export.csv` and
 `storygraph_export.csv`, copies of the app's test fixtures that are compared with the
@@ -283,24 +284,27 @@ The website does what the app does, with these exceptions:
 - The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
   From the first Sunday of Advent to 6 January, decided in the browser from the reader's
   own calendar day each time the shelf is drawn and stored nowhere, every board carries a
-  string of fairy lights below the books, snow falls in front of the painted wall and behind
-  the books (in the cover view and the list behind the page), and 24 to 26 December,
-  31 December and 1 January greet the reader with a greeting of their own. The bulbs twinkle slowly and out of step; with the
-  lively shelf off or less movement asked for they glow and no snow falls. It is all
+  string of fairy lights below the books, snow falls over the painted wall and behind the
+  shelves (in the list behind the page), and 24 to 26 December, 31 December and 1 January
+  greet the reader with a greeting of their own. The bulbs twinkle slowly and out of step;
+  with the lively shelf off or less movement asked for they glow and no snow falls. It is all
   decoration, hidden from screen readers and from the pointer. "Festive decoration" in the
   settings switches it off for the account and is only shown during the season. The front
   page's shelves have the lights too, glowing without twinkling as everything there stands
   still once the books have settled: the server draws none, the browser adds them on the
   days of the season.
 - The cozy shelf (`src/lib/shelf.ts`, `src/lib/wood.ts`, "the cozy shelf" in
-  `src/app/globals.css`). The spine view is a bookcase: every row of books stands in a bay
-  with wooden uprights and a board with grain, in front of a painted wall with a lamp's warm
-  glow on it, and every book and ornament throws a soft shadow onto the wall to its right.
-  Each spine is cloth, leather, a paperback or in a jacket, from its title, the same as in
-  the app (`../supabase/samples/spine-styles.json`). The wall is a picture,
+  `src/app/globals.css`). In the spine and the cover view the shelf page hangs its shelves on
+  one painted wall behind the whole main area, which stands still while the page scrolls,
+  under a veil of the page's colour and a lamp's warm glow. Every row is a wall shelf, a
+  board with grain on two small iron brackets, and every book and ornament throws a soft
+  shadow onto the wall to its right. Words on the wall (the greeting, the names of the
+  shelves, the count of books) stand on paper labels, so that they can be read over every
+  point of it. Each spine is cloth, leather, a paperback or in a jacket, from its title, the
+  same as in the app (`../supabase/samples/spine-styles.json`). The wall is a picture,
   `public/shelf/wall-light.webp` and `wall-dark.webp`, painted by
   `../tools/wallpaper/make_wall.py`, so anyone can paint it again; the browser loads only
-  the one of the theme in use. Nothing of it moves, and the cover view and the list keep
+  the one of the theme in use. Nothing of it moves, and the list and the other pages keep
   their plain look.
 - Lists from other apps are imported in the settings ("Import from other apps"): a
   Goodreads or StoryGraph export, or any CSV with a title column. The file is read in

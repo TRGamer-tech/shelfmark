@@ -263,10 +263,9 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   out["--wall-veil"] = `${Math.round(WALL_VEIL[dark ? "dark" : "light"] * 100)}%`;
   out["--wall-glow"] = String(WALL_GLOW[dark ? "dark" : "light"]);
   out["--pages"] = dark ? "#cfc4ac" : "#efe6d2";
-  // The iron of the brackets under the boards, and its edge where the light catches it: a
-  // little lighter on the dark wall, where dark iron would be lost.
-  out["--iron"] = dark ? "#4a423c" : "#2c2724";
-  out["--iron-edge"] = dark ? "#8c8178" : "#6e655d";
+  // The dark iron of the brackets under the boards, a little lighter on the dark wall, where
+  // it would be lost.
+  out["--iron"] = dark ? "#4a443e" : "#34302c";
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }

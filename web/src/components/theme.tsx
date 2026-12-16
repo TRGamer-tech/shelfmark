@@ -45,11 +45,14 @@ function rememberedChoice(): Choice {
 /**
  * Paints the page in a theme. The theme lives in the library, so it is the same on
  * every device. This browser only remembers the last one, so that the sign-in page and
- * the first moment of the next visit do not flash in other colours.
+ * the first moment of the next visit do not flash in other colours. While the library is
+ * [waiting] to be read it has no theme yet, and the remembered colours stay: otherwise the
+ * page would flash in the default theme, and fetch the painted wall of the wrong one.
  */
-export function useAppliedTheme(theme: string, customThemes: CustomTheme[], remember: boolean): void {
+export function useAppliedTheme(theme: string, customThemes: CustomTheme[], remember: boolean, waiting = false): void {
   const systemDark = useSystemDark();
   useEffect(() => {
+    if (waiting) return;
     const palette = paletteOf(presetFor(theme, systemDark, customThemes));
     apply(palette);
     try {
@@ -58,7 +61,7 @@ export function useAppliedTheme(theme: string, customThemes: CustomTheme[], reme
     } catch {
       // Without storage the theme simply arrives a moment later next time.
     }
-  }, [theme, customThemes, systemDark, remember]);
+  }, [theme, customThemes, systemDark, remember, waiting]);
 }
 
 /** For the pages outside the library: the theme this browser saw last. */

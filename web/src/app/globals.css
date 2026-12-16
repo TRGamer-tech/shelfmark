@@ -80,8 +80,7 @@
   --wall-glow: 0.1;
   --pages: #efe6d2;
   --plate-muted: #676563;
-  --iron: #2c2724;
-  --iron-edge: #6e655d;
+  --iron: #34302c;
   color-scheme: light;
 
   --serif: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
@@ -134,8 +133,7 @@
     --wall-glow: 0.08;
     --pages: #cfc4ac;
     --plate-muted: #aaa49f;
-    --iron: #4a423c;
-    --iron-edge: #8c8178;
+    --iron: #4a443e;
     color-scheme: dark;
   }
 }
@@ -1709,24 +1707,27 @@ img {
     linear-gradient(var(--wood), var(--wood-dark));
 }
 
-/* Two small iron brackets hold the board, 16px in from either end: each an L against the
-   wall, its arm under the board and its leg down the wall, lit on its left edge and throwing
-   its shadow to the right like everything here. Drawn before the lights that hang from the
-   board, so that they hang in front of them. */
-.board-wall::before {
-  content: "";
+/* Two small iron brackets hold the board, 16px in from either end (Shelves.tsx, Bracket).
+   They hang below it against the wall, behind the lights, and throw their shadows to the
+   right like everything here. */
+.bracket {
   position: absolute;
   top: 100%;
-  left: var(--bracket-in);
-  right: var(--bracket-in);
-  height: 14px;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, var(--iron-edge) 0 1px, var(--iron) 1px) 0 0 / 3px 14px no-repeat,
-    linear-gradient(var(--iron), var(--iron)) 0 0 / 10px 3px no-repeat,
-    linear-gradient(90deg, var(--iron-edge) 0 1px, var(--iron) 1px) 100% 0 / 3px 14px no-repeat,
-    linear-gradient(var(--iron), var(--iron)) 100% 0 / 10px 3px no-repeat;
+  fill: var(--iron);
   filter: drop-shadow(3px 0 4px rgba(0, 0, 0, 0.18));
+  pointer-events: none;
+}
+
+.bracket-left {
+  left: var(--bracket-in);
+}
+
+.bracket-right {
+  right: var(--bracket-in);
+}
+
+.bracket .bracket-light {
+  fill: #ffffff;
 }
 
 /* A paper label under words that stand on the wall: the greeting, the count of books, the
@@ -1745,6 +1746,12 @@ img {
 
 .on-wall span.plate {
   display: inline-block;
+}
+
+/* The name at the top of a phone's shelf keeps its label to its own width; the buttons stay at the right. */
+.on-wall .topbar-name.plate {
+  flex: 0 1 auto;
+  margin-right: auto;
 }
 
 /* The buttons on the wall stand on round labels, the chips are filled and the search field too. */

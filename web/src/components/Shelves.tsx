@@ -159,15 +159,46 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 }
 
 /**
+ * A small iron bracket under a board, seen from the front, 10 by 14 pixels as in the app: its
+ * arm under the board, its leg down the wall on the side of the board's end, and a curved
+ * brace between them. Lit on its left edge, as everything here is lit from the upper left,
+ * with two screws in the leg. The right one is the left one mirrored, but for its light.
+ */
+function Bracket({ side }: { side: "left" | "right" }) {
+  const mirrored = side === "right";
+  const leg = mirrored ? 7.6 : 0;
+  return (
+    <svg className={`bracket bracket-${side}`} width={10} height={14} viewBox="0 0 10 14" focusable="false" aria-hidden="true">
+      <g transform={mirrored ? "matrix(-1 0 0 1 10 0)" : undefined}>
+        <rect width={10} height={2.4} rx={0.6} />
+        <rect width={2.4} height={14} rx={1.2} />
+        <path d="M2.4 10.08Q3.2 3.2 9.2 2.4L7.8 2.4Q2.8 4 2.4 7.7Z" />
+      </g>
+      <rect className="bracket-light" x={leg} width={0.6} height={12.8} fillOpacity={0.18} />
+      <rect className="bracket-light" width={10} height={0.6} fillOpacity={0.14} />
+      <circle className="bracket-light" cx={leg + 1.2} cy={5} r={0.55} fillOpacity={0.3} />
+      <circle className="bracket-light" cx={leg + 1.2} cy={10.5} r={0.55} fillOpacity={0.3} />
+    </svg>
+  );
+}
+
+/**
  * The board a row stands on. On a wall shelf (the spine and the covers view) it is the front
  * of a board whose top is the strip at the foot of the row, with its own grain, [grainAt]
- * being where along the grain it was cut, and two iron brackets under it (globals.css).
+ * being where along the grain it was cut, on two iron brackets. On the wall come first the
+ * brackets, then the board, then the lights that hang from it.
  */
 export function ShelfBoard({ wall = false, grainAt = 0 }: { wall?: boolean; grainAt?: number }) {
   const lights = useContext(FestiveLights);
   return (
     <>
       <div className={wall ? "board board-wall" : "board"} style={wall ? ({ "--grain-at": `${-grainAt}px` } as React.CSSProperties) : undefined} aria-hidden="true">
+        {wall ? (
+          <>
+            <Bracket side="left" />
+            <Bracket side="right" />
+          </>
+        ) : null}
         {lights ? <FairyLights /> : null}
       </div>
       <div className="board-shadow" aria-hidden="true" />

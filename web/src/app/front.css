@@ -79,8 +79,7 @@ html:not([data-visitor="in"]) .splash-home {
   --wall-glow: 0.08;
   --pages: #cfc4ac;
   --plate-muted: #b5a89e;
-  --iron: #4a423c;
-  --iron-edge: #8c8178;
+  --iron: #4a443e;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -133,8 +132,7 @@ html:not([data-visitor="in"]) .splash-home {
   --wall-glow: 0.1;
   --pages: #efe6d2;
   --plate-muted: #676563;
-  --iron: #2c2724;
-  --iron-edge: #6e655d;
+  --iron: #34302c;
 
   background: var(--bg);
   color: var(--text);

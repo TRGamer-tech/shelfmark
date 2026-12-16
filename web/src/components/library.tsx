@@ -416,7 +416,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (state.problem === "signed_out") void signOut();
   }, [state.problem, signOut]);
 
-  useAppliedTheme(prefs.theme, prefs.customThemes, state.status !== "loading" && state.status !== "failed");
+  useAppliedTheme(prefs.theme, prefs.customThemes, state.status !== "loading" && state.status !== "failed", state.status === "loading");
   useEffect(() => {
     // "Off" means no decorative animation at all, whatever the browser would allow.
     document.documentElement.dataset.motion = prefs.motion ? "on" : "off";

@@ -222,22 +222,21 @@ test("every row is a wall shelf: a board with its top and grain on two small iro
   assert.match(board, /var\(--board-grain, none\) var\(--grain-at, 0px\) 0 \/ 900px 15px repeat-x/);
   assert.match(board, /rgba\(255, 255, 255, 0\.3\)\) 0 0 \/ 100% 1px/);
   assert.match(board, /--bracket-in: 16px;/);
-  // Two brackets under it, 16px in from either end: an L of 10 by 14, arm and leg 3px thick.
-  const brackets = rule(css, ".board-wall::before");
-  for (const part of [/top: 100%;/, /left: var\(--bracket-in\);/, /right: var\(--bracket-in\);/, /height: 14px;/, /drop-shadow\(3px 0 4px rgba\(0, 0, 0, 0\.18\)\)/]) assert.match(brackets, part);
-  assert.equal((brackets.match(/ 0 0 \/ 3px 14px no-repeat| 100% 0 \/ 3px 14px no-repeat/g) ?? []).length, 2, "two legs");
-  assert.equal((brackets.match(/ 0 0 \/ 10px 3px no-repeat| 100% 0 \/ 10px 3px no-repeat/g) ?? []).length, 2, "two arms");
-  // Dark iron, a little lighter on a dark wall where it would be lost, with an edge that catches the light.
-  assert.match(brackets, /var\(--iron-edge\) 0 1px, var\(--iron\) 1px/);
+  // Two brackets under it, 16px in from either end: 10 by 14, an arm under the board, a leg
+  // down the wall and a brace, of dark iron, a little lighter on a dark wall.
+  const shelves = read("../src/components/Shelves.tsx");
+  assert.match(shelves, /<svg className=\{`bracket bracket-\$\{side\}`\} width=\{10\} height=\{14\} viewBox="0 0 10 14"/);
+  assert.match(rule(css, ".bracket"), /top: 100%;/);
+  assert.match(rule(css, ".bracket"), /fill: var\(--iron\);/);
+  assert.match(rule(css, ".bracket"), /drop-shadow\(3px 0 4px rgba\(0, 0, 0, 0\.18\)\)/);
+  assert.match(rule(css, ".bracket-left"), /left: var\(--bracket-in\);/);
+  assert.match(rule(css, ".bracket-right"), /right: var\(--bracket-in\);/);
   for (const preset of THEME_PRESETS) {
     const palette = paletteOf(preset);
-    const dark = palette["color-scheme"] === "dark";
-    assert.equal(palette["--iron"], dark ? "#4a423c" : "#2c2724", preset.key);
-    assert.equal(palette["--iron-edge"], dark ? "#8c8178" : "#6e655d", preset.key);
+    assert.equal(palette["--iron"], palette["color-scheme"] === "dark" ? "#4a443e" : "#34302c", preset.key);
   }
-  // Wall, brackets, board, then the lights: the brackets are the board's first layer, the lights come after them.
-  const shelves = read("../src/components/Shelves.tsx");
-  assert.match(shelves, /className=\{wall \? "board board-wall" : "board"\}[^>]*>\s*\{lights \? <FairyLights \/> : null\}\s*<\/div>\s*<div className="board-shadow"/);
+  // Wall, brackets, board, then the lights: the brackets come first in the board, the lights after them.
+  assert.match(shelves, /<Bracket side="left" \/>\s*<Bracket side="right" \/>\s*<\/>\s*\) : null\}\s*\{lights \? <FairyLights \/> : null\}\s*<\/div>\s*<div className="board-shadow"/);
   // Every row of the spine and the covers view and every empty shelf is one.
   assert.equal((shelves.match(/<ShelfBoard wall grainAt=/g) ?? []).length, 3);
   assert.ok(!/<ShelfBoard \/>|<ShelfBoard bay/.test(shelves));
