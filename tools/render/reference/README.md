@@ -31,6 +31,32 @@ pictures, 411 dp wide and 914 high at 2 pixels per dp, clock set to 14 December 
 They are laid over each other. Differences allowed: fonts by a pixel, the bars at the top and
 bottom. Not allowed: other sizes, colours, brightness, wood, places of books and objects.
 
+Settled between both sides, where the reference leaves room:
+
+1. Compartments are counted from the top of the whole bookcase (0 under the crown). A heading and
+   the first row under it are one compartment. The number `ri` picks the wood exactly as
+   `scene.js` does: faces offset 90 x ri, ceiling strip (ri + 1) mod 3, floor offset + 200 and strip
+   ri mod 3, sides from pixel row 60 + (700 x ri) mod 1200, board strip (ri x 2 + 2) mod 6 at
+   170 x ri + 40. With two bookcases side by side each counts for itself.
+2. Outer sides: `timber-panels` at 3 pixels per dp, not stretched, pixel row 60 at the lower edge
+   of the crown, repeating downwards; the left one from pixel column 20, the right one from 116.
+3. The wall picture starts at the left edge of the shelf area and at the lower edge of the crown;
+   its normal map in a compartment starts at the same point.
+4. The earlier veil of the page's colour over the wall and the warm glow at its top are gone;
+   only New Year dims the wall. Labels stay solid enough by the contrast rule.
+5. Wood: rgb(168, 108, 72) in dark themes, rgb(222, 170, 116) in light ones, divided by 0.86.
+6. Lettering on spines: Playfair 700, at most 13.5 and 0.42 of the width, smaller by 0.5 until it
+   fits the height minus 34, the surname and 20; not below 9, then two lines on spines of 44 and
+   more, else shortened with an ellipsis; no surname if that alone makes the title fit. Surname
+   Lato, at most 8.5 and 0.3 of the width, ending 20 above the foot.
+7. Foil on cloth and leather only where #D9B26A reaches 4.5:1 on the spine, else ink #F8F1E1.
+   Leather is 25 % darker than the book's colour. No publisher's outline on paperbacks, their two
+   creases always (0.28 and 0.62). Jacket bands: black at 26 %.
+8. First thing in a row 32 from the edge of the phone's screen (12 from the inner side), 2 apart, 20
+   free above the tallest. See-through books show only their spine: no top, no side, no shadow.
+9. Glints are worked out for a fixed eye per compartment: the middle of the shelf area, 224 above
+   the floor, so that light pictures do not depend on scrolling.
+
 ## 1. Where you stand
 
 The bookcase is a real space. x right, y down, z towards you, in dp (1 dp is 1.45 mm). The front
