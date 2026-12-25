@@ -68,6 +68,7 @@ def floor():
     o.name = "floor"
     o.data.materials.append(material("board", (0.36, 0.20, 0.10), rough=0.6))
     o.visible_camera = False
+    o.visible_transmission = False      # nor seen through glass
     return o
 
 
