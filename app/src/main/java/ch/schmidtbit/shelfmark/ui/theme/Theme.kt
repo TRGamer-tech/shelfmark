@@ -24,7 +24,10 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.Settings
 
-/** A theme is four colours. Everything else is mixed from them. */
+/**
+ * A theme is four colours. Everything else is mixed from them. [wall] is the painted wall it
+ * comes with (see "The wall" in supabase/README.md), unless the reader chose another one.
+ */
 @Immutable
 data class ThemePreset(
     val key: String,
@@ -33,35 +36,36 @@ data class ThemePreset(
     val card: Color,
     val accent: Color,
     val text: Color,
+    val wall: Wall,
 ) {
     val dark: Boolean get() = background.luminance() < 0.5f
 }
 
 private fun rgb(r: Int, g: Int, b: Int) = Color(r, g, b)
 
-/** The 18 themes of the original Shelfmark, same keys and colours. */
+/** The 18 themes of the original Shelfmark, same keys and colours, each with the wall the contract gives it. */
 val ThemePresets: List<ThemePreset> = listOf(
-    ThemePreset("ember", "Ember", rgb(31, 26, 23), rgb(44, 38, 34), rgb(229, 135, 63), rgb(240, 234, 228)),
-    ThemePreset("forest", "Forest", rgb(14, 24, 19), rgb(24, 38, 30), rgb(143, 191, 138), rgb(227, 236, 228)),
-    ThemePreset("midnight", "Midnight", rgb(13, 18, 32), rgb(24, 32, 58), rgb(217, 180, 74), rgb(232, 230, 223)),
-    ThemePreset("plum", "Plum Night", rgb(33, 22, 48), rgb(47, 34, 68), rgb(190, 154, 240), rgb(242, 236, 250)),
-    ThemePreset("deepsea", "Deep Sea", rgb(16, 27, 50), rgb(27, 42, 72), rgb(112, 172, 240), rgb(230, 236, 246)),
-    ThemePreset("ocean", "Ocean", rgb(12, 26, 31), rgb(21, 40, 47), rgb(79, 179, 191), rgb(226, 238, 240)),
-    ThemePreset("mocha", "Mocha", rgb(33, 25, 21), rgb(47, 37, 32), rgb(210, 166, 121), rgb(240, 230, 220)),
-    ThemePreset("cocoa", "Cocoa", rgb(42, 29, 23), rgb(58, 41, 33), rgb(238, 162, 98), rgb(246, 234, 222)),
-    ThemePreset("graphite", "Graphite", rgb(18, 18, 18), rgb(30, 30, 30), rgb(158, 197, 255), rgb(242, 242, 242)),
-    ThemePreset("paper", "Paper", rgb(245, 241, 234), rgb(255, 255, 255), rgb(200, 105, 44), rgb(43, 39, 35)),
-    ThemePreset("peach", "Peach", rgb(251, 236, 226), rgb(255, 250, 246), rgb(226, 120, 64), rgb(52, 36, 28)),
-    ThemePreset("lavender", "Lavender", rgb(244, 238, 248), rgb(252, 250, 254), rgb(176, 92, 206), rgb(45, 35, 56)),
-    ThemePreset("rose", "Rose", rgb(251, 240, 242), rgb(255, 255, 255), rgb(207, 86, 121), rgb(53, 36, 42)),
-    ThemePreset("slate", "Slate", rgb(236, 239, 244), rgb(255, 255, 255), rgb(63, 111, 181), rgb(31, 39, 51)),
-    ThemePreset("sage", "Sage", rgb(236, 242, 234), rgb(252, 255, 251), rgb(86, 140, 90), rgb(32, 44, 34)),
-    ThemePreset("sky", "Sky", rgb(234, 243, 250), rgb(255, 255, 255), rgb(52, 140, 210), rgb(28, 40, 54)),
-    ThemePreset("sand", "Sand", rgb(244, 236, 222), rgb(253, 250, 244), rgb(176, 120, 60), rgb(52, 42, 30)),
-    ThemePreset("mint", "Mint", rgb(232, 246, 242), rgb(252, 255, 254), rgb(38, 160, 140), rgb(26, 46, 42)),
+    ThemePreset("ember", "Ember", rgb(31, 26, 23), rgb(44, 38, 34), rgb(229, 135, 63), rgb(240, 234, 228), Wall.COCOA),
+    ThemePreset("forest", "Forest", rgb(14, 24, 19), rgb(24, 38, 30), rgb(143, 191, 138), rgb(227, 236, 228), Wall.FOREST),
+    ThemePreset("midnight", "Midnight", rgb(13, 18, 32), rgb(24, 32, 58), rgb(217, 180, 74), rgb(232, 230, 223), Wall.MIDNIGHT),
+    ThemePreset("plum", "Plum Night", rgb(33, 22, 48), rgb(47, 34, 68), rgb(190, 154, 240), rgb(242, 236, 250), Wall.PLUM),
+    ThemePreset("deepsea", "Deep Sea", rgb(16, 27, 50), rgb(27, 42, 72), rgb(112, 172, 240), rgb(230, 236, 246), Wall.MIDNIGHT),
+    ThemePreset("ocean", "Ocean", rgb(12, 26, 31), rgb(21, 40, 47), rgb(79, 179, 191), rgb(226, 238, 240), Wall.FOREST),
+    ThemePreset("mocha", "Mocha", rgb(33, 25, 21), rgb(47, 37, 32), rgb(210, 166, 121), rgb(240, 230, 220), Wall.COCOA),
+    ThemePreset("cocoa", "Cocoa", rgb(42, 29, 23), rgb(58, 41, 33), rgb(238, 162, 98), rgb(246, 234, 222), Wall.COCOA),
+    ThemePreset("graphite", "Graphite", rgb(18, 18, 18), rgb(30, 30, 30), rgb(158, 197, 255), rgb(242, 242, 242), Wall.CHARCOAL),
+    ThemePreset("paper", "Paper", rgb(245, 241, 234), rgb(255, 255, 255), rgb(200, 105, 44), rgb(43, 39, 35), Wall.SAGE),
+    ThemePreset("peach", "Peach", rgb(251, 236, 226), rgb(255, 250, 246), rgb(226, 120, 64), rgb(52, 36, 28), Wall.SAND),
+    ThemePreset("lavender", "Lavender", rgb(244, 238, 248), rgb(252, 250, 254), rgb(176, 92, 206), rgb(45, 35, 56), Wall.LAVENDER),
+    ThemePreset("rose", "Rose", rgb(251, 240, 242), rgb(255, 255, 255), rgb(207, 86, 121), rgb(53, 36, 42), Wall.ROSE),
+    ThemePreset("slate", "Slate", rgb(236, 239, 244), rgb(255, 255, 255), rgb(63, 111, 181), rgb(31, 39, 51), Wall.SKY),
+    ThemePreset("sage", "Sage", rgb(236, 242, 234), rgb(252, 255, 251), rgb(86, 140, 90), rgb(32, 44, 34), Wall.SAGE),
+    ThemePreset("sky", "Sky", rgb(234, 243, 250), rgb(255, 255, 255), rgb(52, 140, 210), rgb(28, 40, 54), Wall.SKY),
+    ThemePreset("sand", "Sand", rgb(244, 236, 222), rgb(253, 250, 244), rgb(176, 120, 60), rgb(52, 42, 30), Wall.SAND),
+    ThemePreset("mint", "Mint", rgb(232, 246, 242), rgb(252, 255, 254), rgb(38, 160, 140), rgb(26, 46, 42), Wall.SAGE),
 )
 
-fun CustomTheme.toPreset() = ThemePreset(key, name, Color(background), Color(card), Color(accent), Color(text))
+fun CustomTheme.toPreset() = ThemePreset(key, name, Color(background), Color(card), Color(accent), Color(text), wall())
 
 fun presetFor(key: String, systemDark: Boolean, custom: List<CustomTheme> = emptyList()): ThemePreset =
     ThemePresets.firstOrNull { it.key == key }
@@ -117,8 +121,8 @@ fun schemeOf(p: ThemePreset): ColorScheme {
 }
 
 /**
- * Colours that Material has no slot for: the wooden shelf, stars and chillies. [dark] says
- * which of the two painted walls the shelf has behind its books.
+ * Colours that Material has no slot for: the wooden bookcase, stars and chillies. [dark] is
+ * whether the theme is a dark one; the wall behind the shelves is [LocalWall].
  */
 @Immutable
 data class ShelfColors(
@@ -195,12 +199,13 @@ private val AppTypography = Typography().let { base ->
 /** Serif italic used for quotes. */
 val QuoteStyle = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 26.sp)
 
+/** The theme of [themeKey], and the wall that hangs with it: [wallpaper] where the reader chose one (see [wallFor]). */
 @Composable
-fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<CustomTheme> = emptyList(), content: @Composable () -> Unit) {
+fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<CustomTheme> = emptyList(), wallpaper: String = "", content: @Composable () -> Unit) {
     val preset = presetFor(themeKey, isSystemInDarkTheme(), custom)
     val scheme = remember(preset) { schemeOf(preset) }
     val shelf = remember(preset) { shelfColorsOf(preset) }
-    CompositionLocalProvider(LocalShelfColors provides shelf) {
+    CompositionLocalProvider(LocalShelfColors provides shelf, LocalWall provides wallFor(wallpaper, preset)) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
     }
 }

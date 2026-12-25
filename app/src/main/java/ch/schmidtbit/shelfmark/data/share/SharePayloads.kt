@@ -91,7 +91,8 @@ data class SharedBook(
  * The settings that belong to the person rather than to one device, so that the shelf
  * looks the same on every phone and on the website: the name, what friends may see, the
  * reading speed, the theme, how the shelf is shown and sorted, whether it moves, whether
- * what is being read shows its cover, and whether the shelf is festive in its season.
+ * what is being read shows its cover, whether the shelf is festive in its season, and the
+ * wall behind it.
  */
 @Serializable
 data class VaultPrefs(
@@ -110,6 +111,8 @@ data class VaultPrefs(
     val faceOutReading: Boolean = false,
     /** Fairy lights and snow from the first Sunday of Advent to 6 January. */
     val festive: Boolean = true,
+    /** The wall behind the shelves (see "The wall"), or "" for the wall the theme comes with. */
+    val wallpaper: String = "",
 )
 
 /**

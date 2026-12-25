@@ -100,10 +100,12 @@ class ContractSamplesTest {
         ornaments = listOf(Ornament(id = 1, shelfKey = "READING", kind = OrnamentKind.CANDLE, position = 1), Ornament(id = 2, shelfKey = "list_1", kind = OrnamentKind.CAT, position = 2)),
         prefs = VaultPrefs(
             profileName = "Anna", shareStatus = true, shareRatings = false, minutesPerPage = 2f, theme = "custom:moor",
-            customThemes = listOf(CustomTheme("moor", "Moor", 0xFF101510.toInt(), 0xFF1C241C.toInt(), 0xFF7BC47F.toInt(), 0xFFE8F0E8.toInt())),
+            customThemes = listOf(CustomTheme("moor", "Moor", 0xFF101510.toInt(), 0xFF1C241C.toInt(), 0xFF7BC47F.toInt(), 0xFFE8F0E8.toInt(), wallpaper = "midnight")),
             viewMode = "SPINES", sort = "TITLE", motion = false,
             // What is being read (Der Prozess) stands face out too, and the shelf stays plain in December.
             faceOutReading = true, festive = false,
+            // The rose wall hangs, whatever the theme; the theme of her own would bring the midnight wall.
+            wallpaper = "rose",
         ),
     )
 
@@ -201,6 +203,7 @@ class ContractSamplesTest {
         assertEquals(false, plain.books.single().faceOut)
         assertEquals(false, plain.prefs!!.faceOutReading)
         assertEquals(true, plain.prefs!!.festive)
+        assertEquals("", plain.prefs!!.wallpaper)
         // A document from a newer client may hold things this app does not know. They do no harm.
         val newer = Json.parseToJsonElement("""{"exportedAt":1,"books":[{"id":9,"title":"X","somethingNew":true}],"shelves":[],"links":[],"quotes":[],"fromTheFuture":{"a":1}}""")
         assertEquals("X", ShareCodec.decodeVault(newer)!!.books.single().title)

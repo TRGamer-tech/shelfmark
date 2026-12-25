@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -67,6 +69,8 @@ import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
+import ch.schmidtbit.shelfmark.ui.theme.Wall
+import ch.schmidtbit.shelfmark.ui.theme.presetFor
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
 import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.util.FestiveSeason
@@ -90,6 +94,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     var themeEditorOpen by remember { mutableStateOf(false) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
     val coverJob by container.coverJob.collectAsStateWithLifecycle()
+    // The pictures of the walls, only while the settings are open.
+    val swatches = rememberWallSwatches()
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         // The place the reader picked may be a drive that is gone or an app that gives no way in:
@@ -118,6 +124,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionCard(stringResource(R.string.settings_theme)) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
                 TextButton(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
+                // The wall behind the shelves, with the theme or a colour of its own.
+                val themeWall = presetFor(settings.theme, isSystemInDarkTheme(), settings.customThemes).wall
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.settings_wallpaper), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_wallpaper_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                WallpaperPicker(Wall.of(settings.wallpaper), themeWall, stringResource(R.string.settings_wallpaper), swatches, onPick = { wall -> container.launch { container.settings.setWallpaper(wall?.key.orEmpty()) } })
             }
             // How the shelf shows the books, next to how it looks. The view itself is chosen on the shelf.
             SectionCard(stringResource(R.string.library_view)) {
@@ -199,7 +211,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Text(if (progress == null) stringResource(R.string.cover_find_missing) else stringResource(R.string.cover_finding, progress.first, progress.second))
                 }
             }
-            ThemeEditorHost(themeEditorOpen, editingTheme) { themeEditorOpen = false }
+            ThemeEditorHost(themeEditorOpen, editingTheme, swatches) { themeEditorOpen = false }
             SectionCard(stringResource(R.string.settings_about)) {
                 Text("Shelfmark ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
@@ -209,11 +221,12 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ThemeEditorHost(open: Boolean, theme: CustomTheme?, onClose: () -> Unit) {
+private fun ThemeEditorHost(open: Boolean, theme: CustomTheme?, swatches: Map<Wall, ImageBitmap>, onClose: () -> Unit) {
     if (!open) return
     val container = LocalContainer.current
     ThemeEditorDialog(
         existing = theme,
+        swatches = swatches,
         onDismiss = onClose,
         onSave = { saved ->
             onClose()

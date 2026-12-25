@@ -2,10 +2,8 @@ package ch.schmidtbit.shelfmark.ui.components
 
 import android.content.res.Resources
 import android.graphics.Matrix
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,18 +15,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
@@ -36,7 +35,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
@@ -49,26 +47,28 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
-import ch.schmidtbit.shelfmark.ui.theme.ShelfColors
+import ch.schmidtbit.shelfmark.ui.theme.LocalWall
+import ch.schmidtbit.shelfmark.ui.theme.Wall
 import ch.schmidtbit.shelfmark.util.FestivePhase
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
-// The library hangs its shelves on a painted wall (tools/wallpaper/make_wall.py paints it): one
-// picture behind the spine view and the covers view, which stays put while the shelves scroll.
-// Each row is a board on two iron brackets. The light comes from the upper left, so every book
-// and ornament throws a soft shadow onto the wall to its right and a dark line where it stands,
-// and words on the wall get a small label of paper under them. Nothing of it moves. The list
-// keeps its plain page. The website draws the same wall and shelves with the same numbers.
+// The library is a bookcase standing in front of a painted wall (tools/wallpaper/make_wall.py
+// paints it in ten colourways, see "The wall" in supabase/README.md). The wall is one picture
+// behind the spine view and the covers view, which stays put while the bookcase scrolls. The
+// bookcase has an open back: through each compartment the wall shows, darker inside. Its wood
+// is one grey grain map (tools/wallpaper/make_wood.py) multiplied with the wood of the theme.
+// The light comes from the upper left, so every book and ornament throws a soft shadow onto the
+// wall to its right and a dark line where it stands, and words on the wall get a small label of
+// paper under them. Nothing of it moves. The list keeps its plain page. The website draws the
+// same wall and bookcase with the same numbers.
 
 // ---- what a spine is made of ----
 
@@ -112,22 +112,36 @@ internal const val LEATHER_DEPTH = 0.25f
 /** The contrast a gold title must reach, the usual rule for small text. Short of it the title keeps its light ink. */
 internal const val GOLD_CONTRAST = 4.5f
 
+/** How much deeper or lighter than the spine the printed bands of a jacket are. */
+internal const val JACKET_BAND_DEPTH = 0.30f
+
 /**
- * How a spine is coloured: [colour] for the spine, [ink] for its title, and on a jacket the
- * [label] the title is printed on.
+ * How a spine is coloured: [colour] for the spine and [ink] for its title, which stands right on
+ * the spine, never on a box of its own. A jacket has printed [band]s at its head and its foot.
  */
-internal data class SpineLook(val colour: Color, val ink: Color, val label: Color? = null)
+internal data class SpineLook(val colour: Color, val ink: Color, val band: Color? = null)
 
 internal fun spineLook(base: Color, style: SpineStyle): SpineLook = when (style) {
     SpineStyle.LEATHER -> {
         val hide = lerpDark(base, LEATHER_DEPTH)
         SpineLook(hide, if (contrast(LeatherGold, spineMiddle(hide)) >= GOLD_CONTRAST) LeatherGold else contentColorOn(hide))
     }
-    SpineStyle.JACKET -> lerpLight(base, 0.80f).let { label -> SpineLook(base, contentColorOn(label), label) }
+    SpineStyle.JACKET -> contentColorOn(base).let { ink -> SpineLook(base, ink, jacketBand(base, ink)) }
     else -> SpineLook(base, contentColorOn(base))
 }
 
-/** The lightest part of a spine's round shading: the middle, where the title is. */
+/** The bands of a jacket: a deeper or a lighter shade of its colour, whichever reads better with the title's ink. */
+internal fun jacketBand(colour: Color, ink: Color): Color =
+    listOf(lerpDark(colour, JACKET_BAND_DEPTH), lerpLight(colour, JACKET_BAND_DEPTH)).maxBy { contrast(ink, it) }
+
+/** The highlight along a round spine, at 30 % of its width: white at this strength. */
+internal const val SPINE_HIGHLIGHT = 0.12f
+
+/**
+ * The lightest part of a spine under its title. The title runs down the middle, past the
+ * narrow highlight at 30 % of the width: there the spine is at most this much lighter than its
+ * colour, as it always was, and so a title has the ink it always had.
+ */
 internal fun spineMiddle(colour: Color): Color = lerpLight(colour, 0.10f)
 
 /** The contrast of two colours, from 1 to 21, counted as the accessibility guidelines do. */
@@ -137,74 +151,157 @@ internal fun contrast(a: Color, b: Color): Float {
     return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
 }
 
-// ---- the wall and its shelves ----
+/** The surname at the foot of a spine: the last word of the first author, or null when there is none. */
+internal fun surnameOf(authors: String): String? =
+    authors.substringBefore(',').trim().substringAfterLast(' ').takeIf { it.isNotEmpty() }
 
-/** The top face of a board, seen from a little above. */
-internal const val BOARD_TOP_DP = 4f
-
-/** The front of a board, as deep as the whole board was before it had a top. */
-internal const val BOARD_FRONT_DP = 15f
-
-internal const val BOARD_DP = BOARD_TOP_DP + BOARD_FRONT_DP
-
-/**
- * The soft shadow a board throws on the wall below it, as deep as before the wall: the rows
- * stand where they stood, only further apart by the top of the board.
- */
-internal const val BOARD_SHADOW_DP = 9f
+// ---- the wall ----
 
 /** One tile of the wall is shown this wide, on the website in CSS pixels. */
 internal const val WALL_TILE_DP = 320f
 
-/** How much of the page's colour lies over the wall as a veil, so that its pattern stays quiet. */
-internal fun wallVeil(dark: Boolean): Float = if (dark) 0.35f else 0.45f
+/**
+ * How much of the page's colour lies over the wall as a veil, so that its pattern stays quiet.
+ * A light page over a dark wall (or a dark page over a light one) only lies thinly on it: the
+ * reader chose that wall to see it, not to see it washed out.
+ */
+internal fun wallVeil(pageDark: Boolean, wallDark: Boolean): Float = when {
+    pageDark != wallDark -> 0.15f
+    wallDark -> 0.35f
+    else -> 0.45f
+}
 
 /** The colour of the lamp above the middle of the wall. */
 internal val LampColour = Color(0xFFFFD9A0)
 
 /** How strongly the lamp shines where it is brightest, a little less on a dark wall. */
-internal fun lampStrength(dark: Boolean): Float = if (dark) 0.08f else 0.10f
+internal fun lampStrength(wallDark: Boolean): Float = if (wallDark) 0.08f else 0.10f
 
 /** How far the light of the lamp reaches, in widths of the wall. */
 private const val LAMP_REACH = 0.9f
 
-/** The two painted walls. Each is decoded once for the whole app and kept: never per book, never per frame. */
+/**
+ * The painted walls, decoded when they are hung: never per book, never per frame. A wall is
+ * 1024 by 1024, four megabytes, so only the one that hangs is kept, and the one before it, so
+ * that going back and forth between a light and a dark theme decodes nothing.
+ */
 internal object WallTiles {
-    private val decoded = HashMap<Int, ImageBitmap>()
+    private const val KEEP = 2
+    private val decoded = LinkedHashMap<Wall, ImageBitmap>()
 
-    /** Light themes have the light wall, dark ones the dark wall with its fireflies. */
-    fun resourceFor(dark: Boolean): Int = if (dark) R.drawable.shelf_wall_dark else R.drawable.shelf_wall_light
-
-    fun get(resources: Resources, dark: Boolean): ImageBitmap = synchronized(decoded) {
-        decoded.getOrPut(resourceFor(dark)) { ImageBitmap.imageResource(resources, resourceFor(dark)) }
+    fun get(resources: Resources, wall: Wall): ImageBitmap = synchronized(decoded) {
+        val tile = decoded.remove(wall) ?: ImageBitmap.imageResource(resources, wall.picture)
+        decoded[wall] = tile
+        while (decoded.size > KEEP) decoded.remove(decoded.keys.first())
+        tile
     }
 }
 
 /**
- * The darkest and the lightest point of each wall picture (tools/wallpaper/make_wall.py). What
- * is written on the wall is made readable against both (see [plateInk]); a test checks every
- * other point of the pictures.
+ * The darkest and the lightest point of each wall picture. What is written on the wall is made
+ * readable against both (see [plateInk]); a test checks every other point of the pictures.
  */
-internal fun wallExtremes(dark: Boolean): List<Color> =
-    if (dark) listOf(Color(1, 5, 0), Color(245, 230, 165)) else listOf(Color(108, 96, 70), Color(255, 255, 230))
+internal fun wallExtremes(wall: Wall): List<Color> = when (wall) {
+    Wall.SAGE -> listOf(Color(108, 96, 70), Color(255, 255, 230))
+    Wall.ROSE -> listOf(Color(106, 76, 75), Color(255, 255, 250))
+    Wall.SKY -> listOf(Color(75, 87, 99), Color(255, 255, 255))
+    Wall.SAND -> listOf(Color(100, 81, 46), Color(255, 255, 241))
+    Wall.LAVENDER -> listOf(Color(86, 77, 94), Color(255, 255, 255))
+    Wall.FOREST -> listOf(Color(1, 5, 0), Color(245, 230, 165))
+    Wall.MIDNIGHT -> listOf(Color(0, 0, 13), Color(237, 227, 178))
+    Wall.PLUM -> listOf(Color(1, 0, 7), Color(252, 227, 174))
+    Wall.COCOA -> listOf(Color(8, 0, 0), Color(246, 231, 168))
+    Wall.CHARCOAL -> listOf(Color(0, 0, 0), Color(238, 227, 169))
+}
 
-/** What the shelves of a screen share, made once: the wall and the weave of cloth spines. */
+// ---- the wood ----
+
+/** The grain map (1024 by 512) is shown this wide, in dp, on the website in CSS pixels. */
+internal const val WOOD_TILE_DP = 512f
+
+/**
+ * How light the grain map is on average. The wood colour of the theme is lifted by its inverse,
+ * so that the wood keeps the brightness it had before it had a grain.
+ */
+internal const val GRAIN_MEAN = 0.85f
+
+/** The colour the grain map is multiplied with for wood of [colour]: [colour] lifted by 1 / [GRAIN_MEAN]. */
+internal fun woodTone(colour: Color): Color = Color(
+    red = (colour.red / GRAIN_MEAN).coerceAtMost(1f),
+    green = (colour.green / GRAIN_MEAN).coerceAtMost(1f),
+    blue = (colour.blue / GRAIN_MEAN).coerceAtMost(1f),
+)
+
+/**
+ * The grain of the wood, decoded once for the whole app and kept (two megabytes): the map with
+ * its grain from left to right, for boards, the crown and the plinth, and one line across it,
+ * turned upright, for the sides of the bookcase. That line is the same all the way up, so the
+ * sides run on from one piece of the bookcase to the next without a seam.
+ */
+internal object WoodGrain {
+    private var map: ImageBitmap? = null
+    private var line: ImageBitmap? = null
+
+    /** The column of the map the upright grain is taken from. */
+    private const val COLUMN = 517
+
+    fun along(resources: Resources): ImageBitmap = synchronized(this) {
+        map ?: ImageBitmap.imageResource(resources, R.drawable.shelf_wood_grain).also { map = it }
+    }
+
+    fun upright(resources: Resources): ImageBitmap = synchronized(this) {
+        line ?: run {
+            val tile = along(resources)
+            val column = IntArray(tile.height)
+            tile.readPixels(column, startX = COLUMN.coerceAtMost(tile.width - 1), startY = 0, width = 1, height = tile.height)
+            android.graphics.Bitmap.createBitmap(column, tile.height, 1, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        }.also { line = it }
+    }
+}
+
+/** What the bookcase of a screen shares, made once: the wall, the weave of cloth spines, the grain and the colour of its wood. */
 @Stable
-internal class BookcaseLook(val wall: Brush, val weave: Brush, val dark: Boolean)
+internal class BookcaseLook(
+    val wall: Brush,
+    val weave: Brush,
+    val hanging: Wall,
+    /** The grain from left to right, and straight up. */
+    val grain: Brush,
+    val upright: Brush,
+    /** One tile of the grain, in pixels: how far a piece of wood can be shifted along it. */
+    val tile: Size,
+    /** The wood of fronts and sides, and the lighter wood of the top faces the books stand on. */
+    val face: ColorFilter,
+    val top: ColorFilter,
+)
 
 @Composable
 internal fun rememberBookcase(): BookcaseLook {
-    val dark = LocalShelfColors.current.dark
+    val wall = LocalWall.current
+    val wood = LocalShelfColors.current
     val resources = LocalContext.current.resources
     val density = LocalDensity.current
-    return remember(dark, density, resources) {
-        val tile = WallTiles.get(resources, dark)
+    return remember(wall, wood, density, resources) {
+        val tile = WallTiles.get(resources, wall)
         // From the top left corner of the area it covers.
-        val wall = ImageShader(tile, TileMode.Repeated, TileMode.Repeated).apply {
+        val paper = ImageShader(tile, TileMode.Repeated, TileMode.Repeated).apply {
             val scale = with(density) { WALL_TILE_DP.dp.toPx() } / tile.width
             setLocalMatrix(Matrix().apply { setScale(scale, scale) })
         }
-        BookcaseLook(ShaderBrush(wall), ShaderBrush(weave(density)), dark)
+        val map = WoodGrain.along(resources)
+        val woodScale = with(density) { WOOD_TILE_DP.dp.toPx() } / map.width
+        val grain = ImageShader(map, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(woodScale, woodScale) }) }
+        val upright = ImageShader(WoodGrain.upright(resources), TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(woodScale, woodScale) }) }
+        BookcaseLook(
+            wall = ShaderBrush(paper),
+            weave = ShaderBrush(weave(density)),
+            hanging = wall,
+            grain = ShaderBrush(grain),
+            upright = ShaderBrush(upright),
+            tile = Size(map.width * woodScale, map.height * woodScale),
+            face = ColorFilter.tint(woodTone(wood.wood), BlendMode.Multiply),
+            top = ColorFilter.tint(woodTone(wood.woodLight), BlendMode.Multiply),
+        )
     }
 }
 
@@ -240,21 +337,22 @@ internal const val WEAVE_LIGHT = 0.035f
 internal const val WEAVE_DARK = 0.045f
 
 /**
- * The painted wall behind the shelves of the library: one picture behind all of them, which
- * stays where it is while they scroll past, as a wallpaper does. A veil of the page's colour
- * keeps its pattern quiet, and one lamp above the middle lights it warmly.
+ * The painted wall behind the bookcase of the library: one picture behind all of it, which
+ * stays where it is while the bookcase scrolls past, as a wallpaper does. A veil of the page's
+ * colour keeps its pattern quiet, and one lamp above the middle lights it warmly.
  */
 @Composable
 internal fun ShelfWall(modifier: Modifier = Modifier) {
     val look = rememberBookcase()
     val page = MaterialTheme.colorScheme.background
+    val pageDark = LocalShelfColors.current.dark
     Spacer(
         modifier
             .testTag("wall")
             .drawWithCache {
-                val veil = page.copy(alpha = wallVeil(look.dark))
+                val veil = page.copy(alpha = wallVeil(pageDark, look.hanging.dark))
                 val lamp = Brush.radialGradient(
-                    listOf(LampColour.copy(alpha = lampStrength(look.dark)), LampColour.copy(alpha = 0f)),
+                    listOf(LampColour.copy(alpha = lampStrength(look.hanging.dark)), LampColour.copy(alpha = 0f)),
                     center = Offset(size.width / 2f, 0f),
                     radius = (LAMP_REACH * size.width).coerceAtLeast(1f),
                 )
@@ -267,14 +365,252 @@ internal fun ShelfWall(modifier: Modifier = Modifier) {
     )
 }
 
+// ---- the bookcase ----
+
+/** The wall between the edge of the screen and the bookcase, on either side. */
+internal const val CASE_MARGIN_DP = 6f
+
+/** The front of a side panel, its grain running upright. */
+internal const val PANEL_DP = 14f
+
+/** The inner side of a panel, seen inside each compartment: lit on the left, in shade on the right. */
+internal const val INNER_SIDE_DP = 6f
+internal const val INNER_LIT = 0.10f
+internal const val INNER_SHADE = 0.28f
+
+/** From the edge of the screen to the wall inside a compartment. */
+internal const val CASE_INSIDE_DP = CASE_MARGIN_DP + PANEL_DP + INNER_SIDE_DP
+
+/** A board runs between the fronts of the two panels, this far from the edge of the screen. */
+internal const val BOARD_INSET_DP = CASE_MARGIN_DP + PANEL_DP
+
+/** A shelf board: its top face, seen from a little above, that the books stand on, and its front. */
+internal const val BOARD_TOP_DP = 6f
+internal const val BOARD_FRONT_DP = 16f
+internal const val BOARD_DP = BOARD_TOP_DP + BOARD_FRONT_DP
+
+/** The underside of a board, or of the crown, seen from below as the top of the compartment under it. */
+internal const val UNDERSIDE_DP = 6f
+internal const val UNDERSIDE_FROM = 0.38f
+internal const val UNDERSIDE_TO = 0.15f
+
+/** The crown on top of the bookcase, reaching a little beyond its sides. */
+internal const val CROWN_DP = 12f
+internal const val CROWN_OVERHANG_DP = 4f
+
+/** The plinth at its foot, set back between the sides and darker, and its soft shadow on the wall below. */
+internal const val PLINTH_DP = 22f
+internal const val PLINTH_SET_BACK_DP = 4f
+internal const val PLINTH_DARK = 0.25f
+internal const val FLOOR_SHADOW_DP = 10f
+
+/** Inside a compartment, over the wall: all of it a little dimmer, and darker towards its edges. */
+internal const val COMPARTMENT_DIM = 0.12f
+internal const val SHADE_DP = 24f
+internal const val SHADE_TOP = 0.38f
+internal const val SHADE_SIDE = 0.30f
+internal const val SHADE_BOTTOM = 0.20f
+
+/** The darkest the wall gets inside a compartment: in a top corner, under the dim and two shadings. */
+internal const val COMPARTMENT_DARKEST = 1f - (1f - COMPARTMENT_DIM) * (1f - SHADE_TOP) * (1f - SHADE_SIDE)
+
+/** Where a book stands: this far onto the top face of its board, from the back. */
+internal const val FOOT_DP = 3f
+
+/** Room above the tallest book of a row, and from the inside of a panel to the first and the last book. */
+internal const val HEADROOM_DP = 14f
+internal const val ROW_GAP_DP = 6f
+
+/** From the edge of the screen to the first book of a row, and the room a row has on a screen [widthDp] wide. */
+internal const val ROW_INSET_DP = CASE_INSIDE_DP + ROW_GAP_DP
+internal fun rowRoom(widthDp: Float): Float = widthDp - 2 * ROW_INSET_DP
+
+/** How far up from its bottom edge a row's books stand: on their board, [FOOT_DP] onto its top face. */
+internal const val STAND_DP = BOARD_DP - FOOT_DP
+
 /** Whether what is drawn stands in front of the painted wall, where words need a label of paper under them. */
 val LocalOnWall = staticCompositionLocalOf { false }
 
-/** How solid the paper of a label is: the page's colour, nearly all of it. */
+/** Mixes [seed] into a number of its own, so that neighbouring boards get quite different stretches of grain. */
+private fun spread(seed: Int, salt: Int): Int {
+    var h = seed * -0x61c88647 + salt * -0x7a143589
+    h = h xor (h ushr 15)
+    h *= 0x2c1b3c6d
+    return h xor (h ushr 13)
+}
+
+/** Where on the grain the wood of [seed] begins: a stretch of its own for every board. */
+private fun grainShift(seed: Int, salt: Int, tile: Size): Offset = Offset(
+    Math.floorMod(spread(seed, salt), 1024) / 1024f * tile.width,
+    Math.floorMod(spread(seed, salt + 1), 512) / 512f * tile.height,
+)
+
+/** Wood over [topLeft] and [size]: the grain of [brush] in the colour of [tone], its grain shifted by [shift]. */
+private fun DrawScope.wood(brush: Brush, tone: ColorFilter, topLeft: Offset, size: Size, shift: Offset = Offset.Zero) {
+    if (size.width <= 0f || size.height <= 0f) return
+    // The grain belongs to the wood: shifting the drawing and then the piece back leaves the piece in
+    // its place and moves the grain under it.
+    translate(-shift.x, -shift.y) { drawRect(brush, topLeft + shift, size, colorFilter = tone) }
+}
+
+/** The two side panels of the bookcase from [top] to [bottom], their grain upright, and the same all the way down. */
+private fun DrawScope.panels(look: BookcaseLook, top: Float, bottom: Float) {
+    val left = CASE_MARGIN_DP.dp.toPx()
+    val panel = PANEL_DP.dp.toPx()
+    val height = bottom - top
+    wood(look.upright, look.face, Offset(left, top), Size(panel, height), Offset(look.tile.width * 0.11f, 0f))
+    wood(look.upright, look.face, Offset(size.width - left - panel, top), Size(panel, height), Offset(look.tile.width * 0.57f, 0f))
+}
+
+/**
+ * The top of the bookcase: its crown, a little wider than the bookcase and lit along its top
+ * edge. The underside below it belongs to the compartment under it.
+ */
+@Composable
+internal fun BookcaseCrown(modifier: Modifier = Modifier) {
+    val look = rememberBookcase()
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height(CROWN_DP.dp)
+            .testTag("bookcaseCrown")
+            .drawBehind {
+                val left = (CASE_MARGIN_DP - CROWN_OVERHANG_DP).dp.toPx()
+                val width = size.width - 2 * left
+                wood(look.grain, look.face, Offset(left, 0f), Size(width, size.height), grainShift(0, 11, look.tile))
+                drawRect(Color.White.copy(alpha = 0.30f), Offset(left, 0f), Size(width, 1.dp.toPx()))
+            },
+    )
+}
+
+/**
+ * The foot of the bookcase: the plinth, set back between the sides, which run down to the floor,
+ * and darker; the board above reaches out over it. Below it, a soft shadow on the wall.
+ */
+@Composable
+internal fun BookcasePlinth(modifier: Modifier = Modifier) {
+    val look = rememberBookcase()
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height((PLINTH_DP + FLOOR_SHADOW_DP).dp)
+            .testTag("bookcasePlinth")
+            .drawWithCache {
+                val floor = PLINTH_DP.dp.toPx()
+                val caseLeft = CASE_MARGIN_DP.dp.toPx()
+                val inside = BOARD_INSET_DP.dp.toPx()
+                val setBack = PLINTH_SET_BACK_DP.dp.toPx()
+                val shadow = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), startY = floor, endY = size.height)
+                val overhang = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent), startY = 0f, endY = setBack)
+                onDrawBehind {
+                    drawRect(shadow, Offset(caseLeft, floor), Size(size.width - 2 * caseLeft, size.height - floor))
+                    val front = Size(size.width - 2 * inside, floor)
+                    wood(look.grain, look.face, Offset(inside, 0f), front, grainShift(1, 13, look.tile))
+                    drawRect(Color.Black.copy(alpha = PLINTH_DARK), Offset(inside, 0f), front)
+                    drawRect(overhang, Offset(inside, 0f), Size(front.width, setBack))
+                    panels(look, 0f, floor)
+                }
+            },
+    )
+}
+
+/**
+ * A compartment of the bookcase, or a part of one, as wide as the screen. [top]: it begins
+ * below a board or the crown, whose underside shows at its top. [board]: a shelf board closes
+ * it at the bottom, and what is in it stands on that board. Between the side panels its back
+ * is open: the wall shows through, dimmer, and darker towards its edges. [seed] gives the
+ * board its own stretch of grain, and its confetti at the New Year, which lies on the board
+ * between what stands on it; at Christmas lights hang from its front edge, in front of everything.
+ */
+@Composable
+internal fun Compartment(seed: Int, top: Boolean, board: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val look = rememberBookcase()
+    val phase = festivePhase()
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(if (board) Modifier.testTag("wallShelf") else Modifier)
+            .drawWithCache {
+                val piece = CompartmentDrawing(seed, top, board, this, look)
+                onDrawBehind { piece.draw(this) }
+            },
+    ) {
+        // The board is drawn behind all of this: what comes before the content lies on it, below the books.
+        val onBoard = Modifier.align(Alignment.BottomStart).padding(horizontal = BOARD_INSET_DP.dp).fillMaxWidth().height(BOARD_DP.dp)
+        if (board && phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
+        content()
+        if (board && phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
+    }
+}
+
+/** Everything of a compartment that is drawn behind what is in it, worked out once for its size. */
+private class CompartmentDrawing(seed: Int, private val top: Boolean, private val board: Boolean, scope: CacheDrawScope, private val look: BookcaseLook) {
+    private val width = scope.size.width
+    private val height = scope.size.height
+    private val px = scope.density
+    private val inside = BOARD_INSET_DP * px
+    private val wallLeft = CASE_INSIDE_DP * px
+    private val wallRight = width - wallLeft
+    private val wallTop = if (top) UNDERSIDE_DP * px else 0f
+    private val boardTop = if (board) height - BOARD_DP * px else height
+    private val shade = SHADE_DP * px
+    private val boardShift = grainShift(seed, 3, look.tile)
+    private val undersideShift = grainShift(seed, 5, look.tile)
+    private val fromTop = Brush.verticalGradient(listOf(Color.Black.copy(alpha = SHADE_TOP), Color.Transparent), startY = wallTop, endY = wallTop + shade)
+    private val fromBottom = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHADE_BOTTOM)), startY = boardTop - shade, endY = boardTop)
+    private val fromLeft = Brush.horizontalGradient(listOf(Color.Black.copy(alpha = SHADE_SIDE), Color.Transparent), startX = wallLeft, endX = wallLeft + shade)
+    private val fromRight = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHADE_SIDE)), startX = wallRight - shade, endX = wallRight)
+    private val underside = Brush.verticalGradient(listOf(Color.Black.copy(alpha = UNDERSIDE_FROM), Color.Black.copy(alpha = UNDERSIDE_TO)), startY = 0f, endY = UNDERSIDE_DP * px)
+
+    fun draw(scope: DrawScope) = with(scope) {
+        if (width <= 0f || height <= 0f) return@with
+        // The wall through the open back, darker inside the bookcase than outside it.
+        val back = Size(wallRight - wallLeft, boardTop - wallTop)
+        if (back.width > 0f && back.height > 0f) {
+            drawRect(Color.Black.copy(alpha = COMPARTMENT_DIM), Offset(wallLeft, wallTop), back)
+            if (top) drawRect(fromTop, Offset(wallLeft, wallTop), Size(back.width, minOf(shade, back.height)))
+            if (board) drawRect(fromBottom, Offset(wallLeft, maxOf(wallTop, boardTop - shade)), Size(back.width, minOf(shade, back.height)))
+            drawRect(fromLeft, Offset(wallLeft, wallTop), Size(minOf(shade, back.width), back.height))
+            drawRect(fromRight, Offset(maxOf(wallLeft, wallRight - shade), wallTop), Size(minOf(shade, back.width), back.height))
+        }
+        // The inner sides of the panels: the left one in the light from the upper left, the right one in shade.
+        val side = INNER_SIDE_DP * px
+        val sides = Size(side, boardTop - wallTop)
+        wood(look.upright, look.face, Offset(inside, wallTop), sides, Offset(look.tile.width * 0.31f, 0f))
+        drawRect(Color.Black.copy(alpha = INNER_LIT), Offset(inside, wallTop), sides)
+        wood(look.upright, look.face, Offset(wallRight, wallTop), sides, Offset(look.tile.width * 0.83f, 0f))
+        drawRect(Color.Black.copy(alpha = INNER_SHADE), Offset(wallRight, wallTop), sides)
+        val across = width - 2 * inside
+        // The underside of the board above, seen from below.
+        if (top) {
+            val strip = Size(across, UNDERSIDE_DP * px)
+            wood(look.grain, look.face, Offset(inside, 0f), strip, undersideShift)
+            drawRect(underside, Offset(inside, 0f), strip)
+        }
+        if (board) board(across)
+        panels(look, 0f, height)
+    }
+
+    /** The board: its top face in lighter wood, then its front, lit along its upper edge and dark along its lower one. */
+    private fun DrawScope.board(across: Float) {
+        val topFace = Size(across, BOARD_TOP_DP * px)
+        wood(look.grain, look.top, Offset(inside, boardTop), topFace, boardShift + Offset(0f, look.tile.height * 0.5f))
+        val frontTop = boardTop + topFace.height
+        val front = Size(across, BOARD_FRONT_DP * px)
+        wood(look.grain, look.face, Offset(inside, frontTop), front, boardShift)
+        val line = 1.dp.toPx()
+        drawRect(Color.White.copy(alpha = 0.25f), Offset(inside, frontTop), Size(across, line))
+        drawRect(Color.Black.copy(alpha = 0.35f), Offset(inside, height - line), Size(across, line))
+    }
+}
+
+// ---- words on the wall ----
+
+/** How solid the paper of a label is at the least: the page's colour, nearly all of it. */
 internal const val PLATE_ALPHA = 0.88f
 
 /** How far a label reaches beyond its words, across and up and down, and how round its corners are. */
-private const val PLATE_ACROSS_DP = 10f
+internal const val PLATE_ACROSS_DP = 10f
 private const val PLATE_UPDOWN_DP = 4f
 private const val PLATE_CORNER_DP = 10f
 
@@ -286,7 +622,11 @@ private const val PLATE_CORNER_DP = 10f
 @Composable
 fun Modifier.paperLabel(): Modifier {
     if (!LocalOnWall.current) return this
-    val paper = MaterialTheme.colorScheme.background.copy(alpha = PLATE_ALPHA)
+    val scheme = MaterialTheme.colorScheme
+    val wall = LocalWall.current
+    val pageDark = LocalShelfColors.current.dark
+    val alpha = remember(scheme.background, scheme.onBackground, wall, pageDark) { plateAlpha(scheme.background, scheme.onBackground, wall, pageDark) }
+    val paper = scheme.background.copy(alpha = alpha)
     return drawBehind {
         val across = PLATE_ACROSS_DP.dp.toPx()
         val updown = PLATE_UPDOWN_DP.dp.toPx()
@@ -300,13 +640,16 @@ fun Modifier.paperLabel(): Modifier {
 }
 
 /**
- * What lies under a label at its worst: the paper over the veiled wall, at its darkest and its
- * lightest point, in the lamplight and out of it. [overlay] is how much of [page] lies on top.
+ * What lies under something at its worst, with [overlay] of [page] on top of it (a label, or the
+ * strip under the dashes of a book that is away): the veiled wall at its darkest and its
+ * lightest point, in the lamplight and out of it, and outside the bookcase as well as in the
+ * darkest corner of a compartment.
  */
-internal fun groundsOnWall(page: Color, dark: Boolean, overlay: Float): List<Color> =
-    wallExtremes(dark).flatMap { point ->
-        listOf(0f, lampStrength(dark)).map { lamp ->
-            mix(mix(mix(point, page, wallVeil(dark)), LampColour, lamp), page, overlay)
+internal fun groundsOnWall(page: Color, wall: Wall, pageDark: Boolean, overlay: Float): List<Color> =
+    wallExtremes(wall).flatMap { point ->
+        listOf(0f, lampStrength(wall.dark)).flatMap { lamp ->
+            val lit = mix(mix(point, page, wallVeil(pageDark, wall.dark)), LampColour, lamp)
+            listOf(0f, COMPARTMENT_DARKEST).map { dark -> mix(mix(lit, Color.Black, dark), page, overlay) }
         }
     }
 
@@ -317,28 +660,58 @@ internal fun mix(under: Color, over: Color, amount: Float): Color = Color(
     blue = under.blue + (over.blue - under.blue) * amount,
 )
 
+/** What the rules ask, with a little room: the wall is judged by its two extremes here, by all its points in the tests. */
+private const val MARGIN = 0.05f
+
+/** The least of [overlay] from [from] up, in steps of a hundredth, on which [ink] reaches [ratio] wherever it is on [wall]. */
+private fun solidEnough(ink: Color, page: Color, wall: Wall, pageDark: Boolean, ratio: Float, from: Float): Float {
+    var overlay = from
+    while (overlay < 1f && groundsOnWall(page, wall, pageDark, overlay).minOf { contrast(ink, it) } < ratio + MARGIN) {
+        overlay = (overlay + 0.01f).coerceAtMost(1f)
+    }
+    return overlay
+}
+
 /**
- * [ink] made readable on a label in front of the wall: moved towards [text] until it reaches
+ * How solid a label is on [wall]: [PLATE_ALPHA], or more where the text of the theme would not
+ * reach 4.5 to 1 on it everywhere. The pictures stay as they are.
+ */
+internal fun plateAlpha(page: Color, text: Color, wall: Wall, pageDark: Boolean): Float =
+    solidEnough(text, page, wall, pageDark, 4.5f, PLATE_ALPHA)
+
+/**
+ * [ink] made readable on a label in front of [wall]: moved towards [text] until it reaches
  * [ratio] on the label wherever it is. Quiet words stay as quiet as they can.
  */
-internal fun plateInk(ink: Color, text: Color, page: Color, dark: Boolean, ratio: Float = 4.5f): Color {
-    val grounds = groundsOnWall(page, dark, PLATE_ALPHA)
+internal fun plateInk(ink: Color, text: Color, page: Color, wall: Wall, pageDark: Boolean, ratio: Float = 4.5f): Color {
+    val grounds = groundsOnWall(page, wall, pageDark, plateAlpha(page, text, wall, pageDark))
     var amount = 0f
     var colour = ink
-    while (amount < 1f && grounds.minOf { contrast(colour, it) } < ratio) {
+    while (amount < 1f && grounds.minOf { contrast(colour, it) } < ratio + MARGIN) {
         amount = (amount + 0.05f).coerceAtMost(1f)
         colour = lerp(ink, text, amount)
     }
     return colour
 }
 
+/** How much of the page's colour lies under the dashes of a book that is away, at the least. */
+internal const val AWAY_BACKING = 0.80f
+
+/**
+ * How much of [page] lies under the dashes of a book that is away on [wall]: [AWAY_BACKING],
+ * or more where the dashes in [line] would not reach 3 to 1 on it everywhere.
+ */
+internal fun awayBacking(page: Color, line: Color, wall: Wall, pageDark: Boolean): Float =
+    solidEnough(line, page, wall, pageDark, 3f, AWAY_BACKING)
+
 /** The colour of quiet words: on a label in front of the wall as readable as they have to be. */
 @Composable
 internal fun quietInk(): Color {
     val scheme = MaterialTheme.colorScheme
     if (!LocalOnWall.current) return scheme.onSurfaceVariant
-    val dark = LocalShelfColors.current.dark
-    return remember(scheme, dark) { plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background, dark) }
+    val wall = LocalWall.current
+    val pageDark = LocalShelfColors.current.dark
+    return remember(scheme, wall, pageDark) { plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background, wall, pageDark) }
 }
 
 /** The accent colour of words such as a button's, the same way. */
@@ -346,225 +719,9 @@ internal fun quietInk(): Color {
 internal fun accentInk(): Color {
     val scheme = MaterialTheme.colorScheme
     if (!LocalOnWall.current) return scheme.primary
-    val dark = LocalShelfColors.current.dark
-    return remember(scheme, dark) { plateInk(scheme.primary, scheme.onBackground, scheme.background, dark) }
-}
-
-/** The dark iron of the brackets, a little lighter on a dark wall so that it is still seen there. */
-private fun ironOf(dark: Boolean) = if (dark) Color(0xFF4A443E) else Color(0xFF34302C)
-
-/** A bracket under a board: this far in from either end of it, this wide and this high, in dp. */
-internal const val BRACKET_IN_DP = 16f
-internal const val BRACKET_WIDE_DP = 10f
-internal const val BRACKET_HIGH_DP = 14f
-
-/**
- * One shelf on the wall: a board on two small iron brackets, and what stands on it, [content].
- * [seed] gives the board its own grain, and its confetti at the New Year, which lies on the board
- * between what stands on it. The board throws a soft shadow on the wall below it; at Christmas
- * lights hang from its front edge, in front of everything.
- */
-@Composable
-internal fun WallShelf(seed: Int, modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Composable RowScope.() -> Unit) {
-    val wood = LocalShelfColors.current
-    val phase = festivePhase()
-    Box(
-        modifier
-            .fillMaxWidth()
-            .testTag("wallShelf")
-            .drawWithCache {
-                val shelf = ShelfDrawing(seed, size.width, size.height - (BOARD_DP + BOARD_SHADOW_DP) * density, this, wood)
-                onDrawBehind { shelf.draw(this) }
-            },
-    ) {
-        // The board is drawn behind all of this: what comes before the row lies on it, below the books.
-        val onBoard = Modifier.align(Alignment.BottomStart).padding(bottom = BOARD_SHADOW_DP.dp).fillMaxWidth().height(BOARD_DP.dp)
-        if (phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = (BOARD_DP + BOARD_SHADOW_DP).dp),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalAlignment = Alignment.Bottom,
-            content = content,
-        )
-        if (phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
-    }
-}
-
-/** A board on its brackets with nothing standing on it, for things that are placed on it from outside. */
-@Composable
-internal fun WallBoard(seed: Int, modifier: Modifier = Modifier) {
-    val wood = LocalShelfColors.current
-    val phase = festivePhase()
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height((BOARD_DP + BOARD_SHADOW_DP).dp)
-            .testTag("wallShelf")
-            .drawWithCache {
-                val shelf = ShelfDrawing(seed, size.width, 0f, this, wood)
-                onDrawBehind { shelf.draw(this) }
-            },
-    ) {
-        val onBoard = Modifier.fillMaxWidth().height(BOARD_DP.dp)
-        if (phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
-        if (phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
-    }
-}
-
-/** Everything of a shelf that is drawn behind what stands on it, worked out once for its size. */
-private class ShelfDrawing(seed: Int, private val width: Float, private val boardTop: Float, density: Density, private val wood: ShelfColors) {
-    private val px = density.density
-    private val frontTop = boardTop + BOARD_TOP_DP * px
-    private val boardBottom = boardTop + BOARD_DP * px
-    private val grainDark = lerpDark(wood.woodDark, 0.25f)
-    private val grain = linesOf(woodGrain(seed, width / px, BOARD_FRONT_DP))
-    private val iron = ironOf(wood.dark)
-    private val bracket = bracketPath()
-
-    fun draw(scope: DrawScope) = with(scope) {
-        if (width <= 0f) return@with
-        // On the wall: the shadow of the board, the brackets, then the board on them.
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent), startY = boardBottom, endY = boardBottom + BOARD_SHADOW_DP * px),
-            Offset(0f, boardBottom),
-            Size(width, BOARD_SHADOW_DP * px),
-        )
-        val inset = BRACKET_IN_DP * px
-        bracket(inset, mirrored = false)
-        bracket(width - inset - BRACKET_WIDE_DP * px, mirrored = true)
-        board()
-    }
-
-    /**
-     * A bracket seen from the front: its arm under the board, its leg down the wall on the side
-     * of the board's end, and a curved brace between them. Lit from the upper left, as all here.
-     */
-    private fun bracketPath() = Path().apply {
-        val wide = BRACKET_WIDE_DP * px
-        val high = BRACKET_HIGH_DP * px
-        val bar = 2.4f * px
-        // The arm and the leg, one piece of iron bent at the corner.
-        addRoundRect(RoundRect(0f, 0f, wide, bar, CornerRadius(0.6f * px)))
-        addRoundRect(RoundRect(0f, 0f, bar, high, CornerRadius(1.2f * px)))
-        // The brace, from low on the leg up to the end of the arm.
-        moveTo(bar, high * 0.72f)
-        quadraticTo(bar + 0.8f * px, bar + 0.8f * px, wide - 0.8f * px, bar)
-        lineTo(wide - 2.2f * px, bar)
-        quadraticTo(bar + 0.4f * px, bar + 1.6f * px, bar, high * 0.55f)
-        close()
-    }
-
-    private fun DrawScope.bracket(left: Float, mirrored: Boolean) {
-        val wide = BRACKET_WIDE_DP * px
-        translate(left, boardBottom) {
-            scale(if (mirrored) -1f else 1f, 1f, pivot = Offset(wide / 2f, 0f)) {
-                // Its shadow on the wall to the right, soft at the edge.
-                val toRight = if (mirrored) -1f else 1f
-                translate(toRight * 2.5f * px, 0f) { drawPath(bracket, Color.Black.copy(alpha = 0.10f)) }
-                translate(toRight * 3.5f * px, 0f) { drawPath(bracket, Color.Black.copy(alpha = 0.08f)) }
-                drawPath(bracket, iron)
-            }
-            // Lit on its left edge wherever it faces the light, and two screws in the leg.
-            val bar = 2.4f * px
-            val leg = if (mirrored) wide - bar else 0f
-            drawRect(Color.White.copy(alpha = 0.18f), Offset(leg, 0f), Size(0.6f * px, BRACKET_HIGH_DP * px - 1.2f * px))
-            drawRect(Color.White.copy(alpha = 0.14f), Offset(0f, 0f), Size(wide, 0.6f * px))
-            listOf(5f, 10.5f).forEach { y ->
-                drawCircle(Color.White.copy(alpha = 0.30f), radius = 0.55f * px, center = Offset(leg + bar / 2f, y * px))
-            }
-        }
-    }
-
-    private fun DrawScope.board() {
-        val topFace = BOARD_TOP_DP * px
-        val front = BOARD_FRONT_DP * px
-        // The top face catches the light from above: lighter than the front, darkest at the back.
-        drawRect(Brush.verticalGradient(listOf(wood.wood, wood.woodLight), startY = boardTop, endY = frontTop), Offset(0f, boardTop), Size(width, topFace))
-        drawRect(Brush.verticalGradient(listOf(wood.wood, wood.woodDark), startY = frontTop, endY = boardBottom), Offset(0f, frontTop), Size(width, front))
-        translate(0f, frontTop) {
-            clipRect(0f, 0f, width, front) { drawGrain() }
-        }
-        // The rounded front edge, where the light runs along it.
-        drawRect(Color.White.copy(alpha = 0.30f), Offset(0f, frontTop), Size(width, 1f * px))
-        // And the lower edge, turning away from the light.
-        val edge = 3f * px
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f)), startY = boardBottom - edge, endY = boardBottom),
-            Offset(0f, boardBottom - edge),
-            Size(width, edge),
-        )
-    }
-
-    /** Draws the grain along the front of the board, its lines made once with the shelf. */
-    private fun DrawScope.drawGrain() {
-        grain.lines.forEach { drawPath(it.path, it.colour, style = it.stroke) }
-        grain.knots.forEach { centre ->
-            drawOval(wood.woodDark.copy(alpha = 0.30f), Offset(centre.x - 3.6f * px, centre.y - 1.9f * px), Size(7.2f * px, 3.8f * px), style = Stroke(0.6f * px))
-            drawOval(wood.woodDark.copy(alpha = 0.45f), Offset(centre.x - 1.7f * px, centre.y - 0.9f * px), Size(3.4f * px, 1.8f * px))
-        }
-    }
-
-    /** The lines of [grain] in pixels, along the board. */
-    private fun linesOf(grain: WoodGrain): GrainLines {
-        fun at(along: Float, across: Float) = Offset(along * px, across * px)
-        val lines = grain.streaks.map { s ->
-            val run = s.end - s.start
-            val path = Path().apply {
-                at(s.start, s.across).let { moveTo(it.x, it.y) }
-                val c1 = at(s.start + run / 3f, s.across - s.wave)
-                val c2 = at(s.start + run * 2f / 3f, s.across + s.wave)
-                val end = at(s.end, s.across + s.wave / 2f)
-                cubicTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
-            }
-            GrainLine(path, if (s.light) wood.woodLight.copy(alpha = s.alpha) else grainDark.copy(alpha = s.alpha), Stroke(s.width * px))
-        }
-        return GrainLines(lines, grain.knots.map { at(it.along, it.across) })
-    }
-}
-
-private class GrainLine(val path: Path, val colour: Color, val stroke: Stroke)
-
-private class GrainLines(val lines: List<GrainLine>, val knots: List<Offset>)
-
-/** One line of grain in a piece of wood, in dp: along it from [start] to [end], [across] it at its start. */
-internal data class Streak(val start: Float, val end: Float, val across: Float, val wave: Float, val width: Float, val alpha: Float, val light: Boolean)
-
-/** A small knot in a board, in dp. */
-internal data class Knot(val along: Float, val across: Float)
-
-internal class WoodGrain(val streaks: List<Streak>, val knots: List<Knot>)
-
-/**
- * The grain of a piece of wood [length] long and [thickness] thick, in dp: long, thin streaks
- * of different darkness and width, and now and then a small knot. It follows from [seed] alone,
- * so a board looks the same every time it is drawn.
- */
-internal fun woodGrain(seed: Int, length: Float, thickness: Float): WoodGrain {
-    val random = Random(seed)
-    val streaks = ArrayList<Streak>()
-    val lanes = (thickness / 1.4f).toInt().coerceAtLeast(2)
-    for (lane in 0 until lanes) {
-        val across = thickness * (lane + 0.3f + 0.4f * random.nextFloat()) / lanes
-        var at = -random.nextFloat() * 60f
-        while (at < length) {
-            val run = 30f + random.nextFloat() * 140f
-            val start = at.coerceAtLeast(0f)
-            val end = (at + run).coerceAtMost(length)
-            val wave = (random.nextFloat() - 0.5f) * 1.2f
-            val width = 0.35f + random.nextFloat() * 0.7f
-            val alpha = 0.08f + random.nextFloat() * 0.22f
-            val light = random.nextFloat() < 0.25f
-            if (end - start > 4f) streaks += Streak(start, end, across, wave, width, alpha, light)
-            at += run + 4f + random.nextFloat() * 36f
-        }
-    }
-    val knots = ArrayList<Knot>()
-    var at = 60f + random.nextFloat() * 200f
-    while (at < length - 20f) {
-        if (random.nextFloat() < 0.45f) knots += Knot(at, thickness * (0.35f + 0.3f * random.nextFloat()))
-        at += 180f + random.nextFloat() * 260f
-    }
-    return WoodGrain(streaks, knots)
+    val wall = LocalWall.current
+    val pageDark = LocalShelfColors.current.dark
+    return remember(scheme, wall, pageDark) { plateInk(scheme.primary, scheme.onBackground, scheme.background, wall, pageDark) }
 }
 
 // ---- shadows ----

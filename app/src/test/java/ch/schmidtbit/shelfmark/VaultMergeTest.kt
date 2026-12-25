@@ -9,6 +9,7 @@ import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.Shelf
+import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.VaultMerge
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
@@ -172,6 +173,23 @@ class VaultMergeTest {
         val remote = vault(prefs = VaultPrefs(profileName = "Anna", festive = false))
         assertEquals(VaultPrefs(profileName = "Anna", faceOutReading = true, festive = false), VaultMerge.merge(base, local, remote).prefs)
         assertEquals(VaultPrefs(profileName = "Anna", faceOutReading = true, festive = false), VaultMerge.merge(base, remote, local).prefs)
+    }
+
+    @Test fun theWallIsASettingOfItsOwnAndTravelsWithAThemeOfOnesOwn() {
+        val moor = CustomTheme("moor", "Moor", 0xFF101510.toInt(), 0xFF1C241C.toInt(), 0xFF7BC47F.toInt(), 0xFFE8F0E8.toInt())
+        val base = vault(prefs = VaultPrefs(profileName = "Anna", theme = "paper", customThemes = listOf(moor)))
+        // The phone hangs the rose wall, the website gives the theme of one's own the midnight wall and picks another theme.
+        val local = vault(prefs = VaultPrefs(profileName = "Anna", theme = "paper", customThemes = listOf(moor), wallpaper = "rose"))
+        val remote = vault(prefs = VaultPrefs(profileName = "Anna", theme = "sage", customThemes = listOf(moor.copy(wallpaper = "midnight"))))
+        val merged = VaultPrefs(profileName = "Anna", theme = "sage", customThemes = listOf(moor.copy(wallpaper = "midnight")), wallpaper = "rose")
+        assertEquals(merged, VaultMerge.merge(base, local, remote).prefs)
+        assertEquals(merged, VaultMerge.merge(base, remote, local).prefs)
+        // Back to the wall of the theme on one side: "" is a change like any other.
+        val cleared = vault(prefs = VaultPrefs(profileName = "Anna", theme = "paper", customThemes = listOf(moor), wallpaper = ""))
+        assertEquals("", VaultMerge.merge(local, cleared, local).prefs!!.wallpaper)
+        // A wall from a newer app comes back the way it came.
+        val newer = vault(prefs = VaultPrefs(profileName = "Anna", wallpaper = "aurora"))
+        assertEquals("aurora", VaultMerge.merge(base, base, newer).prefs!!.wallpaper)
     }
 
     @Test fun aBookTurnedOnOneSideStaysTurned() {

@@ -66,11 +66,13 @@ fun BookCover(
     away: Boolean = false,
     /** Width to height of a cover. Null where the caller gives the cover its size. */
     ratio: Float? = 2f / 3f,
+    /** In front of the painted wall: the page's colour, laid under the dashes of a cover that is away (see Away.kt). */
+    backing: Color = Color.Unspecified,
 ) {
     val shape = coverShape(cornerRadius)
     Box(
         modifier
-            .awayLook(away, shape)
+            .awayLook(away, shape, backing)
             .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier)
             .then(if (elevation > 0.dp) Modifier.shadow(elevation, shape) else Modifier)
             .clip(shape),

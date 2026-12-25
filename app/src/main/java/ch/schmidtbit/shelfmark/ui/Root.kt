@@ -165,7 +165,7 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     }
     val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
     CompositionLocalProvider(LocalContainer provides container, LocalImporter provides importer) {
-        ShelfmarkTheme(current.theme, current.customThemes) {
+        ShelfmarkTheme(current.theme, current.customThemes, current.wallpaper) {
             // Movement is the user's choice, and off where the phone has animations switched off.
             CompositionLocalProvider(LocalMotion provides (current.motion && !systemAnimationsOff()), LocalFestive provides festive) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

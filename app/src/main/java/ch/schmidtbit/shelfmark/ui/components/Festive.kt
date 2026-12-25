@@ -3,7 +3,6 @@ package ch.schmidtbit.shelfmark.ui.components
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
@@ -21,11 +20,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import ch.schmidtbit.shelfmark.util.FestivePhase
 import ch.schmidtbit.shelfmark.util.FestiveSeason
 import java.time.LocalDate
@@ -41,8 +40,10 @@ import kotlin.random.Random
 // 1 January fireworks on the wall and confetti on the boards, and through all of it a little snow
 // where the dust drifts the rest of the year. It is decoration and nothing else: no screen reader
 // hears it, nothing in it can be tapped, and it stays off the books and their words. The lights
-// hang from the front of a board; the snow and the fireworks are behind the shelf, never in front
-// of what stands on it, and the confetti lies under the books.
+// hang from the front of a board; the snow and the fireworks are on the wall behind the bookcase,
+// seen through its open back and beside it, never in front of what stands on it, and the confetti
+// lies on the top of the boards, under the books. Snow, fireworks and confetti take their light or
+// dark colours from the wall that hangs, not from the theme, so that they always show on it.
 
 /**
  * The day, when the shelf is festive: in the season, and with the decoration switched on.
@@ -135,7 +136,7 @@ fun Snow(modifier: Modifier = Modifier) {
     if (!LocalMotion.current) return
     val time = LocalShelfTime.current
     // White is lost on a light wall: there the flakes are a cool grey that still reads as snow.
-    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val light = !LocalWall.current.dark
     val flake = if (light) Color(0xFF8FA3B8) else Color(0xFFF4F7FB)
     Canvas(modifier.testTag("snow")) {
         val t = time()
@@ -305,7 +306,7 @@ internal fun burstWithin(fraction: Float, length: Float, margin: Float): Float =
  */
 @Composable
 fun Fireworks(modifier: Modifier = Modifier) {
-    val dark = LocalShelfColors.current.dark
+    val dark = LocalWall.current.dark
     val colours = newYearColours(dark)
     if (!LocalMotion.current) {
         Canvas(modifier.testTag("fireworks")) {
@@ -423,7 +424,9 @@ internal fun confettiOf(seed: Int, lengthDp: Float): List<ConfettiPiece> {
  */
 @Composable
 internal fun Confetti(seed: Int, modifier: Modifier = Modifier) {
-    val dark = LocalShelfColors.current.dark
+    val dark = LocalWall.current.dark
+    // The board is the theme's wood, light in a light theme: there white confetti needs an edge.
+    val lightWood = !LocalShelfColors.current.dark
     Spacer(
         modifier
             .testTag("confetti")
@@ -431,8 +434,8 @@ internal fun Confetti(seed: Int, modifier: Modifier = Modifier) {
                 val px = density
                 val pieces = confettiOf(seed, size.width / px)
                 // White is half lost on light wood: there it has a faint dark edge.
-                val colours = newYearColours(dark) + Color.White.copy(alpha = if (dark) 0.9f else 1f)
-                val edge = if (dark) null else Color(0x22000000)
+                val colours = newYearColours(dark) + Color.White.copy(alpha = if (lightWood) 1f else 0.9f)
+                val edge = if (lightWood) Color(0x22000000) else null
                 val shapes = pieces.map { piece ->
                     val centre = Offset(piece.along * px, piece.down * px)
                     if (!piece.strip) {

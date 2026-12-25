@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -3384,7 +3385,6 @@ class AppFlowTest {
         start()
         waitForTag("spineShelf")
         waitForTag("wall")
-        waitForTag("faceOut_$dune")
         waitFor { compose.onAllNodesWithContentDescription("Krabat").fetchSemanticsNodes().isNotEmpty() }
         // One wall behind everything between the bars, the filter chips included: not one per shelf.
         assertEquals(1, compose.onAllNodesWithTag("wall").fetchSemanticsNodes().size)
@@ -3395,31 +3395,42 @@ class AppFlowTest {
         assertEquals(list.width, wall.width, 1f)
         // The painted wall of a light theme is light.
         assertTrue(wallLight() > 0.35f)
-        // The words on it stand on labels of paper, in the colour of the page: the greeting and
-        // the name of a shelf, both 16 dp from the edge, with the label reaching 10 dp beyond.
+        // The bookcase begins with its crown, below the greeting.
+        assertTrue(boundsOf("bookcaseCrown").top >= boundsOf("greeting").bottom)
+        // The words on the wall stand on labels of paper, in the colour of the page: the greeting
+        // 16 dp from the edge, the name of a shelf inside its compartment, 42 dp from the edge
+        // (6 of wall, a side of 14, its inner side of 6, then 6 more), the label reaching 10 dp beyond.
         val px = 2.625f
         val paper = Color(245, 241, 234)
-        listOf("greeting", "shelf_READING").forEach { tag ->
-            val seen = onScreen(11f * px, boundsOf(tag).center.y)
-            assertTrue("$tag: $seen", seen.isNear(paper))
-        }
+        assertTrue(onScreen(11f * px, boundsOf("greeting").center.y).isNear(paper))
+        // Inside the compartment the wall is darker, and so a little of it shows through the label.
+        assertTrue(onScreen(37f * px, boundsOf("shelf_READING").center.y).isNear(paper, by = 0.1f))
         assertTrue(!onScreen(3f * px, boundsOf("greeting").center.y).isNear(paper, by = 0.01f))
+        // Beside the bookcase the wall shows; its side, a little further in, is wood.
+        val shelfY = boundsOf("shelf_READING").center.y
+        val side = onScreen(13f * px, shelfY)
+        val beside = onScreen(3f * px, shelfY)
+        assertTrue("$side", !side.isNear(beside, by = 0.03f))
         // Lent, Krabat stands there see-through, with the wall behind it, and says why.
         assertEquals("Verliehen an Bo", awaySaid("spineShelf", "Krabat"))
         // Its shelf at the top of the screen: face out, see-through, ornaments and a book leaning.
         showShelf("heading_NONE")
         waitForTag("leaning")
+        waitForTag("faceOut_$dune")
         // The wall stays where it is while the shelves scroll past it.
         assertEquals(wall, boundsOf("wall"))
-        // Each shelf is a board on the wall with the books on it, as far from the next as before
-        // and the top of the board: 14 dp above the tallest book, the board of 19 and its shadow of 9.
+        // Each row is a compartment of one bookcase, closed by its board: the compartments touch.
+        // The second row has the underside of the board above it (6), 14 dp above its tallest book,
+        // and its board (22), whose top face the books stand on, 3 dp in from its back.
         val heading = boundsOf("shelf_NONE")
         val shelves = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
         val (first, second) = shelves
         assertEquals(first.bottom, second.top, 1f)
-        val tallest = listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) }
-        assertEquals((14f + tallest + 19f + 9f) * px, second.height, 3f)
+        // Dune does not fit on the first row any more, between the sides of the bookcase.
+        val tallest = maxOf(spineHeight("Dune", BookFormat.HARDCOVER), listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) })
+        assertEquals((6f + 14f + tallest + 19f) * px, second.height, 3f)
         assertEquals(wall.width, second.width, 1f)
+        assertTrue(boundsOf("faceOut_$dune").top >= second.top)
         shot("110_bookcase_light")
 
         // A dark theme has the dark wall.
@@ -3429,17 +3440,162 @@ class AppFlowTest {
         showShelf("heading_NONE")
         shot("111_bookcase_dark")
 
-        // The covers stand on shelves on the same wall; the list keeps its plain page.
-        appDoes { container.settings.setViewMode(ViewMode.COVERS) }
+        // At its foot the bookcase stands on its plinth.
+        scrollListTo("spineShelf", "bookcasePlinth")
+        shot("118_bookcase_plinth_dark")
+
+        // The covers stand in the same bookcase on the same wall; the list keeps its plain page.
+        appDoes {
+            container.settings.setTheme("paper")
+            container.settings.setViewMode(ViewMode.COVERS)
+        }
         waitForTag("coverShelf")
         settle()
         assertEquals(1, compose.onAllNodesWithTag("wall").fetchSemanticsNodes().size)
-        assertTrue(hasTag("wallShelf"))
+        assertTrue(hasTag("wallShelf") && hasTag("bookcaseCrown"))
+        shot("117_bookcase_covers")
         appDoes { container.settings.setViewMode(ViewMode.LIST) }
         waitForTag("bookList")
         settle()
         assertTrue(!hasTag("wall"))
         assertTrue(!hasTag("wallShelf"))
+    }
+
+    @Test fun theWallpaperGoesWithTheThemeOrIsChosenByItself() {
+        runBlocking {
+            container.library.addBook(Book(title = "Der Vorleser", authors = "Bernhard Schlink", pageCount = 208, status = ReadingStatus.READING, currentPage = 40))
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.library.addBook(Book(title = "Emma", authors = "Jane Austen", pageCount = 474))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setTheme("paper")
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForTag("spineShelf")
+        // Paper comes with the light sage wall.
+        assertTrue(wallLight() > 0.35f)
+
+        tap("openSettings")
+        scrollTo("wallpaperRow")
+        // The swatches show a piece of their wall once it is decoded, away from the main thread.
+        waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 11 }
+        // The row is one group, named, and each swatch a radio button named by its wall; the
+        // first stands for the wall of the theme, and it is the one chosen.
+        val row = compose.onNodeWithTag("wallpaperRow").fetchSemanticsNode().config
+        assertEquals(listOf("Tapete"), row[SemanticsProperties.ContentDescription])
+        fun swatch(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+        listOf("wallpaper_theme" to "Wie das Theme", "wallpaper_sage" to "Salbei", "wallpaper_midnight" to "Mitternacht", "wallpaper_charcoal" to "Kohle").forEach { (tag, name) ->
+            assertEquals(tag, listOf(name), swatch(tag)[SemanticsProperties.ContentDescription])
+            assertEquals(tag, Role.RadioButton, swatch(tag)[SemanticsProperties.Role])
+        }
+        assertEquals(true, swatch("wallpaper_theme")[SemanticsProperties.Selected])
+        assertEquals(false, swatch("wallpaper_sage")[SemanticsProperties.Selected])
+        shot("122_settings_wallpaper")
+
+        // The midnight wall behind the light theme: saved as a setting of the account, and hung at once.
+        scrollTo("wallpaper_midnight")
+        tap("wallpaper_midnight")
+        waitFor { settingsNow().wallpaper == "midnight" }
+        waitFor { swatch("wallpaper_midnight")[SemanticsProperties.Selected] }
+        assertEquals(false, swatch("wallpaper_theme")[SemanticsProperties.Selected])
+        assertEquals("midnight", settingsNow().vaultPrefs().wallpaper)
+        back()
+        waitForTag("spineShelf")
+        assertTrue(wallLight() < 0.15f)
+        assertEquals("paper", settingsNow().theme)
+        shot("120_light_theme_dark_wall")
+
+        // A dark theme with a light wall: the wall stays when the theme changes.
+        appDoes {
+            container.settings.setTheme("ember")
+            container.settings.setWallpaper("rose")
+        }
+        // Under the thin veil of the dark page the light wall stays light, a little dimmer inside the bookcase.
+        waitFor { wallLight() > 0.25f }
+        shot("121_dark_theme_light_wall")
+
+        // Like the theme again: Ember hangs its dark cocoa wall.
+        tap("openSettings")
+        scrollTo("wallpaper_theme")
+        tap("wallpaper_theme")
+        waitFor { settingsNow().wallpaper == "" }
+        back()
+        waitForTag("spineShelf")
+        waitFor { wallLight() < 0.15f }
+    }
+
+    // A dialog is only ever opened on the plain screen here: on the large one it never comes to rest in Robolectric.
+    @Config(sdk = [35], qualifiers = "de")
+    @Test fun aThemeOfOnesOwnComesWithAWallOfItsOwn() {
+        runBlocking {
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setTheme("paper")
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForTag("spineShelf")
+        tap("openSettings")
+        scrollTo("newTheme")
+        tap("newTheme")
+        type("themeName", "Moor")
+        // A new theme starts dark, so its wall is the dark forest one until another is chosen.
+        scrollTo("themeWallpaperRow")
+        waitFor { compose.onAllNodes(hasTestTag("wallPicture") and hasAnyAncestor(hasTestTag("themeWallpaperRow")), useUnmergedTree = true).fetchSemanticsNodes().size == 10 }
+        fun selected(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Selected]
+        assertTrue(selected("themeWallpaper_forest"))
+        // There is no "like the theme" in a theme.
+        assertTrue(!hasTag("themeWallpaper_theme"))
+        scrollTo("themeWallpaper_plum")
+        tap("themeWallpaper_plum")
+        waitFor { selected("themeWallpaper_plum") && !selected("themeWallpaper_forest") }
+        shot("124_theme_editor_wallpaper")
+        tap("themeSave")
+        waitFor { settingsNow().customThemes.singleOrNull()?.wallpaper == "plum" }
+        assertEquals(settingsNow().customThemes.single().key, settingsNow().theme)
+        assertEquals("", settingsNow().wallpaper)
+        back()
+        waitForTag("spineShelf")
+        // Its plum wall hangs: dark.
+        waitFor { wallLight() < 0.15f }
+    }
+
+    @Test fun aJacketHasItsTitleRightOnTheSpineWithoutABox() {
+        val jackets = listOf("Babel", "Die Verwandlung", "Middlemarch", "Fahrenheit 451")
+        jackets.forEach { assertEquals(it, ch.schmidtbit.shelfmark.ui.components.SpineStyle.JACKET, ch.schmidtbit.shelfmark.ui.components.spineStyleOf(it)) }
+        runBlocking {
+            // Added first, it stands last and leans on the others.
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.library.addBook(Book(title = "Babel", authors = "R. F. Kuang", pageCount = 545))
+            container.library.addBook(Book(title = "Die Verwandlung", authors = "Franz Kafka", pageCount = 96, format = BookFormat.HARDCOVER))
+            container.library.addBook(Book(title = "Middlemarch", authors = "George Eliot", pageCount = 880))
+            container.library.addBook(Book(title = "Fahrenheit 451", authors = "Ray Bradbury", pageCount = 256))
+            container.library.addBook(Book(title = "Darkmouth", authors = "Shane Hegarty", pageCount = 400))
+            container.library.addBook(Book(title = "King of Greed", authors = "Ana Huang", pageCount = 420))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setTheme("paper")
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForTag("spineShelf")
+        jackets.forEach { title -> waitFor { compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty() } }
+        settle()
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        val px = 2.625f
+        // Where the light label used to lie across the whole spine behind the title, there is the
+        // dark spine itself: 4 dp in from either edge, halfway up, where the title runs between.
+        jackets.forEach { title ->
+            val spine = compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode().boundsInRoot
+            val y = spine.center.y.toInt()
+            listOf(spine.left + 4f * px, spine.right - 4f * px).forEach { x ->
+                val seen = pixels[x.toInt(), y]
+                assertTrue("$title at $x: $seen", seen.luminance() < 0.3f)
+            }
+        }
+        // The surname stands at the foot of the spines with room for it, and is not heard: the spine is named by its title.
+        assertTrue(hasTag("surname", unmerged = true))
+        assertTrue(compose.onAllNodesWithText("Kuang", useUnmergedTree = false).fetchSemanticsNodes().isEmpty())
+        shot("123_jacket_spines")
     }
 
     /** The colour on the screen at [x], [y], in pixels. */

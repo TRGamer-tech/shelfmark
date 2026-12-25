@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -19,6 +20,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 
 // How a book looks that is not in the reader's hands: lent to somebody, or given back
 // before it was finished (the rule is Book.away). It is still on the shelf, because the
@@ -95,14 +98,18 @@ private fun Modifier.standsBack(amount: () -> Float): Modifier = graphicsLayer {
 @Composable
 fun Modifier.awayLook(away: Boolean, shape: Shape, backing: Color = Color.Unspecified): Modifier {
     val amount = awayAmount(away)
+    val line = awayLine()
+    val wall = LocalWall.current
+    val pageDark = LocalShelfColors.current.dark
+    // On every wall at least as much of the page under the dashes as it takes to see them there.
+    val solid = remember(backing, line, wall, pageDark) { if (backing.isSpecified) awayBacking(backing, line, wall, pageDark) else 0f }
     return this
-        .then(if (backing.isSpecified) Modifier.underTheDashes({ amount.value }, shape, backing) else Modifier)
-        .dashedOutline({ amount.value }, shape, awayLine())
+        .then(if (backing.isSpecified) Modifier.underTheDashes({ amount.value }, shape, backing.copy(alpha = solid)) else Modifier)
+        .dashedOutline({ amount.value }, shape, line)
         .standsBack { amount.value }
 }
 
-/** How much of the page's colour lies under the dashes on the wall, and how wide that strip is. */
-internal const val AWAY_BACKING = 0.80f
+/** How wide the strip of the page's colour under the dashes on the wall is (how solid, see [awayBacking]). */
 internal const val AWAY_BACKING_DP = 2f
 
 /** The strip under the dashes: along the inside of the edge, as wide as [AWAY_BACKING_DP]. */
@@ -111,7 +118,7 @@ private fun Modifier.underTheDashes(amount: () -> Float, shape: Shape, colour: C
     if (strength > 0f) {
         val width = AWAY_BACKING_DP.dp.toPx()
         inset(width / 2) {
-            drawOutline(shape.createOutline(size, layoutDirection, this), color = colour.copy(alpha = AWAY_BACKING * strength), style = Stroke(width))
+            drawOutline(shape.createOutline(size, layoutDirection, this), color = colour.copy(alpha = colour.alpha * strength), style = Stroke(width))
         }
     }
 }

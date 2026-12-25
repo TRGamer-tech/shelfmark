@@ -6,8 +6,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.components.AWAY_BACKING
 import ch.schmidtbit.shelfmark.ui.components.CAST_ALPHA
+import ch.schmidtbit.shelfmark.ui.components.COMPARTMENT_DARKEST
+import ch.schmidtbit.shelfmark.ui.components.GRAIN_MEAN
+import ch.schmidtbit.shelfmark.ui.components.WoodGrain
+import ch.schmidtbit.shelfmark.ui.components.awayBacking
+import ch.schmidtbit.shelfmark.ui.components.plateAlpha
 import ch.schmidtbit.shelfmark.ui.components.LampColour
 import ch.schmidtbit.shelfmark.ui.components.PLATE_ALPHA
 import ch.schmidtbit.shelfmark.ui.components.OrnamentShades
@@ -19,7 +25,9 @@ import ch.schmidtbit.shelfmark.ui.components.wallExtremes
 import ch.schmidtbit.shelfmark.ui.components.wallVeil
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
+import ch.schmidtbit.shelfmark.ui.theme.Wall
 import ch.schmidtbit.shelfmark.ui.theme.schemeOf
+import ch.schmidtbit.shelfmark.ui.theme.toPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -31,25 +39,45 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.pow
 
-/** The pictures the bookcase is drawn with: the painted wall and the shadows of the ornaments. */
+/** The pictures the bookcase is drawn with: the painted walls, the grain of its wood and the shadows of the ornaments. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class BookcasePicturesTest {
     private val resources = ApplicationProvider.getApplicationContext<Application>().resources
 
-    @Test fun eachWallIsDecodedOnceAndKept() {
-        val light = WallTiles.get(resources, dark = false)
-        val dark = WallTiles.get(resources, dark = true)
-        // One tile of 1024 by 1024 each, the same picture every time it is asked for.
-        assertEquals(1024, light.width)
-        assertEquals(1024, light.height)
-        assertEquals(1024, dark.width)
-        assertSame(light, WallTiles.get(resources, dark = false))
-        assertSame(dark, WallTiles.get(resources, dark = true))
+    @Test fun theWallThatHangsIsDecodedOnceAndKept() {
+        // One tile of 1024 by 1024 for each of the ten walls.
+        Wall.entries.forEach { wall ->
+            val tile = WallTiles.get(resources, wall)
+            assertEquals(wall.key, 1024, tile.width)
+            assertEquals(wall.key, 1024, tile.height)
+        }
+        val light = WallTiles.get(resources, Wall.SAGE)
+        val dark = WallTiles.get(resources, Wall.FOREST)
+        // The same picture every time it is asked for, and the one before it is kept as well.
+        assertSame(light, WallTiles.get(resources, Wall.SAGE))
+        assertSame(dark, WallTiles.get(resources, Wall.FOREST))
         assertNotSame(light, dark)
-        assertEquals(R.drawable.shelf_wall_light, WallTiles.resourceFor(dark = false))
-        assertEquals(R.drawable.shelf_wall_dark, WallTiles.resourceFor(dark = true))
+        // Two at the most: a third one lets the oldest go.
+        WallTiles.get(resources, Wall.ROSE)
+        assertNotSame(light, WallTiles.get(resources, Wall.SAGE))
+        assertEquals(listOf(R.drawable.shelf_wall_sage, R.drawable.shelf_wall_forest), listOf(Wall.SAGE.picture, Wall.FOREST.picture))
+    }
+
+    @Test fun theGrainOfTheWoodIsAGreyMapThatAveragesAboutEightyFive() {
+        val map = WoodGrain.along(resources)
+        assertEquals(1024, map.width)
+        assertEquals(512, map.height)
+        assertSame(map, WoodGrain.along(resources))
+        val pixels = IntArray(map.width * map.height).also { map.readPixels(it) }
+        // Grey only (within the rounding of the picture's format), as the website multiplies it with the wood of the theme as well.
+        assertTrue(pixels.all { kotlin.math.abs(((it shr 16) and 0xFF) - ((it shr 8) and 0xFF)) <= 2 && kotlin.math.abs(((it shr 8) and 0xFF) - (it and 0xFF)) <= 2 })
+        assertEquals(GRAIN_MEAN, pixels.map { (it and 0xFF) / 255f }.average().toFloat(), 0.03f)
+        // The upright grain is one line across the map, the same all the way up.
+        val upright = WoodGrain.upright(resources)
+        assertEquals(512, upright.width)
+        assertEquals(1, upright.height)
     }
 
     @Test fun everyOrnamentThrowsASoftShadowAndStandsOnItsFoot() {
@@ -86,49 +114,71 @@ class BookcasePicturesTest {
         assertEquals(46f * 0.72f, plant.footRight, 1.5f)
     }
 
-    @Test fun theDashesOfABookThatIsAwayCanBeSeenAnywhereOnTheWall() {
-        // On the strip of the page's colour under them, three to one at the least, as a line has to be.
-        ThemePresets.forEach { preset ->
-            val worst = worstOnWall(preset, schemeOf(preset).onSurfaceVariant, AWAY_BACKING)
-            assertTrue("${preset.key}: $worst", worst >= 3f)
+    /** The 18 themes, and a dark and a light theme of one's own. */
+    private val themes: List<ThemePreset> = ThemePresets + listOf(
+        CustomTheme("moor", "Moor", 0xFF101510.toInt(), 0xFF1C241C.toInt(), 0xFF7BC47F.toInt(), 0xFFE8F0E8.toInt()).toPreset(),
+        CustomTheme("day", "Tag", 0xFFFAF7F0.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F7AC0.toInt(), 0xFF2A2622.toInt()).toPreset(),
+    )
+
+    @Test fun theDashesOfABookThatIsAwayCanBeSeenAnywhereOnEveryWall() {
+        // On the strip of the page's colour under them, three to one at the least, as a line has to be:
+        // in every theme on every wall, outside the bookcase and in the darkest corner of a compartment.
+        themes.forEach { preset ->
+            val scheme = schemeOf(preset)
+            Wall.entries.forEach { wall ->
+                val backing = awayBacking(scheme.background, scheme.onSurfaceVariant, wall, preset.dark)
+                val worst = worstOnWall(preset, wall, scheme.onSurfaceVariant, backing)
+                assertTrue("${preset.key} on ${wall.key}: $worst", worst >= 3f)
+                // Only as much more of the page as it takes.
+                assertTrue(backing >= AWAY_BACKING && backing < 1f)
+            }
         }
     }
 
-    @Test fun wordsOnTheWallCanBeReadOnTheirLabelsInEveryTheme() {
-        ThemePresets.forEach { preset ->
+    @Test fun wordsOnTheWallCanBeReadOnTheirLabelsInEveryThemeOnEveryWall() {
+        themes.forEach { preset ->
             val scheme = schemeOf(preset)
-            val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background, preset.dark)
-            val accent = plateInk(scheme.primary, scheme.onBackground, scheme.background, preset.dark)
-            // Headings, quiet words (counts, notes) and a button's words: 4.5 to 1 at the least on
-            // every point of the wall, which is more than the 3 to 1 the large headings need.
-            listOf("text" to scheme.onBackground, "quiet" to quiet, "accent" to accent).forEach { (what, ink) ->
-                val worst = worstOnWall(preset, ink, PLATE_ALPHA)
-                assertTrue("${preset.key}, $what: $worst", worst >= 4.5f)
-            }
-            // A colour of the theme is only changed where it is not readable as it is.
-            listOf(scheme.onSurfaceVariant to quiet, scheme.primary to accent).forEach { (own, used) ->
-                assertTrue(preset.key, own == used || worstOnWall(preset, own, PLATE_ALPHA) < 4.5f)
+            Wall.entries.forEach { wall ->
+                val plate = plateAlpha(scheme.background, scheme.onBackground, wall, preset.dark)
+                val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background, wall, preset.dark)
+                val accent = plateInk(scheme.primary, scheme.onBackground, scheme.background, wall, preset.dark)
+                // Headings, quiet words (counts, notes) and a button's words: 4.5 to 1 at the least on
+                // every point of the wall, which is more than the 3 to 1 the large headings need.
+                listOf("text" to scheme.onBackground, "quiet" to quiet, "accent" to accent).forEach { (what, ink) ->
+                    val worst = worstOnWall(preset, wall, ink, plate)
+                    assertTrue("${preset.key} on ${wall.key}, $what: $worst", worst >= 4.5f)
+                }
+                // A colour of the theme is only changed where it is not readable as it is.
+                listOf(scheme.onSurfaceVariant to quiet, scheme.primary to accent).forEach { (own, used) ->
+                    assertTrue("${preset.key} on ${wall.key}", own == used || worstOnWall(preset, wall, own, plate) < 4.5f)
+                }
+                assertTrue(plate >= PLATE_ALPHA && plate <= 1f)
             }
         }
     }
 
     @Test fun theDarkestAndTheLightestPointOfEachWallAreKnown() {
-        listOf(false, true).forEach { dark ->
-            val pixels = pixelsOf(dark)
+        Wall.entries.forEach { wall ->
+            val pixels = pixelsOf(wall)
             val darkest = pixels.minBy { luminanceOf(it) }
             val lightest = pixels.maxBy { luminanceOf(it) }
-            listOf(darkest, lightest).zip(wallExtremes(dark)).forEach { (pixel, known) ->
+            listOf(darkest, lightest).zip(wallExtremes(wall)).forEach { (pixel, known) ->
                 val found = Color(pixel)
-                assertEquals("$dark", known.red, found.red, 2f / 255f)
-                assertEquals("$dark", known.green, found.green, 2f / 255f)
-                assertEquals("$dark", known.blue, found.blue, 2f / 255f)
+                assertEquals(wall.key, known.red, found.red, 2f / 255f)
+                assertEquals(wall.key, known.green, found.green, 2f / 255f)
+                assertEquals(wall.key, known.blue, found.blue, 2f / 255f)
             }
+            // A light wall is light and a dark one dark, as the contract says.
+            assertEquals(wall.key, wall.dark, pixels.map { luminanceOf(it) }.average() < 0.3)
         }
     }
 
-    private fun pixelsOf(dark: Boolean): IntArray {
-        val tile = WallTiles.get(resources, dark)
-        return IntArray(tile.width * tile.height).also { tile.readPixels(it) }
+    /** The colours of each wall, each one once: a few thousand instead of a million points. */
+    private val colours = HashMap<Wall, IntArray>()
+
+    private fun pixelsOf(wall: Wall): IntArray = colours.getOrPut(wall) {
+        val tile = WallTiles.get(resources, wall)
+        IntArray(tile.width * tile.height).also { tile.readPixels(it) }.map { it or (0xFF shl 24) }.distinct().toIntArray()
     }
 
     private fun light(value: Float) = if (value <= 0.04045f) value / 12.92f else ((value + 0.055f) / 1.055f).pow(2.4f)
@@ -137,21 +187,22 @@ class BookcasePicturesTest {
         0.2126f * light(((pixel shr 16) and 0xFF) / 255f) + 0.7152f * light(((pixel shr 8) and 0xFF) / 255f) + 0.0722f * light((pixel and 0xFF) / 255f)
 
     /**
-     * The worst contrast of [ink] anywhere on the wall of [preset]: on every point of its picture,
-     * under the veil of the page's colour, in the light of the lamp and out of it, with [overlay]
-     * of the page's colour on top (a label, or the strip under dashes), mixed as the screen mixes.
+     * The worst contrast of [ink] anywhere on [wall] behind [preset]: on every point of its picture,
+     * under the veil of the page's colour, in the light of the lamp and out of it, outside the
+     * bookcase and in the darkest corner of a compartment, with [overlay] of the page's colour on
+     * top (a label, or the strip under dashes), mixed as the screen mixes.
      */
-    private fun worstOnWall(preset: ThemePreset, ink: Color, overlay: Float): Float {
+    private fun worstOnWall(preset: ThemePreset, wall: Wall, ink: Color, overlay: Float): Float {
         val page = schemeOf(preset).background
-        val dark = preset.dark
-        val pixels = pixelsOf(dark)
+        val pixels = pixelsOf(wall)
         val line = ink.luminance()
         var lowest = Float.MAX_VALUE
-        listOf(0f, lampStrength(dark)).forEach { lamp ->
+        for (lamp in listOf(0f, lampStrength(wall.dark))) for (dim in listOf(0f, COMPARTMENT_DARKEST / 2f, COMPARTMENT_DARKEST)) {
             fun channel(pageValue: Float, lampValue: Float) = FloatArray(256) { v ->
                 var c = v / 255f
-                c += (pageValue - c) * wallVeil(dark)
+                c += (pageValue - c) * wallVeil(preset.dark, wall.dark)
                 c += (lampValue - c) * lamp
+                c *= 1f - dim
                 c += (pageValue - c) * overlay
                 light(c)
             }

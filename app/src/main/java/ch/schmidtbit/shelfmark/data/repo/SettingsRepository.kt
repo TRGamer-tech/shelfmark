@@ -45,6 +45,11 @@ data class Settings(
     val faceOutReading: Boolean = false,
     /** Fairy lights and snow in the festive season. Outside it this changes nothing. */
     val festive: Boolean = true,
+    /**
+     * The wall behind the shelves, a key of ui.theme.Wall, or "" for the wall the theme comes
+     * with. Kept as it came: a key from a newer app is written back unchanged and means "".
+     */
+    val wallpaper: String = "",
     /** What a friend types in to connect with me. Known once signed in. */
     val friendCode: String = "",
     /** The sign-in: a short-lived token for the server, and the one that gets a new one. Empty when signed out. */
@@ -83,7 +88,7 @@ data class Settings(
 
     /** The settings that belong to the person and travel with the account. */
     fun vaultPrefs(): VaultPrefs =
-        VaultPrefs(profileName, shareStatus, shareRatings, minutesPerPage, theme, customThemes, viewMode.name, sort.name, motion, faceOutReading, festive)
+        VaultPrefs(profileName, shareStatus, shareRatings, minutesPerPage, theme, customThemes, viewMode.name, sort.name, motion, faceOutReading, festive, wallpaper)
 
     companion object {
         const val THEME_SYSTEM = "system"
@@ -91,7 +96,10 @@ data class Settings(
     }
 }
 
-/** A theme made by the user. Colours are ARGB integers. */
+/**
+ * A theme made by the user. Colours are ARGB integers. [wallpaper] is the wall it comes with,
+ * a key of ui.theme.Wall, or "" for the default of a light or a dark theme.
+ */
 @Serializable
 data class CustomTheme(
     val id: String,
@@ -100,6 +108,7 @@ data class CustomTheme(
     val card: Int,
     val accent: Int,
     val text: Int,
+    val wallpaper: String = "",
 ) {
     val key: String get() = PREFIX + id
 
@@ -151,6 +160,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             motion = p[MOTION] ?: true,
             faceOutReading = p[FACE_OUT_READING] ?: false,
             festive = p[FESTIVE] ?: true,
+            wallpaper = p[WALLPAPER].orEmpty(),
             friendCode = p[FRIEND_CODE].orEmpty(),
             accessToken = p[ACCESS_TOKEN].orEmpty(),
             refreshToken = p[REFRESH_TOKEN].orEmpty(),
@@ -182,6 +192,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setMotion(value: Boolean) { store.edit { it[MOTION] = value } }
     suspend fun setFaceOutReading(value: Boolean) { store.edit { it[FACE_OUT_READING] = value } }
     suspend fun setFestive(value: Boolean) { store.edit { it[FESTIVE] = value } }
+
+    /** The wall behind the shelves, by its key, or "" for the wall of the theme. */
+    suspend fun setWallpaper(key: String) { store.edit { it[WALLPAPER] = key } }
 
     /**
      * Stores a sign-in. With [userId] given (a fresh sign-in, not a renewed token) the
@@ -263,6 +276,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             p[MOTION] = prefs.motion
             p[FACE_OUT_READING] = prefs.faceOutReading
             p[FESTIVE] = prefs.festive
+            p[WALLPAPER] = prefs.wallpaper
             applied = read(p).vaultPrefs()
         }
         return applied
@@ -346,6 +360,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val MOTION = booleanPreferencesKey("motion")
         val FACE_OUT_READING = booleanPreferencesKey("face_out_reading")
         val FESTIVE = booleanPreferencesKey("festive")
+        val WALLPAPER = stringPreferencesKey("wallpaper")
         val FRIEND_CODE = stringPreferencesKey("friend_code")
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")

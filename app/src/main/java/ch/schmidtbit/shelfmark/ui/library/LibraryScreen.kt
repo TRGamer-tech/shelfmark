@@ -79,7 +79,12 @@ import ch.schmidtbit.shelfmark.ui.components.OrnamentView
 import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
-import ch.schmidtbit.shelfmark.ui.components.WallBoard
+import ch.schmidtbit.shelfmark.ui.components.BookcaseCrown
+import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
+import ch.schmidtbit.shelfmark.ui.components.Compartment
+import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
+import ch.schmidtbit.shelfmark.ui.components.STAND_DP
+import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_DP
 import ch.schmidtbit.shelfmark.ui.components.festivePhase
 import ch.schmidtbit.shelfmark.ui.components.accentInk
 import ch.schmidtbit.shelfmark.ui.components.paperLabel
@@ -545,22 +550,34 @@ private fun ContinueCard(book: Book, cover: Any?, onOpen: () -> Unit) {
 
 @Composable
 private fun EmptyLibrary(onAdd: () -> Unit) {
+    val onWall = LocalOnWall.current
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxSize().padding(vertical = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // A shelf that is ready and waiting: light on, tea poured, the cat already asleep.
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("emptyStillLife")) {
-            OrnamentView(OrnamentKind.LAMP)
-            OrnamentView(OrnamentKind.BOOKSTACK)
-            OrnamentView(OrnamentKind.MUG)
-            OrnamentView(OrnamentKind.CAT)
+        val stillLife: @Composable (Modifier) -> Unit = { modifier ->
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = modifier.testTag("emptyStillLife")) {
+                OrnamentView(OrnamentKind.LAMP)
+                OrnamentView(OrnamentKind.BOOKSTACK)
+                OrnamentView(OrnamentKind.MUG)
+                OrnamentView(OrnamentKind.CAT)
+            }
         }
-        // On the wall it is a shelf on its brackets, and the words below are on a label.
-        if (LocalOnWall.current) WallBoard(seed = 0) else ShelfBoard()
+        if (onWall) {
+            // On the wall it is a small bookcase of one compartment, and the words below are on a label.
+            BookcaseCrown()
+            Compartment(seed = 0, top = true, board = true) {
+                stillLife(Modifier.align(Alignment.BottomCenter).padding(top = (UNDERSIDE_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp))
+            }
+            BookcasePlinth()
+        } else {
+            stillLife(Modifier)
+            ShelfBoard(Modifier.padding(horizontal = 32.dp))
+        }
         Spacer(Modifier.height(20.dp))
-        Column(Modifier.paperLabel(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(horizontal = 32.dp).paperLabel(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.library_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(

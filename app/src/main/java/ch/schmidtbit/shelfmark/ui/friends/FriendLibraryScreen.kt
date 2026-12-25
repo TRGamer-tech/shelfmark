@@ -4,6 +4,7 @@ package ch.schmidtbit.shelfmark.ui.friends
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +64,10 @@ import ch.schmidtbit.shelfmark.ui.components.RatingBar
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.SpiceBar
-import ch.schmidtbit.shelfmark.ui.detail.EmptyHint
+import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.ShelfWall
+import ch.schmidtbit.shelfmark.ui.components.paperLabel
+import ch.schmidtbit.shelfmark.ui.components.quietInk
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.Dates
@@ -129,31 +135,41 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                @Composable
-                fun chip(target: FriendFilter, label: String, count: Int) {
-                    FilterChip(selected = filter == target, onClick = { filter = target }, label = { Text("$label  $count", maxLines = 1) })
-                }
-                chip(FriendFilter.All, stringResource(R.string.filter_all), books.size)
-                chip(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), books.count { it.ownership == Ownership.OWNED })
-                chip(FriendFilter.Available, stringResource(R.string.friend_filter_available), books.count { it.available })
-                if (friend?.includesStatus == true) {
-                    listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status ->
-                        chip(FriendFilter.Status(status), stringResource(status.labelRes()), books.count { it.status == status })
+        // A friend's books stand in a bookcase in front of the same painted wall as one's own.
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            ShelfWall(Modifier.matchParentSize())
+            CompositionLocalProvider(LocalOnWall provides true) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // On the wall a chip is filled, so that the picture does not show through behind its words.
+                        val chipColours = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface)
+                        @Composable
+                        fun chip(target: FriendFilter, label: String, count: Int) {
+                            FilterChip(selected = filter == target, onClick = { filter = target }, label = { Text("$label  $count", maxLines = 1) }, colors = chipColours)
+                        }
+                        chip(FriendFilter.All, stringResource(R.string.filter_all), books.size)
+                        chip(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), books.count { it.ownership == Ownership.OWNED })
+                        chip(FriendFilter.Available, stringResource(R.string.friend_filter_available), books.count { it.available })
+                        if (friend?.includesStatus == true) {
+                            listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status ->
+                                chip(FriendFilter.Status(status), stringResource(status.labelRes()), books.count { it.status == status })
+                            }
+                            books.flatMap { it.listNames() }.distinct().sorted().forEach { name ->
+                                chip(FriendFilter.OnList(name), name, books.count { name in it.listNames() })
+                            }
+                        }
                     }
-                    books.flatMap { it.listNames() }.distinct().sorted().forEach { name ->
-                        chip(FriendFilter.OnList(name), name, books.count { name in it.listNames() })
+                    if (visible.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().padding(24.dp)) {
+                            Text(stringResource(R.string.library_nothing_matches), style = MaterialTheme.typography.bodyLarge, color = quietInk(), modifier = Modifier.paperLabel())
+                        }
+                    } else {
+                        CoverShelf(sections, { item -> openId = books.firstOrNull { it.localId == item.key }?.remoteId }, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp))
                     }
                 }
-            }
-            if (visible.isEmpty()) {
-                EmptyHint(stringResource(R.string.library_nothing_matches))
-            } else {
-                CoverShelf(sections, { item -> openId = books.firstOrNull { it.localId == item.key }?.remoteId }, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp))
             }
         }
     }

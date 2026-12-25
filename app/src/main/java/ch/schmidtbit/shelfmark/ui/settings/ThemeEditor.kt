@@ -34,11 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
+import ch.schmidtbit.shelfmark.ui.theme.Wall
+import ch.schmidtbit.shelfmark.ui.theme.defaultWall
 import java.util.UUID
 
 /** "#1F1A17" for a colour, the way people write them. */
@@ -53,13 +56,15 @@ fun parseHex(text: String): Int? {
 
 /** Build a theme of one's own from four colours: background, cards, accent and text. */
 @Composable
-fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (CustomTheme) -> Unit, onDelete: (() -> Unit)?) {
+fun ThemeEditorDialog(existing: CustomTheme?, swatches: Map<Wall, ImageBitmap>, onDismiss: () -> Unit, onSave: (CustomTheme) -> Unit, onDelete: (() -> Unit)?) {
     // A new theme starts from the warm dark default, so there is something to change.
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var background by remember { mutableIntStateOf(existing?.background ?: 0xFF1F1A17.toInt()) }
     var card by remember { mutableIntStateOf(existing?.card ?: 0xFF2C2622.toInt()) }
     var accent by remember { mutableIntStateOf(existing?.accent ?: 0xFFE5873F.toInt()) }
     var text by remember { mutableIntStateOf(existing?.text ?: 0xFFF0EAE4.toInt()) }
+    // The wall of the theme, as it came: "" (or a key from a newer app) stays so until another wall is picked.
+    var wallpaper by remember { mutableStateOf(existing?.wallpaper.orEmpty()) }
     var picking by remember { mutableStateOf<Int?>(null) }
 
     AlertDialog(
@@ -81,12 +86,23 @@ fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (Cu
                 ColourRow(stringResource(R.string.theme_card), card, "colourCard") { picking = 1 }
                 ColourRow(stringResource(R.string.theme_accent), accent, "colourAccent") { picking = 2 }
                 ColourRow(stringResource(R.string.theme_text), text, "colourText") { picking = 3 }
+                // The wall it comes with: its own choice, or the one for a light or a dark theme.
+                Text(stringResource(R.string.settings_wallpaper), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                WallpaperPicker(
+                    selected = Wall.of(wallpaper) ?: defaultWall(background, text),
+                    themeWall = null,
+                    label = stringResource(R.string.settings_wallpaper),
+                    swatches = swatches,
+                    onPick = { wall -> wall?.let { wallpaper = it.key } },
+                    tag = "themeWallpaper",
+                    wrap = true,
+                )
             }
         },
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank(),
-                onClick = { onSave(CustomTheme(existing?.id ?: UUID.randomUUID().toString(), name.trim(), background, card, accent, text)) },
+                onClick = { onSave(CustomTheme(existing?.id ?: UUID.randomUUID().toString(), name.trim(), background, card, accent, text, wallpaper)) },
                 modifier = Modifier.testTag("themeSave"),
             ) { Text(stringResource(R.string.action_save)) }
         },
