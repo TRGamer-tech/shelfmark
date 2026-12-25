@@ -7,8 +7,8 @@
 // choice for a keyboard and a screen reader as well.
 
 import { useId } from "react";
-import type { WallKey } from "@/lib/theme";
-import { WALL_KEYS } from "@/lib/theme";
+import type { WallKey } from "@/lib/walls";
+import { WALL_KEYS } from "@/lib/walls";
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 

@@ -19,7 +19,9 @@ import { RatingBar } from "../Ratings";
 import type { ShelfItem } from "../Shelves";
 import type { FestivePhase } from "@/lib/festive";
 import { CoverShelf, FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
-import { StillFireworks } from "../Fireworks";
+import { Fireworks } from "../Fireworks";
+import { ShelfSpace, ShelfWall } from "../Space";
+import { wallLook } from "@/lib/walls";
 import { Scaled } from "./Scaled";
 
 // The sample library. Titles and authors are real, the stars are those of a reader who
@@ -40,6 +42,9 @@ const SAMPLE: Book[] = [
   newBook({ id: index + 1, title: title as string, authors: authors as string, pageCount: pageCount as number, rating: rating as number, format: format as Book["format"], status: index < 3 ? "READING" : "READ", addedAt: (index + 1) * DAY }),
 );
 const READ_COUNT = SAMPLE.filter((book) => book.status === "READ").length;
+
+/** The paper frames are Paper, with the willow wallpaper it comes with. */
+const LOOK = wallLook("willow", "sage");
 
 type Device = "browser" | "phone";
 
@@ -181,8 +186,11 @@ export function TwinShelves({ lang, texts, labels }: Props) {
       <div className="twin-frame paper" data-view={shown[name].view} data-sort={shown[name].sort}>
         <Scaled designWidth={designWidth}>
           <div className={shown[name].view === "LIST" ? "twin-screen" : "twin-screen on-wall"}>
-            {phase === "newYear" && shown[name].view !== "LIST" ? <StillFireworks /> : null}
-            <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} phase={phase} />
+            <ShelfSpace look={LOOK} night={phase === "newYear"} bulbs={phase === "christmas"} lively={false} still>
+              {shown[name].view === "LIST" ? null : <ShelfWall />}
+              {phase === "newYear" && shown[name].view !== "LIST" ? <Fireworks seed={0} /> : null}
+              <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} phase={phase} />
+            </ShelfSpace>
           </div>
         </Scaled>
       </div>

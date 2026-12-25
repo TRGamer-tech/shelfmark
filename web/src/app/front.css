@@ -16,7 +16,6 @@
   --night: #2a1d17;
   --night-deep: #201611;
   --night-ink: #f6eade;
-  --timber: #6b4630;
 }
 
 html[data-world="front"] {
@@ -62,10 +61,11 @@ html:not([data-visitor="in"]) .splash-home {
   --tile: #4b3a32;
   --surface-dim: #271b15;
   --wood-light: #b98862;
-  --wood: #9a6a48;
+  --wood: #a86c48;
   --wood-dark: #6b4630;
+  --timber: #c37e54;
   --shelf-back: #201611;
-  --away: #b9ada2;
+  --away: #beb3a9;
   --star: #e8ba4a;
   --star-text: #e8ba4a;
   --spice: #ff6b5e;
@@ -78,18 +78,16 @@ html:not([data-visitor="in"]) .splash-home {
   --firework-rose: #f08aa0;
   --firework-teal: #6fd3c8;
   --firework-silver: #e6e8f2;
-  --firework-peak: 0.85;
-  --firework-still: 0.55;
   --confetti-white: rgba(255, 255, 255, 0.9);
   --confetti-edge: transparent;
   --wall: url("/shelf/wall-cocoa.webp");
-  --wall-veil: 35%;
-  --wall-glow: 0.08;
+  --wall-tile: 320px;
+  --wall-shade: 1;
+  --wall-night: 0.3;
+  --dim: 0.22;
+  --dim-night: 0.52;
   --pages: #cfc4ac;
   --plate-muted: #b5a89e;
-  --book-top: #cfc4ac;
-  --grain-wood: #b57d55;
-  --grain-wood-light: #daa073;
   --snow-page: 244, 247, 251;
   --snow-page-alpha: 0.65;
   --plate-alpha: 88%;
@@ -127,11 +125,12 @@ html:not([data-visitor="in"]) .splash-home {
   --surface-high: #f4f4f4;
   --tile: #ececeb;
   --surface-dim: #e1ded7;
-  --wood-light: #d9b48a;
-  --wood: #bf9264;
-  --wood-dark: #94683f;
+  --wood-light: #ecc494;
+  --wood: #deaa74;
+  --wood-dark: #a47446;
+  --timber: #ffc687;
   --shelf-back: #e7e3dc;
-  --away: #68645f;
+  --away: #605c58;
   --star: #be8c14;
   --star-text: #ab7e12;
   --spice: #ce3c36;
@@ -144,18 +143,16 @@ html:not([data-visitor="in"]) .splash-home {
   --firework-rose: #d0607a;
   --firework-teal: #2f9c93;
   --firework-silver: #7d86a0;
-  --firework-peak: 0.75;
-  --firework-still: 0.45;
   --confetti-white: #ffffff;
   --confetti-edge: #00000022;
   --wall: url("/shelf/wall-sage.webp");
-  --wall-veil: 45%;
-  --wall-glow: 0.1;
+  --wall-tile: 320px;
+  --wall-shade: 1;
+  --wall-night: 0.6;
+  --dim: 0;
+  --dim-night: 0.52;
   --pages: #efe6d2;
-  --plate-muted: #5f5e5c;
-  --book-top: #efe6d2;
-  --grain-wood: #e1ac76;
-  --grain-wood-light: #ffd4a2;
+  --plate-muted: #5d5b59;
   --snow-page: 143, 163, 184;
   --snow-page-alpha: 0.5;
   --plate-alpha: 88%;
@@ -394,27 +391,15 @@ html:not([data-visitor="in"]) .splash-home {
 }
 
 /* The bookcase stands in front of the dark wall, which runs off both edges of the window: one
-   picture as wide as the room (globals.css, "the wall"). Its tiles start at the left edge of
-   the window and keep their size; the lamp is over the middle and reaches nine tenths of the
-   window's width. Without scripts no bookcase is drawn, and no wall either. */
-.hero-shelf::before {
-  --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
-  content: "";
-  position: absolute;
+   picture as wide as the room (globals.css, "the wall"). Without scripts no bookcase is drawn,
+   and no wall either. */
+.hero-shelf .shelf-wall {
   z-index: -1;
-  top: 0;
-  bottom: 0;
   left: -100vw;
   right: -100vw;
-  pointer-events: none;
-  background:
-    radial-gradient(circle 90vw at 50% 0, rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0)),
-    linear-gradient(var(--veil), var(--veil)),
-    var(--wall) 100vw 0 / 320px auto repeat,
-    var(--bg);
 }
 
-html:not(.js) .hero-shelf::before {
+html:not(.js) .hero-shelf .shelf-wall {
   display: none;
 }
 
@@ -426,17 +411,6 @@ html:not(.js) .hero-shelf::before {
 
 .hero-shelf .bookcase {
   font-weight: 700;
-}
-
-/* On New Year's Eve and New Year's Day four bursts stand still on the wall behind the shelf
-   and on the wall of each paper frame (Fireworks.tsx), in front of the wall and behind the
-   books. They never move: nothing on the front page moves without end. */
-.fireworks-still {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
 }
 
 /* A book that is a button rises a little under the pointer. The one that was taken off
@@ -467,6 +441,7 @@ html:not(.js) .hero-shelf::before {
 /* The shelfmark: the paper label at the foot of a spine. */
 .spine-label {
   position: absolute;
+  z-index: 3;
   left: 3px;
   right: 3px;
   bottom: 9px;
@@ -694,27 +669,15 @@ html:not(.js) .shelf-hint {
   min-height: 250px;
 }
 
-/* In the spine and the covers view the screen of each frame is one painted wall, light as the
-   paper is, with its veil and its lamp, as the library has it. The names of the shelves are
-   on paper labels (globals.css). */
+/* In the spine and the covers view the screen of each frame is one wall, light as the paper is, as
+   the library has it. The names of the shelves are on paper labels (globals.css). */
 .twin-screen.on-wall {
   position: relative;
   isolation: isolate;
-  container-type: inline-size;
 }
 
-.twin-screen.on-wall::before {
-  --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
-  content: "";
-  position: absolute;
+.twin-screen.on-wall .shelf-wall {
   z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(circle 90cqw at 50% 0, rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0)),
-    linear-gradient(var(--veil), var(--veil)),
-    var(--wall) 0 0 / 320px auto repeat,
-    var(--bg);
 }
 
 .twin-screen .book-row:hover {
@@ -1104,7 +1067,7 @@ html:not(.js) .twin-sample {
   text-align: center;
 }
 
-.entry {
+.front .entry {
   width: min(960px, 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1174,7 +1137,7 @@ html:not(.js) .twin-sample {
 }
 
 @media (min-width: 900px) {
-  .entry {
+  .front .entry {
     grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
     gap: clamp(40px, 7vw, 96px);
   }
@@ -1440,7 +1403,7 @@ html[data-world="front"] .splash {
 }
 
 html[data-world="front"] .splash-board {
-  background: linear-gradient(#b98862, #9a6a48 42%, #6b4630);
+  background: linear-gradient(#b98862, #a86c48 42%, #6b4630);
 }
 
 /* ---- movement ---- */
@@ -1453,7 +1416,7 @@ html[data-world="front"] .splash-board {
  */
 @media (prefers-reduced-motion: no-preference) {
   .front .settle {
-    animation: settle 0.5s cubic-bezier(0.3, 0, 0.2, 1) both;
+    animation: settle 0.5s cubic-bezier(0.3, 0, 0.2, 1) backwards;
     animation-delay: calc(var(--i, 0) * 55ms + 120ms);
   }
 

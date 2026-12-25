@@ -15,6 +15,7 @@ import { elapsedSeconds, formatClock, isRunning, readTimer, writeTimer } from "@
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
+import { ReadingSession } from "./reading";
 
 interface Timer {
   timer: TimerState | null;
@@ -74,7 +75,11 @@ export function TimerProvider({ userId, children }: { userId: string; children: 
   }, [orphaned, setTimer]);
 
   const value = useMemo(() => ({ timer, setTimer }), [timer, setTimer]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      <ReadingSession.Provider value={timer !== null && isRunning(timer)}>{children}</ReadingSession.Provider>
+    </Context.Provider>
+  );
 }
 
 /** The present moment, looked at twice a second while [active], as the app does. */

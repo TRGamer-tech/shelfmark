@@ -60,9 +60,10 @@
   --surface-high: #f4f4f4;
   --tile: #ececeb;
   --surface-dim: #e1ded7;
-  --wood-light: #d9b48a;
-  --wood: #bf9264;
-  --wood-dark: #94683f;
+  --wood-light: #ecc494;
+  --wood: #deaa74;
+  --wood-dark: #a47446;
+  --timber: #ffc687;
   --shelf-back: #e7e3dc;
   --away: #68645f;
   /* How much of a book that is away can still be seen: it is about 45 percent see-through. */
@@ -79,18 +80,16 @@
   --firework-rose: #d0607a;
   --firework-teal: #2f9c93;
   --firework-silver: #7d86a0;
-  --firework-peak: 0.75;
-  --firework-still: 0.45;
   --confetti-white: #ffffff;
   --confetti-edge: #00000022;
   --wall: url("/shelf/wall-sage.webp");
-  --wall-veil: 45%;
-  --wall-glow: 0.1;
+  --wall-tile: 320px;
+  --wall-shade: 1;
+  --wall-night: 0.6;
+  --dim: 0;
+  --dim-night: 0.52;
   --pages: #efe6d2;
   --plate-muted: #5f5e5c;
-  --book-top: #efe6d2;
-  --grain-wood: #e1ac76;
-  --grain-wood-light: #ffd4a2;
   --snow-page: 143, 163, 184;
   --snow-page-alpha: 0.5;
   --plate-alpha: 88%;
@@ -129,8 +128,9 @@
     --tile: #3e3833;
     --surface-dim: #1d1815;
     --wood-light: #b98862;
-    --wood: #9a6a48;
+    --wood: #a86c48;
     --wood-dark: #6b4630;
+    --timber: #c37e54;
     --shelf-back: #171411;
     --away: #b1aca7;
     --star: #e8ba4a;
@@ -145,18 +145,16 @@
     --firework-rose: #f08aa0;
     --firework-teal: #6fd3c8;
     --firework-silver: #e6e8f2;
-    --firework-peak: 0.85;
-    --firework-still: 0.55;
     --confetti-white: rgba(255, 255, 255, 0.9);
     --confetti-edge: transparent;
     --wall: url("/shelf/wall-cocoa.webp");
-    --wall-veil: 35%;
-    --wall-glow: 0.08;
+    --wall-tile: 320px;
+    --wall-shade: 1;
+    --wall-night: 0.3;
+    --dim: 0.22;
+    --dim-night: 0.52;
     --pages: #cfc4ac;
     --plate-muted: #aaa49f;
-    --book-top: #cfc4ac;
-    --grain-wood: #b57d55;
-    --grain-wood-light: #daa073;
     --snow-page: 244, 247, 251;
     --snow-page-alpha: 0.65;
     --plate-alpha: 88%;
@@ -1415,11 +1413,17 @@ img {
   display: none;
 }
 
+/* Four specks drift together, each four in a time of their own. */
+.drift {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
 .mote {
   position: absolute;
   border-radius: 50%;
   background: rgba(var(--lamp), 0.5);
-  opacity: 0;
 }
 
 /* ---- the festive season (lib/festive.ts) ----
@@ -1457,14 +1461,15 @@ img {
 }
 
 /* Fairy lights along the front edge of a board: the wire runs along its middle and the bulbs
-   hang from it, just below the board, clear of the books above and of those below, even while
-   those settle in from above, a leaning one too. */
+   hang 12px below its top line, clear of the books above and of those below. Each bulb is a cap
+   and its glow, as the reference has them; it lights the board and what is near it
+   (lib/roomlights.ts). */
 .fairy-lights {
   position: absolute;
-  left: 4px;
-  right: 4px;
-  top: 3px;
-  height: 18px;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 16px;
   z-index: 2;
   pointer-events: none;
 }
@@ -1472,129 +1477,82 @@ img {
 .fairy-wire {
   position: absolute;
   left: 0;
-  top: 0;
+  top: 2px;
   overflow: visible;
 }
 
 .fairy-wire path {
   fill: none;
-  stroke: rgba(47, 58, 42, 0.75);
-  stroke-width: 1.2;
+  stroke: rgba(29, 42, 28, 0.75);
+  stroke-width: 1.1;
 }
 
-/* A small warm bulb under a dark cap. Its rim lets it be seen on a light wall, its glow on
-   a dark one. */
+.fairy-group {
+  position: absolute;
+  inset: 0;
+}
+
 .fairy-bulb {
   position: absolute;
-  top: 5px;
-  width: 7px;
-  height: 10px;
-  margin-left: -3.5px;
-  border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
-  background: radial-gradient(circle at 42% 36%, #fffaf0 0 12%, var(--bulb) 46%);
-  box-shadow:
-    0 0 0 1px rgba(47, 58, 42, 0.45),
-    0 0 7px 2px var(--glow);
+  top: -1px;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--hot), rgba(var(--bulb), 0.9) 22%, rgba(var(--bulb), 0.25) 40%, rgba(var(--bulb), 0));
 }
 
 .fairy-bulb::before {
   content: "";
   position: absolute;
-  left: 1.5px;
-  top: -2px;
-  width: 4px;
-  height: 3px;
-  border-radius: 1px;
-  background: rgba(47, 58, 42, 0.85);
+  left: 11.4px;
+  top: 7px;
+  width: 3.2px;
+  height: 4px;
+  background: #1d2a1c;
 }
 
-/* The four colours of the app's lights: warm white, amber, a soft red and a soft green. */
+/* The four colours of the lights: warm white, a soft red, a soft green and amber. */
 .fairy-bulb-0 {
-  --bulb: #ffe7ae;
-  --glow: rgba(255, 220, 140, 0.6);
+  --bulb: 255, 214, 140;
+  --hot: rgb(255, 243, 221);
 }
 
 .fairy-bulb-1 {
-  --bulb: #ffbe69;
-  --glow: rgba(255, 180, 90, 0.55);
+  --bulb: 255, 110, 84;
+  --hot: rgb(255, 212, 204);
 }
 
 .fairy-bulb-2 {
-  --bulb: #f59a8c;
-  --glow: rgba(245, 140, 120, 0.5);
+  --bulb: 130, 255, 140;
+  --hot: rgb(218, 255, 221);
 }
 
 .fairy-bulb-3 {
-  --bulb: #b5d99c;
-  --glow: rgba(160, 215, 130, 0.5);
+  --bulb: 255, 180, 90;
+  --hot: rgb(255, 233, 206);
 }
 
-/* Fireworks on New Year's Eve and New Year's Day (Fireworks.tsx): on the wall, in front of
-   its picture and behind the shelves, like the snow (the layer is placed with the wall, see
-   "the cozy shelf"). A burst is fourteen thin rays with round ends and a dot on each, around
-   a soft glow, in the colours of the theme (theme.ts, --firework-gold and the others). One
-   that stands still has its quieter strength. A moving one is not seen at all unless it
-   moves (see "movement"): then it blooms, holds and fades, at most five at a time. */
-.fireworks {
-  overflow: hidden;
-}
-
-.burst {
-  position: absolute;
-  display: block;
-  opacity: var(--firework-still);
-  pointer-events: none;
-}
-
-.burst svg {
-  display: block;
-  overflow: visible;
-}
-
-.burst line {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
-.burst-moving {
-  opacity: var(--firework-peak);
-}
-
-.burst-moving svg {
-  opacity: 0;
-}
-
-/* Confetti on the top of a board (Shelves.tsx, Confetti): it lies on the top face at the foot
-   of the row, a little of it over the front edge of the board, in front of the board and
-   behind the books, which stand on it and hide some of it. */
-.confetti {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2.5px;
-  height: 10px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.confetti svg {
+/* The bursts of New Year's Eve and New Year's Day (Fireworks.tsx): a canvas in every compartment
+   they can be seen in, over the light on its wall and behind everything that stands in front of it. */
+.sparks {
   position: absolute;
   left: 0;
   top: 0;
-  overflow: visible;
-  /* It lies on the top face of the board, which is as deep as the eye sees it (--tn, 6 for a
-     face of 6): from above it shows, from below it does not. */
-  transform-origin: 0 7.5px;
-  scale: 1 calc(var(--tn, 6) / 6);
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+}
+
+/* Confetti lies on the floor of a compartment, seen as flat as the floor is. */
+.confetti {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  pointer-events: none;
 }
 
 .confetto {
   stroke-width: 1px;
-}
-
-.shelf-row > .confetti ~ * {
-  z-index: 2;
 }
 
 .greeting {
@@ -1609,8 +1567,9 @@ img {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 8px 16px;
+  margin: 11px 16px 8px;
   padding: 12px;
+  line-height: 1.25;
   border-radius: 14px;
   background: var(--card);
   color: var(--text);
@@ -1635,29 +1594,50 @@ img {
   text-overflow: ellipsis;
 }
 
-/* The heading of a compartment, 6px off the inner face of the side panel with its label, and
-   the button to decorate it 4px off the other one. */
+/* The heading of a compartment on its label, above all light: 23px below the board above, 12 from
+   the inner side of the bookcase, 38 high, and 40 above the front of the tallest book, so that it
+   never lies on the pages of a book seen from above. The button to decorate it has a label of the
+   same kind, 13 from the other side. */
 .shelf-heading {
+  position: relative;
+  z-index: 3;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
-  padding: 12px 10px 2px 22px;
-  min-height: 58px;
+  height: 81px;
+  padding: 21px 13px 0 22px;
 }
 
 .shelf-heading h2 {
   font-size: 1.4rem;
+  line-height: 1;
 }
 
 .shelf-open {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 4px 4px 0;
+  height: 30px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--text);
   text-align: left;
+}
+
+/* The whole label opens the shelf, and a little around it. */
+button.shelf-open::after {
+  content: "";
+  position: absolute;
+  inset: -7px -10px;
+}
+
+.shelf-heading .icon-btn {
+  width: 40px;
+  height: 38px;
+  margin-top: -4px;
+  border-radius: 10px;
 }
 
 .shelf-count {
@@ -1671,9 +1651,8 @@ img {
   font-weight: 700;
 }
 
-/* A row of books in its compartment: 14px above the tallest thing, and 3 below, so that the
-   books stand 3px into the top face of the board; spines 6px off the inner faces of the side
-   panels, covers 10 (lib/wood.ts, CASE). */
+/* A row of books in its compartment: 20px free above the tallest thing, with the 6 under the
+   board above; the first book 12px from the inner side of the bookcase, covers 16 (lib/wood.ts, CASE). */
 .shelf-row {
   position: relative;
   display: flex;
@@ -1728,21 +1707,16 @@ img {
 }
 
 /* ---- the wall ----
-   The bookcase stands in front of a painted wall: one 320 pixel tile of public/shelf, painted
-   by tools/wallpaper/make_wall.py in ten colourways, the one that hangs (theme.ts, wallFor),
-   over the whole main area of the shelf page in the spine and the covers view (ShelfPage.tsx)
-   and of a friend's library. A veil of the page's colour keeps its pattern quiet, and a warm
-   lamp lights it from the top centre, as far as nine tenths of its width. Snow and fireworks
-   are on the wall, in front of its picture and behind the bookcase, seen through its open back
-   and beside it. Words that stand on the wall have a paper label under them.
-   The wall moves with the bookcase: on a lively shelf a little slower than the page scrolls
-   (lib/wood.ts, WALL_DRIFT), as it hangs a little deeper, a layer of its own that stays where
-   it is while its picture, its snow and its fireworks move (Depth.tsx: --wall-shift, and
-   --wall-wrap within --wall-height, where every flake and burst has its echo one wall further
-   down, so that nothing runs out). Where nothing may move with the scroll it is simply the
-   background of the page, and scrolls with it. */
+   Behind the bookcase hangs a wall (lib/walls.ts): one tile of public/shelf over the whole main
+   area of the shelf page in the spine and the covers view (ShelfPage.tsx) and of a friend's
+   library. It is as far behind the front of the bookcase as the bookcase is deep, so it is seen
+   0.865 as large, and moves so much slower as the page scrolls (Space.tsx writes its place). The
+   picture in every compartment is the same wall, and lies exactly on this one. At New Year the
+   night lies on both. Words that stand on the wall have a paper label under them. */
 .content:has(.on-wall) {
   position: relative;
+  /* The light on the books is blended with the canvas behind them, and with nothing else. */
+  isolation: isolate;
 }
 
 .shelf-page.on-wall {
@@ -1750,89 +1724,65 @@ img {
 }
 
 .shelf-wall,
-.snow-wall,
-.fireworks {
-  --area: 100vw;
+.snow-wall {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 
-@media (min-width: 900px) {
-  .shelf-wall,
-  .snow-wall,
-  .fireworks {
-    --area: calc(100vw - var(--sidebar-width));
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html[data-motion="on"] .shelf-wall,
-  html[data-motion="on"] .snow-wall,
-  html[data-motion="on"] .fireworks {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
-  html[data-motion="on"] .shelf-wall,
-  html[data-motion="on"] .snow-wall,
-  html[data-motion="on"] .fireworks {
-    left: var(--sidebar-width);
-    bottom: 0;
-  }
-}
-
 .shelf-wall {
-  --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
-  background:
-    radial-gradient(circle calc(var(--area) * 0.9) at 50% 0, rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0)),
-    linear-gradient(var(--veil), var(--veil)),
-    var(--wall) 0 0 / 320px auto repeat,
-    var(--bg);
-  background-position:
-    0 0,
-    0 0,
-    0 calc(-1 * var(--wall-shift, 0px));
+  background: var(--bg);
 }
 
-/* Snow and fireworks move with the picture of the wall, each with its echo a wall further down. */
-.snow-wall .flake,
-.fireworks .burst {
-  translate: 0 calc(-1 * var(--wall-wrap, 0px));
-}
-
-.snow-wall .flake::after {
-  content: "";
+.shelf-wall-picture {
   position: absolute;
   left: 0;
-  top: var(--wall-height, 100vh);
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: inherit;
-  box-shadow: inherit;
+  top: 0;
+  width: 200%;
+  height: 200%;
+  transform-origin: 0 0;
+  transform: scale(0.865);
+  will-change: transform;
+  background: var(--wall) 0 0 / var(--wall-tile) var(--wall-tile) repeat;
 }
 
-.burst .burst-echo {
+/* The scene (scene.ts): the wall, the wood and the depth of the books on one canvas, where the eye
+   follows the reader. It takes the place of everything the stylesheet draws of them. The wall stays
+   under it: should the browser ever scroll faster than the scene is drawn, there is a wall. */
+.scene {
   position: absolute;
   left: 0;
-  top: var(--wall-height, 100vh);
+  top: 0;
+  will-change: transform;
+}
+
+.space[data-live] .face,
+.space[data-live] .depth {
   display: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html[data-motion="on"] .fireworks .burst-echo {
-    display: block;
-  }
+.space[data-live] .room {
+  perspective: none;
+  background: none;
 }
 
-/* The snow falls over all of the wall (see "movement"): on a phone 18 flakes, as in the app,
-   and on a wider wall twice as many. */
+.space[data-live] .stand,
+.space[data-live] .lifted {
+  will-change: transform;
+}
+
+.space[data-night]:not([data-live]) .shelf-wall::after,
+.space[data-night] .face-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(6, 7, 16);
+  opacity: var(--wall-night);
+}
+
+/* The snow falls over all of the wall, and behind the books of every compartment. */
 .snow-wall {
   height: auto;
   max-height: none;
@@ -1840,27 +1790,48 @@ img {
 }
 
 @media (max-width: 899px) {
-  .snow-wall .flake:nth-child(n + 19) {
+  .shelf-page > .space > .snow-wall .flake:nth-child(n + 19) {
     display: none;
   }
 }
 
-/* ---- the bookcase (Shelves.tsx, lib/wood.ts) ----
-   Every row of books is a compartment of a bookcase. One column of compartments is one
-   bookcase; in a wide window there are two, 24px of wall apart, and the shorter is filled up
-   with empty compartments, its last one taking the rest, so that both end at the same floor.
-   The wood is one grey grain picture multiplied with the theme's wood (--grain-wood, lifted
-   for the grain), its grain cut at a place of its own for every compartment (--grain-x,
-   --grain-y), running along the boards and up the side panels. The light comes from the upper
-   left. A bookcase: the crown (12px, 4px beyond the sides, its top edge lit), the side panels
-   (14px, down to the floor), inside each compartment the inner faces of the panels (6px, the
-   left one lit, the right one in shade), the underside of the board above (6px), the wall seen
-   through the open back, dimmed and shaded from its edges, then the top face of the board the
-   books stand on (6px, lighter) and its front (16px, a highlight along its upper edge and a
-   dark line along its lower one), and at the foot the plinth (22px, set back 4px, darker),
-   with a soft shadow on the wall below. */
+/* ---- the bookcase (Shelves.tsx, Space.tsx, lib/room.ts, lib/wood.ts) ----
+   Every row of books is a compartment of a bookcase. One column of compartments is one bookcase;
+   in a wide window there are two, 24px of wall apart, and the shorter is filled up with empty
+   compartments, its last one taking the rest, so that both end at the same floor.
+
+   A compartment is a space (tools/render/reference): an open box, 186px deep, seen from an eye
+   1192px in front of it, which is the perspective of .room. Its faces are flat elements turned
+   into their places: the wall at the back, the ceiling, the floor, and the side that faces the
+   eye. They meet at the corners because one perspective draws them all, and each reaches a little
+   under the next, so that no seam shows between them. The opening cuts them off, so nothing of a
+   compartment ever covers the board above or below it. Where the eye is, is --eye across, and how
+   far the floor is below it --below: here where nothing moves with the scroll, otherwise written
+   while the page scrolls. Every face that runs into the depth begins at the front edge.
+
+   What stands on the board stands 18px back from its edge and is seen that much higher (--lift);
+   it is lifted without being made smaller, so the words on the spines stay sharp. The depth of the
+   books goes on behind their fronts, in a space of its own that starts there (.depth).
+
+   The wood is three pictures of timber, multiplied with the theme's wood (--timber); every
+   compartment has its wood cut at a place of its own (lib/wood.ts, cutsOf). Over it the light of
+   the room, from the upper left, over that the dark of the room (--veil), and over that the light
+   of the lamps (.light), which is a gain: color-dodge makes a surface brighter and keeps its
+   colour. Every face is a group of its own, so the light on it touches nothing else. */
+.space {
+  --below: 275.2px;
+  --lift: 4px;
+  --veil: rgba(6, 7, 16, var(--dim));
+  --daylight: calc(1 - var(--dim));
+  display: contents;
+}
+
+.space[data-night] {
+  --veil: rgba(6, 7, 16, var(--dim-night));
+  --daylight: calc(1 - var(--dim-night));
+}
+
 .bookcase {
-  --grain: url("/shelf/wood-grain.webp");
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: 24px;
@@ -1893,22 +1864,22 @@ img {
   top: 100%;
   height: 10px;
   pointer-events: none;
-  background: linear-gradient(rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0));
+  background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
   mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 }
 
 .case-crown {
   position: relative;
+  z-index: 1;
   flex: none;
   height: 12px;
   margin: 0 -4px;
-  border-radius: 2px 2px 0 0;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) 0 0 / 100% 1px no-repeat,
-    var(--grain) calc(var(--grain-x) - 180px) calc(var(--grain-y) - 60px) / 512px 256px,
-    var(--grain-wood);
-  background-blend-mode: normal, multiply;
-  box-shadow: 3px 1px 4px rgba(0, 0, 0, 0.2);
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(255, 242, 220, 0.4), rgba(255, 242, 220, 0) 20%, rgba(0, 0, 0, 0) 20%, rgba(0, 0, 0, 0.42)),
+    url("/shelf/timber-boards.webp") 0 0 / 682.67px 96px,
+    var(--timber);
+  background-blend-mode: normal, normal, multiply;
 }
 
 .case-body {
@@ -1917,44 +1888,33 @@ img {
   display: flex;
   flex-direction: column;
   padding: 0 14px;
-  box-shadow: 3px 0 6px rgba(0, 0, 0, 0.16);
 }
 
-/* A side panel: its front face, and the inner face seen in every compartment. The grain runs
-   up the panel: the picture is laid along it, turned. */
+/* The front face of a side panel, down to the floor: its grain runs up, not stretched. */
 .case-side {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 14px;
-  overflow: hidden;
-  container-type: size;
   pointer-events: none;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(90deg, rgba(255, 240, 215, 0.3), rgba(0, 0, 0, var(--shade)) 8%, rgba(0, 0, 0, calc(var(--shade) + 0.05)) 85%, rgba(0, 0, 0, 0.45)),
+    url("/shelf/timber-panels.webp") var(--from) -20px / 64px 682.67px,
+    var(--timber);
+  background-blend-mode: normal, normal, multiply;
 }
 
 .case-side-left {
   left: 0;
+  --shade: 0.02;
+  --from: -6.67px;
 }
 
 .case-side-right {
   right: 0;
-}
-
-.case-side::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100cqh;
-  height: 100cqw;
-  transform-origin: 0 0;
-  transform: rotate(90deg) translateY(-100%);
-  background: var(--grain) var(--grain-y) var(--grain-x) / 512px 256px, var(--grain-wood);
-  background-blend-mode: multiply;
-}
-
-.case-side-right::before {
-  background-position: calc(var(--grain-y) - 230px) calc(var(--grain-x) - 110px);
+  --shade: 0.14;
+  --from: -38.67px;
 }
 
 /* The sections of a library are only a way to keep their compartments together. */
@@ -1962,149 +1922,334 @@ img {
   display: contents;
 }
 
-/* ---- the bookcase in perspective (lib/wood.ts, DEPTH; Depth.tsx) ----
-   The eye is at the vertical middle of the visible shelf area. For every board, the crown and
-   the plinth, --d says where it stands from the eye, -1 (at the top of the area) to 1 (at its
-   foot), written while the library scrolls; where nothing may move with the scroll every board
-   is seen a little from above, at 0.5. Below the eye a board shows its top face, 2 + 10 d high
-   and lighter, and the books on it show their tops, 5 d high; above the eye it shows its
-   underside, 2 + 8 |d| high and darker. The faces are trapezoids that narrow by 4px toward the
-   back, and take their room from the compartment: nothing moves in the layout, only faces are
-   drawn. --d is the compartment's own board, --d-up the board
-   above it (or the crown). */
-.compartment,
-.case-crown,
-.case-plinth {
-  --d: 0.5;
-  --d-up: 0.5;
-  /* Unitless heights, for the confetti that lies on the top face; and the same in pixels. */
-  --tn: calc(clamp(0, var(--d) * 1000, 1) * (2 + 10 * var(--d)));
-  --t: calc(var(--tn) * 1px);
-  --u: calc(clamp(0, var(--d-up) * -1000, 1) * (2px - 8px * var(--d-up)));
-  --top: calc(max(0, var(--d)) * 5px);
+.compartment {
+  flex: none;
 }
 
-/* A compartment, between the side panels: the wall through its open back, dimmed (0.12) and
-   shaded 24px from the top (0.38), the sides (0.30) and the bottom (0.20), inside the inner
-   faces of the panels, down to the board below. */
-.compartment {
+.room {
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: none;
   padding-top: 6px;
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0)) 6px 0 / calc(100% - 12px) 24px no-repeat,
-    linear-gradient(0deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0)) left 6px bottom 16px / calc(100% - 12px) 24px no-repeat,
-    linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0)) 6px 0 / 24px calc(100% - 16px) no-repeat,
-    linear-gradient(270deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0)) right 6px top 0 / 24px calc(100% - 16px) no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12)) 6px 0 / calc(100% - 12px) calc(100% - 16px) no-repeat;
+  overflow: hidden;
+  overflow: clip;
+  perspective: 1192px;
+  perspective-origin: var(--eye) calc(100% - var(--below));
+  background: #1a130e;
 }
 
-.compartment-last {
-  flex-grow: 1;
-}
-
-/* The underside of the board above, or of the crown, where it is above the eye: darker wood
-   (black 0.35), narrowing toward the back. */
-.compartment::before,
-.case-plinth::before {
-  content: "";
+.face {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: var(--u);
   pointer-events: none;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%);
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)),
-    var(--grain) calc(var(--grain-x) - 90px) calc(var(--grain-y) - 30px) / 512px 256px,
-    var(--grain-wood);
-  background-blend-mode: normal, multiply;
 }
 
-/* The inner faces of the side panels, 6px at the front: the left one lit (black 0.10), the right
-   one in shade (black 0.28), running back into the bookcase; at their ends, where the underside
-   of the board above and the top face of the board below meet them, 4px at the back. One shape
-   for both. */
-.compartment::after {
-  content: "";
+/* The wall, 186px behind the opening, a little larger than it, so that it reaches behind the
+   edges of the other faces. Darker all over, towards the board above, the sides and the board
+   below, and behind the books, whose shadows fall to the right. */
+.face-wall {
+  inset: -6px;
+  transform: translateZ(-186px);
+  background: var(--wall) calc(var(--wall-x, 0px) + 6px) calc(var(--wall-y, 0px) + 6px) / var(--wall-tile) var(--wall-tile) repeat;
+}
+
+.wall-shade,
+.wall-shadows,
+.wall-light {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 16px;
-  pointer-events: none;
-  clip-path: polygon(0 0, 4px var(--u), 6px var(--u), 6px calc(100% - var(--t)), 4px calc(100% - var(--t)), 0 100%, 0 0, 100% 0, calc(100% - 4px) var(--u), calc(100% - 6px) var(--u), calc(100% - 6px) calc(100% - var(--t)), calc(100% - 4px) calc(100% - var(--t)), 100% 100%, 100% 0);
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0.28) 50%),
-    var(--grain) calc(var(--grain-x) - 40px) calc(var(--grain-y) - 200px) / 512px 256px,
-    var(--grain-wood);
-  background-blend-mode: normal, multiply;
+  inset: 6px;
 }
 
-/* The row stands on the board at the foot of the compartment, however much room it has. */
-.compartment > .shelf-row {
+.wall-shade {
+  inset: 0;
+  opacity: var(--wall-shade);
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.5) 6px, rgba(0, 0, 0, 0) 59.2px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.32) 6px, rgba(0, 0, 0, 0) 43px),
+    linear-gradient(270deg, rgba(0, 0, 0, 0.44) 6px, rgba(0, 0, 0, 0) 47.6px),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.42) 6px, rgba(0, 0, 0, 0) 26.8px),
+    rgba(0, 0, 0, 0.12);
+}
+
+.wall-shadows {
+  opacity: var(--wall-shade);
+  filter: blur(8px);
+}
+
+.wall-shadows span {
+  position: absolute;
+  bottom: 0;
+  background: rgba(0, 0, 0, calc(0.5 * var(--daylight)));
+}
+
+/* The ceiling and the floor, a little wider than the opening, so that they reach under the sides. */
+.face-ceiling,
+.face-floor {
+  left: -4px;
+  right: -4px;
+  height: 186px;
+  transform-origin: 50% 0;
+  transform: rotateX(-90deg);
+}
+
+.face-ceiling {
+  top: 0;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.72)),
+    url("/shelf/timber-faces.webp") var(--ceiling) / 682.67px 558px,
+    var(--timber);
+  background-blend-mode: normal, normal, multiply;
+}
+
+.face-floor {
+  top: 100%;
+  background:
+    linear-gradient(rgba(255, 238, 210, 0.1), rgba(255, 238, 210, 0) 31.8%, rgba(0, 0, 0, 0) 31.8%),
+    linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1) 31.8%, rgba(0, 0, 0, 0.52)),
+    url("/shelf/timber-faces.webp") var(--floor) / 682.67px 558px,
+    var(--timber);
+  background-blend-mode: normal, normal, multiply;
+}
+
+.floor-shadows {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  overflow: visible;
+  fill: rgba(0, 0, 0, 0.6);
+}
+
+/* What lies on the floor is in the dark of the room as the floor is. */
+.dark {
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+}
+
+.face-left,
+.face-right {
+  top: 0;
+  bottom: 0;
+  width: 186px;
+  transform-origin: 0 50%;
+  transform: rotateY(90deg);
+  background-blend-mode: normal, normal, multiply;
+}
+
+.face-left {
+  left: 0;
+  background-image: linear-gradient(var(--veil), var(--veil)), linear-gradient(90deg, rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.58)), url("/shelf/timber-panels.webp");
+  background-color: var(--timber);
+  background-position:
+    0 0,
+    0 0,
+    0 var(--sides);
+  background-size:
+    auto,
+    auto,
+    372px 682.67px;
+}
+
+.face-right {
+  left: 100%;
+  background-image: linear-gradient(var(--veil), var(--veil)), linear-gradient(90deg, rgba(255, 236, 205, 0.06), rgba(0, 0, 0, 0.42)), url("/shelf/timber-panels.webp");
+  background-color: var(--timber);
+  background-position:
+    0 0,
+    0 0,
+    -186px var(--sides);
+  background-size:
+    auto,
+    auto,
+    372px 682.67px;
+}
+
+/* The light of a lamp, a string of bulbs or a burst on a face: a picture of how much brighter
+   every point of it gets. The ceiling, the floor and the wall reach beyond the opening, their
+   light does not. */
+.light {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  background: 0 0 / 100% 100% no-repeat;
+}
+
+/* The light of the bursts comes and goes: its layers stay. */
+.light[data-spare],
+.glow[data-thing] {
+  will-change: opacity;
+}
+
+/* On a book it lies over the dark of the room, and below a label, which is paper. */
+.spine-body > .light,
+.cover > .light {
+  z-index: 2;
+}
+
+.room .cover {
+  isolation: isolate;
+}
+
+.face-light {
+  position: absolute;
+  inset: 0 4px;
+}
+
+/* What moves with the things on the board: they stand back from its edge. */
+.stand,
+.lifted {
+  transform: translateY(calc(-1 * var(--lift)));
+}
+
+.stand {
+  position: relative;
   margin-top: auto;
 }
 
-/* The top face of the board, where it is below the eye: lighter, narrowing toward the back,
-   behind the books, which stand on its front edge. */
-.compartment > .shelf-row::before,
-.case-crown::before {
-  content: "";
+/* The depth of the books, behind their fronts. */
+.depth {
   position: absolute;
+  inset: 0;
+  pointer-events: none;
+  perspective: 1192px;
+  perspective-origin: var(--eye) calc(100% - var(--below) + var(--lift));
+}
+
+.plane {
+  position: absolute;
+  backface-visibility: hidden;
+}
+
+/* The tops of the books of one height: their covers, and between them the pages, fine lines that
+   run back along the spine. */
+.plane-top {
   left: 0;
   right: 0;
+  height: 95.6px;
+  transform-origin: 50% 100%;
+  transform: rotateX(90deg);
+}
+
+.book-top {
+  position: absolute;
+  top: 0;
   bottom: 0;
-  height: var(--t);
-  pointer-events: none;
-  clip-path: polygon(0 100%, 100% 100%, calc(100% - 4px) 0, 4px 0);
-  background: var(--grain) var(--grain-x) calc(var(--grain-y) - 120px) / 512px 256px, var(--grain-wood-light);
-  background-blend-mode: multiply;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)),
+    var(--book);
 }
 
-/* The crown shows its top above itself. */
-.case-crown::before {
-  bottom: 100%;
+.book-top::before {
+  content: "";
+  position: absolute;
+  inset: 2px 1.6px 0;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    repeating-linear-gradient(90deg, rgba(90, 74, 50, 0) 0 1.7px, rgba(90, 74, 50, 0.3) 1.7px 2.2px),
+    linear-gradient(0deg, rgb(140, 126, 98), rgb(222, 209, 178) 20%, rgb(168, 153, 122));
 }
 
-/* An ornament stands on the board, as the books do. */
-.shelf-row > .ornament {
-  position: relative;
+/* The side of a book that faces the eye. */
+.plane-side {
+  width: 95.6px;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(var(--into), rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.74)),
+    var(--book);
 }
 
-/* The front of the board: lit from the upper left, lighter at its left end (white 0.10) than at
-   its right (black 0.10). */
+.plane-right {
+  --into: 90deg;
+  transform-origin: 0 50%;
+  transform: rotateY(90deg);
+}
+
+.plane-left {
+  --into: 270deg;
+  transform-origin: 100% 50%;
+  transform: rotateY(-90deg);
+}
+
+/* A leaning book turns on its lower left corner, with its top and its side. */
+.plane-leaning {
+  bottom: 0;
+  transform-origin: 0 100%;
+}
+
+.plane-leaning.plane-left {
+  transform-origin: 100% 100%;
+}
+
+/* Tops and sides are small: each takes one value of light. */
+.book-top::after,
+.plane-side::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--lit, #000);
+  mix-blend-mode: color-dodge;
+}
+
+/* The front of the board: a light upper edge, a dark lower one. It is drawn over everything that
+   stands on it. */
 .board {
   position: relative;
+  isolation: isolate;
   flex: none;
   height: 16px;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.25)) 0 0 / 100% 1px no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 0 100% / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.1)),
-    var(--grain) var(--grain-x) var(--grain-y) / 512px 256px,
-    var(--grain-wood);
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(255, 242, 220, 0.38), rgba(255, 242, 220, 0.1) 9%, rgba(255, 242, 220, 0) 30%),
+    linear-gradient(rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.16) 80%, rgba(0, 0, 0, 0.55)),
+    url("/shelf/timber-boards.webp") var(--board) / 682.67px 96px,
+    var(--timber);
   background-blend-mode: normal, normal, normal, multiply;
 }
 
-/* The plinth: set back 4px behind the side panels, so in the shadow of the board above and of
-   the panels, darker all over (0.25). */
+/* The plinth: set back 4px behind the side panels, so darker all over (0.25), and in the shadow
+   of the board above. */
 .case-plinth {
   position: relative;
   flex: none;
   height: 22px;
   pointer-events: none;
   background:
+    linear-gradient(var(--veil), var(--veil)),
     linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0)) 0 0 / 100% 4px no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)) 0 0 / 4px 100% no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)) 100% 0 / 4px 100% no-repeat,
     linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.25)),
-    var(--grain) calc(var(--grain-x) - 300px) calc(var(--grain-y) - 160px) / 512px 256px,
-    var(--grain-wood);
+    linear-gradient(rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.16) 80%, rgba(0, 0, 0, 0.55)),
+    url("/shelf/timber-boards.webp") -70px -16px / 682.67px 96px,
+    var(--timber);
   background-blend-mode: normal, normal, normal, normal, multiply;
+}
+
+/* The flame of a candle, 12 by 22 with its foot on the wick, in its halo, added to what is
+   behind it. */
+.flame {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  background: radial-gradient(closest-side, rgba(255, 170, 80, 0.4), rgba(255, 130, 50, 0.12) 35%, rgba(255, 120, 40, 0));
+}
+
+.flame-frame {
+  position: absolute;
+  left: 28px;
+  top: 22px;
+  width: 12px;
+  height: 22px;
+  overflow: hidden;
+  mix-blend-mode: plus-lighter;
+}
+
+.flame-sheet {
+  position: absolute;
+  width: 400%;
+  height: 400%;
+  background: url("/shelf/flame.webp") 0 0 / 100% 100%;
 }
 
 /* A paper label under words that stand on the wall: the greeting, the count of books, the
@@ -2169,159 +2314,119 @@ img {
   background: color-mix(in srgb, var(--bg) var(--plate-alpha), transparent);
 }
 
-/* A book stands on the board: its shadow on the wall to its right, as the light comes from the
-   upper left, and where the top face of the board shows, a soft shadow on it behind the book
-   (black 0.20, 3px deep), seen to its right. A leaning book's shadows lean with it. A book that
-   is away throws less of a shadow, as there is less of it. */
-.spine,
-.face-out {
-  z-index: 1;
-  box-shadow: 3px 0 4px rgba(0, 0, 0, 0.18);
-}
-
-.spine::after,
-.face-out::after {
-  content: "";
+/* ---- what a spine is made of (lib/shelf.ts, spineStyle and spineShading; scene.js) ----
+   Every spine is its colour under the picture of its material, with what is printed or raised on
+   it, then the light of the room on a round back, then its words, and over all of it the dark of
+   the room. No title ever stands on a box: it is printed on the spine, or stamped in gold foil. */
+.spine-body {
   position: absolute;
-  z-index: -1;
-  left: 2px;
-  right: -3px;
-  bottom: 0;
-  height: calc(clamp(0, var(--d, 0.5) * 1000, 1) * 3px);
-  pointer-events: none;
-  background: rgba(0, 0, 0, 0.2);
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--spine);
+  background-blend-mode: multiply;
 }
 
-/* The top of a book, where the board it stands on is below the eye: the edge of its pages
-   between the two boards of its cover, 5 d high, with fine lines along it; on a book face out
-   or a cover, the edge of its pages alone. It leans with a book that leans. */
-.spine-top,
-.face-top {
+.spine-cloth .spine-body {
+  background-image: url("/shelf/spine-cloth.webp");
+  background-size: 64px 64px;
+}
+
+.spine-leather .spine-body {
+  background-image: url("/shelf/spine-leather.webp");
+  background-size: 40px 40px;
+}
+
+.spine-paperback .spine-body,
+.spine-jacket .spine-body {
+  background-image: url("/shelf/spine-paper.webp");
+  background-size: 64px 64px;
+}
+
+/* A raised band of leather between two fine lines of gold. */
+.spine-rib {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 100%;
-  height: var(--top, 2.5px);
-  pointer-events: none;
+  height: 10.3px;
+  margin-top: -4.4px;
   background:
-    linear-gradient(rgba(70, 50, 25, 0) 30%, rgba(70, 50, 25, 0.28) 30% 42%, rgba(70, 50, 25, 0) 42% 62%, rgba(70, 50, 25, 0.22) 62% 74%, rgba(70, 50, 25, 0) 74%),
-    var(--book-top);
+    linear-gradient(rgba(214, 168, 86, 0.85), rgba(214, 168, 86, 0.85)) 0 0 / 100% 0.7px no-repeat,
+    linear-gradient(rgba(214, 168, 86, 0.85), rgba(214, 168, 86, 0.85)) 0 9.6px / 100% 0.7px no-repeat,
+    linear-gradient(rgba(255, 235, 205, 0), rgba(255, 235, 205, 0.3) 25%, rgba(0, 0, 0, 0.05) 50%, rgba(0, 0, 0, 0.5) 75%, rgba(0, 0, 0, 0)) 0 1.6px / 100% 7.4px no-repeat;
 }
 
-.spine-top {
-  border-radius: 2px 2px 0 0;
-  box-shadow:
-    inset 1px 0 0 var(--spine),
-    inset -1px 0 0 var(--spine);
-}
-
-/* A book taken off the shelf on the front page no longer touches the board. */
-.spine-out::after {
-  opacity: 0;
-}
-
-/* The top of a book that is away is as see-through as the book. */
-.spine.away .spine-top,
-.face-out.away .face-top,
-.cover-link.away .face-top {
-  opacity: var(--away-opacity);
-}
-
-.shelf-row .ornament {
-  filter: drop-shadow(3px 0 4px rgba(0, 0, 0, 0.18));
-}
-
-/* ---- what a spine is made of (lib/shelf.ts, spineStyle) ----
-   Every spine is round (lib/shelf.ts, SPINE_ROUNDING) and has a top a little faded by the sun:
-   six percent lighter over its top eighth. On that, cloth has a fine weave, leather raised
-   ribs and a gold title, a paperback a glossy strip and its publisher's mark, a jacket a
-   gloss and two printed bands. No title ever stands on a box: it is printed on the spine. */
-.spine-body::before {
+/* Lines of gold on cloth: two at the head, one at the tail. */
+.spine-cloth .spine-body::before {
   content: "";
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
-}
-
-.spine-cloth .spine-body::before {
+  --line: linear-gradient(rgba(218, 178, 98, 0.85), rgba(218, 178, 98, 0.85));
   background:
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, rgba(255, 255, 255, 0) 1px 2px),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.045) 0 1px, rgba(0, 0, 0, 0) 1px 2px);
+    var(--line) 0 6px / 100% 1.4px no-repeat,
+    var(--line) 0 9px / 100% 0.6px no-repeat,
+    var(--line) 0 calc(100% - 7.6px) / 100% 1.4px no-repeat;
 }
 
-/* A raised rib: a light line where the light catches its upper side, a dark one in its shade.
-   Two at the head and two at the tail, as in the app; on a book with a label the tail ones
-   would run through it, so there is one above the label instead. */
-.spine-leather .spine-body::before {
-  --rib: linear-gradient(rgba(255, 255, 255, 0.26) 0 1px, rgba(0, 0, 0, 0.32) 1px 2px);
-  background:
-    var(--rib) 0 6.5px / 100% 2px no-repeat,
-    var(--rib) 0 12.5px / 100% 2px no-repeat,
-    var(--rib) 0 calc(100% - 14.5px) / 100% 2px no-repeat,
-    var(--rib) 0 calc(100% - 8.5px) / 100% 2px no-repeat,
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
-}
-
-.spine-leather.spine-marked .spine-body::before {
-  background:
-    var(--rib) 0 6.5px / 100% 2px no-repeat,
-    var(--rib) 0 12.5px / 100% 2px no-repeat,
-    var(--rib) 0 calc(100% - 25px) / 100% 2px no-repeat,
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%);
-}
-
-.spine-paperback .spine-body::before {
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0) 2px, rgba(255, 255, 255, 0.16) 4px, rgba(255, 255, 255, 0) 6px);
-}
-
-/* A jacket is glossy: a soft highlight at a quarter of its width. */
+/* The two printed bands of a jacket (lib/shelf.ts, JACKET_BANDS and JACKET_BAND). */
 .spine-jacket .spine-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(0, 0, 0, 0) 6%, rgba(0, 0, 0, 0.26) 6% 18%, rgba(0, 0, 0, 0) 18% 85%, rgba(0, 0, 0, 0.26) 85% 95%, rgba(0, 0, 0, 0) 95%);
+}
+
+/* A paperback that has been read has two creases. */
+.spine-paperback .spine-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  --fold: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14));
   background:
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 8%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0) calc(25% - 3px), rgba(255, 255, 255, 0.16) 25%, rgba(255, 255, 255, 0) calc(25% + 3px));
+    var(--fold) 28% 0 / 0.5px 100% no-repeat,
+    var(--fold) 62% 0 / 0.5px 100% no-repeat;
 }
 
-/* The two printed bands of a jacket, 12 percent of its height near the head and 10 near the
-   foot, a deeper or a lighter shade of it (lib/shelf.ts, JACKET_BANDS). */
-.spine-print {
+/* The light of the room on a round back: its gloss, darker towards both edges, a light head and
+   a dark foot. */
+.spine-shade {
   position: absolute;
-  left: 0;
-  right: 0;
-  background: var(--band);
+  inset: 0;
+  background:
+    linear-gradient(rgba(255, 245, 225, 0.35), rgba(0, 0, 0, 0.25) 1.25px, rgba(0, 0, 0, 0)) 0 0 / 100% 5px no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.4)) 0 100% / 100% 14px no-repeat,
+    var(--round);
 }
 
-.spine-print-head {
-  top: 6%;
-  height: 12%;
+.spine-cloth {
+  --round: linear-gradient(90deg, rgba(255, 255, 255, 0) -1%, rgba(255, 255, 255, 0.04) 29%, rgba(255, 255, 255, 0) 59%), linear-gradient(90deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.3) 5%, rgba(0, 0, 0, 0.03) 16%, rgba(255, 248, 235, 0.1) 30%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.2) 72%, rgba(0, 0, 0, 0.46) 90%, rgba(0, 0, 0, 0.68) 100%);
 }
 
-.spine-print-foot {
-  bottom: 5%;
-  height: 10%;
+.spine-leather {
+  --round: linear-gradient(90deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, 0.17) 29%, rgba(255, 255, 255, 0) 43%), linear-gradient(90deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.3) 5%, rgba(0, 0, 0, 0.03) 16%, rgba(255, 248, 235, 0.1) 30%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.2) 72%, rgba(0, 0, 0, 0.46) 90%, rgba(0, 0, 0, 0.68) 100%);
 }
 
-/* The head of a bound book: a darker cap, 4px, where the spine rounds over, its lower edge a
-   shallow curve, and on cloth and leather the head band, a fine light line, under it. */
-.spine-head {
+.spine-paperback {
+  --round: linear-gradient(90deg, rgba(255, 255, 255, 0) 19%, rgba(255, 255, 255, 0.14) 29%, rgba(255, 255, 255, 0) 39%), linear-gradient(90deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.3) 5%, rgba(0, 0, 0, 0.03) 16%, rgba(255, 248, 235, 0.1) 30%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.2) 72%, rgba(0, 0, 0, 0.46) 90%, rgba(0, 0, 0, 0.68) 100%);
+}
+
+.spine-jacket {
+  --round: linear-gradient(90deg, rgba(255, 255, 255, 0) 23%, rgba(255, 255, 255, 0.3) 29%, rgba(255, 255, 255, 0) 35%), linear-gradient(90deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.3) 5%, rgba(0, 0, 0, 0.03) 16%, rgba(255, 248, 235, 0.1) 30%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.2) 72%, rgba(0, 0, 0, 0.46) 90%, rgba(0, 0, 0, 0.68) 100%);
+}
+
+/* The room is dark behind a dark wall, and so are the books and the covers in it. */
+.spine-body::after,
+.room .cover::before {
+  content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 4px;
-  border-radius: 0 0 50% 50% / 0 0 2px 2px;
-  background: rgba(0, 0, 0, 0.28);
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--veil);
 }
 
-.spine-cloth .spine-head,
-.spine-leather .spine-head {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-
-/* Where two books touch, a dark crease as high as the lower of them (Shelves.tsx). */
+/* Between two books that touch the eye sees the side of the farther one, in the dark. */
 .creased::before {
   content: "";
   position: absolute;
@@ -2330,29 +2435,11 @@ img {
   width: 2px;
   height: var(--crease);
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.3);
-}
-
-/* The publisher's mark: printed, a fine rounded outline in the ink of the title, no name, no
-   sign and no fill, so that nothing on a spine reads as a box. Half the spine wide but at
-   least 10px, and 3px clear of either edge. */
-.spine-paperback .spine-body::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  width: min(max(50%, 10px), calc(100% - 6px));
-  height: 7px;
-  translate: -50% 0;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  background: transparent;
-  opacity: 0.5;
-}
-
-.spine-paperback.spine-marked .spine-body::after {
-  bottom: 24px;
-  height: 6px;
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.42)),
+    linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.38)),
+    var(--beside, #000);
 }
 
 .spine {
@@ -2361,7 +2448,8 @@ img {
   display: block;
   padding: 0;
   border: 0;
-  border-radius: 3px 3px 0 0;
+  background: none;
+  border-radius: 2.2px 2.2px 0.8px 0.8px;
   text-decoration: none;
   transform-origin: 0 100%;
   transition: translate 0.15s ease-out;
@@ -2401,26 +2489,15 @@ img {
   translate: 0 -7px;
 }
 
-/* A book face out is a closed book: its cover, a little thicker at the spine side, with a
-   faint gloss, and the block of its pages showing along the right and at the foot. */
+/* A book face out is a closed book, and its cover the front of it: its pages are seen from above,
+   where the eye is (.plane-top). */
 .face-out .cover {
-  width: calc(100% - 3px);
-  height: calc(100% - 3px);
-  box-shadow: none;
+  width: 100%;
+  height: 100%;
 }
 
-.face-out::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  right: 0;
-  bottom: 0;
-  border-radius: 0 2px 2px 0;
-  background:
-    linear-gradient(90deg, transparent calc(100% - 2.5px), rgba(70, 50, 25, 0.3) calc(100% - 2.5px) calc(100% - 2px), transparent calc(100% - 2px) calc(100% - 1.25px), rgba(70, 50, 25, 0.22) calc(100% - 1.25px) calc(100% - 0.75px), transparent calc(100% - 0.75px)),
-    linear-gradient(transparent calc(100% - 2.5px), rgba(70, 50, 25, 0.3) calc(100% - 2.5px) calc(100% - 2px), transparent calc(100% - 2px) calc(100% - 1.25px), rgba(70, 50, 25, 0.22) calc(100% - 1.25px) calc(100% - 0.75px), transparent calc(100% - 0.75px)),
-    var(--pages);
+.room .cover {
+  box-shadow: none;
 }
 
 .face-out .cover::after {
@@ -2443,79 +2520,49 @@ img {
   z-index: 2;
 }
 
-/* The book itself, apart from the place it stands in. */
-.spine-body {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-}
-
-.spine-band {
+/* The words of a spine (lib/shelf.ts, spineText): the title down the middle, in light ink with
+   nothing under it, or stamped in foil, pressed in on its upper edge; the surname at the foot. */
+.spine-title {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
-  opacity: 0.45;
-  background: currentColor;
-}
-
-.spine-band-thin {
-  height: 1px;
-  opacity: 0.3;
-}
-
-.spine-title {
-  position: absolute;
-  inset: 20px 0;
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  line-height: 1.15;
 }
 
-/* A title is printed on the spine: a soft shadow below it, so that it sits in the cloth, and
-   on leather the deeper shadow of a title stamped in gold. */
 .spine-title span {
   writing-mode: vertical-rl;
-  max-height: 100%;
   font-family: var(--serif);
   font-weight: 700;
-  font-size: 11px;
-  line-height: 13px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
 }
 
-.spine-leather .spine-title span,
-.spine-leather .spine-author {
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+.spine-foil .spine-title {
+  filter: drop-shadow(0.8px 0.6px 0 rgba(0, 0, 0, 0.6));
 }
 
-/* The surname of the author at the foot, 70 percent of the title, a little quieter (lib/shelf.ts, spineText). */
+.spine-foil .spine-title span {
+  color: transparent;
+  background: linear-gradient(#8d6428, #f1d28a, #c8963f, #fbe6ab, #a87732);
+  background-clip: text;
+}
+
 .spine-author {
   position: absolute;
   left: 50%;
   translate: -50% 0;
   writing-mode: vertical-rl;
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 7.7px;
-  line-height: 9px;
+  font-family: var(--sans);
+  line-height: 1.2;
   white-space: nowrap;
-  opacity: 0.85;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  color: rgba(241, 234, 220, 0.88);
 }
 
-.spine-wide .spine-title span {
-  white-space: normal;
-  max-width: 26px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+.spine-foil .spine-author {
+  color: rgba(226, 186, 110, 0.92);
 }
 
 .ribbon {
@@ -2526,6 +2573,15 @@ img {
   height: 16px;
   margin-left: -4px;
   border-radius: 0 0 4px 4px;
+}
+
+/* A ribbon is in the dark of the room as its book is. */
+.room .ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--veil);
 }
 
 .cover-slot {
@@ -2715,30 +2771,17 @@ img {
 
 /* On the painted wall the dashes lie on a soft strip of the page's colour, so that
    they can be seen on the leaves as well as between them (test/bookcase.test.ts). A book that is
-   away throws less of a shadow, and its pages are see-through with its cover. */
+   away has only its front: no top, no side and no shadow (lib/room.ts). */
 .spine.away {
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--bg) 72%, transparent),
-    3px 0 4px rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--bg) 72%, transparent);
 }
 
 .face-out.away {
-  box-shadow:
-    0 0 0 5px color-mix(in srgb, var(--bg) 72%, transparent),
-    3px 0 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--bg) 72%, transparent);
 }
 
 .cover-link.away {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--bg) 72%, transparent);
-}
-
-.spine.away::after,
-.face-out.away::after {
-  background: linear-gradient(rgba(0, 0, 0, 0.11), rgba(0, 0, 0, 0));
-}
-
-.face-out.away::before {
-  opacity: var(--away-opacity);
 }
 
 /* Only the picture is see-through. Titles, authors and the words that say where the
@@ -2851,10 +2894,90 @@ img {
   gap: 8px;
 }
 
+/* An ornament is a picture (Ornaments.tsx), a little larger or smaller than the box it stands in.
+   On a shelf the dark of the room lies on it, and the light of the lamps is added (.glow). */
 .ornament {
+  position: relative;
   flex: none;
+  display: inline-block;
+}
+
+.shelf-row > .ornament {
   display: block;
+}
+
+.ornament-picture {
+  position: absolute;
+  display: block;
+}
+
+.ornament-picture img,
+.ornament-dim,
+.glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.ornament-dim {
+  background: var(--veil);
+  mask-size: 100% 100%;
+}
+
+.glow,
+.glow > span {
+  mix-blend-mode: plus-lighter;
+}
+
+.glow > span {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  background-blend-mode: multiply;
+  mask-size: 100% 100%;
+}
+
+/* The hands of the clock are dark steel. */
+.ornament-hands {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
+}
+
+.hand {
+  stroke: #23252b;
+}
+
+.hand-pin {
+  fill: #23252b;
+}
+
+.cursor {
+  position: absolute;
+  background: rgb(120, 255, 150);
+}
+
+.sand {
+  position: absolute;
+  width: 0.5px;
+  background: rgb(205, 148, 84);
+}
+
+/* Steam belongs to a lively shelf (see "movement"). */
+.wisp {
+  position: absolute;
+  width: 7px;
+  height: 14px;
+  margin: -12px 0 0 -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0));
+  opacity: 0;
 }
 
 /* ---- ratings ---- */
@@ -3980,7 +4103,7 @@ input[type="range"] {
     display: block;
   }
 
-  html[data-motion="on"] .mote {
+  html[data-motion="on"] .drift {
     animation: mote var(--t, 60s) linear var(--d, 0s) infinite;
   }
 
@@ -3996,32 +4119,16 @@ input[type="range"] {
     animation-name: snowfall-wall;
   }
 
-  /* The lights twinkle slowly and out of step on a lively shelf: every bulb has its own
-     rhythm (lib/festive.ts), and no bulb changes faster than once in more than a second. The
-     front page, where nothing moves once the books have settled, has them glow. */
-  html[data-motion="on"] .fairy-bulb {
-    animation: twinkle var(--p, 3s) ease-in-out var(--s, 0s) infinite;
-  }
-
-  /* A burst lives 2.9 seconds (lib/festive.ts, BURST_TIMING): it blooms from a quarter of its
-     size over 0.9, holds 0.4 and fades over 1.6 while its rays sink 4 pixels and its dots 6.
-     Nothing changes its brightness faster than over half a second. Each burst plays once;
-     its slot waits before the next one. */
-  html[data-motion="on"] .burst-moving svg {
-    animation: burst-bloom 2.9s linear both;
-  }
-
-  html[data-motion="on"] .burst-moving .burst-rays {
-    animation: burst-sink-rays 2.9s linear both;
-  }
-
-  html[data-motion="on"] .burst-moving .burst-dots {
-    animation: burst-sink-dots 2.9s linear both;
-  }
-
   html[data-motion="on"] .settle {
-    animation: settle 0.34s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation: settle 0.34s cubic-bezier(0.4, 0, 0.2, 1) backwards;
     animation-delay: calc(var(--i, 0) * 30ms);
+  }
+
+  /* The depth of the books and their shadows come once they stand. */
+  html[data-motion="on"] .depth,
+  html[data-motion="on"] .wall-shadows,
+  html[data-motion="on"] .floor-shadows {
+    animation: arrive 0.3s ease-out 0.4s backwards;
   }
 
   /* A book that goes away, or comes back, fades into its new look. */
@@ -4046,36 +4153,23 @@ input[type="range"] {
     transition: outline-color 0.4s ease;
   }
 
-  html[data-motion="on"] .flame {
-    transform-box: fill-box;
+  /* What lives only does near the screen (Space.tsx). */
+  html[data-motion="on"] .room-near .wisp {
+    animation: steam 4s linear infinite;
+    animation-delay: calc(var(--i, 0) * -0.67s);
+  }
+
+  html[data-motion="on"] .room-near .breath {
     transform-origin: 50% 100%;
-    animation: flicker 1.9s ease-in-out infinite;
+    animation: breathe 3.4s ease-in-out infinite;
   }
 
-  html[data-motion="on"] .flame-glow {
-    animation: glow 2.3s ease-in-out infinite;
+  html[data-motion="on"] .room-near .cursor {
+    animation: blink 1.06s steps(1, end) infinite;
   }
 
-  html[data-motion="on"] .wisp {
-    animation: steam 3.6s ease-in-out infinite;
-    animation-delay: calc(var(--i, 0) * -1.2s);
-  }
-
-  html[data-motion="on"] .leaf {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
-    animation: sway 7s ease-in-out infinite;
-    animation-delay: calc(var(--i, 0) * -1.3s);
-  }
-
-  html[data-motion="on"] .breath {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
-    animation: breathe 4.2s ease-in-out infinite;
-  }
-
-  html[data-motion="on"] .lamp-glow {
-    animation: glow 9s ease-in-out infinite;
+  html[data-motion="on"] .room-near .sand {
+    animation: tremble 0.57s linear infinite;
   }
 
   html[data-motion="on"] .lamp {
@@ -4116,11 +4210,6 @@ html[data-motion="off"] .cover-link {
   transition: none;
 }
 
-/* Light and steam belong to a lively shelf. Standing still, the candle is not lit and the tea is cold. */
-html[data-motion="off"] .lit-only {
-  display: none;
-}
-
 @keyframes settle {
   from {
     opacity: 0;
@@ -4128,32 +4217,9 @@ html[data-motion="off"] .lit-only {
   }
 }
 
-@keyframes flicker {
-  0%,
-  100% {
-    transform: scaleY(1) skewX(0deg);
-  }
-  18% {
-    transform: scaleY(1.08) skewX(-3deg);
-  }
-  37% {
-    transform: scaleY(0.94) skewX(2deg);
-  }
-  55% {
-    transform: scaleY(1.1) skewX(3deg);
-  }
-  74% {
-    transform: scaleY(0.97) skewX(-2deg);
-  }
-}
-
-@keyframes glow {
-  0%,
-  100% {
-    opacity: 0.85;
-  }
-  50% {
-    opacity: 1;
+@keyframes arrive {
+  from {
+    opacity: 0;
   }
 }
 
@@ -4167,27 +4233,23 @@ html[data-motion="off"] .lit-only {
   }
 }
 
+/* A puff of steam rises 30 pixels, sways, grows and is gone. */
 @keyframes steam {
   0% {
     opacity: 0;
-    transform: translate(0, 2px);
+    transform: translate(0, 0) scale(0.5);
   }
-  30% {
-    opacity: 0.42;
+  14% {
+    opacity: 1;
+    transform: translate(0.8px, -4px) scale(0.66);
+  }
+  50% {
+    opacity: 0.55;
+    transform: translate(-2px, -15px) scale(1.05);
   }
   100% {
     opacity: 0;
-    transform: translate(2px, -24px);
-  }
-}
-
-@keyframes sway {
-  0%,
-  100% {
-    rotate: -1.8deg;
-  }
-  50% {
-    rotate: 1.8deg;
+    transform: translate(3px, -30px) scale(1.6);
   }
 }
 
@@ -4197,18 +4259,29 @@ html[data-motion="off"] .lit-only {
     transform: scaleY(1);
   }
   50% {
-    transform: scaleY(1.045);
+    transform: scaleY(1.012);
   }
 }
 
-/* A bulb breathes between full light and a little less than two thirds of it, as in the app. */
-@keyframes twinkle {
-  0%,
-  100% {
+@keyframes blink {
+  0% {
     opacity: 1;
   }
   50% {
-    opacity: 0.62;
+    opacity: 0;
+  }
+}
+
+@keyframes tremble {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  30% {
+    opacity: 0.98;
+  }
+  65% {
+    opacity: 0.8;
   }
 }
 
@@ -4235,50 +4308,6 @@ html[data-motion="off"] .lit-only {
   100% {
     transform: translate(0, 640px);
     opacity: 0;
-  }
-}
-
-/* A burst of the fireworks: 0.9 s of 2.9 to bloom, easing out, 0.4 s to hold, 1.6 s to fade. */
-@keyframes burst-bloom {
-  0% {
-    opacity: 0;
-    scale: 0.25;
-    animation-timing-function: ease-out;
-  }
-  31.034% {
-    opacity: 1;
-    scale: 1;
-  }
-  44.828% {
-    opacity: 1;
-    scale: 1;
-  }
-  100% {
-    opacity: 0;
-    scale: 1;
-  }
-}
-
-/* While it fades, a little gravity: the rays sink 4 pixels and the dots 6. */
-@keyframes burst-sink-rays {
-  0%,
-  44.828% {
-    translate: 0 0;
-    animation-timing-function: ease-in;
-  }
-  100% {
-    translate: 0 4px;
-  }
-}
-
-@keyframes burst-sink-dots {
-  0%,
-  44.828% {
-    translate: 0 0;
-    animation-timing-function: ease-in;
-  }
-  100% {
-    translate: 0 6px;
   }
 }
 

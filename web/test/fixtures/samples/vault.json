@@ -197,6 +197,7 @@
     "motion": false,
     "faceOutReading": true,
     "festive": false,
-    "wallpaper": "rose"
+    "wallpaper": "rose",
+    "wall": "marble"
   }
 }

@@ -38,10 +38,10 @@ test("both languages say the same things", () => {
 });
 
 test("the numbers on the page are the ones the code has", () => {
-  // Counted, not remembered: seven catalogues, fourteen ornaments, eighteen themes.
+  // Counted, not remembered: seven catalogues, twenty ornaments, eighteen themes.
   const dark = THEME_PRESETS.filter(isDark).length;
   const counts = [catalogueCount(), ORNAMENT_KINDS.length, THEME_PRESETS.length, dark, THEME_PRESETS.length - dark];
-  assert.deepEqual(counts, [7, 14, 18, 9, 9]);
+  assert.deepEqual(counts, [7, 20, 18, 9, 9]);
   for (const lang of ["en", "de"] as const) {
     const features = LANDING[lang].features;
     const catalogues = features.find((f) => f.mark === "A 2");
@@ -52,11 +52,11 @@ test("the numbers on the page are the ones the code has", () => {
     const named = format(catalogues.text, counts).split(":")[1].split(".")[0].split(/,| and | und /).filter((name) => name.trim() !== "");
     assert.equal(named.length, catalogueCount(), `${lang}: ${named.join(" | ")}`);
     assert.ok(format(catalogues.title, counts).startsWith("7 "));
-    assert.ok(format(ornaments.text, counts).startsWith("14 "));
+    assert.ok(format(ornaments.text, counts).startsWith("20 "));
     assert.ok(format(themes.text, counts).startsWith("18 "));
     assert.match(format(themes.text, counts), /\b9\b.*\b9\b/);
     // No number is written into a sentence by hand where the code could say it.
-    for (const feature of features) assert.doesNotMatch(feature.text.replace(/%\d\$d/g, ""), /\b(7|14|18)\b/, `${lang} ${feature.mark}`);
+    for (const feature of features) assert.doesNotMatch(feature.text.replace(/%\d\$d/g, ""), /\b(7|20|18)\b/, `${lang} ${feature.mark}`);
   }
   // The oldest Android the app runs on is minSdk 26 of the app, which is Android 8.
   assert.equal(MIN_ANDROID, "8");

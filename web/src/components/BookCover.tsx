@@ -11,18 +11,20 @@ interface Props {
   /** For covers the size of a thumbnail: a drawn cover then shows one letter instead of small print. */
   tiny?: boolean;
   className?: string;
+  /** Its place on the board of a compartment: the light of the shelf is painted onto it (Space.tsx). */
+  at?: number;
 }
 
 /**
  * A book's front. Shows the cover picture when there is one and it loads, otherwise a
  * drawn cloth cover with title and author, so every book looks like a book.
  */
-export function BookCover({ title, authors, url, tiny = false, className }: Props) {
+export function BookCover({ title, authors, url, tiny = false, className, at }: Props) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
   const ink = inkOn(bookColor(title));
   return (
-    <span className={`cover ${className ?? ""}`} style={{ background: clothGradient(title), color: ink }}>
+    <span className={`cover ${className ?? ""}`} style={{ background: clothGradient(title), color: ink }} data-book={at}>
       {tiny ? (
         <span className="cover-letter" aria-hidden="true">
           {title.trim().slice(0, 1).toUpperCase()}

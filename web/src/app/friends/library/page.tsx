@@ -6,8 +6,9 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/BookCover";
-import { useBookcaseDepth } from "@/components/Depth";
-import { useReducedMotion } from "@/components/Fireworks";
+import { ShelfSpace, ShelfWall } from "@/components/Space";
+import { useSystemDark } from "@/components/theme";
+import { wallLookFor } from "@/lib/theme";
 import { useI18n } from "@/components/i18n";
 import { statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
@@ -169,9 +170,8 @@ export default function FriendLibraryPage() {
   const friendId = useSearchParams().get("id") ?? "";
   const [filter, setFilter] = useState<FriendFilter>({ kind: "all" });
   const [openId, setOpenId] = useState<number | null>(null);
-  // A friend's books stand in a bookcase in front of the same painted wall as one's own, seen as one's own are.
-  const reducedMotion = useReducedMotion();
-  useBookcaseDepth(prefs.motion && !reducedMotion);
+  // A friend's books stand in a bookcase in front of the same wall as one's own, seen as one's own are.
+  const look = wallLookFor(prefs, useSystemDark());
 
   // Opened directly (a bookmark, a reload): the friends have to be fetched first.
   useEffect(() => {
@@ -208,24 +208,26 @@ export default function FriendLibraryPage() {
 
   return (
     <div className="page page-wide on-wall" data-testid="friend-library">
-      <div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" />
-      <div style={{ position: "relative" }}>
-      <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends" />
-      {!entry ? (
-        <EmptyHint>{friend ? t("web_friend_no_library", name) : lastSync === 0 ? t("server_syncing") : t("library_nothing_matches")}</EmptyHint>
-      ) : (
-        <>
-          <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")} style={{ paddingLeft: 0 }}>
-            {chips.map((chip) => (
-              <Chip key={chip.key} selected={same(filter, chip.filter)} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => setFilter(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
-                {chip.label}
-              </Chip>
-            ))}
-          </div>
-          {visible.length === 0 ? <EmptyHint>{t("library_nothing_matches")}</EmptyHint> : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
-        </>
-      )}
-      </div>
+      <ShelfSpace look={look} lively={prefs.motion}>
+        <ShelfWall />
+        <div style={{ position: "relative" }}>
+        <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends" />
+        {!entry ? (
+          <EmptyHint>{friend ? t("web_friend_no_library", name) : lastSync === 0 ? t("server_syncing") : t("library_nothing_matches")}</EmptyHint>
+        ) : (
+          <>
+            <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")} style={{ paddingLeft: 0 }}>
+              {chips.map((chip) => (
+                <Chip key={chip.key} selected={same(filter, chip.filter)} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => setFilter(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
+                  {chip.label}
+                </Chip>
+              ))}
+            </div>
+            {visible.length === 0 ? <EmptyHint>{t("library_nothing_matches")}</EmptyHint> : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
+          </>
+        )}
+        </div>
+      </ShelfSpace>
       {open && entry ? (
         <FriendBookDialog
           key={open.id}

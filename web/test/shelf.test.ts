@@ -104,9 +104,9 @@ test("a book face out is as tall as its spine and as wide as a cover of that hei
 test("every ornament has a size", () => {
   for (const kind of ORNAMENT_KINDS) {
     const [width, height] = ornamentSize(kind);
-    assert.ok(width >= 20 && width <= 80 && height >= 30 && height <= 95, kind);
+    assert.ok(width >= 20 && width <= 80 && height >= 15 && height <= 95, `${kind}: ${width} x ${height}`);
   }
-  assert.equal(ORNAMENT_KINDS.length, 14);
+  assert.equal(ORNAMENT_KINDS.length, 20);
 });
 
 test("a book has the same colour and size here as in the app", () => {
@@ -175,11 +175,11 @@ test("the 18 themes are the ones of the app", () => {
   assert.equal(ember["--card"], "#2c2622");
   assert.equal(ember["--accent"], "#e5873f");
   assert.equal(ember["--text"], "#f0eae4");
-  assert.equal(ember["--wood"], "#9a6a48");
+  assert.equal(ember["--wood"], "#a86c48");
   assert.equal(ember["color-scheme"], "dark");
   const paper = paletteOf(THEME_PRESETS[9]);
   assert.equal(paper["--bg"], "#f5f1ea");
-  assert.equal(paper["--wood"], "#bf9264");
+  assert.equal(paper["--wood"], "#deaa74");
   assert.equal(paper["color-scheme"], "light");
 });
 

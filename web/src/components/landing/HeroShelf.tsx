@@ -12,7 +12,9 @@ import type { Feature, LandingTexts } from "@/i18n/landing";
 import { I18nProvider } from "../i18n";
 import type { ShelfItem } from "../Shelves";
 import { FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
-import { StillFireworks } from "../Fireworks";
+import { Fireworks } from "../Fireworks";
+import { ShelfSpace, ShelfWall } from "../Space";
+import { wallLook } from "@/lib/walls";
 import { Scaled } from "./Scaled";
 
 // What stands between the books: a candle, a sleeping cat and a globe, each after so many books.
@@ -21,6 +23,9 @@ const ORNAMENTS = [
   { position: 9, kind: "CAT" },
   { position: 12, kind: "GLOBE" },
 ];
+
+/** The room of the front page is Cocoa, with the willow wallpaper it comes with. */
+const LOOK = wallLook("willow", "cocoa");
 
 interface Props {
   lang: Lang;
@@ -72,13 +77,16 @@ export function HeroShelf({ lang, features, texts, note }: Props) {
       <div className="hero-shelf" role="group" aria-label={texts.label} onKeyDown={walk} data-testid="hero-shelf">
         {/* In the festive season the front page's shelf is festive too, without a switch and
             without movement: its lights until 26 December, and on New Year's Eve and New Year's
-            Day four still bursts on its wall and confetti on its board. */}
-        {phase === "newYear" ? <StillFireworks /> : null}
-        <Scaled>
-          <FestiveShelves phase={phase}>
-            <SpineShelf sections={sections} onClick={(item) => setOpen(item.key)} lively={false} />
-          </FestiveShelves>
-        </Scaled>
+            Day still bursts behind its books and confetti on its board. */}
+        <ShelfSpace look={LOOK} night={phase === "newYear"} bulbs={phase === "christmas"} lively={false} still>
+          <ShelfWall />
+          {phase === "newYear" ? <Fireworks seed={0} /> : null}
+          <Scaled>
+            <FestiveShelves phase={phase}>
+              <SpineShelf sections={sections} onClick={(item) => setOpen(item.key)} lively={false} />
+            </FestiveShelves>
+          </Scaled>
+        </ShelfSpace>
         {/* Without scripts no book can be taken off the shelf, and none is drawn. The cards below are all there. */}
         <noscript>
           <p className="shelf-plain">{texts.plain}</p>

@@ -219,6 +219,20 @@ test("the wallpaper travels in the vault, and is left out where it is the one th
   assert.equal(inspectVault({ ...newer, prefs: { customThemes: [{ id: "a", name: "A", background: -1, card: -2, accent: -3, text: -4, wallpaper: false }] } }).ok, false);
 });
 
+test("the kind of wall travels in the vault beside its colour, and is left out where it is the willow wallpaper", () => {
+  assert.equal(DEFAULT_PREFS.wall, "");
+  const plain = readVault({ exportedAt: 1, books: [], shelves: [], links: [], quotes: [], prefs: { wallpaper: "plum" } });
+  assert.equal(prefsOf(plain).wall, "");
+  assert.deepEqual(writeVault(plain).prefs, { wallpaper: "plum" });
+  const chosen = setPrefs({ wall: "brick" })(plain);
+  assert.deepEqual(writeVault(chosen).prefs, { wallpaper: "plum", wall: "brick" });
+  assert.equal("wall" in (writeVault(setPrefs({ wall: "" })(chosen)).prefs as Record<string, unknown>), false);
+  // One a newer version painted comes back the way it came; a value of another kind is not read as something else.
+  const newer = { exportedAt: 1, books: [], shelves: [], links: [], quotes: [], prefs: { wall: "aquarium" } };
+  assert.deepEqual(writeVault(readVault(newer)), newer);
+  assert.equal(inspectVault({ ...newer, prefs: { wall: 3 } }).ok, false);
+});
+
 test("the settings a shelf is drawn with travel in the vault", () => {
   assert.equal(DEFAULT_PREFS.viewMode, "COVERS");
   assert.equal(DEFAULT_PREFS.sort, "ADDED");

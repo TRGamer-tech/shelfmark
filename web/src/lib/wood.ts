@@ -1,37 +1,36 @@
 // The bookcase the books stand in (globals.css, "the bookcase"; ui/components/Bookcase.kt in
-// the app): its measures, where the grain of its wood is cut, and how the shelves of a library
+// the app): its measures, where its timber is cut, and how the shelves of a library
 // are shared out between two bookcases side by side in a wide window.
 //
-// The wood is one grey picture of grain (public/shelf/wood-grain.webp, painted by
-// tools/wallpaper/make_wood.py), multiplied with the colour of the theme's wood. It belongs to
-// the wood: it moves with the bookcase, never with anything else.
+// The wood is three pictures of timber (public/shelf/timber-*.webp, painted by
+// tools/render/make_timber.py), multiplied with the colour of the theme's wood: the front edges of
+// boards, the tops of boards, and sides. How the bookcase is seen in depth is in lib/room.ts, and
+// how its light is worked out in lib/lightwork.ts.
 
 import { javaHash } from "./shelf.ts";
 
 /** The measures of the bookcase in CSS pixels, which are dp on a phone. */
 export const CASE = {
-  /** The front face of a side panel, and the inner face of it seen inside each compartment. */
+  /** The front face of a side panel. */
   side: 14,
-  inner: 6,
   /** The crown on top: its front face, and how far it reaches beyond the side panels. */
   crown: 12,
   crownReach: 4,
-  /** The room at the top of a compartment, under the board above it (or the crown), where its underside shows when it is above the eye. */
+  /** The room at the top of a compartment, under the board above it (or the crown). */
   underside: 6,
-  /** A board: the depth its confetti is laid out for on its top face (the face itself shows as deep as the eye sees it, DEPTH), and its front face. */
-  boardTop: 6,
+  /** The front face of a board. */
   boardFront: 16,
   /** The plinth at the foot, and how far it is set back behind the side panels. */
   plinth: 22,
   plinthSetBack: 4,
-  /** How far the books keep from a side panel: its inner face and 6 pixels more; covers 10 more. */
+  /** How far the first book of a row stands from the inner side of a panel, and the first cover. */
   spineInset: 12,
   coverInset: 16,
   /** The wall between two bookcases side by side, and around a bookcase on a phone. */
   gap: 24,
   margin: 6,
-  /** The heading of a compartment, and a row of books: at least so high, else 14 above its tallest thing; the books stand on the top line of the board's front face. */
-  heading: 58,
+  /** The heading of a compartment (its label ends 40 above the front of the tallest book), and a row of books: at least so high, else 14 above its tallest thing; the books stand on the top line of the board's front face. */
+  heading: 81,
   rowLeast: 110,
   rowAbove: 14,
   rowBelow: 0,
@@ -92,57 +91,42 @@ export function casesFor(heights: number[], count: number, filler: number): Case
   return { columns, fillers };
 }
 
-// ---- the bookcase in perspective ----
+// ---- the timber ----
+
+/** How long the timber pictures are along their grain, in CSS pixels: three pixels of a picture to one, closed at their ends. */
+export const TIMBER_LENGTH = 2048 / 3;
+/** The strips of the pictures: six front edges of 16 pixels, three tops of 64 (laid over the whole depth of the case), two sides of 32. */
+export const TIMBER = { boards: { strips: 6, high: 16 }, faces: { strips: 3, high: 64 }, panels: { strips: 2, wide: 32 } } as const;
+
+/** A piece of a timber picture: which strip, and from where along its grain, in CSS pixels. */
+export interface Cut {
+  strip: number;
+  along: number;
+}
 
 /**
- * How the bookcase is seen from an eye at the vertical middle of the visible shelf area, as
- * one walks along it while scrolling (globals.css, "the bookcase in perspective"): a board
- * below the eye shows its top face, one above it its underside, and the books below the eye
- * show their tops. [still] is how every board is drawn where nothing may move with the scroll
- * (the lively shelf off, less movement asked for, the front page): seen a little from above.
+ * Where the wood of compartment [n] of its bookcase is cut, counted from the top (0 under the
+ * crown), so that no board looks like its neighbours: the ceiling, the floor, the two sides and
+ * the front edge of the board, as the reference has it (scene.js), and the same in the app.
  */
-export const DEPTH = { topBase: 2, topPerD: 10, underBase: 2, underPerD: 8, bookTop: 5, still: 0.5 } as const;
+export function cutsOf(n: number): { ceiling: Cut; floor: Cut; left: Cut; right: Cut; board: Cut } {
+  const along = (60 + ((700 * n) % 1200)) / 3;
+  return {
+    ceiling: { strip: (n + 1) % 3, along: (90 * n) / 3 },
+    floor: { strip: n % 3, along: (90 * n + 200) / 3 },
+    left: { strip: 0, along },
+    right: { strip: 1, along },
+    board: { strip: (n * 2 + 2) % 6, along: (170 * n + 40) / 3 },
+  };
+}
 
-/** How the wall moves with the bookcase while the library scrolls: a little slower, as it hangs a little deeper. Where nothing may move with the scroll, exactly with it. */
-export const WALL_DRIFT = 0.9;
+/** Where the front faces of the two side panels are cut: from this pixel across the picture (20 of its first strip, 20 of its second), and this one along it, at the lower edge of the crown. */
+export const PANEL_FRONT = { left: 20 / 3, right: 116 / 3, along: 60 / 3 } as const;
 
 /**
- * Where a board stands from the eye, -1 to 1: the middle of its front face [face] against the
- * middle of the visible area from [top] to [bottom], in half its height. Positive is below the eye.
+ * The board of a shelf and its row: a number of its own, the same every time, that decides how
+ * its confetti lies (lib/festive.ts) and how its candle flickers. 0 to 899.
  */
-export function depthOf(face: number, top: number, bottom: number): number {
-  const half = (bottom - top) / 2;
-  if (half <= 0) return DEPTH.still;
-  return Math.max(-1, Math.min(1, (face - (top + bottom) / 2) / half));
-}
-
-/** How high the top face of a board shows at depth [d]: 2 + 10 d below the eye, nothing above it. */
-export function topFaceOf(d: number): number {
-  return d > 0 ? DEPTH.topBase + DEPTH.topPerD * d : 0;
-}
-
-/** How high the underside of a board shows at depth [d]: 2 + 8 |d| above the eye, nothing below it. */
-export function undersideOf(d: number): number {
-  return d < 0 ? DEPTH.underBase + DEPTH.underPerD * -d : 0;
-}
-
-/** How high the tops of the books on a board at depth [d] show: 5 d below the eye, nothing above it. */
-export function bookTopOf(d: number): number {
-  return d > 0 ? DEPTH.bookTop * d : 0;
-}
-
-/** The grain picture as it is laid on the wood, in CSS pixels: half its size, sharp on a phone. */
-export const GRAIN_TILE = [512, 256] as const;
-
-/**
- * The board of a shelf and its row: a number of its own, the same every time, that decides
- * where its grain is cut and how its confetti lies (lib/festive.ts). 0 to 899.
- */
-export function grainOffset(shelfKey: string, row: number): number {
+export function boardSeed(shelfKey: string, row: number): number {
   return ((Math.imul(javaHash(shelfKey), 31) + Math.imul(row, 337)) >>> 0) % 900;
-}
-
-/** Where the grain of a board is cut, from its [seed]: across and up the grain picture, so that no two boards of a bookcase show the same stretch. */
-export function grainPlace(seed: number): { x: number; y: number } {
-  return { x: -(seed % GRAIN_TILE[0]), y: -((seed * 37) % GRAIN_TILE[1]) };
 }

@@ -23,7 +23,7 @@ type Shape = Record<string, [Kind, boolean]>;
 
 const STATUS = ["NONE", "WISHLIST", "READING", "READ", "ABANDONED"];
 const FORMAT = ["UNKNOWN", "HARDCOVER", "PAPERBACK", "EBOOK", "AUDIOBOOK", "OTHER"];
-const ORNAMENTS = ["PLANT", "CACTUS", "CANDLE", "MUG", "VASE", "LAMP", "GLOBE", "CLOCK", "TROPHY", "FRAME", "PUMPKIN", "BOOKEND", "CAT", "BOOKSTACK"];
+const ORNAMENTS = ["PLANT", "CACTUS", "CANDLE", "MUG", "VASE", "LAMP", "GLOBE", "CLOCK", "TROPHY", "FRAME", "PUMPKIN", "BOOKEND", "CAT", "BOOKSTACK", "HOURGLASS", "GLASSES", "CARDBOX", "COMPUTER", "CRANE", "CRYSTAL"];
 
 const BOOK: Shape = {
   id: ["long", false], title: ["string", true], subtitle: ["string", false], authors: ["string", false], isbn: ["string", false],
@@ -47,7 +47,7 @@ const VAULT: Shape = {
   goals: [{ list: { id: ["long", false], name: ["string", false], kind: [["BOOKS", "PAGES", "MINUTES"], false], target: ["int", true], startDay: ["long", true], endDay: ["long", true], repeat: [["ONCE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"], false], archived: ["boolean", false], createdAt: ["long", false] } }, false],
   purchases: [{ list: { id: ["long", false], bookId: ["long", true], day: ["long", true], price: ["float", false], currency: ["string", false], store: ["string", false], note: ["string", false] } }, false],
   ornaments: [{ list: { id: ["long", false], shelfKey: ["string", true], kind: [ORNAMENTS, true], position: ["int", false] } }, false],
-  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false], faceOutReading: ["boolean", false], festive: ["boolean", false], wallpaper: ["string", false] } }, false],
+  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false], faceOutReading: ["boolean", false], festive: ["boolean", false], wallpaper: ["string", false], wall: ["string", false] } }, false],
 };
 
 /** Everything the app would trip over, or would silently drop because it has no field for it. */

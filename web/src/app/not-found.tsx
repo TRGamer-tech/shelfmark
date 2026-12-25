@@ -7,6 +7,8 @@ import { FrontDesk } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
 import { Scaled } from "@/components/landing/Scaled";
 import { SpineShelf } from "@/components/Shelves";
+import { ShelfSpace } from "@/components/Space";
+import { wallLook } from "@/lib/walls";
 
 export default function NotFound() {
   const { t } = useI18n();
@@ -18,7 +20,9 @@ export default function NotFound() {
       <h1>{t("web_missing_title")}</h1>
       <div className="missing-shelf" role="img" aria-label={t("web_missing_spines")}>
         <Scaled>
-          <SpineShelf sections={[{ key: "missing", items }]} lively={false} />
+          <ShelfSpace look={wallLook("willow", "cocoa")} lively={false} still>
+            <SpineShelf sections={[{ key: "missing", items }]} lively={false} />
+          </ShelfSpace>
         </Scaled>
       </div>
       <p>{t("web_page_missing")}</p>

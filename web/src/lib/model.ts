@@ -23,7 +23,13 @@ export type OrnamentKind =
   | "PUMPKIN"
   | "BOOKEND"
   | "CAT"
-  | "BOOKSTACK";
+  | "BOOKSTACK"
+  | "HOURGLASS"
+  | "GLASSES"
+  | "CARDBOX"
+  | "COMPUTER"
+  | "CRANE"
+  | "CRYSTAL";
 
 export type ViewMode = "COVERS" | "SPINES" | "LIST";
 export type SortOrder = "ADDED" | "TITLE" | "AUTHOR" | "RATING";
@@ -50,6 +56,12 @@ export const ORNAMENT_KINDS: OrnamentKind[] = [
   "BOOKEND",
   "CAT",
   "BOOKSTACK",
+  "HOURGLASS",
+  "GLASSES",
+  "CARDBOX",
+  "COMPUTER",
+  "CRANE",
+  "CRYSTAL",
 ];
 
 /** What a document held that this website has no field for. Written back as it came. */
@@ -191,7 +203,7 @@ export interface CustomTheme {
   card: number;
   accent: number;
   text: number;
-  /** The wall this theme comes with (lib/theme.ts, WALL_KEYS), or "" for the one its colours call for. */
+  /** The wall this theme comes with (lib/walls.ts, WALL_KEYS), or "" for the one its colours call for. */
   wallpaper: string;
   _extra?: Extra;
 }
@@ -212,8 +224,10 @@ export interface VaultPrefs {
   faceOutReading: boolean;
   /** The decoration of the festive season (lib/festive.ts), while it lasts. */
   festive: boolean;
-  /** The wallpaper behind the shelves (lib/theme.ts, WALL_KEYS), or "" for the one the theme comes with. */
+  /** The colour of the wallpaper behind the shelves (lib/walls.ts, WALL_KEYS), or "" for the one the theme comes with. */
   wallpaper: string;
+  /** What hangs or stands behind the shelves (lib/walls.ts, WALLS), or "" for the willow wallpaper. A key of a newer version is kept as it is. */
+  wall: string;
   _extra?: Extra;
 }
 
@@ -564,6 +578,7 @@ export const prefsCodec = codec<VaultPrefs>([
   opt("faceOutReading", "boolean", false),
   opt("festive", "boolean", true),
   opt("wallpaper", "string", ""),
+  opt("wall", "string", ""),
 ]);
 
 export const vaultCodec = codec<Vault>(

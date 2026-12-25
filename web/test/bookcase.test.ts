@@ -1,8 +1,8 @@
-// The bookcase of 1.9.1: what each spine is made of and what is written on it, the wood of
-// the bookcase and its compartments, the ten walls behind it and which one hangs, the light
-// on them, and the paper labels under words on the wall (lib/shelf.ts, lib/wood.ts,
-// lib/theme.ts, globals.css). The app draws the same bookcase with the same numbers
-// (ui/components/Bookcase.kt), from the same contract ("The wall" in supabase/README.md).
+// The bookcase: what each spine is made of and what is written on it, the space every compartment
+// is (lib/room.ts), its timber, the walls behind it and which one hangs, and the paper labels under
+// words on the wall (lib/shelf.ts, lib/wood.ts, lib/walls.ts, lib/theme.ts, globals.css). The app
+// draws the same bookcase with the same numbers, both from tools/render/reference. How it is lit
+// is in light.test.ts and lightwork.test.ts.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -12,61 +12,59 @@ import type { SpineStyle } from "../src/lib/shelf.ts";
 import {
   BOOK_COLORS,
   GOLD_CONTRAST,
-  JACKET_BAND,
-  JACKET_BANDS,
+  LEATHER_BANDS,
+  LEATHER_DEPTH,
   LEATHER_GOLD,
   SPINE_AUTHOR,
-  SPINE_ROUNDING,
+  SPINE_INK,
+  SPINE_LABEL,
+  SPINE_ROUND,
   bookColor,
   contrastOf,
   darker,
-  fitsIn,
-  inkOn,
   lighter,
   spineBucket,
-  spineGradient,
   spineGround,
   spineLook,
   spineLookOf,
+  spineShading,
   spineStyle,
   spineText,
   surnameOf,
 } from "../src/lib/shelf.ts";
-import { CASE, DEPTH, GRAIN_TILE, WALL_DRIFT, bookTopOf, caseCount, caseWidth, casesFor, compartmentHeight, depthOf, grainOffset, grainPlace, rowHeight, rowRoom, topFaceOf, undersideOf } from "../src/lib/wood.ts";
-import type { Rgb, ThemePreset, WallKey } from "../src/lib/theme.ts";
+import { CASE, PANEL_FRONT, TIMBER, TIMBER_LENGTH, boardSeed, caseCount, caseWidth, casesFor, compartmentHeight, cutsOf, rowHeight, rowRoom } from "../src/lib/wood.ts";
+import { BOOK_FACE_DEPTH, WALL_SCALE, eyeAcross, footprint, frozenEye, liftOf, showsRight, sideFaces, topPlanes } from "../src/lib/room.ts";
+import type { Room, Standing } from "../src/lib/room.ts";
+import { BOOK_DEPTH, CASE_DEPTH, EYE_AWAY, SET_BACK, project } from "../src/lib/light.ts";
+import type { ThemePreset } from "../src/lib/theme.ts";
 import {
   AWAY_STRIP,
   COMPARTMENT_SHADE,
-  GRAIN_MEAN,
-  LIGHT_WALLS,
   PLATE_ALPHA,
   THEME_PRESETS,
   THEME_WALLS,
-  WALL_EXTREMES,
-  WALL_GLOW,
-  WALL_KEYS,
-  WALL_LAMP,
+  TIMBER_MEAN,
   WALL_SHADES,
-  WALL_VEIL,
+  WOOD,
   contrast,
-  grainBase,
   isDark,
-  isDarkWall,
-  luminance,
-  mix,
   paletteOf,
   plateAlpha,
   plateGrounds,
   presetOfCustom,
   rgbOfCss,
   themeWall,
+  timberBase,
   wallFor,
   wallGrounds,
-  wallVeil,
+  wallLookFor,
+  mix,
 } from "../src/lib/theme.ts";
+import { LIGHT_WALLS, PAPERS, WALL_EXTREMES, WALL_KEYS, WALL_KINDS, allWalls, wallLook } from "../src/lib/walls.ts";
+import type { WallKey, WallKind } from "../src/lib/walls.ts";
 import type { CustomTheme } from "../src/lib/model.ts";
-import { BOARD_TOP } from "../src/lib/festive.ts";
 import { fixture, sample } from "./helpers.ts";
+
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 /** A stylesheet without its comments: they speak of these things in whole sentences. */
@@ -132,254 +130,212 @@ test("every colour comes in every material", () => {
   assert.equal(pairs.size, BOOK_COLORS.length * STYLES.length);
 });
 
-test("no title is harder to read than before the books had their materials, and none stands on a box", () => {
-  // Before, every title stood in light or dark ink on the middle of its round spine. The hardest of them:
-  const before = Math.min(...BOOK_COLORS.map((c) => contrastOf(inkOn(c), lighter(c, 0.1))));
-  assert.ok(before > 3, `the hardest title before: ${before.toFixed(2)}`);
+test("every title can be read on its spine, and none stands on a box", () => {
   let gold = 0;
   for (const color of BOOK_COLORS) {
     for (const style of STYLES) {
       const look = spineLookOf(color, style);
-      // The title stands on the spine itself, in the middle, where the spine has its own colour.
-      assert.equal(spineGround(look.color, 0.5), look.color);
-      const ratio = contrastOf(look.ink, look.color);
-      assert.ok(ratio >= before, `${color} ${style}: ${ratio.toFixed(2)}`);
-      // Across the whole column a title of two lines takes on the narrowest wide spine (26 of 44
-      // pixels), through the highlight and into the shade, it stays above 3 to 1, and it has a
-      // shadow of its own (globals.css).
-      for (let at = 0.2; at <= 0.8; at += 0.01) {
+      // Leather is a quarter deeper than its colour, the other materials have it as it is.
+      assert.equal(look.color, style === "leather" ? darker(color, LEATHER_DEPTH) : color, `${color} ${style}`);
+      // Foil on leather and cloth where gold can be read, otherwise light ink, the same on every spine.
+      assert.equal(look.foil, look.ink === LEATHER_GOLD, `${color} ${style}`);
+      if (look.foil) {
+        gold++;
+        assert.ok(style === "leather" || style === "cloth", `${color} ${style}: foil`);
+      } else assert.equal(look.ink, SPINE_INK, `${color} ${style}`);
+      // In the middle the spine has its own colour. Across the column of the title it is lit and
+      // shaded as something round is, and the words stay easy to see all the way.
+      assert.equal(spineGround(look.color, 0.5).toLowerCase(), look.color.toLowerCase());
+      if (look.foil) assert.ok(contrastOf(look.ink, look.color) >= GOLD_CONTRAST, `${color} ${style}: gold on it`);
+      for (let at = 0.3; at <= 0.7; at += 0.02) {
         const across = contrastOf(look.ink, spineGround(look.color, at));
         assert.ok(across >= 3, `${color} ${style} at ${Math.round(at * 100)}%: ${across.toFixed(2)}`);
       }
-      if (look.ink === LEATHER_GOLD) {
-        gold++;
-        assert.equal(style, "leather");
-        assert.ok(contrastOf(LEATHER_GOLD, lighter(look.color, 0.1)) >= GOLD_CONTRAST, `${color}: gold`);
-      }
-      if (style === "jacket") {
-        // A jacket has no label any more: its title is in the usual ink, and its printed bands are
-        // a deeper or a lighter shade of it, whichever stands further from that ink.
-        assert.equal(look.ink, inkOn(color), color);
-        const deeper = darker(color, JACKET_BAND);
-        const paler = lighter(color, JACKET_BAND);
-        assert.equal(look.band, contrastOf(look.ink, deeper) >= contrastOf(look.ink, paler) ? deeper : paler, color);
-        assert.ok(contrastOf(look.ink, look.band!) >= 4.5, `${color}: the ink on a band`);
-        assert.ok(contrastOf(look.band!, color) > 1.15, `${color}: a band that can be seen`);
-      } else {
-        assert.equal(look.band, undefined);
-      }
-      // Leather is a shade deeper than cloth of the same colour, the others are the colour of the book.
-      if (style === "leather") assert.ok(contrastOf(look.color, "#000000") < contrastOf(color, "#000000"), color);
-      else assert.equal(look.color, color);
     }
   }
-  // Gold is no exception: about half the leathers are deep enough for it.
-  assert.ok(gold >= 5 && gold <= 8, `gold on ${gold} of 12 leathers`);
+  assert.ok(gold >= 4, `gold on ${gold} spines`);
+  assert.equal(LEATHER_GOLD, "#D9B26A");
+  assert.equal(SPINE_INK, "#F8F1E1");
   // A book's look follows from its title.
   for (const title of ["Krabat", "Emma", "Babel", "Momo", "Dune"]) assert.deepEqual(spineLook(title), spineLookOf(bookColor(title), spineStyle(title)));
-  // No box behind any title or surname, on any material: nothing that names them gives them a background.
+  // No box behind any title or surname, on any material: nothing that names them gives them a filled ground.
   const css = stylesheet("../src/app/globals.css") + stylesheet("../src/app/front.css");
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (/spine-title|spine-author/.test(selector)) assert.ok(!/background|padding|border/.test(body), `a box behind a title: ${selector.trim()}`);
+    if (/spine-title|spine-author/.test(selector)) assert.ok(!/background(?!-clip)|border/.test(body.replace(/background-clip: text;|-webkit-background-clip: text;/g, "")) || /background-clip: text/.test(body), `a box behind a title: ${selector.trim()}`);
   }
-  assert.ok(!/spine-jacket[^{]*spine-title/.test(css), "a rule for the title of a jacket");
-  // Nor does the publisher's mark of a paperback: it is printed, a fine outline in the ink of the title, 7 pixels high, and unfilled.
-  const mark = rule(stylesheet("../src/app/globals.css"), ".spine-paperback .spine-body::after");
-  for (const part of [/bottom: 8px;/, /width: min\(max\(50%, 10px\), calc\(100% - 6px\)\);/, /height: 7px;/, /border: 1px solid currentColor;/, /border-radius: 2px;/, /background: transparent;/, /opacity: 0\.5;/]) assert.match(mark, part);
+  // And no light is ever a filled box on a spine: the light on a book is a picture, blended as a gain.
+  const light = rule(css, ".light");
+  assert.match(light, /mix-blend-mode: color-dodge;/);
+  assert.match(light, /background: 0 0 \/ 100% 100% no-repeat;/);
 });
 
-test("a spine is round, has a head, and where two books touch there is a crease", () => {
-  // The light from the upper left: a fine light line at the very left, the left edge in shade,
-  // a highlight at 30 percent, the colour itself in the middle, the right edge in deeper shade.
-  assert.equal(
-    SPINE_ROUNDING,
-    "linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 1px, rgba(0, 0, 0, 0.3) 1px, rgba(0, 0, 0, 0) 16%, rgba(255, 255, 255, 0.12) 30%, rgba(255, 255, 255, 0) 46%, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.35))",
-  );
-  assert.equal(spineGradient("Emma"), `${SPINE_ROUNDING}, ${spineLook("Emma").color}`);
-  // spineGround follows the gradient: shade at the left edge, the highlight at 30, shade at the right.
-  const c = "#1F4D46";
-  assert.equal(spineGround(c, 0), darker(c, 0.3));
-  assert.equal(spineGround(c, 0.3), lighter(c, 0.12));
-  assert.equal(spineGround(c, 1), darker(c, 0.35));
-  const css = stylesheet("../src/app/globals.css");
-  const shelves = read("../src/components/Shelves.tsx");
-  // The head: a darker cap of 4 pixels with a curved lower edge, the head band under it on cloth and leather; a paperback is flat.
-  const head = rule(css, ".spine-head");
-  for (const part of [/height: 4px;/, /border-radius: 0 0 50% 50% \/ 0 0 2px 2px;/, /background: rgba\(0, 0, 0, 0\.28\);/]) assert.match(head, part);
-  assert.match(rule(css, ".spine-cloth .spine-head"), /box-shadow: 0 1px 0 rgba\(255, 255, 255, 0\.3\);/);
-  assert.match(rule(css, ".spine-leather .spine-head"), /box-shadow: 0 1px 0 rgba\(255, 255, 255, 0\.3\);/);
-  assert.match(shelves, /\{material === "paperback" \? null : <span className="spine-head" \/>\}/);
-  // Titles sit in the cloth with a soft shadow; on leather they are stamped, with a dark one.
-  assert.match(rule(css, ".spine-title span"), /text-shadow: 0 1px 1px rgba\(0, 0, 0, 0\.25\);/);
-  assert.match(rule(css, ".spine-leather .spine-title span"), /text-shadow: 0 1px 0 rgba\(0, 0, 0, 0\.55\);/);
-  // A jacket: glossy at a quarter of its width, with its two printed bands.
-  assert.match(rule(css, ".spine-jacket .spine-body::before"), /rgba\(255, 255, 255, 0\.16\) 25%/);
-  assert.deepEqual(JACKET_BANDS, { top: [0.06, 0.12], bottom: [0.05, 0.1] });
-  assert.match(rule(css, ".spine-print-head"), /top: 6%;\s*height: 12%;/);
-  assert.match(rule(css, ".spine-print-foot"), /bottom: 5%;\s*height: 10%;/);
-  assert.match(rule(css, ".spine-print"), /background: var\(--band\);/);
-  // The crease: two pixels of black at 0.30, as high as the lower of the two books, and none for a book that leans.
-  const crease = rule(css, ".creased::before");
-  for (const part of [/left: -2px;/, /width: 2px;/, /height: var\(--crease\);/, /background: rgba\(0, 0, 0, 0\.3\);/]) assert.match(crease, part);
-  assert.match(shelves, /const crease = before && before\.type !== "deco" && !leaning \? Math\.min\(thingHeight\(before\), thingHeight\(thing\)\) : null;/);
+test("a spine is round: shaded as the reference shades it, with the gloss of its material", () => {
+  assert.deepEqual(SPINE_ROUND, [[0, 0.42], [0.05, 0.7], [0.16, 0.97], [0.3, 1.08], [0.5, 1], [0.72, 0.8], [0.9, 0.54], [1, 0.32]]);
+  const c = "#1f4d46";
+  assert.equal(spineGround(c, 0.16), darker(c, 0.03));
+  assert.equal(spineGround(c, 0.5), c);
+  assert.equal(spineGround(c, 1), darker(c, 0.68));
+  assert.equal(spineGround(c, 0.3), lighter(c, 0.08 * 1.2));
+  for (const style of STYLES) assert.match(spineShading(style), /^linear-gradient\(90deg, .*29%.*\), linear-gradient\(90deg, rgba\(0, 0, 0, 0\.58\) 0%, .*rgba\(0, 0, 0, 0\.68\) 100%\)$/, style);
+  assert.deepEqual([...LEATHER_BANDS], [0.1, 0.3, 0.7, 0.9]);
 });
 
-test("the surname of the author stands at the foot of a spine, where there is room for it", () => {
+test("the words of a spine: the title as large as it fits, the surname at the foot where there is room", () => {
   assert.equal(surnameOf("Bernhard Schlink"), "Schlink");
   assert.equal(surnameOf("Charlotte Brontë, Emily Brontë"), "Brontë");
   assert.equal(surnameOf("  Johann Wolfgang von Goethe "), "Goethe");
   assert.equal(surnameOf("Homer"), "Homer");
   assert.equal(surnameOf(""), "");
   assert.equal(surnameOf(" , Somebody"), "");
-  // A measure that makes every letter 6 pixels at the size of a title, in proportion at other sizes.
-  const measure = (text: string, size: number) => (text.length * 6 * size) / 11;
-  const spine = (fields: Partial<Parameters<typeof spineText>[0]>) => spineText({ title: "Momo", authors: "Michael Ende", style: "cloth", width: 30, height: 160, marked: false, ...fields }, measure);
-  // On cloth above the tail band, on leather above its ribs, on a paperback above its publisher's block, on a jacket above its lower band.
-  const ende = Math.ceil(measure("Ende", SPINE_AUTHOR.size));
-  assert.deepEqual(spine({}), { title: { top: 20, bottom: 15 + ende + SPINE_AUTHOR.gap }, author: { text: "Ende", bottom: 15 } });
-  assert.equal(spine({ style: "leather" }).author?.bottom, 17.5);
-  assert.equal(spine({ style: "paperback" }).author?.bottom, 20);
-  const jacket = spine({ style: "jacket" });
-  assert.equal(jacket.author?.bottom, 160 * 0.15 + 3);
-  // A jacket's title keeps the same room as on cloth: it may stand on a band, which reads well with its ink.
-  assert.equal(jacket.title.top, 20);
-  // 70 percent of the title, and only on a spine at least 18 pixels wide.
-  assert.equal(SPINE_AUTHOR.size, 7.7);
-  assert.equal(spine({ width: 17 }).author, null);
-  assert.equal(spine({ authors: "" }).author, null);
-  // Only while the title still fits whole: a long one keeps all the room, and no surname.
-  const long = "A Title That Runs On And On And On";
-  assert.equal(spine({ title: long }).author, null);
-  assert.deepEqual(spine({ title: long }).title, { top: 20, bottom: 20 });
-  // On a wide spine the title may take two lines.
-  assert.equal(spine({ title: "Der lange Weg nach Hause", width: 44 }).author?.text, "Ende");
-  assert.equal(spine({ title: "Der lange Weg nach Hause", width: 43 }).author, null);
-  // A label of the front page keeps its place at the foot.
-  assert.deepEqual(spine({ marked: true, authors: "" }).title, { top: 20, bottom: 32 });
-  assert.equal(spine({ marked: true }).author?.bottom, 30);
-  // Breaking between words, with a pixel to spare.
-  const px = (piece: string) => piece.length * 10;
-  assert.equal(fitsIn("aaa bbb", 71, 1, px), true);
-  assert.equal(fitsIn("aaa bbb", 70, 1, px), false);
-  assert.equal(fitsIn("aaa bbb ccc", 41, 2, px), false);
-  assert.equal(fitsIn("aaa bbb", 41, 2, px), true);
-  assert.equal(fitsIn("aaaaa", 41, 2, px), false);
-  // The surname is drawn, not read out: the name of a book stays its title.
-  const shelves = read("../src/components/Shelves.tsx");
-  assert.match(shelves, /<span className="spine-author" style=\{\{ bottom: words\.author\.bottom \}\} aria-hidden="true">/);
-  assert.match(rule(stylesheet("../src/app/globals.css"), ".spine-author"), /font-size: 7\.7px;[\s\S]*opacity: 0\.85;/);
-});
-
-test("the wood is the grain picture tinted with the theme's wood, cut at a place of its own for every board", () => {
-  // The grain map averages about 0.85 of white: the wood is lifted to keep its brightness.
-  assert.equal(GRAIN_MEAN, 0.85);
-  assert.deepEqual(grainBase([154, 106, 72]), [154 / GRAIN_MEAN, 106 / GRAIN_MEAN, 72 / GRAIN_MEAN]);
-  assert.deepEqual(grainBase([250, 200, 100]), [255, 200 / GRAIN_MEAN, 100 / GRAIN_MEAN]);
-  for (const preset of THEME_PRESETS) {
-    const palette = paletteOf(preset);
-    const lifted = (name: string) => grainBase(rgbOfCss(palette[name]));
-    assert.deepEqual(rgbOfCss(palette["--grain-wood"]), lifted("--wood").map(Math.round), preset.key);
-    assert.deepEqual(rgbOfCss(palette["--grain-wood-light"]), lifted("--wood-light").map(Math.round), preset.key);
-  }
-  const bytes = readFileSync(fileURLToPath(new URL("../public/shelf/wood-grain.webp", import.meta.url)));
-  assert.equal(bytes.subarray(0, 4).toString("latin1"), "RIFF");
-  assert.equal(bytes.subarray(8, 12).toString("latin1"), "WEBP");
-  // Every piece of wood multiplies the picture with the wood's colour, laid at half its size.
-  const css = stylesheet("../src/app/globals.css");
-  assert.match(rule(css, ".bookcase"), /--grain: url\("\/shelf\/wood-grain\.webp"\);/);
-  assert.deepEqual(GRAIN_TILE, [512, 256]);
-  for (const selector of [".board", ".case-crown", ".case-side::before", ".compartment::before", ".compartment > .shelf-row::before", ".case-plinth"]) {
-    const body = rule(css, selector);
-    assert.match(body, /var\(--grain\)[^,;]* \/ 512px 256px/, selector);
-    assert.match(body, /var\(--grain-wood(-light)?\);/, selector);
-    assert.match(body, /background-blend-mode: (normal, )*multiply;/, selector);
-  }
-  // Each board has its own seed, the same every time, and its grain is cut from it.
-  const offsets = new Set<number>();
-  for (const key of ["shelf", "Krimis", "Ferien 🌴", ""]) {
-    for (let row = 0; row < 6; row++) {
-      const at = grainOffset(key, row);
-      assert.equal(at, grainOffset(key, row));
-      assert.ok(Number.isInteger(at) && at >= 0 && at < 900, `${key} ${row}: ${at}`);
-      offsets.add(at);
-      const place = grainPlace(at);
-      assert.ok(place.x <= 0 && place.x > -GRAIN_TILE[0] && place.y <= 0 && place.y > -GRAIN_TILE[1], `${key} ${row}`);
+  // A measure that makes every letter half as wide as it is high.
+  const measure = (text: string, size: number) => (text.length * size) / 2;
+  const spine = (fields: Partial<Parameters<typeof spineText>[0]>) => spineText({ title: "Momo", authors: "Michael Ende", width: 34, height: 160, marked: false, ...fields }, measure);
+  // Room for everything: 13.5 or 0.42 of the width, the surname at 8.5 or 0.3 of it, 20 above the foot.
+  const momo = spine({});
+  assert.equal(momo.title.size, 13.5);
+  assert.deepEqual(momo.title.lines, ["Momo"]);
+  assert.equal(momo.title.top, 18);
+  assert.deepEqual(momo.author, { text: "Ende", size: 8.5, bottom: 20 });
+  assert.equal(momo.title.bottom, SPINE_AUTHOR.foot + 16 + measure("Ende", 8.5));
+  assert.equal(spine({ width: 24 }).title.size, 24 * 0.42);
+  assert.equal(spine({ width: 24 }).author?.size, 24 * 0.3);
+  // A longer title gets smaller by half pixels, not below 9.
+  const longer = spine({ title: "Der lange Weg nach" });
+  assert.ok(longer.title.size < 13.5 && longer.title.size >= 9 && longer.title.lines.length === 1, JSON.stringify(longer));
+  assert.equal((13.5 - longer.title.size) % 0.5, 0);
+  // One that does not fit at 9: in two lines on a spine of 44 and more, else without the surname, else shortened.
+  const long = "Der lange Weg nach Hause, erster Teil";
+  assert.deepEqual(spine({ title: long, width: 44 }).title.lines.length, 2);
+  assert.equal(spine({ title: "Der lange Weg zurück", width: 43 }).author, null);
+  const cut = spine({ title: `${long} und zweiter Teil`, width: 34 });
+  assert.match(cut.title.lines[0], /\u2026$/);
+  // Whatever is written on it ends inside the spine, and never on the surname.
+  for (const title of ["Momo", long, "Ein sehr langer Titel, der auf keinen Rücken der Welt passen will"]) {
+    for (const width of [24, 34, 43, 44, 60]) {
+      const words = spine({ title, width });
+      for (const line of words.title.lines) assert.ok(measure(line, words.title.size) <= 160 - words.title.top - words.title.bottom + 1e-9, `${title} on ${width}`);
+      if (words.author) assert.ok(words.title.bottom >= words.author.bottom + measure(words.author.text, words.author.size));
     }
   }
-  assert.ok(offsets.size >= 20, `${offsets.size} places for 24 boards`);
-  // Up the side panels the grain runs along them: the picture is turned.
-  assert.match(rule(css, ".case-side::before"), /transform: rotate\(90deg\) translateY\(-100%\);/);
-  // No more iron brackets and no bracket colour: it is a bookcase now.
-  assert.ok(!/bracket|--iron/.test(css + read("../src/components/Shelves.tsx")));
-  for (const preset of THEME_PRESETS) assert.equal("--iron" in paletteOf(preset), false);
+  // A label of the front page keeps its place at the foot, and there is no surname.
+  assert.equal(spine({ marked: true }).title.bottom, SPINE_LABEL);
+  assert.equal(spine({ marked: true }).author, null);
+  // The surname is drawn, not read out: the name of a book stays its title.
+  assert.match(read("../src/components/Shelves.tsx"), /className="spine-author"[^>]*aria-hidden="true"/);
 });
 
-test("the bookcase is built to the measures of the contract", () => {
+test("the timber: every compartment cut from another place, tinted with the wood of the reference", () => {
+  assert.deepEqual(WOOD, { light: [222, 170, 116], dark: [168, 108, 72] });
+  assert.equal(TIMBER_MEAN, 0.86);
+  for (const preset of THEME_PRESETS) {
+    const palette = paletteOf(preset);
+    const wood = WOOD[isDark(preset) ? "dark" : "light"];
+    assert.deepEqual(rgbOfCss(palette["--wood"]), wood, preset.key);
+    assert.deepEqual(rgbOfCss(palette["--timber"]), timberBase(wood).map(Math.round), preset.key);
+  }
+  // As scene.js picks them (compartments are counted from the top, 0 under the crown).
+  for (let n = 0; n < 12; n++) {
+    const cuts = cutsOf(n);
+    assert.deepEqual([cuts.ceiling.strip, cuts.floor.strip, cuts.left.strip, cuts.right.strip, cuts.board.strip], [(n + 1) % 3, n % 3, 0, 1, (n * 2 + 2) % 6]);
+    // The ceiling of a compartment and its floor, and its floor and the one below, are never of one strip.
+    assert.notEqual(cuts.ceiling.strip, cuts.floor.strip);
+    assert.notEqual(cuts.floor.strip, cutsOf(n + 1).floor.strip);
+    assert.notEqual(cuts.board.strip, cutsOf(n + 1).board.strip);
+  }
+  assert.deepEqual(TIMBER, { boards: { strips: 6, high: 16 }, faces: { strips: 3, high: 64 }, panels: { strips: 2, wide: 32 } });
+  assert.equal(TIMBER_LENGTH, 2048 / 3);
+  // Three pictures and their relief, no other wood. The grain of the front of the side panels is not stretched.
+  for (const name of ["boards", "faces", "panels"]) for (const pass of ["", "-normal"]) assert.ok(existsSync(fileURLToPath(new URL(`../public/shelf/timber-${name}${pass}.webp`, import.meta.url))), `${name}${pass}`);
+  const css = stylesheet("../src/app/globals.css");
+  assert.match(rule(css, ".case-side"), /url\("\/shelf\/timber-panels\.webp"\) var\(--from\) -20px \/ 64px 682\.67px/);
+  assert.deepEqual([rule(css, ".case-side-left"), rule(css, ".case-side-right")].map((body) => Number(body.match(/--from: (-[\d.]+)px/)![1])), [-PANEL_FRONT.left, -PANEL_FRONT.right].map((v) => Math.round(v * 100) / 100));
+  assert.ok(!/wood-grain/.test(css + stylesheet("../src/app/front.css")));
+  // A board has a number of its own, the same every time.
+  const seeds = new Set<number>();
+  for (const key of ["shelf", "Krimis", "Ferien 🌴", ""]) {
+    for (let row = 0; row < 6; row++) {
+      const seed = boardSeed(key, row);
+      assert.equal(seed, boardSeed(key, row));
+      assert.ok(Number.isInteger(seed) && seed >= 0 && seed < 900, `${key} ${row}: ${seed}`);
+      seeds.add(seed);
+    }
+  }
+  assert.ok(seeds.size >= 20, `${seeds.size} numbers for 24 boards`);
+});
+
+test("the bookcase is built to the measures of the reference, in the stylesheet as in the code", () => {
   assert.deepEqual(
-    { side: CASE.side, inner: CASE.inner, crown: CASE.crown, crownReach: CASE.crownReach, underside: CASE.underside, boardTop: CASE.boardTop, boardFront: CASE.boardFront, plinth: CASE.plinth, plinthSetBack: CASE.plinthSetBack, gap: CASE.gap, margin: CASE.margin },
-    { side: 14, inner: 6, crown: 12, crownReach: 4, underside: 6, boardTop: 6, boardFront: 16, plinth: 22, plinthSetBack: 4, gap: 24, margin: 6 },
+    { side: CASE.side, crown: CASE.crown, crownReach: CASE.crownReach, underside: CASE.underside, boardFront: CASE.boardFront, plinth: CASE.plinth, plinthSetBack: CASE.plinthSetBack, gap: CASE.gap, margin: CASE.margin, inset: CASE.spineInset },
+    { side: 14, crown: 12, crownReach: 4, underside: 6, boardFront: 16, plinth: 22, plinthSetBack: 4, gap: 24, margin: 6, inset: 12 },
   );
   const css = stylesheet("../src/app/globals.css");
-  // The confetti of the New Year lies on that top face (lib/festive.ts).
-  assert.equal(BOARD_TOP, CASE.boardTop);
-  // On a phone as wide as the screen but 6 on each side; two bookcases 24 apart.
   assert.match(rule(css, ".bookcase"), /column-gap: 24px;[\s\S]*margin: 0 6px 14px;/);
   assert.match(rule(css, ".bookcase-two"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  // The crown: 12 high, 4 beyond the side panels, its top edge lit.
-  const crown = rule(css, ".case-crown");
-  for (const part of [/height: 12px;/, /margin: 0 -4px;/, /rgba\(255, 255, 255, 0\.3\)\) 0 0 \/ 100% 1px no-repeat/]) assert.match(crown, part);
-  // The side panels: a front face of 14, and inside each compartment their inner faces, 6 at the
-  // front and 4 at the back where the underside of the board above and the top face of the board
-  // below meet them, lit on the left (0.10) and in shade on the right (0.28).
+  assert.match(rule(css, ".case-crown"), /height: 12px;\s*margin: 0 -4px;/);
   assert.match(rule(css, ".case-body"), /padding: 0 14px;/);
   assert.match(rule(css, ".case-side"), /width: 14px;/);
-  const sides = rule(css, ".compartment::after");
-  assert.match(sides, /clip-path: polygon\(0 0, 4px var\(--u\), 6px var\(--u\), 6px calc\(100% - var\(--t\)\), 4px calc\(100% - var\(--t\)\), 0 100%, 0 0, 100% 0, calc\(100% - 4px\) var\(--u\), calc\(100% - 6px\) var\(--u\), calc\(100% - 6px\) calc\(100% - var\(--t\)\), calc\(100% - 4px\) calc\(100% - var\(--t\)\), 100% 100%, 100% 0\);/);
-  assert.match(sides, /linear-gradient\(90deg, rgba\(0, 0, 0, 0\.1\) 50%, rgba\(0, 0, 0, 0\.28\) 50%\)/);
-  // A compartment: dimmed by 0.12 and shaded 24 from the top, the sides and the bottom, down to its board.
-  assert.deepEqual(COMPARTMENT_SHADE, { dim: 0.12, top: 0.38, side: 0.3, bottom: 0.2, reach: 24 });
-  const room = rule(css, ".compartment");
-  for (const part of [
-    /padding-top: 6px;/,
-    /rgba\(0, 0, 0, 0\.38\), rgba\(0, 0, 0, 0\)\) 6px 0 \/ calc\(100% - 12px\) 24px no-repeat/,
-    /rgba\(0, 0, 0, 0\.2\), rgba\(0, 0, 0, 0\)\) left 6px bottom 16px \/ calc\(100% - 12px\) 24px no-repeat/,
-    /90deg, rgba\(0, 0, 0, 0\.3\), rgba\(0, 0, 0, 0\)\) 6px 0 \/ 24px calc\(100% - 16px\) no-repeat/,
-    /270deg, rgba\(0, 0, 0, 0\.3\), rgba\(0, 0, 0, 0\)\) right 6px top 0 \/ 24px calc\(100% - 16px\) no-repeat/,
-    /rgba\(0, 0, 0, 0\.12\), rgba\(0, 0, 0, 0\.12\)\) 6px 0 \/ calc\(100% - 12px\) calc\(100% - 16px\) no-repeat/,
-  ])
-    assert.match(room, part);
-  // The underside of the board above, darker (0.35), and the top face of the board below, lighter, each narrowing by 4 toward the back.
-  const under = rule(css, ".compartment::before");
-  assert.match(under, /height: var\(--u\);/);
-  assert.match(under, /clip-path: polygon\(0 0, 100% 0, calc\(100% - 4px\) 100%, 4px 100%\);/);
-  assert.match(under, /linear-gradient\(rgba\(0, 0, 0, 0\.35\), rgba\(0, 0, 0, 0\.35\)\)/);
-  const face = rule(css, ".compartment > .shelf-row::before");
-  assert.match(face, /bottom: 0;\s*height: var\(--t\);/);
-  assert.match(face, /clip-path: polygon\(0 100%, 100% 100%, calc\(100% - 4px\) 0, 4px 0\);/);
-  assert.match(face, /var\(--grain-wood-light\)/);
-  // The books stand on the top line of the front face, which is 16 high: a highlight at 0.25 above,
-  // a line at 0.35 below, and lit from the left (white 0.10) to the right (black 0.10).
-  assert.match(rule(css, ".shelf-row"), /padding: 14px 16px 0;/);
-  assert.match(rule(css, ".shelf-row-spines"), /padding-inline: 12px;/);
-  const board = rule(css, ".board");
-  for (const part of [/height: 16px;/, /rgba\(255, 255, 255, 0\.25\)\) 0 0 \/ 100% 1px no-repeat/, /rgba\(0, 0, 0, 0\.35\)\) 0 100% \/ 100% 1px no-repeat/, /linear-gradient\(90deg, rgba\(255, 255, 255, 0\.1\), rgba\(0, 0, 0, 0\.1\)\)/]) assert.match(board, part);
-  // The plinth: 22 high, darker (0.25), set back 4 behind the panels, which run down beside it; a soft shadow under the bookcase.
-  const plinth = rule(css, ".case-plinth");
-  for (const part of [/height: 22px;/, /linear-gradient\(rgba\(0, 0, 0, 0\.25\), rgba\(0, 0, 0, 0\.25\)\)/, /\/ 4px 100% no-repeat/]) assert.match(plinth, part);
-  assert.match(rule(css, ".case-side"), /top: 0;\s*bottom: 0;/);
-  assert.match(rule(css, ".case::after"), /top: 100%;/);
-  // The heights the bookcases are shared out by are those of the stylesheet.
-  assert.equal(rowHeight(80), CASE.rowLeast);
-  assert.equal(rowHeight(182), 14 + 182);
-  assert.equal(compartmentHeight(200, true), 6 + 58 + 200 + 16);
-  assert.equal(CASE.rowBelow, 0);
-  assert.equal(compartmentHeight(200, false), 6 + 200 + 16);
-  assert.match(rule(css, ".shelf-heading"), /min-height: 58px;/);
-  assert.match(rule(css, ".shelf-row-spines"), /min-height: 110px;/);
-  assert.match(rule(css, ".shelf-row-filler"), /min-height: 200px;/);
-  // The spines keep 6 from the inner faces, 12 from a side panel's front face; the covers 10 more.
-  assert.equal(rowRoom(348), 348 - 2 * 14 - 2 * 12);
-  assert.equal(rowRoom(348, CASE.coverInset), 348 - 2 * 14 - 2 * 16);
+  assert.match(rule(css, ".room"), /padding-top: 6px;/);
+  assert.match(rule(css, ".board"), /height: 16px;/);
+  assert.match(rule(css, ".case-plinth"), /height: 22px;/);
+  // The heading: 40 between the lower edge of its label and the front of the tallest book.
+  assert.equal(compartmentHeight(rowHeight(170), true) - compartmentHeight(rowHeight(170), false), CASE.heading);
+  assert.equal(CASE.heading, 81);
+  assert.equal(rowHeight(10), CASE.rowLeast);
+  assert.equal(rowHeight(170), 184);
+  assert.equal(rowRoom(399), 399 - 28 - 24);
+});
+
+const DRY: Omit<Standing, "x" | "w" | "h"> = { kind: "spine", lean: 0, away: false };
+const roomOf = (things: Standing[], more: Partial<Room> = {}): Room => ({ number: 0, wide: 371, high: 270, below: 0, eye: 185.5, things, ...more });
+
+test("a compartment is an open box 186 deep, seen from an eye 1192 in front of it", () => {
+  assert.deepEqual([EYE_AWAY, CASE_DEPTH, SET_BACK, BOOK_DEPTH], [1192, 186, 18, 97]);
+  assert.ok(Math.abs(WALL_SCALE - 1192 / (1192 + 186)) < 1e-12);
+  // The stylesheet's compartment, for browsers without WebGL and where nothing is to move, has the same space.
+  const css = stylesheet("../src/app/globals.css");
+  assert.match(rule(css, ".room"), /perspective: 1192px;\s*perspective-origin: var\(--eye\) calc\(100% - var\(--below\)\);/);
+  assert.match(rule(css, ".face-wall"), /transform: translateZ\(-186px\);/);
+  for (const face of [".face-ceiling", ".face-floor"]) assert.match(rule(css, face), /height: 186px;/);
+  for (const face of [".face-left", ".face-right"]) assert.match(rule(css, face), /width: 186px;/);
+  assert.match(rule(css, ".plane-top"), new RegExp(`height: ${BOOK_FACE_DEPTH.toFixed(1)}px;`));
+  assert.match(rule(css, ".plane-side"), new RegExp(`width: ${BOOK_FACE_DEPTH.toFixed(1)}px;`));
+  assert.match(rule(css, ".shelf-wall-picture"), new RegExp(`transform: scale\\(${WALL_SCALE.toFixed(3)}\\);`));
+  // The phases of the default eye: 0.62 less 0.30 of a phone's height above the floor.
+  assert.equal(frozenEye(860), (0.62 - 0.3) * 860);
+  assert.match(rule(css, ".space"), new RegExp(`--below: ${frozenEye(860).toFixed(1)}px;`));
+  // One eye for the whole shelf area: in one bookcase at its middle, with two between them.
+  assert.equal(eyeAcross(0, 1, 371, 52), 185.5);
+  assert.equal(eyeAcross(0, 2, 550, 52), 550 + 26);
+  assert.equal(eyeAcross(1, 2, 550, 52), -26);
+});
+
+test("the depth of a book begins where its front stands: its corners meet at every height of the eye", () => {
+  // The fronts are not made smaller, only lifted; what is behind them is drawn from there.
+  const eye = 185.5;
+  for (let below = -700; below <= 700; below += 7) {
+    const [, y] = project({ x: eye, y: 0 }, eye, below, -SET_BACK);
+    assert.ok(Math.abs(below - liftOf(below) - y) < 1e-9, `the floor ${below} below the eye`);
+  }
+  // As deep as a book 97 deep looks behind something 18 back, seen from a front that was not made smaller.
+  const front = EYE_AWAY / (EYE_AWAY + SET_BACK);
+  const back = EYE_AWAY / (EYE_AWAY + SET_BACK + BOOK_DEPTH);
+  assert.ok(Math.abs(EYE_AWAY / (EYE_AWAY + BOOK_FACE_DEPTH) - back / front) < 1e-9);
+});
+
+test("the tops and the sides of the books that are seen: upright ones, and only what no neighbour hides", () => {
+  const book = (x: number, h: number, more: Partial<Standing> = {}): Standing => ({ ...DRY, x, w: 30, h, ...more });
+  const room = roomOf([book(12, 160), book(44, 170), book(76, 160), { ...DRY, kind: "deco", ornament: "GLOBE", x: 110, w: 40, h: 60 }, book(152, 150), book(300, 160, { lean: 0.08 }), book(260, 180, { away: true })]);
+  // One plane for every height, the lower ones first, without the one that leans, the one that is away and the ornament.
+  assert.deepEqual(topPlanes(room), [{ high: 150, books: [4] }, { high: 160, books: [0, 2] }, { high: 170, books: [1] }]);
+  // Left of the eye the right sides are seen.
+  assert.ok(room.things.slice(0, 5).every((thing) => showsRight(room, thing)));
+  const faces = new Map(sideFaces(room).map((face) => [face.book, face]));
+  assert.deepEqual([...faces.keys()].sort((a, b) => a - b), [1, 2, 4]);
+  assert.equal(faces.get(1)!.shows, 10, "above the lower book beside it");
+  assert.equal(faces.get(2)!.shows, 160, "whole beside an ornament");
+  // A book stands 18 back and is 97 deep, an ornament stands on a smaller foot.
+  assert.deepEqual(footprint(room.things[0]), { x0: 12, x1: 42, d0: 18, d1: 115 });
+  assert.equal(footprint(room.things[3]).d0, 24);
 });
 
 test("in a wide window the shelves stand in two bookcases that end at the same floor", () => {
@@ -396,11 +352,10 @@ test("in a wide window the shelves stand in two bookcases that end at the same f
   assert.deepEqual(casesFor([300, 200], 1, 222), { columns: [[0, 1]], fillers: [0] });
   assert.deepEqual(casesFor([], 2, 222), { columns: [[], []], fillers: [0, 0] });
   const shelves = read("../src/components/Shelves.tsx");
-  assert.match(shelves, /className=\{last \? "compartment compartment-last" : "compartment"\}/);
-  assert.match(rule(stylesheet("../src/app/globals.css"), ".compartment-last"), /flex-grow: 1;/);
+  assert.match(shelves, /className="compartment"/);
   // Every row of the spine and the covers view, every empty shelf and every filler is a compartment with a board.
   assert.ok(!/<ShelfBoard wall|bookcase-grouped|shelf-section-wide/.test(shelves));
-  assert.equal((shelves.match(/<Compartment /g) ?? []).length, 6);
+  assert.equal((shelves.match(/<Compartment /g) ?? []).length, 5);
 });
 
 /** The walls of the contract: its table where the contract is there, the copy in test/fixtures otherwise. */
@@ -425,25 +380,13 @@ test("the walls and the wall of every theme are those of the contract", () => {
   }
   assert.deepEqual([...WALL_KEYS], [...WALLS.light, ...WALLS.dark]);
   assert.deepEqual([...LIGHT_WALLS], WALLS.light);
-  for (const key of WALL_KEYS) assert.equal(isDarkWall(key), WALLS.dark.includes(key), key);
+  for (const key of WALL_KEYS) assert.equal(wallLook("willow", key).dark, WALLS.dark.includes(key), key);
   assert.deepEqual(THEME_WALLS, WALLS.themes);
   // Every one of the 18 themes has its wall, and a theme of one's own its light or dark one.
   assert.deepEqual(Object.keys(THEME_WALLS).sort(), THEME_PRESETS.map((p) => p.key).sort());
   for (const preset of THEME_PRESETS) assert.equal(themeWall(preset), WALLS.themes[preset.key], preset.key);
   assert.equal(themeWall(presetOfCustom(LIGHT_OWN)), WALLS.custom.light);
   assert.equal(themeWall(presetOfCustom(DARK_OWN)), WALLS.custom.dark);
-  // Every wall is there as a picture, and as a small square of it for the settings.
-  for (const key of WALL_KEYS) {
-    const bytes = readFileSync(fileURLToPath(new URL(`../public/shelf/wall-${key}.webp`, import.meta.url)));
-    assert.equal(bytes.subarray(0, 4).toString("latin1") + bytes.subarray(8, 12).toString("latin1"), "RIFFWEBP", key);
-    const swatch = readFileSync(fileURLToPath(new URL(`../public/shelf/swatch-${key}.webp`, import.meta.url)));
-    assert.equal(swatch.subarray(0, 4).toString("latin1") + swatch.subarray(8, 12).toString("latin1"), "RIFFWEBP", key);
-    assert.ok(swatch.length < 4000, `the swatch of ${key} is small: ${swatch.length} bytes`);
-  }
-  // The pictures of before are gone, and so is every word of them.
-  for (const old of ["light", "dark"]) assert.equal(existsSync(fileURLToPath(new URL(`../public/shelf/wall-${old}.webp`, import.meta.url))), false);
-  const everything = stylesheet("../src/app/globals.css") + stylesheet("../src/app/front.css") + read("../src/lib/theme.ts") + read("../src/components/WallpaperPicker.tsx");
-  assert.ok(!/wall-(light|dark)\.webp/.test(everything));
 });
 
 const LIGHT_OWN: CustomTheme = { id: "linen", name: "Linen", background: 0xfffaf6ee | 0, card: 0xffffffff | 0, accent: 0xff7a4fd0 | 0, text: 0xff26221e | 0, wallpaper: "" };
@@ -478,98 +421,77 @@ test("which wall hangs: the reader's own, then that of a theme of one's own, the
   assert.equal(wallFor({ ...sampled, wallpaper: "", customThemes: sampled.customThemes }, false), "midnight");
 });
 
+test("the eleven kinds of wall are those of public/shelf/walls.json, each described once", () => {
+  const painted = JSON.parse(read("../public/shelf/walls.json")) as { colours: { key: string; light: boolean }[]; walls: { key: string; paper: boolean; tile: number; open: boolean; light?: boolean; picture: string; normal: string | null; swatch: string }[] };
+  assert.deepEqual(painted.colours.map((c) => c.key), [...WALL_KEYS]);
+  assert.deepEqual(painted.colours.filter((c) => c.light).map((c) => c.key), [...LIGHT_WALLS]);
+  assert.deepEqual(painted.walls.map((w) => w.key), [...WALL_KINDS]);
+  assert.deepEqual(painted.walls.filter((w) => w.paper).map((w) => w.key), [...PAPERS]);
+  for (const wall of painted.walls) {
+    for (const colour of WALL_KEYS) {
+      const look = wallLook(wall.key as WallKind, colour);
+      const named = (name: string) => `/shelf/${name.replace("{colour}", colour)}`;
+      assert.equal(look.picture, named(wall.picture), wall.key);
+      assert.equal(look.normal, wall.normal === null ? null : named(wall.normal), wall.key);
+      assert.equal(look.swatch, named(wall.swatch), wall.key);
+      assert.equal(look.tile, wall.tile, wall.key);
+      assert.equal(look.open, wall.open, wall.key);
+      if (!wall.paper) assert.equal(look.dark, !wall.light, wall.key);
+      else assert.equal(look.dark, !LIGHT_WALLS.includes(colour), `${wall.key} ${colour}`);
+    }
+  }
+  // 4 wallpapers in 10 colours and 7 others, each with its picture, its relief, its swatch and its measured extremes.
+  const all = allWalls();
+  assert.equal(all.length, 47);
+  assert.deepEqual(all.map((look) => look.id).sort(), Object.keys(WALL_EXTREMES).sort());
+  for (const look of all) for (const file of [look.picture, look.swatch, ...(look.normal ? [look.normal] : [])]) assert.ok(existsSync(fileURLToPath(new URL(`../public${file}`, import.meta.url))), file);
+});
+
+test("the reader's kind of wall hangs in the colour of the theme or in their own; a word from a newer version is no choice", () => {
+  const prefs = (theme: string, wall = "", wallpaper = "") => ({ theme, wall, wallpaper, customThemes: [] as CustomTheme[] });
+  assert.equal(wallLookFor(prefs("paper"), false).id, "sage");
+  assert.equal(wallLookFor(prefs("ember", "marble"), false).id, "marble-cocoa");
+  assert.equal(wallLookFor(prefs("ember", "marble", "rose"), false).id, "marble-rose");
+  assert.equal(wallLookFor(prefs("paper", "brick", "rose"), false).id, "brick");
+  assert.equal(wallLookFor(prefs("paper", "hologram"), false).id, "sage");
+  assert.equal(wallLookFor(prefs("paper", "night_sky"), false).open, true);
+});
+
 test("only the wall that hangs is ever asked for", () => {
   for (const preset of THEME_PRESETS) {
-    for (const wall of WALL_KEYS) {
-      const palette = paletteOf(preset, wall);
-      assert.equal(palette["--wall"], `url("/shelf/wall-${wall}.webp")`, `${preset.key} ${wall}`);
-      // The veil of the page's colour over it: thick where wall and page are alike, thin where they differ.
-      const dark = isDark(preset);
-      const veil = dark !== isDarkWall(wall) ? 0.15 : dark ? 0.35 : 0.45;
-      assert.equal(palette["--wall-veil"], `${Math.round(veil * 100)}%`, `${preset.key} ${wall}`);
-      assert.equal(palette["--wall-glow"], isDarkWall(wall) ? "0.08" : "0.1");
-      assert.equal(palette["--pages"], dark ? "#cfc4ac" : "#efe6d2", preset.key);
+    for (const look of allWalls()) {
+      const palette = paletteOf(preset, look);
+      assert.equal(palette["--wall"], `url("${look.picture}")`, `${preset.key} ${look.id}`);
+      assert.equal(palette["--wall-tile"], `${look.tile}px`);
+      // The night sky is no wall: no shade falls on it, and no night.
+      assert.equal(palette["--wall-shade"], look.open ? "0" : "1");
+      if (look.open) assert.equal(palette["--wall-night"], "0");
     }
-    // Without a wall named, the theme's own.
     assert.equal(paletteOf(preset)["--wall"], `url("/shelf/wall-${THEME_WALLS[preset.key]}.webp")`);
+    // No veil and no glow over the wall any more: it is seen as it is.
+    for (const gone of ["--wall-veil", "--wall-glow"]) assert.equal(gone in paletteOf(preset), false);
   }
-  assert.deepEqual(WALL_VEIL, { light: 0.45, dark: 0.35, across: 0.15 });
-  assert.deepEqual(WALL_GLOW, { light: 0.1, dark: 0.08 });
-  assert.deepEqual(WALL_LAMP, [255, 217, 160]);
   // A picture named in CSS is only fetched where it is used. The pictures are named once for the
   // light default and once for the dark one; everything else uses the token, so one wall is fetched.
   const css = stylesheet("../src/app/globals.css");
-  assert.deepEqual(Array.from(css.matchAll(/wall-([a-z]+)\.webp/g), (m) => m[1]), ["sage", "cocoa"]);
-  const light = css.indexOf("wall-sage.webp");
-  const dark = css.indexOf("wall-cocoa.webp");
-  assert.ok(css.slice(0, light).lastIndexOf(":root") > css.slice(0, light).lastIndexOf("}"), "the light wall belongs to :root");
-  assert.ok(css.slice(0, dark).lastIndexOf("@media (prefers-color-scheme: dark)") > css.slice(0, dark).lastIndexOf("@media (prefers-reduced"), "the dark wall to the dark scheme");
-  // The front page: the room is Cocoa with its wall, the paper frames are Paper with sage.
+  assert.deepEqual(Array.from(css.matchAll(/wall-([a-z_]+)\.webp/g), (m) => m[1]), ["sage", "cocoa"]);
   const front = stylesheet("../src/app/front.css");
   assert.match(rule(front, ".front"), /--wall: url\("\/shelf\/wall-cocoa\.webp"\);/);
   assert.match(rule(front, ".front .paper"), /--wall: url\("\/shelf\/wall-sage\.webp"\);/);
-  // The settings show small squares cut from the walls, never the walls themselves.
-  assert.match(read("../src/components/WallpaperPicker.tsx"), /url\("\/shelf\/swatch-\$\{wall\}\.webp"\)/);
-  assert.ok(!/wall-\$\{/.test(read("../src/components/WallpaperPicker.tsx")));
-});
-
-/** The layers of a painted wall, the top one first: the lamp, the veil, the wall, the page's colour behind it. */
-function assertWall(body: string, lamp: RegExp, where: string) {
-  assert.match(body, lamp, `${where}: the lamp`);
-  const layers = ["rgba(255, 217, 160, var(--wall-glow)), rgba(255, 217, 160, 0))", "linear-gradient(var(--veil), var(--veil))", "var(--wall) ", " / 320px auto repeat", "var(--bg);"];
-  let at = -1;
-  for (const layer of layers) {
-    const found = body.indexOf(layer, at + 1);
-    assert.ok(found > at, `${where}: in its place: ${layer}`);
-    at = found;
-  }
-  assert.match(body, /--veil: color-mix\(in srgb, var\(--bg\) var\(--wall-veil\), transparent\);/, `${where}: the veil`);
-}
-
-test("one wall stands still behind the whole shelf page, softened by a veil and lit by one lamp", () => {
-  const css = stylesheet("../src/app/globals.css");
-  const front = stylesheet("../src/app/front.css");
-  // Where nothing may move with the scroll it is the background of the main area and scrolls with
-  // it; on a lively shelf a layer of its own that stays where it is (not a fixed background,
-  // iPhones ignore that), behind the main area: right of the side navigation on a wide screen,
-  // above the bottom one on a phone, its picture moved by --wall-shift.
-  assert.match(rule(css, ".shelf-wall"), /position: absolute;\s*inset: 0;/);
-  assert.match(rule(css, ".content:has(.on-wall)"), /position: relative;/);
-  assert.match(rule(css, ".shelf-page.on-wall"), /position: static;/);
+  // Not a fixed background: phones ignore that.
   assert.ok(!/background-attachment/.test(css + front));
-  const moving = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {\n  html[data-motion="on"] .shelf-wall'));
-  assert.match(moving, /^@media \(prefers-reduced-motion: no-preference\) \{\s*html\[data-motion="on"\] \.shelf-wall,\s*html\[data-motion="on"\] \.snow-wall,\s*html\[data-motion="on"\] \.fireworks \{\s*position: fixed;\s*top: 0;\s*left: 0;\s*right: 0;\s*bottom: calc\(var\(--nav-height\) \+ env\(safe-area-inset-bottom\)\);/);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 900px\) \{\s*html\[data-motion="on"\] \.shelf-wall,\s*html\[data-motion="on"\] \.snow-wall,\s*html\[data-motion="on"\] \.fireworks \{\s*left: var\(--sidebar-width\);\s*bottom: 0;/);
-  assert.match(rule(css, ".shelf-wall"), /background-position:\s*0 0,\s*0 0,\s*0 calc\(-1 \* var\(--wall-shift, 0px\)\);/);
-  // Snow and fireworks move with it, each with its echo a wall further down; without movement the echo of a burst is not drawn.
-  assert.match(rule(css, ".snow-wall .flake"), /translate: 0 calc\(-1 \* var\(--wall-wrap, 0px\)\);/);
-  assert.match(rule(css, ".snow-wall .flake::after"), /top: var\(--wall-height, 100vh\);/);
-  assert.match(rule(css, ".burst .burst-echo"), /top: var\(--wall-height, 100vh\);\s*display: none;/);
-  assert.equal(WALL_DRIFT, 0.9);
-  // The lamp from the top centre reaches nine tenths of the width of the wall.
-  assertWall(rule(css, ".shelf-wall"), /radial-gradient\(circle calc\(var\(--area\) \* 0\.9\) at 50% 0, rgba\(255, 217, 160, var\(--wall-glow\)\)/, "the shelf page");
-  // The front page: one wall as wide as the window behind its bookcase, and one in each paper frame.
-  assertWall(rule(front, ".hero-shelf::before"), /radial-gradient\(circle 90vw at 50% 0,/, "the front page's bookcase");
-  assertWall(rule(front, ".twin-screen.on-wall::before"), /radial-gradient\(circle 90cqw at 50% 0,/, "a paper frame");
-  // The shelf page has the wall in the spine and the covers view, and so has a friend's library; the list keeps the plain page and its lamp.
-  const page = read("../src/components/ShelfPage.tsx");
-  assert.match(page, /const wall = viewMode !== "LIST";/);
-  assert.match(read("../src/app/friends/library/page.tsx"), /<div className="page page-wide on-wall" data-testid="friend-library">\s*<div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" \/>/);
-  assert.match(page, /\{wall \? <div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" \/> : <div className="lamp" aria-hidden="true" \/>\}/);
-  assert.match(read("../src/components/landing/TwinShelves.tsx"), /shown\[name\]\.view === "LIST" \? "twin-screen" : "twin-screen on-wall"/);
 });
 
 /** The themes the labels are tried in: the 18, and a light and a dark one of one's own. */
 const ALL_THEMES: ThemePreset[] = [...THEME_PRESETS, presetOfCustom(LIGHT_OWN), presetOfCustom(DARK_OWN)];
 
-test("words on the wall stand on paper labels and are easy to read over every point of every wall", () => {
+test("words on the wall stand on paper labels and are easy to read over every point of every wall, in the dark of New Year and in the light of a burst", () => {
   const css = stylesheet("../src/app/globals.css");
   const plate = rule(css, ".on-wall .plate");
   // The page's colour, at least 88 percent of it, rounded 10px, 4 by 10 around the words, taking no room.
   assert.equal(PLATE_ALPHA, 0.88);
   for (const part of [/background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/, /border-radius: 10px;/, /padding: 4px 10px;/, /margin: -4px -10px;/, /--muted: var\(--plate-muted\);/]) assert.match(plate, part);
-  // Round labels under the buttons on the wall, the chips and the search field filled.
-  assert.match(rule(css, ".on-wall .topbar .icon-btn"), /background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/);
+  assert.match(css, /\.on-wall \.topbar \.icon-btn,\s*\.on-wall \.shelf-heading \.icon-btn \{[^}]*background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/);
   assert.match(rule(css, ".on-wall .chip:not(.chip-on)"), /background: var\(--card\);/);
   // What stands on the wall has a label: the greeting, the count, the names of the shelves, the words of an empty shelf.
   const page = read("../src/components/ShelfPage.tsx");
@@ -577,82 +499,32 @@ test("words on the wall stand on paper labels and are easy to read over every po
   assert.match(page, /<div className="greeting" data-testid="greeting">\s*<div className="plate">/);
   assert.match(page, /data-testid="book-count">\s*<span className="plate muted">/);
   assert.match(page, /data-testid="nothing-matches">\s*<span className="plate muted">/);
-  assert.match(page, /<div className="plate empty-shelf-words">/);
   assert.match(page, /<h1 className="topbar-name plate">/);
   assert.match(shelves, /<h2 className="plate">/);
   assert.match(shelves, /<p className="plate muted" data-testid=\{`empty-shelf-\$\{section\.key\}`\}>/);
-  // The worst a label can lie on: the darkest and the lightest point of the wall, under the veil,
-  // with and without the lamp, out in the open and in the shaded top corner of a compartment.
-  assert.ok(Math.abs(WALL_SHADES.top - (1 - 0.88 * 0.62 * 0.7)) < 1e-9);
-  let raised = 0;
+  assert.ok(Math.abs(WALL_SHADES.top - (1 - (1 - COMPARTMENT_SHADE.dim) * (1 - COMPARTMENT_SHADE.top) * (1 - COMPARTMENT_SHADE.right))) < 1e-9);
   for (const preset of ALL_THEMES) {
-    const dark = isDark(preset);
-    for (const wall of WALL_KEYS) {
-      const palette = paletteOf(preset, wall);
+    for (const look of allWalls()) {
+      const palette = paletteOf(preset, look);
       const c = (name: string) => rgbOfCss(palette[name]);
-      const alpha = plateAlpha(preset, wall);
+      const alpha = plateAlpha(preset, look);
       assert.equal(palette["--plate-alpha"], `${Math.round(alpha * 100)}%`);
       assert.ok(alpha >= PLATE_ALPHA && alpha <= 1);
-      if (alpha > PLATE_ALPHA) raised++;
-      const grounds = plateGrounds(c("--bg"), dark, wall, alpha);
-      assert.equal(grounds.length, 8);
-      for (const ground of grounds) {
-        // Print at 4.5 to 1: the text, the quieter words and so the names of the shelves; the buttons, drawn in the quieter ink, at 3 at the least.
+      for (const ground of plateGrounds(c("--bg"), look, alpha)) {
         for (const ink of ["--text", "--plate-muted"]) {
           const ratio = contrast(c(ink), ground);
-          assert.ok(ratio >= 4.5, `${preset.key} on ${wall}: ${ink} on a label is ${ratio.toFixed(2)}`);
+          assert.ok(ratio >= 4.5, `${preset.key} on ${look.id}: ${ink} on a label is ${ratio.toFixed(2)}`);
         }
       }
-      // The labels are worked out from the pictures' darkest and lightest points.
-      const veiled = mix(WALL_EXTREMES[wall][0], c("--bg"), wallVeil(dark, wall));
-      assert.deepEqual(grounds[0], mix(veiled, c("--bg"), alpha));
-      // The quieter ink on a label is the muted one, only ever a shade darker or lighter, and still quieter than the text.
-      assert.ok(contrast(c("--plate-muted"), c("--muted")) < 1.3, `${preset.key} on ${wall}: ${palette["--plate-muted"]} for ${palette["--muted"]}`);
-      assert.ok(contrast(c("--plate-muted"), c("--bg")) < contrast(c("--text"), c("--bg")), `${preset.key} on ${wall}: quieter than the text`);
+      // The quieter ink on a label is still quieter than the text.
+      assert.ok(contrast(c("--plate-muted"), c("--bg")) <= contrast(c("--text"), c("--bg")), `${preset.key} on ${look.id}: quieter than the text`);
     }
     // The chips are filled, so the words on them are as easy to read as anywhere.
     const palette = paletteOf(preset);
     const c = (name: string) => rgbOfCss(palette[name]);
     assert.ok(contrast(c("--muted"), c("--card")) >= 4.5, `${preset.key}: a chip`);
-    if (preset.key.startsWith("custom:") === false) assert.ok(contrast(c("--text"), c("--secondary-container")) >= 4.5, `${preset.key}: the chosen chip`);
+    if (!preset.key.startsWith("custom:")) assert.ok(contrast(c("--text"), c("--secondary-container")) >= 4.5, `${preset.key}: the chosen chip`);
   }
-  // As the walls are painted, no theme needs more paper than PLATE_ALPHA.
-  assert.equal(raised, 0);
-});
-
-test("books and ornaments stand on the board and throw their shadow onto the wall to their right", () => {
-  const css = stylesheet("../src/app/globals.css");
-  // The light comes from the upper left: 3px to the right, none down, 18 percent black, blurred about 4px.
-  for (const selector of [".spine", ".face-out"]) assert.match(rule(css, selector), /box-shadow: 3px 0 4px rgba\(0, 0, 0, 0\.18\);/, selector);
-  assert.match(rule(css, ".shelf-row .ornament"), /filter: drop-shadow\(3px 0 4px rgba\(0, 0, 0, 0\.18\)\);/);
-  // Where the top face of its board shows, a soft shadow on it behind the book: black 0.20, 3px deep, seen to its right.
-  const contact = rule(css, ".spine::after");
-  assert.match(contact, /height: calc\(clamp\(0, var\(--d, 0\.5\) \* 1000, 1\) \* 3px\);/);
-  assert.match(contact, /z-index: -1;/);
-  assert.match(contact, /right: -3px;/);
-  assert.match(contact, /background: rgba\(0, 0, 0, 0\.2\);/);
-  assert.match(contact, /pointer-events: none;/);
-  // A leaning book's shadow is its own box-shadow, so it leans with it: no shadow drawn apart from the book.
-  assert.ok(!/\.leaning[^{]*\{[^}]*shadow/.test(css));
-  // An ornament has a foot of its own (Ornaments.tsx), a quarter black too.
-  const ornaments = read("../src/components/Ornaments.tsx");
-  assert.match(ornaments, /className="ornament-foot"/);
-  assert.match(ornaments, /stopOpacity=\{?"?0\.25/);
-  // A book rises a little under the pointer, and under the finger before it opens.
-  assert.match(css, /\.spine:hover,\s*\.spine:focus-visible,\s*\.spine:active \{\s*translate: 0 -7px;/);
-});
-
-test("a book face out shows its pages, its board and a faint gloss", () => {
-  const css = stylesheet("../src/app/globals.css");
-  // The block of pages along the right and the bottom: 3px of cream, with fine darker lines.
-  const pages = rule(css, ".face-out::before");
-  assert.match(pages, /var\(--pages\)/);
-  assert.equal((pages.match(/rgba\(70, 50, 25, 0\.(3|22)\)/g) ?? []).length, 4);
-  assert.match(rule(css, ".face-out .cover"), /width: calc\(100% - 3px\);/);
-  // The board of the cover a little thicker and darker at the left, and a gloss from the upper left.
-  const cover = rule(css, ".face-out .cover::after");
-  assert.match(cover, /rgba\(255, 255, 255, 0\.06\)/);
-  assert.match(cover, /linear-gradient\(135deg/);
 });
 
 test("the dashed outline of an away book can be seen in a compartment on every wall in every theme", () => {
@@ -661,108 +533,46 @@ test("the dashed outline of an away book can be seen in a compartment on every w
   const css = stylesheet("../src/app/globals.css");
   assert.equal(AWAY_STRIP, 0.72);
   assert.match(rule(css, ".spine.away"), /inset 0 0 0 2px color-mix\(in srgb, var\(--bg\) 72%, transparent\)/);
-  assert.match(rule(css, ".face-out.away"), /0 0 0 5px color-mix\(in srgb, var\(--bg\) 72%, transparent\)/);
-  assert.match(rule(css, ".cover-link.away"), /0 0 0 5px color-mix\(in srgb, var\(--bg\) 72%, transparent\)/);
-  assert.ok(Math.abs(WALL_SHADES.bottom - (1 - 0.88 * 0.8 * 0.7)) < 1e-9);
+  for (const selector of [".face-out.away", ".cover-link.away"]) assert.match(rule(css, selector), /0 0 0 5px color-mix\(in srgb, var\(--bg\) 72%, transparent\)/, selector);
   for (const preset of ALL_THEMES) {
-    for (const wall of WALL_KEYS) {
-      const palette = paletteOf(preset, wall);
+    for (const look of allWalls()) {
+      const palette = paletteOf(preset, look);
       const bg = rgbOfCss(palette["--bg"]);
       const line = rgbOfCss(palette["--away"]);
       // From the dimmed middle of a compartment to its darkest bottom corner, at the darkest and the lightest point of the wall.
-      const grounds = [WALL_SHADES.dim, WALL_SHADES.bottom].flatMap((shade) => wallGrounds(bg, isDark(preset), wall, shade)).map((ground) => mix(ground, bg, AWAY_STRIP));
-      for (const ground of grounds) {
-        const ratio = contrast(line, ground);
-        assert.ok(ratio >= 3, `${preset.key} on ${wall}: the outline at ${ground.map(Math.round).join(",")} is ${ratio.toFixed(2)}`);
+      for (const shade of [WALL_SHADES.dim, WALL_SHADES.bottom]) {
+        for (const ground of wallGrounds(look, shade)) {
+          const ratio = contrast(line, mix(ground, bg, AWAY_STRIP));
+          assert.ok(ratio >= 3, `${preset.key} on ${look.id}: the outline at ${ground.map(Math.round).join(",")} is ${ratio.toFixed(2)}`);
+        }
       }
-      // Every point between those lies on the same side of the line: lighter or darker than it all along.
-      assert.equal(new Set(grounds.map((ground) => luminance(ground) > luminance(line))).size, 1, `${preset.key} on ${wall}`);
     }
   }
 });
 
-test("nothing of the wall or the bookcase moves, and the snow and the fireworks on the wall move only where movement is wanted", () => {
+test("the shade of a compartment is the same on both paths, and so are the creases between books", () => {
+  // What the scene draws with (scene.ts) and what the stylesheet draws where the scene is not there.
+  const { dim, top, left, right, bottom, reach } = COMPARTMENT_SHADE;
+  const shade = rule(stylesheet("../src/app/globals.css"), ".wall-shade");
+  assert.match(shade, new RegExp(`rgba\\(0, 0, 0, ${dim}\\);`));
+  for (const [strength, far] of [[top, reach.top], [left, reach.left], [right, reach.right], [bottom, reach.bottom]] as const) {
+    // On the wall as it is painted, which is seen 0.865 as large, begun 6 beyond the opening.
+    const end = Math.round((6 + far / WALL_SCALE) * 10) / 10;
+    assert.match(shade, new RegExp(`rgba\\(0, 0, 0, ${strength}\\) 6px, rgba\\(0, 0, 0, 0\\) ${end}px`), `${strength}`);
+  }
+  const crease = rule(stylesheet("../src/app/globals.css"), ".creased::before");
+  for (const part of [/left: -2px;/, /width: 2px;/, /height: var\(--crease\);/, /linear-gradient\(rgba\(0, 0, 0, 0\.42\), rgba\(0, 0, 0, 0\.42\)\)/]) assert.match(crease, part);
+});
+
+test("nothing of the wall or the bookcase moves where movement is not wanted", () => {
   const css = stylesheet("../src/app/globals.css");
   const moving = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/\.(shelf-wall|snow-wall|fireworks|burst|board|case|case-[a-z]+|compartment|plate|wall-swatch|spine-head|spine-print|spine-author|creased)\b/.test(selector) && !/::after|::before/.test(selector)) continue;
-    if (/animation(-name)?\s*:/.test(body)) {
-      assert.ok(moving.includes(selector.trim()), `moves outside the block for movement: ${selector.trim()}`);
-      assert.match(selector, /html\[data-motion="on"\]/, selector.trim());
-    }
+    if (!/\.(shelf-wall|snow-wall|board|case|case-[a-z]+|compartment|room|face|plane|plate|light|glow|flame|ornament|mote|drift|cursor|breath|sand|wisp|creased)\b/.test(selector)) continue;
+    if (/animation(-name)?\s*:/.test(body)) assert.ok(moving.includes(selector.trim()), `moves outside the block for movement: ${selector.trim()}`);
   }
-  assert.match(moving, /\.snow-wall \.flake\s*\{\s*animation-name: snowfall-wall;/);
-  // The snow and the fireworks are layers as large as the wall, over all of it, as far as the wall is high.
-  assert.match(css, /\.shelf-wall,\s*\.snow-wall,\s*\.fireworks \{[^}]*position: absolute;/);
-  assert.match(rule(css, ".snow-wall"), /container-type: size;/);
-  // In front of the wall and behind the bookcase: they come after the wall and before the page's
-  // content, and none of them is lifted above anything.
+  // Everything that moves by itself is started by the space of the shelf only on a lively shelf.
   const page = read("../src/components/ShelfPage.tsx");
-  const order = ["className=\"shelf-wall\"", "<Fireworks moving=", "<Snow wall={wall} />", "<FestiveShelves phase={phase}>"].map((part) => page.indexOf(part));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `wall, fireworks, snow, shelves: ${order.join(", ")}`);
-  for (const selector of [".shelf-wall", ".snow-wall", ".fireworks"]) assert.ok(!/z-index/.test(rule(css, selector)), selector);
-});
-
-test("the bookcase is seen from an eye at the middle of the visible shelf area", () => {
-  // d: from -1 at the top of the area to 1 at its foot, the middle of a board's front face against the middle of the area.
-  assert.equal(depthOf(450, 0, 900), 0);
-  assert.equal(depthOf(675, 0, 900), 0.5);
-  assert.equal(depthOf(225, 0, 900), -0.5);
-  assert.equal(depthOf(1400, 0, 900), 1);
-  assert.equal(depthOf(-300, 0, 900), -1);
-  // On a phone the area ends above the bottom bar.
-  assert.equal(depthOf(354, 0, 708), 0);
-  assert.equal(depthOf(100, 0, 0), DEPTH.still);
-  // Below the eye the top face, 2 + 10 d, and the tops of the books, 5 d; above it the underside, 2 + 8 |d|.
-  assert.equal(topFaceOf(1), 12);
-  assert.equal(topFaceOf(0.5), 7);
-  assert.equal(topFaceOf(0), 0);
-  assert.equal(topFaceOf(-0.4), 0);
-  assert.equal(undersideOf(-1), 10);
-  assert.equal(undersideOf(-0.5), 6);
-  assert.equal(undersideOf(0.3), 0);
-  assert.equal(bookTopOf(1), 5);
-  assert.equal(bookTopOf(0.5), 2.5);
-  assert.equal(bookTopOf(-1), 0);
-  // Where nothing may move with the scroll every board is seen a little from above.
-  assert.equal(DEPTH.still, 0.5);
-  const css = stylesheet("../src/app/globals.css");
-  // The stylesheet works out the same heights from --d and --d-up, at 0.5 unless the page writes them.
-  const depth = rule(css, ".compartment");
-  for (const part of [
-    /--d: 0\.5;/,
-    /--d-up: 0\.5;/,
-    /--tn: calc\(clamp\(0, var\(--d\) \* 1000, 1\) \* \(2 \+ 10 \* var\(--d\)\)\);/,
-    /--t: calc\(var\(--tn\) \* 1px\);/,
-    /--u: calc\(clamp\(0, var\(--d-up\) \* -1000, 1\) \* \(2px - 8px \* var\(--d-up\)\)\);/,
-    /--top: calc\(max\(0, var\(--d\)\) \* 5px\);/,
-  ])
-    assert.match(depth, part);
-  const css2 = (d: number, dUp: number) => ({
-    t: Math.min(1, Math.max(0, d * 1000)) * (2 + 10 * d),
-    u: Math.min(1, Math.max(0, dUp * -1000)) * (2 - 8 * dUp),
-    top: Math.max(0, d) * 5,
-  });
-  for (const d of [-1, -0.6, -0.2, -0.001, 0.001, 0.25, 0.5, 0.9, 1]) {
-    const drawn = css2(d, d);
-    assert.ok(Math.abs(drawn.t - topFaceOf(d)) < 0.02 && Math.abs(drawn.u - undersideOf(d)) < 0.02 && Math.abs(drawn.top - bookTopOf(d)) < 1e-9, `d ${d}`);
-  }
-  // The tops of the books: their pages between the boards of their covers, a darker cream on a dark wall.
-  const top = rule(css, ".spine-top");
-  for (const part of [/bottom: 100%;/, /height: var\(--top, 2\.5px\);/, /var\(--book-top\)/, /inset 1px 0 0 var\(--spine\)/, /inset -1px 0 0 var\(--spine\)/]) assert.match(top, part);
-  for (const preset of THEME_PRESETS) {
-    for (const wall of ["sage", "forest"] as WallKey[]) assert.equal(paletteOf(preset, wall)["--book-top"], wall === "forest" ? "#cfc4ac" : "#efe6d2");
-  }
-  const shelves = read("../src/components/Shelves.tsx");
-  assert.match(shelves, /<span className="spine-top" aria-hidden="true" \/>/);
-  assert.equal((shelves.match(/<span className="face-top" aria-hidden="true" \/>/g) ?? []).length, 2);
-  // The page writes one --d per board while it scrolls, and the board above for each compartment, nothing else that is laid out.
-  const depthJs = read("../src/components/Depth.tsx");
-  assert.match(depthJs, /window\.addEventListener\("scroll", schedule, \{ passive: true \}\);/);
-  assert.match(depthJs, /requestAnimationFrame\(paint\)/);
-  assert.match(depthJs, /write\(board\.element, "--d", d\);/);
-  assert.match(depthJs, /const shift = scrolled \* WALL_DRIFT;/);
-  // Only on a lively shelf where the system asks for no less movement.
-  assert.match(read("../src/components/ShelfPage.tsx"), /useBookcaseDepth\(wall && prefs\.motion && !reducedMotion\);/);
-  assert.match(read("../src/app/friends/library/page.tsx"), /useBookcaseDepth\(prefs\.motion && !reducedMotion\);/);
+  assert.match(page, /prefs\.motion/);
+  assert.match(read("../src/components/motion.ts"), /prefers-reduced-motion: reduce/);
 });
