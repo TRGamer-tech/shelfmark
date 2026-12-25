@@ -20,8 +20,9 @@ L = 2048
 CM = 0.145 / 3          # one pixel in centimetres
 
 
-def smooth(rng, h, along, across, w=L):
+def smooth(rng, h, along, across, w=None):
     """Noise that closes along the grain; along and across in pixels."""
+    w = w or L
     pad = h + int(across * 4) + 8
     fx, fy = np.fft.fftfreq(w), np.fft.fftfreq(pad)
     f = np.exp(-2 * np.pi ** 2 * ((fx[None, :] * along) ** 2 + (fy[:, None] * across) ** 2))
