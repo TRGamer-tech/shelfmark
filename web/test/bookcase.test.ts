@@ -198,7 +198,7 @@ test("one wall stands still behind the whole shelf page, softened by a veil and 
   // Behind the main area: right of the side navigation on a wide screen, above the bottom one on a phone.
   assert.match(rule(css, ".shelf-wall"), /bottom: calc\(var\(--nav-height\) \+ env\(safe-area-inset-bottom\)\);/);
   const wide = css.slice(css.indexOf("@media (min-width: 900px) {\n  .shelf-wall"));
-  assert.match(wide, /^@media \(min-width: 900px\) \{\s*\.shelf-wall,\s*\.snow-wall \{\s*--area: calc\(100vw - var\(--sidebar-width\)\);\s*left: var\(--sidebar-width\);\s*bottom: 0;/);
+  assert.match(wide, /^@media \(min-width: 900px\) \{\s*\.shelf-wall,\s*\.snow-wall,\s*\.fireworks \{\s*--area: calc\(100vw - var\(--sidebar-width\)\);\s*left: var\(--sidebar-width\);\s*bottom: 0;/);
   // The lamp from the top centre reaches nine tenths of the width of the wall.
   assertWall(rule(css, ".shelf-wall"), /radial-gradient\(circle calc\(var\(--area\) \* 0\.9\) at 50% 0, rgba\(255, 217, 160, var\(--wall-glow\)\)/, "the shelf page");
   // The front page: one wall as wide as the window behind its shelf, and one in each paper frame.
@@ -341,24 +341,24 @@ test("the dashed outline of an away book can be seen on the painted wall in ever
   }
 });
 
-test("nothing of the wall or the shelves moves, and the snow on the wall falls only where movement is wanted", () => {
+test("nothing of the wall or the shelves moves, and the snow and the fireworks on the wall move only where movement is wanted", () => {
   const css = stylesheet("../src/app/globals.css");
   const moving = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/\.(shelf-wall|snow-wall|board-wall|plate)\b/.test(selector) && !/::after|::before/.test(selector)) continue;
+    if (!/\.(shelf-wall|snow-wall|fireworks|burst|board-wall|plate)\b/.test(selector) && !/::after|::before/.test(selector)) continue;
     if (/animation(-name)?\s*:/.test(body)) {
       assert.ok(moving.includes(selector.trim()), `moves outside the block for movement: ${selector.trim()}`);
       assert.match(selector, /html\[data-motion="on"\]/, selector.trim());
     }
   }
   assert.match(moving, /\.snow-wall \.flake\s*\{\s*animation-name: snowfall-wall;/);
-  // The snow stands still with the wall, over all of it, as far as the wall is high.
-  assert.match(css, /\.shelf-wall,\s*\.snow-wall \{[^}]*position: fixed;/);
+  // The snow and the fireworks stand still with the wall, over all of it, as far as the wall is high.
+  assert.match(css, /\.shelf-wall,\s*\.snow-wall,\s*\.fireworks \{[^}]*position: fixed;/);
   assert.match(rule(css, ".snow-wall"), /container-type: size;/);
-  // In front of the wall and behind the shelves: it comes after the wall and before the page's
-  // content, and neither is lifted above anything.
+  // In front of the wall and behind the shelves: they come after the wall and before the page's
+  // content, and none of them is lifted above anything.
   const page = read("../src/components/ShelfPage.tsx");
-  const order = ["className=\"shelf-wall\"", "<Snow wall={wall} />", "<FestiveShelves lights={festive}>"].map((part) => page.indexOf(part));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `wall, snow, shelves: ${order.join(", ")}`);
-  for (const selector of [".shelf-wall", ".snow-wall"]) assert.ok(!/z-index/.test(rule(css, selector)), selector);
+  const order = ["className=\"shelf-wall\"", "<Fireworks moving=", "<Snow wall={wall} />", "<FestiveShelves phase={phase}>"].map((part) => page.indexOf(part));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `wall, fireworks, snow, shelves: ${order.join(", ")}`);
+  for (const selector of [".shelf-wall", ".snow-wall", ".fireworks"]) assert.ok(!/z-index/.test(rule(css, selector)), selector);
 });

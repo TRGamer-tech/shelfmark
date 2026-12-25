@@ -17,7 +17,9 @@ import { BookCover } from "../BookCover";
 import { I18nProvider } from "../i18n";
 import { RatingBar } from "../Ratings";
 import type { ShelfItem } from "../Shelves";
-import { CoverShelf, FestiveShelves, SpineShelf, useFestiveDay } from "../Shelves";
+import type { FestivePhase } from "@/lib/festive";
+import { CoverShelf, FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
+import { StillFireworks } from "../Fireworks";
 import { Scaled } from "./Scaled";
 
 // The sample library. Titles and authors are real, the stars are those of a reader who
@@ -66,10 +68,8 @@ interface Props {
   labels: Labels;
 }
 
-function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels; wide: boolean }) {
+function Shelf({ settings, labels, wide, phase }: { settings: Settings; labels: Labels; wide: boolean; phase: FestivePhase | null }) {
   const books = useMemo(() => sortBooks(SAMPLE, settings.sort), [settings.sort]);
-  // In the festive season the boards have their lights, as in the library.
-  const festive = useFestiveDay();
   const itemsOf = (status: Book["status"]): ShelfItem[] =>
     books.filter((book) => book.status === status).map((book) => ({ key: book.id, title: book.title, authors: book.authors, cover: null, pageCount: book.pageCount, format: book.format }));
   // One shelf for every list that has books, as in the library. Ornaments stand where the reader put them.
@@ -79,7 +79,7 @@ function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels;
   ];
   if (settings.view === "COVERS") {
     return (
-      <FestiveShelves lights={festive}>
+      <FestiveShelves phase={phase}>
         <CoverShelf sections={sections} grouped={wide} />
       </FestiveShelves>
     );
@@ -107,7 +107,7 @@ function Shelf({ settings, labels, wide }: { settings: Settings; labels: Labels;
   }
   // In a wide window the shelves stand side by side, like the bays of a bookcase.
   return (
-    <FestiveShelves lights={festive}>
+    <FestiveShelves phase={phase}>
       <SpineShelf sections={sections} grouped={wide} lively={false} />
     </FestiveShelves>
   );
@@ -157,6 +157,8 @@ function Controls({ device, settings, texts, labels, onChange }: { device: Devic
 export function TwinShelves({ lang, texts, labels }: Props) {
   const [shown, setShown] = useState<Record<Device, Settings>>({ browser: START, phone: START });
   const [said, setSaid] = useState("");
+  // In the festive season the frames are festive as the shelf above them is, and as still.
+  const phase = useFestivePhase();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -179,7 +181,8 @@ export function TwinShelves({ lang, texts, labels }: Props) {
       <div className="twin-frame paper" data-view={shown[name].view} data-sort={shown[name].sort}>
         <Scaled designWidth={designWidth}>
           <div className={shown[name].view === "LIST" ? "twin-screen" : "twin-screen on-wall"}>
-            <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} />
+            {phase === "newYear" && shown[name].view !== "LIST" ? <StillFireworks /> : null}
+            <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} phase={phase} />
           </div>
         </Scaled>
       </div>

@@ -5734,11 +5734,12 @@ async function main() {
       if (path === "/") await np.getByTestId("greeting").waitFor();
     };
     const greetingOf = async (page) => (await page.locator('[data-testid="greeting"] h2').innerText()).trim();
-    /** What there is of the season on the page: boards with lights, how the bulbs move, and the snow. */
+    /** What there is of the season on the page: boards with lights, how the bulbs move, the snow, the fireworks and the confetti. */
     const season = (page) =>
       page.evaluate(() => {
         const bulbs = Array.from(document.querySelectorAll(".fairy-bulb"));
         const snow = document.querySelector(".snow");
+        const bursts = Array.from(document.querySelectorAll(".burst"));
         const seconds = (text) => parseFloat(text) * (text.endsWith("ms") ? 0.001 : 1);
         return {
           boards: document.querySelectorAll(".board").length,
@@ -5752,8 +5753,16 @@ async function main() {
           walls: document.querySelectorAll(".shelf-wall").length,
           snows: document.querySelectorAll(".snow").length,
           dust: document.querySelectorAll(".dust").length,
-          hidden: Array.from(document.querySelectorAll(".fairy-lights, .snow")).every((e) => e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"),
-          focusable: document.querySelectorAll(".fairy-lights a, .fairy-lights button, .fairy-lights [tabindex], .snow a, .snow button, .snow [tabindex]").length,
+          fireworks: document.querySelectorAll(".fireworks, .fireworks-still").length,
+          bursts: bursts.length,
+          moving: bursts.filter((b) => b.classList.contains("burst-moving")).length,
+          stillBursts: bursts.filter((b) => !b.classList.contains("burst-moving") && b.getAnimations({ subtree: true }).length === 0).length,
+          confetti: document.querySelectorAll(".shelf-row > .confetti").length,
+          pieces: document.querySelectorAll(".confetto").length,
+          hidden: Array.from(document.querySelectorAll(".fairy-lights, .snow, .fireworks, .fireworks-still, .confetti")).every((e) => e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"),
+          focusable: document.querySelectorAll(
+            [".fairy-lights", ".snow", ".fireworks", ".fireworks-still", ".confetti"].flatMap((layer) => [`${layer} a`, `${layer} button`, `${layer} [tabindex]`, `${layer} svg:not([focusable="false"])`]).join(", "),
+          ).length,
           // No bulb on a book: every bulb lies below every book of its shelf.
           onBooks: bulbs.filter((bulb) => {
             const r = bulb.getBoundingClientRect();
@@ -5834,23 +5843,36 @@ async function main() {
         await np.goto(`${WEB}/settings`);
         const festiveSwitch = np.getByTestId("festive");
         equal(await festiveSwitch.isChecked(), true, "the festive switch");
-        assert((await np.locator(".switch-row").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves and a little snow"), "the switch and its hint");
+        assert((await np.locator(".switch-row").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves from the first Sunday of Advent until Christmas, then a little snow"), "the switch and its hint");
 
         // The days with a greeting of their own, and the days around the season.
         await onDay("2025-12-26");
         equal(await greetingOf(np), "Merry Christmas, Noel", "the greeting on 26 December");
-        await onDay("2025-12-27");
-        assert(!/Christmas|Happy/.test(await greetingOf(np)) && (await season(np)).bulbs > 0, "27 December: the lights, and the greeting of every day");
+        now = await season(np);
+        assert(now.boards > 0 && now.lit === now.boards && now.bulbs > 0, `26 December, the last day of the lights: ${JSON.stringify(now)}`);
+        // From 27 December the Christmas things are gone and the snow stays, until 30 December and again from 2 to 6 January.
+        for (const winter of ["2025-12-27", "2025-12-30", "2026-01-02", "2026-01-06"]) {
+          await onDay(winter);
+          assert(!/Christmas|Happy/.test(await greetingOf(np)), `${winter}: the greeting of every day`);
+          now = await season(np);
+          equal(now.bulbs + now.lit, 0, `lights on ${winter}`);
+          equal(now.snow, "block", `snow on ${winter}`);
+          assert(now.falling >= 30, `flakes falling on ${winter}: ${now.falling}`);
+          equal(now.fireworks + now.bursts + now.confetti, 0, `fireworks and confetti on ${winter}`);
+          equal(now.dust, 0, `dust on ${winter}`);
+        }
+        await onDay("2025-12-28");
+        await np.waitForTimeout(1200);
+        await shot(np, "winter-light");
         await onDay("2025-12-31");
         equal(await greetingOf(np), "Happy New Year's Eve, Noel", "the greeting on 31 December");
         await onDay("2026-01-01");
         equal(await greetingOf(np), "Happy New Year, Noel", "the greeting on 1 January");
-        await onDay("2026-01-06");
-        assert(!/Happy|Christmas/.test(await greetingOf(np)) && (await season(np)).bulbs > 0, "6 January: the last day of the lights");
         await onDay("2026-01-07");
         now = await season(np);
         equal(now.bulbs + now.lit, 0, "lights on 7 January");
         equal(now.snow, null, "snow on 7 January");
+        equal(now.fireworks + now.bursts + now.confetti, 0, "fireworks and confetti on 7 January");
         equal(now.dust, 1, "the dust is back on 7 January");
         await onDay("2026-01-07", "/settings");
         await np.getByTestId("motion").waitFor();
@@ -5867,6 +5889,161 @@ async function main() {
       () => np,
     );
 
+    /** The bursts in the air: how many, where, and how the brightness of each changes (from the animations the browser plays). */
+    const inTheAir = (page) =>
+      page.evaluate(() => {
+        const layer = document.querySelector(".fireworks");
+        const wall = layer ? layer.getBoundingClientRect() : null;
+        return Array.from(document.querySelectorAll(".burst-moving")).map((burst) => {
+          const box = burst.getBoundingClientRect();
+          const bloom = burst.querySelector("svg").getAnimations().find((a) => a.animationName === "burst-bloom");
+          const timing = bloom ? bloom.effect.getComputedTiming() : null;
+          const frames = bloom ? bloom.effect.getKeyframes().map((k) => ({ at: k.computedOffset, opacity: Number(k.opacity) })) : [];
+          // How long each change of brightness takes, in seconds.
+          const steps = frames.slice(1).flatMap((k, i) => (k.opacity !== frames[i].opacity ? [((k.at - frames[i].at) * timing.duration) / 1000] : []));
+          return {
+            x: box.left + box.width / 2 - wall.left,
+            y: box.top + box.height / 2 - wall.top,
+            wallWidth: wall.width,
+            wallHeight: wall.height,
+            duration: timing ? timing.duration / 1000 : null,
+            iterations: timing ? timing.iterations : null,
+            steps,
+            time: bloom ? Number(bloom.currentTime) : null,
+            rays: burst.querySelectorAll(".burst-rays line").length,
+            dots: burst.querySelectorAll(".burst-dots circle").length,
+          };
+        });
+      });
+
+    await test(
+      "on New Year's Eve and New Year's Day the festive shelf has fireworks on the wall and confetti on every board, and no lights",
+      async () => {
+        await onDay("2025-12-31");
+        let now = await season(np);
+        equal(now.bulbs + now.lit, 0, "lights on 31 December");
+        equal(now.snow, "block", "snow on 31 December");
+        equal(now.fireworks, 1, "the fireworks on the wall");
+        // Confetti on every board, about fourteen pieces on 360 pixels of it.
+        assert(now.boards > 0 && now.confetti === now.boards, `confetti on every board: ${now.confetti} of ${now.boards}`);
+        const lengths = await np.evaluate(() => Array.from(document.querySelectorAll(".shelf-row > .confetti")).map((c) => [c.offsetWidth, c.querySelectorAll(".confetto").length]));
+        for (const [length, pieces] of lengths) equal(pieces, Math.max(6, Math.round((14 * length) / 360)), `pieces of confetti on a board of ${length} pixels`);
+        equal(now.hidden, true, "fireworks and confetti are hidden from screen readers and from the pointer");
+        equal(now.focusable, 0, "something in the decoration that takes the focus");
+        // The fireworks are on the wall like the snow: as large as the wall, standing still with it, after the
+        // wall and before the snow and the page's content, and nothing lifts them above anything.
+        const layers = await np.evaluate(() => {
+          const wall = document.querySelector(".shelf-wall");
+          const fireworks = document.querySelector(".fireworks");
+          const snow = document.querySelector(".snow-wall");
+          const shelves = document.querySelector(".bookcase");
+          const a = wall.getBoundingClientRect();
+          const b = fireworks.getBoundingClientRect();
+          const after = (first, second) => !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return {
+            same: Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1,
+            fixed: getComputedStyle(fireworks).position === "fixed",
+            order: after(wall, fireworks) && after(fireworks, snow) && after(snow, shelves),
+            lifted: getComputedStyle(fireworks).zIndex !== "auto",
+          };
+        });
+        equal(JSON.stringify(layers), JSON.stringify({ same: true, fixed: true, order: true, lifted: false }), "the fireworks in front of the wall and behind the shelves");
+        // The confetti lies in front of the board and behind the books, which stand on it: wherever a piece
+        // and a book meet, the book is seen, and elsewhere the piece. (The pieces are made hittable for this.)
+        const lying = await np.evaluate(() => {
+          const style = document.createElement("style");
+          style.textContent = ".confetti, .confetti * { pointer-events: auto !important; }";
+          document.head.append(style);
+          const books = Array.from(document.querySelectorAll(".bookcase .spine, .bookcase .face-out")).map((book) => [book, book.getBoundingClientRect()]);
+          const result = { overBooks: 0, seen: 0, hidden: 0, behindBooks: 0, order: true };
+          for (const piece of document.querySelectorAll(".confetto")) {
+            const r = piece.getBoundingClientRect();
+            for (const [x, y] of [[r.left + r.width / 2, r.top + 0.4], [r.left + r.width / 2, r.top + r.height / 2]]) {
+              if (y < 0 || y > window.innerHeight - 1 || x < 0 || x > window.innerWidth - 1) continue;
+              const found = document.elementFromPoint(x, y);
+              const book = books.find(([, b]) => x > b.left + 0.5 && x < b.right - 0.5 && y > b.top + 0.5 && y < b.bottom - 0.5);
+              if (book) {
+                result.behindBooks++;
+                if (found?.closest(".confetti")) result.overBooks++;
+              } else if (found?.closest(".confetti")) result.seen++;
+              else result.hidden++;
+            }
+          }
+          // The pieces come before the books in their row and lie lower: every book is lifted above the confetti.
+          for (const confetti of document.querySelectorAll(".shelf-row > .confetti")) {
+            let next = confetti.nextElementSibling;
+            while (next) {
+              if (!(Number(getComputedStyle(next).zIndex) > Number(getComputedStyle(confetti).zIndex))) result.order = false;
+              next = next.nextElementSibling;
+            }
+          }
+          style.remove();
+          return result;
+        });
+        equal(lying.overBooks, 0, `pieces of confetti over a book: ${JSON.stringify(lying)}`);
+        equal(lying.order, true, "the books stand in front of the confetti");
+        assert(lying.seen > 0, `confetti that can be seen: ${JSON.stringify(lying)}`);
+        // A few bursts at a time bloom and fade at changing places, never more than five, each slowly.
+        const seen = [];
+        let most = 0;
+        for (let i = 0; i < 70; i++) {
+          const air = await inTheAir(np);
+          most = Math.max(most, air.length);
+          seen.push(...air);
+          await np.waitForTimeout(100);
+        }
+        assert(seen.length > 0, "no burst in seven seconds");
+        assert(most >= 1 && most <= 5, `bursts at once: ${most}`);
+        for (const burst of seen) {
+          equal(burst.rays, 14, "rays of a burst");
+          equal(burst.dots, 14, "dots of a burst");
+          equal(burst.duration, 2.9, "the life of a burst");
+          equal(burst.iterations, 1, "a burst plays once");
+          // Bloom over 0.9 s and fade over 1.6 s: no change of brightness quicker than half a second.
+          equal(JSON.stringify(burst.steps.map((step) => step.toFixed(2))), JSON.stringify(["0.90", "1.60"]), "the bloom and the fade of a burst");
+          assert(burst.x >= 40 - 1 && burst.x <= burst.wallWidth - 40 + 1 && burst.y >= 40 - 1 && burst.y <= burst.wallHeight - 40 + 1, `a burst near the edge of the wall: ${JSON.stringify(burst)}`);
+        }
+        assert(new Set(seen.map((b) => `${Math.round(b.x)},${Math.round(b.y)}`)).size >= 2, "the bursts come at changing places");
+        // Nothing of it moves without end.
+        equal(await np.evaluate(() => document.querySelector(".fireworks").getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations === Infinity).length), 0, "fireworks that loop");
+        deepAudit(await audit(np), "the shelf on New Year's Eve");
+        // A picture of a moment with bursts in full bloom, three if they come within a while: the bursts are held still for it.
+        const blooming = (least) => np.waitForFunction((n) => Array.from(document.querySelectorAll(".burst-moving svg")).filter((svg) => svg.getAnimations().some((a) => a.currentTime > 700 && a.currentTime < 1600)).length >= n, least, { timeout: least > 2 ? 20000 : 15000, polling: 50 });
+        await blooming(3).catch(() => blooming(2)).catch(() => {});
+        await np.evaluate(() => document.querySelectorAll(".burst-moving svg, .burst-moving g").forEach((e) => e.getAnimations().forEach((a) => a.pause())));
+        await shot(np, "new-year-light");
+        await np.evaluate(() => document.querySelectorAll(".burst-moving svg, .burst-moving g").forEach((e) => e.getAnimations().forEach((a) => a.play())));
+        // The covers view has the same fireworks, and confetti on its boards.
+        await np.getByTestId("view-menu").click();
+        await np.getByTestId("view-COVERS").click();
+        await np.getByTestId("cover-shelf").waitFor();
+        await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
+        await np.waitForTimeout(300);
+        now = await season(np);
+        assert(now.fireworks === 1 && now.boards > 0 && now.confetti === now.boards && now.lit === 0, `the covers view on 31 December: ${JSON.stringify(now)}`);
+        // The list has no wall, and so no fireworks and no boards to lie on.
+        await np.getByTestId("view-menu").click();
+        await np.getByTestId("view-LIST").click();
+        await np.getByTestId("book-list").waitFor();
+        now = await season(np);
+        equal(now.fireworks + now.bursts + now.confetti, 0, "fireworks and confetti in the list");
+        await np.getByTestId("view-menu").click();
+        await np.getByTestId("view-SPINES").click();
+        await np.getByTestId("spine-shelf").waitFor();
+        await waitSaved(np);
+        // Other pages have no wall and no fireworks.
+        await onDay("2025-12-31", "/settings");
+        await np.getByTestId("festive").waitFor();
+        equal(await np.locator(".fireworks, .burst, .confetti").count(), 0, "fireworks on the settings page");
+        // New Year's Day is the same.
+        await onDay("2026-01-01");
+        await np.waitForTimeout(300);
+        now = await season(np);
+        assert(now.fireworks === 1 && now.confetti === now.boards && now.boards > 0 && now.lit === 0 && now.snow === "block", `1 January: ${JSON.stringify(now)}`);
+      },
+      () => np,
+    );
+
     await test(
       "the festive decoration can be switched off, keeps still without movement, and the front page has its lights in the season only",
       async () => {
@@ -5879,6 +6056,11 @@ async function main() {
         equal(now.bulbs + now.lit, 0, "lights with the switch off");
         equal(now.snow, null, "snow with the switch off");
         assert(!/Christmas/.test(await greetingOf(np)), "the greeting with the switch off");
+        await onDay("2025-12-31");
+        now = await season(np);
+        equal(now.bulbs + now.lit + now.fireworks + now.bursts + now.confetti, 0, "lights, fireworks and confetti on 31 December with the switch off");
+        equal(now.snow, null, "snow on 31 December with the switch off");
+        assert(!/Happy/.test(await greetingOf(np)), "the greeting on 31 December with the switch off");
         await onDay("2025-12-24", "/settings");
         await np.getByTestId("festive").check();
         await untilVault(noel, (v) => !("festive" in (v.prefs ?? {})), "the switch on again, the default left out");
@@ -5890,6 +6072,15 @@ async function main() {
         assert(now.bulbs > 0 && now.twinkling === 0, `lights on a still shelf: ${JSON.stringify(now)}`);
         equal(now.snow, "none", "snow on a still shelf");
         equal(now.falling, 0, "flakes falling on a still shelf");
+        // On New Year's Eve four bursts stand still on the wall of a still shelf, and the confetti lies on the boards.
+        await onDay("2025-12-31");
+        await np.waitForTimeout(600);
+        now = await season(np);
+        equal(now.fireworks, 1, "the fireworks of a still shelf");
+        equal(now.bursts, 4, "bursts on the wall of a still shelf");
+        equal(now.moving, 0, "moving bursts on a still shelf");
+        equal(now.stillBursts, 4, "bursts that stand still");
+        assert(now.boards > 0 && now.confetti === now.boards, `confetti on a still shelf: ${JSON.stringify(now)}`);
         await onDay("2025-12-24", "/settings");
         await np.getByTestId("motion").check();
         await waitSaved(np);
@@ -5907,6 +6098,37 @@ async function main() {
         equal(now.snow, "none", "snow with less movement");
         await sp.waitForTimeout(500);
         await shot(sp, "festive-dark");
+        // On New Year's Eve with less movement asked for: the four still bursts where the contract has them, in the dark theme's colours.
+        await still.clock.setFixedTime(new Date("2025-12-31T09:00:00Z"));
+        await sp.reload();
+        await sp.getByTestId("greeting").waitFor();
+        await sp.waitForTimeout(600);
+        now = await season(sp);
+        assert(now.bursts === 4 && now.stillBursts === 4 && now.moving === 0 && now.confetti === now.boards && now.boards > 0 && now.lit === 0, `New Year's Eve with less movement: ${JSON.stringify(now)}`);
+        const placed = await sp.evaluate(() => {
+          const wall = document.querySelector(".fireworks").getBoundingClientRect();
+          return Array.from(document.querySelectorAll(".burst")).map((burst) => {
+            const box = burst.getBoundingClientRect();
+            return {
+              x: ((box.left + box.width / 2 - wall.left) / wall.width).toFixed(2),
+              y: ((box.top + box.height / 2 - wall.top) / wall.height).toFixed(2),
+              colour: burst.dataset.colour,
+              stroke: getComputedStyle(burst.querySelector("line")).stroke,
+              opacity: getComputedStyle(burst).opacity,
+            };
+          });
+        });
+        equal(
+          JSON.stringify(placed),
+          JSON.stringify([
+            { x: "0.18", y: "0.12", colour: "gold", stroke: "rgb(242, 193, 78)", opacity: "0.55" },
+            { x: "0.72", y: "0.22", colour: "teal", stroke: "rgb(111, 211, 200)", opacity: "0.55" },
+            { x: "0.42", y: "0.55", colour: "rose", stroke: "rgb(240, 138, 160)", opacity: "0.55" },
+            { x: "0.86", y: "0.70", colour: "silver", stroke: "rgb(230, 232, 242)", opacity: "0.55" },
+          ]),
+          "the still bursts on a dark wall",
+        );
+        await shot(sp, "new-year-dark");
         await still.close();
 
         // The front page: the server draws no lights, the browser adds them in the season.
@@ -5927,11 +6149,49 @@ async function main() {
         await vp.evaluate(() => document.querySelector('[data-testid="hero-shelf"] .board').scrollIntoView({ block: "center" }));
         await vp.waitForTimeout(1500);
         await shot(vp, "festive-front");
+        // From 27 December the front page has nothing of it, until New Year's Eve.
+        await visit.clock.setFixedTime(new Date("2025-12-28T09:00:00Z"));
+        await vp.reload();
+        await vp.getByTestId("hero-shelf").waitFor();
+        await vp.waitForTimeout(600);
+        equal(await vp.locator(".fairy-lights, .burst, .confetti").count(), 0, "lights, fireworks and confetti on the front page on 28 December");
+        // On New Year's Eve four bursts stand still on the wall behind its shelf and in each paper frame, and
+        // confetti lies on the boards. Nothing of it moves.
+        assert(!html.includes("burst") && !html.includes("confetti"), "fireworks in the page the server drew");
+        await visit.clock.setFixedTime(new Date("2025-12-31T09:00:00Z"));
+        await vp.reload();
+        await vp.getByTestId("hero-shelf").waitFor();
+        await vp.locator('[data-testid="hero-shelf"] .burst').first().waitFor();
+        await vp.waitForTimeout(600);
+        now = await season(vp);
+        equal(now.bulbs + now.lit, 0, "lights on the front page on 31 December");
+        equal(now.moving, 0, "moving bursts on the front page");
+        equal(now.bursts, now.stillBursts, "bursts on the front page that move");
+        equal(await vp.locator('[data-testid="hero-shelf"] .fireworks-still .burst').count(), 4, "still bursts on the wall of the front page's shelf");
+        for (const device of ["browser", "phone"]) equal(await vp.locator(`[data-testid="twin-${device}"] .twin-screen.on-wall .burst`).count(), 4, `still bursts in the ${device} frame`);
+        assert(now.boards > 0 && now.confetti === now.boards, `confetti on every board of the front page: ${now.confetti} of ${now.boards}`);
+        equal(now.hidden, true, "fireworks and confetti of the front page are hidden from screen readers and from the pointer");
+        equal(now.focusable, 0, "something in the front page's decoration that takes the focus");
+        // The still bursts stand at their places on the wall of the hero, as fractions of it.
+        const hero = await vp.evaluate(() => {
+          const wall = document.querySelector('[data-testid="hero-shelf"] .fireworks-still').getBoundingClientRect();
+          return Array.from(document.querySelectorAll('[data-testid="hero-shelf"] .burst')).map((burst) => {
+            const box = burst.getBoundingClientRect();
+            return `${((box.left + box.width / 2 - wall.left) / wall.width).toFixed(2)},${((box.top + box.height / 2 - wall.top) / wall.height).toFixed(2)}`;
+          });
+        });
+        equal(hero.join(" "), "0.18,0.12 0.72,0.22 0.42,0.55 0.86,0.70", "where the bursts stand on the wall of the front page");
+        const looping = await vp.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations === Infinity).length);
+        equal(looping, 0, "things on the front page that move without end on New Year's Eve");
+        deepAudit(await audit(vp), "the front page on New Year's Eve");
+        await vp.evaluate(() => document.querySelector('[data-testid="hero-shelf"] .board').scrollIntoView({ block: "center" }));
+        await vp.waitForTimeout(1500);
+        await shot(vp, "new-year-front");
         await visit.clock.setFixedTime(new Date("2026-01-07T09:00:00Z"));
         await vp.reload();
         await vp.getByTestId("hero-shelf").waitFor();
         await vp.waitForTimeout(600);
-        equal(await vp.locator(".fairy-lights").count(), 0, "lights on the front page on 7 January");
+        equal(await vp.locator(".fairy-lights, .burst, .confetti").count(), 0, "lights, fireworks and confetti on the front page on 7 January");
         await visit.close();
       },
       () => np,

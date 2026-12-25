@@ -15,14 +15,15 @@ import { OrnamentDialog } from "@/components/OrnamentDialog";
 import { OrnamentView } from "@/components/Ornaments";
 import { RatingBar } from "@/components/Ratings";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
-import { CoverShelf, FestiveShelves, ShelfBoard, SpineShelf, WOOD } from "@/components/Shelves";
+import { Confetti, CoverShelf, FestiveShelves, ShelfBoard, SpineShelf, WOOD } from "@/components/Shelves";
+import { Fireworks, useReducedMotion } from "@/components/Fireworks";
 import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
 import type { Book, ReadingStatus, SortOrder, ViewMode } from "@/lib/model";
 import { awayOf, awayWords } from "@/lib/away";
 import { today } from "@/lib/dates";
-import { festiveGreeting, festiveGreetingKey, isFestiveDay } from "@/lib/festive";
+import { festiveGreeting, festiveGreetingKey, festivePhase } from "@/lib/festive";
 import { READING_STATUSES, SORT_ORDERS, VIEW_MODES } from "@/lib/model";
 import { setFaceOut, setPrefs } from "@/lib/mutations";
 import { progressOf } from "@/lib/rules";
@@ -216,10 +217,14 @@ export function ShelfPage() {
     notify(t(book.faceOut ? "book_face_out_off" : "book_face_out_on"));
   };
 
-  // The festive season, from the reader's own calendar day each time the shelf is drawn (lib/festive.ts).
+  // The festive season, from the reader's own calendar day each time the shelf is drawn
+  // (lib/festive.ts): snow in all of it, the fairy lights until 26 December, fireworks and
+  // confetti on New Year's Eve and New Year's Day. The fireworks move on a lively shelf only.
   const day = today();
-  const festive = prefs.festive && isFestiveDay(day);
+  const phase = prefs.festive ? festivePhase(day) : null;
+  const festive = phase !== null;
   const dayGreeting = festive ? festiveGreeting(day) : null;
+  const reducedMotion = useReducedMotion();
 
   // What the page shows: an empty library, nothing that matches, or the books. In the spine
   // and the covers view the shelves hang on a painted wall; the list keeps the plain page.
@@ -342,9 +347,11 @@ export function ShelfPage() {
           flickers. In the spine and the covers view the shelves hang on a painted wall that
           stands still behind the page, with its own lamp (globals.css). */}
       {wall ? <div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" /> : <div className="lamp" aria-hidden="true" />}
-      {/* In the festive season snow falls instead, in front of the wall and behind the shelves: never over a book. */}
+      {/* In the festive season snow falls instead, in front of the wall and behind the shelves: never over a book.
+          On New Year's Eve and New Year's Day fireworks bloom on the wall, behind the snow. */}
+      {phase === "newYear" && wall ? <Fireworks moving={prefs.motion && !reducedMotion} /> : null}
       {festive ? <Snow wall={wall} /> : null}
-      <FestiveShelves lights={festive}>
+      <FestiveShelves phase={phase}>
         <div style={{ position: "relative" }}>
           <header className="topbar">
             {searching ? (
@@ -439,6 +446,7 @@ export function ShelfPage() {
               {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
               <div className="still-life-board" style={WOOD}>
                 <div className="still-life shelf-row" data-testid="still-life">
+                  <Confetti seed={0} />
                   <OrnamentView kind="LAMP" lively={prefs.motion} decorative standing />
                   <OrnamentView kind="BOOKSTACK" decorative standing />
                   <OrnamentView kind="MUG" decorative standing />

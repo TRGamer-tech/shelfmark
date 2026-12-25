@@ -151,9 +151,10 @@ and out of it, and that its outline can be seen in every theme), the book cart (
 books on it and off, the settings for all and for one, books that stand on the shelf
 already, shelving as one change, and what the browser keeps of it, also when it is
 damaged), books that stand face out (the rule, their size, that they never lean and nobody
-leans on them), the festive season against the table of the contract
-(`test/fixtures/samples/festive-season.json`) with its lights and snow kept still where
-no movement is wanted, the cozy shelf (the material of every spine against
+leans on them), the festive season and its three phases against the table of the
+contract (`test/fixtures/samples/festive-season.json`), with its lights, snow and
+fireworks kept still where no movement is wanted, how many bursts there are and how slowly
+they bloom and fade, and the confetti of a board, the cozy shelf (the material of every spine against
 `test/fixtures/samples/spine-styles.json`, that no title is harder to read than before,
 the grain of the wood, the wall and the light on it, that only the wall of the theme in
 use is loaded, that the words on its labels and the outline of a book that is away can be
@@ -283,16 +284,24 @@ The website does what the app does, with these exceptions:
   cover view and the list do not change.
 - The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
   From the first Sunday of Advent to 6 January, decided in the browser from the reader's
-  own calendar day each time the shelf is drawn and stored nowhere, every board carries a
-  string of fairy lights below the books, snow falls over the painted wall and behind the
-  shelves (in the list behind the page), and 24 to 26 December, 31 December and 1 January
-  greet the reader with a greeting of their own. The bulbs twinkle slowly and out of step;
-  with the lively shelf off or less movement asked for they glow and no snow falls. It is all
-  decoration, hidden from screen readers and from the pointer. "Festive decoration" in the
+  own calendar day each time the shelf is drawn and stored nowhere, snow falls over the
+  painted wall and behind the shelves (in the list behind the page). The season has three
+  phases. Until 26 December every board carries a string of fairy lights below the books.
+  On 31 December and 1 January fireworks bloom on the wall (`src/components/Fireworks.tsx`),
+  in front of its picture and behind the shelves, books and labels like the snow: three
+  bursts at a time on a wall narrower than 600 pixels and five on a wider one, each at a
+  random place, blooming over 0.9 seconds, holding and fading over 1.6, so that nothing
+  flashes. Confetti lies still on every board, the same on every visit, between the books
+  that stand on it. On the other days (27 to 30 December, 2 to 6 January) there is only
+  the snow. 24 to 26 December, 31 December and 1 January greet the reader with a greeting
+  of their own. The bulbs twinkle slowly and out of step; with the lively shelf off or less
+  movement asked for they glow, no snow falls and four bursts stand still on the wall. It
+  is all decoration, hidden from screen readers and from the pointer. "Festive decoration" in the
   settings switches it off for the account and is only shown during the season. The front
-  page's shelves have the lights too, glowing without twinkling as everything there stands
-  still once the books have settled: the server draws none, the browser adds them on the
-  days of the season.
+  page's shelves are festive too, without movement, as everything there stands still once
+  the books have settled: the lights until 26 December, and on 31 December and 1 January
+  the four still bursts on the wall of the shelf and of each paper frame, and the confetti
+  on the boards. The server draws none of it, the browser adds it on the days of the season.
 - The cozy shelf (`src/lib/shelf.ts`, `src/lib/wood.ts`, "the cozy shelf" in
   `src/app/globals.css`). In the spine and the cover view the shelf page hangs its shelves on
   one painted wall behind the whole main area, which stands still while the page scrolls,

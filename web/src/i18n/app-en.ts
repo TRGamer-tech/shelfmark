@@ -574,7 +574,7 @@ export const strings: Record<string, string> = {
   settings_face_out_reading: "Show what I am reading with its cover",
   settings_face_out_reading_hint: "In the spine view, books you are reading stand with their cover to the front.",
   settings_festive: "Festive decoration",
-  settings_festive_hint: "Fairy lights on the shelves and a little snow, from the first Sunday of Advent to 6 January. Then it packs itself away.",
+  settings_festive_hint: "Fairy lights on the shelves from the first Sunday of Advent until Christmas, then a little snow until 6 January, with fireworks and confetti on New Year's Eve and New Year's Day. Then it packs itself away.",
   settings_import: "Import from other apps",
   settings_import_button: "Choose CSV file",
   settings_import_text: "Bring your books over from Goodreads, StoryGraph or any CSV list. Shelfmark recognises the columns and shows what it found before anything is saved.",

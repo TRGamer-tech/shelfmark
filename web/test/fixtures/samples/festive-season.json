@@ -1,5 +1,5 @@
 {
-  "about": "Days and whether they are in the festive season (see \"The festive season\" in supabase/README.md), and the greeting of the day where there is one. The app and the website both test their rule against this table. The season runs from the first Sunday of Advent, the fourth Sunday before 25 December, to 6 January, both included.",
+  "about": "Days and whether they are in the festive season (see \"The festive season\" in supabase/README.md), its phase, and the greeting of the day where there is one. The app and the website both test their rule against this table. The season runs from the first Sunday of Advent, the fourth Sunday before 25 December, to 6 January, both included. Phases: christmas from the first Sunday of Advent to 26 December (fairy lights and snow), newYear on 31 December and 1 January (fireworks, confetti and snow), winter on the other days of the season (snow only); null outside it.",
   "firstAdvent": {
     "2025": "2025-11-30",
     "2026": "2026-11-29",
@@ -14,521 +14,661 @@
     {
       "day": "2025-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2025-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2025-11-29",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2025-11-30",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2025-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2025-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2025-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2025-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2025-12-27",
       "festive": true,
+      "phase": "winter",
+      "greeting": null
+    },
+    {
+      "day": "2025-12-28",
+      "festive": true,
+      "phase": "winter",
+      "greeting": null
+    },
+    {
+      "day": "2025-12-30",
+      "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2025-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2026-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
+    },
+    {
+      "day": "2026-01-02",
+      "festive": true,
+      "phase": "winter",
+      "greeting": null
     },
     {
       "day": "2026-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2026-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2026-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2026-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2026-11-28",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2026-11-29",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2026-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2026-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2026-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2026-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2026-12-27",
       "festive": true,
+      "phase": "winter",
+      "greeting": null
+    },
+    {
+      "day": "2026-12-28",
+      "festive": true,
+      "phase": "winter",
+      "greeting": null
+    },
+    {
+      "day": "2026-12-30",
+      "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2026-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2027-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
+    },
+    {
+      "day": "2027-01-02",
+      "festive": true,
+      "phase": "winter",
+      "greeting": null
     },
     {
       "day": "2027-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2027-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2027-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2027-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2027-11-27",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2027-11-28",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2027-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2027-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2027-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2027-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2027-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2027-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2028-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2028-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2028-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2028-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2028-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2028-12-02",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2028-12-03",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2028-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2028-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2028-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2028-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2028-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2028-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2029-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2029-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2029-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2029-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2029-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2029-12-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2029-12-02",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2029-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2029-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2029-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2029-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2029-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2029-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2030-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2030-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2030-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2030-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2030-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2030-11-30",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2030-12-01",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2030-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2030-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2030-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2030-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2030-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2030-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2031-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2031-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2031-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2031-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2031-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2031-11-29",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2031-11-30",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2031-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2031-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2031-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2031-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2031-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2031-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2032-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2032-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2032-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2032-07-01",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2032-11-26",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2032-11-27",
       "festive": false,
+      "phase": null,
       "greeting": null
     },
     {
       "day": "2032-11-28",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2032-12-23",
       "festive": true,
+      "phase": "christmas",
       "greeting": null
     },
     {
       "day": "2032-12-24",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2032-12-25",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2032-12-26",
       "festive": true,
+      "phase": "christmas",
       "greeting": "christmas"
     },
     {
       "day": "2032-12-27",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2032-12-31",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYearsEve"
     },
     {
       "day": "2033-01-01",
       "festive": true,
+      "phase": "newYear",
       "greeting": "newYear"
     },
     {
       "day": "2033-01-06",
       "festive": true,
+      "phase": "winter",
       "greeting": null
     },
     {
       "day": "2033-01-07",
       "festive": false,
+      "phase": null,
       "greeting": null
     }
   ]

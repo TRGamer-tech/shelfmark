@@ -3,6 +3,7 @@
 
 import type { CustomTheme } from "./model.ts";
 import { CUSTOM_THEME_PREFIX } from "./model.ts";
+import { FIREWORK_COLOURS, FIREWORK_NAMES, FIREWORK_PEAK, FIREWORK_STILL } from "./festive.ts";
 
 export type Rgb = [number, number, number];
 
@@ -255,6 +256,16 @@ export function paletteOf(p: ThemePreset): Record<string, string> {
   // on a light one, where white is lost, a cool grey that still reads as snow.
   out["--snow"] = dark ? "244, 247, 251" : "143, 163, 184";
   out["--snow-alpha"] = dark ? "0.65" : "0.5";
+  // The fireworks and the confetti of New Year's Eve and New Year's Day (lib/festive.ts), as in
+  // the app: gold, rose, teal and silver on a dark wall, deeper ones and slate on a light wall,
+  // a little stronger on the dark one. White confetti is a touch see-through on dark wood and
+  // has a fine edge on light wood, where it would be lost.
+  const fireworks = FIREWORK_COLOURS[dark ? "dark" : "light"];
+  FIREWORK_NAMES.forEach((name, i) => (out[`--firework-${name}`] = fireworks[i].toLowerCase()));
+  out["--firework-peak"] = String(FIREWORK_PEAK[dark ? "dark" : "light"]);
+  out["--firework-still"] = String(FIREWORK_STILL[dark ? "dark" : "light"]);
+  out["--confetti-white"] = dark ? "rgba(255, 255, 255, 0.9)" : "#ffffff";
+  out["--confetti-edge"] = dark ? "transparent" : "#00000022";
   // The cozy shelf (1.8.0): the painted wall behind the shelves, light or dark with the
   // theme, so that a browser only ever fetches the one picture it shows. A veil of the page's
   // colour keeps it quiet, and a warm lamp shines on it from above, a little less on the dark

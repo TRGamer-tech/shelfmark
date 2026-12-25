@@ -7,7 +7,8 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { today } from "@/lib/dates";
-import { BULB_COLOURS, bulbsFor, isFestiveDay } from "@/lib/festive";
+import type { FestivePhase } from "@/lib/festive";
+import { BOARD_TOP, BULB_COLOURS, CONFETTI_OVERHANG, FIREWORK_NAMES, bulbsFor, confettiFor, festivePhase } from "@/lib/festive";
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import type { ShelfThing } from "@/lib/shelf";
 import { arrange, faceOutSize, leanOf, packRows, spineGradient, spineHeight, spineLook, spineStyle, spineWidth, thingWidth } from "@/lib/shelf";
@@ -75,25 +76,26 @@ interface ShelfProps {
 }
 
 /**
- * Whether the boards of the shelves below carry fairy lights (lib/festive.ts). Whoever draws
- * a shelf decides it: the library from the reader's calendar day and their switch, the front
- * page from the day alone.
+ * The phase of the festive season the shelves below are in (lib/festive.ts), or null: in the
+ * christmas phase the boards carry fairy lights, on New Year's Eve and New Year's Day
+ * confetti. Whoever draws a shelf decides it: the library from the reader's calendar day and
+ * their switch, the front page from the day alone.
  */
-const FestiveLights = createContext(false);
+const Festive = createContext<FestivePhase | null>(null);
 
-export function FestiveShelves({ lights, children }: { lights: boolean; children: ReactNode }) {
-  return <FestiveLights.Provider value={lights}>{children}</FestiveLights.Provider>;
+export function FestiveShelves({ phase, children }: { phase: FestivePhase | null; children: ReactNode }) {
+  return <Festive.Provider value={phase}>{children}</Festive.Provider>;
 }
 
 /**
- * Whether today is in the festive season, as the browser's calendar has it. False until
- * the browser has taken over: a page the server drew, perhaps weeks ago, never decides it,
- * so the lights of a page built in December are not still up in February.
+ * The phase of the festive season today, as the browser's calendar has it. Null until the
+ * browser has taken over: a page the server drew, perhaps weeks ago, never decides it, so
+ * the lights of a page built in December are not still up in February.
  */
-export function useFestiveDay(): boolean {
-  const [festive, setFestive] = useState(false);
-  useEffect(() => setFestive(isFestiveDay(today())), []);
-  return festive;
+export function useFestivePhase(): FestivePhase | null {
+  const [phase, setPhase] = useState<FestivePhase | null>(null);
+  useEffect(() => setPhase(festivePhase(today())), []);
+  return phase;
 }
 
 /**
@@ -135,6 +137,56 @@ function FairyLights() {
           style={{ left: `${(bulb.at * 100).toFixed(3)}%`, "--p": `${bulb.period.toFixed(2)}s`, "--s": `${bulb.shift.toFixed(2)}s` } as React.CSSProperties}
         />
       ))}
+    </div>
+  );
+}
+
+/** The picture of a board's confetti, in pixels: from a little above the back of the board's top face (a piece lies at most a pixel behind it) down over its front edge. */
+const CONFETTI_REACH = 1.5;
+const CONFETTI_HEIGHT = CONFETTI_REACH + BOARD_TOP + CONFETTI_OVERHANG + 0.5;
+
+/**
+ * Confetti on the top of a board on New Year's Eve and New Year's Day: paper strips and dots
+ * in the colours of the fireworks and white. It lies still, the same on every drawing, as it
+ * fell on the board of its row: [seed] is the board's own, the one of its grain (lib/wood.ts,
+ * grainOffset). The row draws it before its books, which stand on it and hide some of it
+ * (globals.css). Only drawn, and only seen: a screen reader does not hear it and nothing on
+ * it can be clicked.
+ */
+export function Confetti({ seed }: { seed: number }) {
+  return useContext(Festive) === "newYear" ? <ConfettiPieces seed={seed} /> : null;
+}
+
+function ConfettiPieces({ seed }: { seed: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    setWidth(element.offsetWidth);
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const pieces = useMemo(() => (width > 0 ? confettiFor(width, seed) : []), [width, seed]);
+  const colour = (index: number) => (index < FIREWORK_NAMES.length ? `var(--firework-${FIREWORK_NAMES[index]})` : "var(--confetti-white)");
+  return (
+    <div ref={ref} className="confetti" aria-hidden="true" data-testid="confetti">
+      {width > 0 ? (
+        <svg width={width} height={CONFETTI_HEIGHT} viewBox={`0 ${-CONFETTI_REACH} ${width} ${CONFETTI_HEIGHT}`} focusable="false">
+          {pieces.map((piece, index) => {
+            // White has a fine edge, so that it is seen on light wood.
+            const style = { fill: colour(piece.colour), stroke: piece.colour === 4 ? "var(--confetti-edge)" : "none" };
+            const x = (piece.at * width).toFixed(1);
+            const y = piece.y.toFixed(2);
+            return piece.kind === "dot" ? (
+              <circle key={index} className="confetto" cx={x} cy={y} r={1.5} style={style} />
+            ) : (
+              <rect key={index} className="confetto" x={-2} y={-1.25} width={4} height={2.5} transform={`translate(${x} ${y}) rotate(${piece.angle.toFixed(1)})`} style={style} />
+            );
+          })}
+        </svg>
+      ) : null}
     </div>
   );
 }
@@ -186,10 +238,11 @@ function Bracket({ side }: { side: "left" | "right" }) {
  * The board a row stands on. On a wall shelf (the spine and the covers view) it is the front
  * of a board whose top is the strip at the foot of the row, with its own grain, [grainAt]
  * being where along the grain it was cut, on two iron brackets. On the wall come first the
- * brackets, then the board, then the lights that hang from it.
+ * brackets, then the board, then the lights that hang from it until 26 December. The
+ * confetti of the New Year lies on its top, in the row (Confetti).
  */
 export function ShelfBoard({ wall = false, grainAt = 0 }: { wall?: boolean; grainAt?: number }) {
-  const lights = useContext(FestiveLights);
+  const lights = useContext(Festive) === "christmas";
   return (
     <>
       <div className={wall ? "board board-wall" : "board"} style={wall ? ({ "--grain-at": `${-grainAt}px` } as React.CSSProperties) : undefined} aria-hidden="true">
@@ -242,6 +295,7 @@ function EmptyShelf({ hint, sectionKey }: { hint: string; sectionKey: string }) 
   return (
     <>
       <div className="shelf-row shelf-row-empty">
+        <Confetti seed={grainOffset(sectionKey, 0)} />
         <p className="plate muted" data-testid={`empty-shelf-${sectionKey}`}>
           {hint}
         </p>
@@ -463,6 +517,7 @@ function SpineSection({ section, onClick, onTurn, lively }: { section: ShelfSect
         return (
           <div key={rowIndex}>
             <div className="shelf-row shelf-row-spines">
+              <Confetti seed={grainOffset(section.key, rowIndex)} />
               {row.map((thing, position) =>
                 thing.type !== "deco" ? (
                   <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
@@ -490,6 +545,7 @@ function CoverSection({ section, onClick }: { section: ShelfSection; onClick?: (
       {rows.map((row, rowIndex) => (
         <div key={row[0].key}>
           <div className="shelf-row shelf-row-covers">
+            <Confetti seed={grainOffset(section.key, rowIndex)} />
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">

@@ -11,7 +11,8 @@ import { format } from "@/i18n/index";
 import type { Feature, LandingTexts } from "@/i18n/landing";
 import { I18nProvider } from "../i18n";
 import type { ShelfItem } from "../Shelves";
-import { FestiveShelves, SpineShelf, useFestiveDay } from "../Shelves";
+import { FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
+import { StillFireworks } from "../Fireworks";
 import { Scaled } from "./Scaled";
 
 // What stands between the books: a candle, a sleeping cat and a globe, each after so many books.
@@ -31,7 +32,7 @@ interface Props {
 
 export function HeroShelf({ lang, features, texts, note }: Props) {
   const [open, setOpen] = useState(0);
-  const festive = useFestiveDay();
+  const phase = useFestivePhase();
 
   const items = useMemo<ShelfItem[]>(
     () =>
@@ -69,9 +70,12 @@ export function HeroShelf({ lang, features, texts, note }: Props) {
         <p className="hero-note">{note}</p>
       </div>
       <div className="hero-shelf" role="group" aria-label={texts.label} onKeyDown={walk} data-testid="hero-shelf">
+        {/* In the festive season the front page's shelf is festive too, without a switch and
+            without movement: its lights until 26 December, and on New Year's Eve and New Year's
+            Day four still bursts on its wall and confetti on its board. */}
+        {phase === "newYear" ? <StillFireworks /> : null}
         <Scaled>
-          {/* In the festive season the front page's shelf has its lights too, without a switch. */}
-          <FestiveShelves lights={festive}>
+          <FestiveShelves phase={phase}>
             <SpineShelf sections={sections} onClick={(item) => setOpen(item.key)} lively={false} />
           </FestiveShelves>
         </Scaled>

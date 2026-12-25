@@ -74,6 +74,14 @@ html:not([data-visitor="in"]) .splash-home {
   --lamp: 232, 186, 74;
   --snow: 244, 247, 251;
   --snow-alpha: 0.65;
+  --firework-gold: #f2c14e;
+  --firework-rose: #f08aa0;
+  --firework-teal: #6fd3c8;
+  --firework-silver: #e6e8f2;
+  --firework-peak: 0.85;
+  --firework-still: 0.55;
+  --confetti-white: rgba(255, 255, 255, 0.9);
+  --confetti-edge: transparent;
   --wall: url("/shelf/wall-dark.webp");
   --wall-veil: 35%;
   --wall-glow: 0.08;
@@ -127,6 +135,14 @@ html:not([data-visitor="in"]) .splash-home {
   --lamp: 190, 140, 20;
   --snow: 143, 163, 184;
   --snow-alpha: 0.5;
+  --firework-gold: #c9962a;
+  --firework-rose: #d0607a;
+  --firework-teal: #2f9c93;
+  --firework-silver: #7d86a0;
+  --firework-peak: 0.75;
+  --firework-still: 0.45;
+  --confetti-white: #ffffff;
+  --confetti-edge: #00000022;
   --wall: url("/shelf/wall-light.webp");
   --wall-veil: 45%;
   --wall-glow: 0.1;
@@ -416,6 +432,24 @@ html:not(.js) .hero-shelf::before {
 
 .hero-shelf .bookcase {
   font-weight: 700;
+}
+
+/* The confetti of the New Year lies where the books are, not on the parts of the board
+   that run off the edges of the window. */
+.hero-shelf .confetti {
+  left: 100vw;
+  right: 100vw;
+}
+
+/* On New Year's Eve and New Year's Day four bursts stand still on the wall behind the shelf
+   and on the wall of each paper frame (Fireworks.tsx), in front of the wall and behind the
+   books. They never move: nothing on the front page moves without end. */
+.fireworks-still {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 /* A book that is a button rises a little under the pointer. The one that was taken off

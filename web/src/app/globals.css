@@ -75,6 +75,14 @@
   --lamp: 190, 140, 20;
   --snow: 143, 163, 184;
   --snow-alpha: 0.5;
+  --firework-gold: #c9962a;
+  --firework-rose: #d0607a;
+  --firework-teal: #2f9c93;
+  --firework-silver: #7d86a0;
+  --firework-peak: 0.75;
+  --firework-still: 0.45;
+  --confetti-white: #ffffff;
+  --confetti-edge: #00000022;
   --wall: url("/shelf/wall-light.webp");
   --wall-veil: 45%;
   --wall-glow: 0.1;
@@ -128,6 +136,14 @@
     --lamp: 232, 186, 74;
     --snow: 244, 247, 251;
     --snow-alpha: 0.65;
+    --firework-gold: #f2c14e;
+    --firework-rose: #f08aa0;
+    --firework-teal: #6fd3c8;
+    --firework-silver: #e6e8f2;
+    --firework-peak: 0.85;
+    --firework-still: 0.55;
+    --confetti-white: rgba(255, 255, 255, 0.9);
+    --confetti-edge: transparent;
     --wall: url("/shelf/wall-dark.webp");
     --wall-veil: 35%;
     --wall-glow: 0.08;
@@ -1491,6 +1507,70 @@ img {
   --glow: rgba(160, 215, 130, 0.5);
 }
 
+/* Fireworks on New Year's Eve and New Year's Day (Fireworks.tsx): on the wall, in front of
+   its picture and behind the shelves, like the snow (the layer is placed with the wall, see
+   "the cozy shelf"). A burst is fourteen thin rays with round ends and a dot on each, around
+   a soft glow, in the colours of the theme (theme.ts, --firework-gold and the others). One
+   that stands still has its quieter strength. A moving one is not seen at all unless it
+   moves (see "movement"): then it blooms, holds and fades, at most five at a time. */
+.fireworks {
+  overflow: hidden;
+}
+
+.burst {
+  position: absolute;
+  display: block;
+  opacity: var(--firework-still);
+  pointer-events: none;
+}
+
+.burst svg {
+  display: block;
+  overflow: visible;
+}
+
+.burst line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.burst-moving {
+  opacity: var(--firework-peak);
+}
+
+.burst-moving svg {
+  opacity: 0;
+}
+
+/* Confetti on the top of a board (Shelves.tsx, Confetti): it lies on the strip at the foot of
+   the row, a little of it over the front edge of the board, in front of the board and behind
+   the books, which stand on it and hide some of it. */
+.confetti {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2.5px;
+  height: 8px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.confetti svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.confetto {
+  stroke-width: 1px;
+}
+
+.shelf-row > .confetti ~ * {
+  z-index: 2;
+}
+
 .greeting {
   padding: 10px 16px 4px;
 }
@@ -1653,7 +1733,8 @@ img {
    the books throw their shadows onto the wall to their right, and words that stand on the
    wall have a paper label under them. */
 .shelf-wall,
-.snow-wall {
+.snow-wall,
+.fireworks {
   --area: 100vw;
   position: fixed;
   top: 0;
@@ -1665,7 +1746,8 @@ img {
 
 @media (min-width: 900px) {
   .shelf-wall,
-  .snow-wall {
+  .snow-wall,
+  .fireworks {
     --area: calc(100vw - var(--sidebar-width));
     left: var(--sidebar-width);
     bottom: 0;
@@ -3417,6 +3499,22 @@ input[type="range"] {
     animation: twinkle var(--p, 3s) ease-in-out var(--s, 0s) infinite;
   }
 
+  /* A burst lives 2.9 seconds (lib/festive.ts, BURST_TIMING): it blooms from a quarter of its
+     size over 0.9, holds 0.4 and fades over 1.6 while its rays sink 4 pixels and its dots 6.
+     Nothing changes its brightness faster than over half a second. Each burst plays once;
+     its slot waits before the next one. */
+  html[data-motion="on"] .burst-moving svg {
+    animation: burst-bloom 2.9s linear both;
+  }
+
+  html[data-motion="on"] .burst-moving .burst-rays {
+    animation: burst-sink-rays 2.9s linear both;
+  }
+
+  html[data-motion="on"] .burst-moving .burst-dots {
+    animation: burst-sink-dots 2.9s linear both;
+  }
+
   html[data-motion="on"] .settle {
     animation: settle 0.34s cubic-bezier(0.4, 0, 0.2, 1) both;
     animation-delay: calc(var(--i, 0) * 30ms);
@@ -3633,6 +3731,50 @@ html[data-motion="off"] .lit-only {
   100% {
     transform: translate(0, 640px);
     opacity: 0;
+  }
+}
+
+/* A burst of the fireworks: 0.9 s of 2.9 to bloom, easing out, 0.4 s to hold, 1.6 s to fade. */
+@keyframes burst-bloom {
+  0% {
+    opacity: 0;
+    scale: 0.25;
+    animation-timing-function: ease-out;
+  }
+  31.034% {
+    opacity: 1;
+    scale: 1;
+  }
+  44.828% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+/* While it fades, a little gravity: the rays sink 4 pixels and the dots 6. */
+@keyframes burst-sink-rays {
+  0%,
+  44.828% {
+    translate: 0 0;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: 0 4px;
+  }
+}
+
+@keyframes burst-sink-dots {
+  0%,
+  44.828% {
+    translate: 0 0;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: 0 6px;
   }
 }
 
