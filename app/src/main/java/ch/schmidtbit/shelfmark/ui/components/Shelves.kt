@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -32,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,11 +99,11 @@ import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import ch.schmidtbit.shelfmark.util.FestivePhase
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Anything that can stand on a shelf: one of my books or a friend's. */
 data class ShelfItem(
@@ -187,7 +190,7 @@ data class ShelfSection(
     val onOpen: (() -> Unit)? = null,
     /** Ornaments on this shelf, each standing after the given number of books. Only the spine view shows them. */
     val ornaments: List<Pair<Int, OrnamentKind>> = emptyList(),
-    /** Opens the dialog for choosing ornaments. */
+    /** Opens the view to decorate this shelf. */
     val onDecorate: (() -> Unit)? = null,
     /** Shown on the bare board when the shelf has nothing on it. Without it an empty shelf is not drawn at all. */
     val emptyHint: String? = null,
@@ -389,7 +392,7 @@ private fun ShelfHeading(section: ShelfSection, title: String, decorate: Boolean
             Text(
                 section.items.size.toString(),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = countInk(),
                 modifier = Modifier
                     .padding(start = 10.dp)
                     .clip(RoundedCornerShape(50))
@@ -434,7 +437,42 @@ private fun <R> plan(sections: List<Pair<ShelfSection, List<Pair<R, LitRow>>>>):
     }
 }
 
-/** A list with a bookcase in it, from its crown to its plinth, each of its compartments an item. [content] is a row of it. */
+/**
+ * Where on the shelves to look: at the place behind so many [books] of the section with this [key].
+ * Each look has another [number], so that the same place can be looked at again.
+ */
+data class LookAt(val key: String, val books: Int, val number: Int)
+
+/**
+ * The compartment among these that [look] is about, or -1. [books] says how many stand in a row, and
+ * [startsWithThing] whether an ornament stands first in it, which belongs behind the last book of the row before.
+ */
+private fun <R> List<Planned<R>>.at(look: LookAt?, books: (R) -> Int, startsWithThing: (R) -> Boolean = { false }): Int {
+    var before = 0
+    var found = -1
+    forEachIndexed { i, planned ->
+        if (planned.section.key != look?.key) return@forEachIndexed
+        val there = found < 0 || before < look.books || (before == look.books && planned.row?.let(startsWithThing) == true)
+        if (there) found = i
+        before += planned.row?.let(books) ?: 0
+    }
+    return found
+}
+
+/** Scrolls until the item with this [index] is where nothing covers it, if it is not there already. */
+private suspend fun LazyListState.show(index: Int, motion: Boolean) {
+    // What covers the shelf may have come this very moment.
+    withFrameNanos { }
+    val free = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    val seen = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (seen != null && seen.offset >= 0 && seen.offset + seen.size <= free) return
+    if (motion) animateScrollToItem(index) else scrollToItem(index)
+}
+
+/**
+ * A list with a bookcase in it, from its crown to its plinth, each of its compartments an item.
+ * [content] is a row of it. With each new [lookAt] the compartment [goal] is scrolled into the free part.
+ */
 @Composable
 private fun <R> Bookcase(
     planned: List<Planned<R>>,
@@ -442,13 +480,19 @@ private fun <R> Bookcase(
     contentPadding: PaddingValues,
     header: (@Composable () -> Unit)?,
     decorate: Boolean,
+    lookAt: LookAt?,
+    goal: Int,
     content: @Composable (Planned<R>, R) -> Unit,
 ) {
     val density = LocalDensity.current.density
     val perspective = LocalWallScroll.current?.perspective ?: remember { Perspective() }
     val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, decorate && it.section.onDecorate != null, it.lit, density) }) }
+    val list = rememberLazyListState()
+    val motion = LocalMotion.current
+    // Above the compartments are the header and the crown.
+    LaunchedEffect(lookAt, goal) { if (goal >= 0) list.show(goal + (if (header != null) 1 else 0) + 1, motion) }
     CompositionLocalProvider(LocalPerspective provides perspective) {
-        LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag(tag)) {
+        LazyColumn(state = list, contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag(tag)) {
             if (header != null) item(key = "header") { header() }
             if (planned.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
             items(planned.size, key = { planned[it].key }) { at ->
@@ -488,6 +532,7 @@ fun CoverShelf(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
+    lookAt: LookAt? = null,
 ) {
     // In front of the painted wall the dashes of a cover that is away lie on a strip of the page.
     val backing = if (LocalOnWall.current) MaterialTheme.colorScheme.background else Color.Unspecified
@@ -496,7 +541,7 @@ fun CoverShelf(
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
         val width = maxWidth.value
         val planned = remember(sections, columns, width) { plan(sections.map { section -> section to section.items.chunked(columns).map { it to litCovers(it, columns, width) } }) }
-        Bookcase(planned, "coverShelf", contentPadding, header, decorate = false) { here, row ->
+        Bookcase(planned, "coverShelf", contentPadding, header, decorate = false, lookAt, planned.at(lookAt, { it.size })) { here, row ->
             StandingRow(roomAbove(here.heading != null, decorated = false), COVER_INSET_DP, COVER_SPACING_DP.dp) {
                 row.forEachIndexed { column, item ->
                     val standing = here.lit!!.items[column]
@@ -605,6 +650,7 @@ fun SpineShelf(
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
     onTurn: (ShelfItem) -> Unit = {},
+    lookAt: LookAt? = null,
 ) {
     val turnOut = stringResource(R.string.book_face_out)
     val turnBack = stringResource(R.string.book_face_out_back)
@@ -633,7 +679,8 @@ fun SpineShelf(
                 },
             )
         }
-        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true) { here, row ->
+        val goal = remember(planned, lookAt) { planned.at(lookAt, { row -> row.things.count { it !is ShelfThing.Deco } }, { row -> row.things.first() is ShelfThing.Deco }) }
+        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true, lookAt, goal) { here, row ->
             StandingRow(roomAbove(here.heading != null, decorated = here.section.onDecorate != null), ROW_INSET_DP, ROW_SPACING_DP.dp) {
                 row.things.forEachIndexed { i, thing ->
                     val standing = here.lit!!.items[i]

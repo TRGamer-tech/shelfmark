@@ -354,8 +354,11 @@ internal fun strengthOf(row: LitRow, at: Int): () -> Float {
 
 /** Counts what the shelf does again, for the tests that hold it to doing nothing twice. */
 internal object ShelfStats {
-    /** How often the light of a compartment was worked out, and how many are being worked out now. */
+    /** How often the light of a compartment was worked out, and how many are being worked out now, or a wall is being read. */
     val worked = AtomicInteger()
+
+    /** How often that was done on the main thread, which has frames to draw: never. */
+    @Volatile var workedOnMain = 0
     val working = AtomicInteger()
 
     /** How often a layer of light was drawn, and how often the strength of one was set. */

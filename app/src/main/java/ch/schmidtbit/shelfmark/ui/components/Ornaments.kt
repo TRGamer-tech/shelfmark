@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
@@ -53,6 +53,9 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 // Little things that stand between the books. Each is a picture rendered once per direction of
 // light (tools/render/ornaments.py): how it looks in the light of the room, lit from the left, from
@@ -323,11 +326,10 @@ private const val OWN_IN_DAYLIGHT = 0.5f
 
 /**
  * Draws an ornament. In the bookcase ([index] is its place in the row, see [LocalPlace]) it stands in
- * the light of the room and takes the light that falls on it from the side it comes from. With
- * [alive] false it is only its picture, as in the list to choose from.
+ * the light of the room and takes the light that falls on it from the side it comes from.
  */
 @Composable
-fun OrnamentView(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float = 1f, index: Int = -1, alive: Boolean = true) {
+fun OrnamentView(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float = 1f, index: Int = -1) {
     SideEffect { ShelfStats.composed++ }
     val spec = ornamentSpec(kind)
     val px = LocalDensity.current.density * scale
@@ -341,9 +343,8 @@ fun OrnamentView(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float
     val corner = spec.corner(px)
     Box(modifier.size((spec.width * scale).dp, (spec.height * scale).dp)) {
         // A layer of its own: a moving ornament repaints itself, not the bookcase it stands in.
-        Box(Modifier.matchParentSize().then(if (alive && kind == OrnamentKind.CAT) breath() else Modifier.graphicsLayer())) {
+        Box(Modifier.matchParentSize().then(if (kind == OrnamentKind.CAT) breath() else Modifier.graphicsLayer())) {
             Spacer(Modifier.matchParentSize().drawBehind { drawImage(picture, dstOffset = corner, colorFilter = veil) })
-            if (!alive) return@Box
             if (spec.own != null) {
                 // It lights itself, standing in a row or by itself.
                 val alone = remember(kind) { LitRow(listOf(Standing(0f, spec.width, spec.height, kind)), 0f) }
@@ -371,11 +372,22 @@ fun OrnamentView(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float
                 else -> Unit
             }
         }
-        if (alive && kind == OrnamentKind.MUG) {
+        if (kind == OrnamentKind.MUG) {
             val near = if (row == null || item == null) 0f else row.lit.maxOfOrNull { row.lamp(it, 0f, counts).let { lamp -> if (row.hides(lamp.x, item)) 0f else lightOn(item, lamp) } } ?: 0f
             Steam(spec, px, near, room)
         }
     }
+}
+
+/** Only the picture of an ornament, to choose it by: decoded away from the main thread, its place is empty until it is there. */
+@Composable
+fun OrnamentPicture(kind: OrnamentKind, modifier: Modifier = Modifier, scale: Float = 1f) {
+    val spec = ornamentSpec(kind)
+    val px = LocalDensity.current.density * scale
+    val resources = LocalContext.current.resources
+    val picture by produceState<ImageBitmap?>(null, kind, px, resources) { value = withContext(Dispatchers.Default) { OrnamentPictures.get(resources, kind, Pass.ROOM, px) } }
+    val corner = spec.corner(px)
+    Spacer(modifier.size((spec.width * scale).dp, (spec.height * scale).dp).drawBehind { picture?.let { drawImage(it, dstOffset = corner) } })
 }
 
 /**

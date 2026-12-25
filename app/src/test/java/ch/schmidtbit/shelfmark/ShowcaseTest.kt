@@ -7,58 +7,31 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
-import ch.schmidtbit.shelfmark.data.db.AppDatabase
-import ch.schmidtbit.shelfmark.data.model.Ornament
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
-import ch.schmidtbit.shelfmark.data.remote.BookLookup
-import ch.schmidtbit.shelfmark.data.remote.ImageProbe
 import ch.schmidtbit.shelfmark.data.repo.TimerState
-import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.FireworkShow
-import ch.schmidtbit.shelfmark.ui.components.ShelfStats
 import ch.schmidtbit.shelfmark.ui.components.Shell
 import ch.schmidtbit.shelfmark.ui.components.StagedBurst
-import ch.schmidtbit.shelfmark.ui.components.clockTime
 import ch.schmidtbit.shelfmark.ui.components.frozen
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import java.time.LocalDate
-import java.time.LocalTime
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * One library that the app and the website both show (tools/render/reference/showcase-vault.json),
@@ -69,88 +42,9 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w411dp-h914dp-320dpi")
-class ShowcaseTest {
-    @get:Rule val compose = createEmptyComposeRule()
-    @get:Rule val folder = TemporaryFolder()
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var container: AppContainer
-    private var scenario: ActivityScenario<MainActivity>? = null
-    private var day = LocalDate.of(2026, 12, 14)
-
-    @Before fun setUp() {
-        val app = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
-        container = AppContainer(
-            context = app,
-            database = AppDatabase.inMemory(app),
-            lookupOverride = BookLookup(emptyList()),
-            settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "showcase.preferences_pb") },
-            coverProbeOverride = ImageProbe { false },
-            serverConfig = null,
-            calendar = { day },
-        )
-        app.container = container
-        compose.mainClock.autoAdvance = false
+class ShowcaseTest : ShelfScreenTest() {
+    @Before fun standStill() {
         frozen = 0f
-        clockTime = LocalTime.of(10, 8, 30)
-    }
-
-    @After fun tearDown() {
-        scenario?.close()
-        container.scope.cancel()
-        container.database.close()
-        scope.cancel()
-        frozen = null
-        clockTime = null
-        FireworkShow.staged = null
-    }
-
-    private fun <T> appDoes(block: suspend () -> T): T {
-        val work = scope.async { block() }
-        while (!work.isCompleted) {
-            ShadowLooper.idleMainLooper()
-            Thread.sleep(1)
-        }
-        return runBlocking { work.await() }
-    }
-
-    private fun turn(times: Int = 1) = repeat(times) {
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.mainClock.advanceTimeBy(50)
-    }
-
-    private fun waitFor(condition: () -> Boolean) = compose.waitUntil(60_000) {
-        turn()
-        condition()
-    }
-
-    /** Until every light is worked out and has come up. */
-    private fun lit() {
-        turn(30)
-        waitFor { ShelfStats.working.get() == 0 }
-        turn(20)
-        waitFor { ShelfStats.working.get() == 0 }
-        turn(10)
-    }
-
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
-
-    private fun open(theme: String, festive: Boolean = false, change: suspend () -> Unit = {}) {
-        val vault = ShareCodec.decodeVault(Json.parseToJsonElement(File("../tools/render/reference/showcase-vault.json").readText()))!!
-        appDoes {
-            container.backup.restore(vault)
-            container.settings.applyPrefs(vault.prefs!!.copy(theme = theme, festive = festive))
-            container.settings.setOnboarded()
-            change()
-        }
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        waitFor { compose.onAllNodesWithTag("spineShelf").fetchSemanticsNodes().isNotEmpty() }
-        lit()
-    }
-
-    private fun scrollBy(dp: Float) {
-        compose.onNodeWithTag("spineShelf").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dp * 2f) }
-        lit()
     }
 
     private fun same(theme: String) {
@@ -169,6 +63,68 @@ class ShowcaseTest {
         FireworkShow.staged = StagedBurst(Shell.WILLOW, x = 0.7f, y = 0.45f * 914f, age = 0.75f)
         open("ember", festive = true)
         shot("same-newyear")
+    }
+
+    @Test fun theSameInFrontOfPixelPlanks() {
+        open("ember") { container.settings.setWall("cubes") }
+        shot("same-wall-cubes")
+    }
+
+    @Test fun theSameInFrontOfBookPages() {
+        open("paper") { container.settings.setWall("pages") }
+        shot("same-wall-pages")
+    }
+
+    @Test fun theSameWhileTheWallIsChosen() {
+        open("ember")
+        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        waitFor { compose.onAllNodesWithTag("menuDecorate").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("menuDecorate").performClick()
+        waitFor { compose.onAllNodesWithTag("wall_cubes").fetchSemanticsNodes().isNotEmpty() }
+        lit()
+        shot("same-decorate-wall")
+    }
+
+    // ---- every other wall, with a candle and a lamp before it ----
+
+    private fun wall(kind: String, theme: String, wallpaper: String = "") {
+        open(theme) {
+            container.settings.setWall(kind)
+            container.settings.setWallpaper(wallpaper)
+        }
+        shot("160_wall_$kind")
+    }
+
+    @Test fun oakPanelling() = wall("panelling_oak", "paper")
+
+    @Test fun walnutPanelling() = wall("panelling_walnut", "ember")
+
+    @Test fun brick() = wall("brick", "ember")
+
+    @Test fun whitewashedBrick() = wall("brick_white", "paper")
+
+    @Test fun nightSky() = wall("night_sky", "ember")
+
+    @Test fun marbledEndpaper() = wall("marble", "paper", "sky")
+
+    @Test fun satinStripes() = wall("stripes", "paper", "rose")
+
+    @Test fun forestFloor() = wall("forest_floor", "ember", "forest")
+
+    @Test fun theNewYearUnderTheNightSky() {
+        day = LocalDate.of(2026, 12, 31)
+        FireworkShow.staged = StagedBurst(Shell.WILLOW, x = 0.7f, y = 0.45f * 914f, age = 0.75f)
+        open("ember", festive = true) { container.settings.setWall("night_sky") }
+        shot("161_new_year_night_sky")
+    }
+
+    // ---- older phones ----
+
+    /** Before Android 10 there is no colour dodge: light is laid on with Screen there. */
+    @Config(sdk = [28], qualifiers = "de-w411dp-h914dp-320dpi")
+    @Test fun lightOnAnOlderPhone() {
+        open("ember")
+        shot("162_android_9_ember")
     }
 
     // ---- the shelf as the owner looks at it ----
@@ -304,14 +260,5 @@ class ShowcaseTest {
         shot("148_new_year_still_ember")
         scrollBy(500f)
         shot("149_new_year_still_ember_lower")
-    }
-
-    @Config(sdk = [35], qualifiers = "de-w411dp-h914dp-320dpi")
-    @Test fun theThingsToChooseFrom() {
-        open("paper")
-        compose.onAllNodesWithTag("decorate_READING")[0].performClick()
-        waitFor { compose.onAllNodesWithTag("addOrnament_CRYSTAL").fetchSemanticsNodes().isNotEmpty() }
-        turn(20)
-        shot("150_ornament_picker")
     }
 }

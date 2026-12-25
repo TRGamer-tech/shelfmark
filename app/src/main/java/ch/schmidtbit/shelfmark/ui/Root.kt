@@ -7,19 +7,17 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import ch.schmidtbit.shelfmark.ui.components.LocalFestive
-import ch.schmidtbit.shelfmark.ui.components.LocalMotion
-import ch.schmidtbit.shelfmark.ui.components.systemAnimationsOff
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,9 +68,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -86,30 +85,33 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.repo.ImportResult
 import ch.schmidtbit.shelfmark.data.repo.Keep
-import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.data.repo.RejectReason
+import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.ui.add.CartIcon
 import ch.schmidtbit.shelfmark.ui.add.CartScreen
 import ch.schmidtbit.shelfmark.ui.add.ScanScreen
 import ch.schmidtbit.shelfmark.ui.add.SearchScreen
+import ch.schmidtbit.shelfmark.ui.components.LocalFestive
+import ch.schmidtbit.shelfmark.ui.components.LocalMotion
+import ch.schmidtbit.shelfmark.ui.components.systemAnimationsOff
 import ch.schmidtbit.shelfmark.ui.detail.BookScreen
 import ch.schmidtbit.shelfmark.ui.detail.TimerScreen
 import ch.schmidtbit.shelfmark.ui.edit.EditScreen
+import ch.schmidtbit.shelfmark.ui.friends.ChooseLibraryDialog
 import ch.schmidtbit.shelfmark.ui.friends.FriendLibraryScreen
 import ch.schmidtbit.shelfmark.ui.friends.FriendsScreen
 import ch.schmidtbit.shelfmark.ui.friends.LoansScreen
+import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
+import ch.schmidtbit.shelfmark.ui.library.DecorateView
 import ch.schmidtbit.shelfmark.ui.library.LibraryScreen
 import ch.schmidtbit.shelfmark.ui.library.LibraryViewModel
+import ch.schmidtbit.shelfmark.ui.library.PANEL_WIDTH
+import ch.schmidtbit.shelfmark.ui.library.decorateSheetHeight
+import ch.schmidtbit.shelfmark.ui.library.decoratesBeside
 import ch.schmidtbit.shelfmark.ui.lists.ListsScreen
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import ch.schmidtbit.shelfmark.work.Notifier
-import ch.schmidtbit.shelfmark.ui.friends.ChooseLibraryDialog
-import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
 import ch.schmidtbit.shelfmark.ui.nav.BookRoute
 import ch.schmidtbit.shelfmark.ui.nav.CalendarRoute
 import ch.schmidtbit.shelfmark.ui.nav.CartRoute
-import ch.schmidtbit.shelfmark.ui.nav.MilestonesRoute
-import ch.schmidtbit.shelfmark.ui.nav.RecapRoute
 import ch.schmidtbit.shelfmark.ui.nav.EditRoute
 import ch.schmidtbit.shelfmark.ui.nav.FriendRoute
 import ch.schmidtbit.shelfmark.ui.nav.FriendsRoute
@@ -117,8 +119,10 @@ import ch.schmidtbit.shelfmark.ui.nav.GoalsRoute
 import ch.schmidtbit.shelfmark.ui.nav.LibraryRoute
 import ch.schmidtbit.shelfmark.ui.nav.ListsRoute
 import ch.schmidtbit.shelfmark.ui.nav.LoansRoute
+import ch.schmidtbit.shelfmark.ui.nav.MilestonesRoute
 import ch.schmidtbit.shelfmark.ui.nav.QuoteRoute
 import ch.schmidtbit.shelfmark.ui.nav.QuotesRoute
+import ch.schmidtbit.shelfmark.ui.nav.RecapRoute
 import ch.schmidtbit.shelfmark.ui.nav.ScanRoute
 import ch.schmidtbit.shelfmark.ui.nav.SearchRoute
 import ch.schmidtbit.shelfmark.ui.nav.SettingsRoute
@@ -134,8 +138,9 @@ import ch.schmidtbit.shelfmark.ui.stats.RecapScreen
 import ch.schmidtbit.shelfmark.ui.stats.StatsScreen
 import ch.schmidtbit.shelfmark.ui.theme.ShelfmarkTheme
 import ch.schmidtbit.shelfmark.util.FestiveSeason
-import kotlinx.coroutines.flow.MutableStateFlow
+import ch.schmidtbit.shelfmark.work.Notifier
 import kotlin.reflect.KClass
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val TRANSITION_MS = 180
 
@@ -165,7 +170,7 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     }
     val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
     CompositionLocalProvider(LocalContainer provides container, LocalImporter provides importer) {
-        ShelfmarkTheme(current.theme, current.customThemes, current.wallpaper) {
+        ShelfmarkTheme(current.theme, current.customThemes, current.wallpaper, current.wall) {
             // Movement is the user's choice, and off where the phone has animations switched off.
             CompositionLocalProvider(LocalMotion provides (current.motion && !systemAnimationsOff()), LocalFestive provides festive) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -206,119 +211,138 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
     }
     fun openCart() = nav.navigate(CartRoute) { launchSingleTop = true }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (TopTabs.any { destination?.hasRoute(it.type) == true }) {
-                NavigationBar {
-                    TopTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = destination?.hasRoute(tab.type) == true,
-                            onClick = { openTab(tab.route) },
-                            icon = {
-                                if (tab.route == FriendsRoute && waitingLoans > 0) {
-                                    BadgedBox(badge = { Badge(Modifier.testTag("loansBadge")) { Text(waitingLoans.toString()) } }) { Icon(tab.icon, contentDescription = null) }
-                                } else {
-                                    Icon(tab.icon, contentDescription = null)
-                                }
-                            },
-                            label = { Text(stringResource(tab.label), maxLines = 1) },
-                            modifier = Modifier.testTag(tab.tag),
-                        )
+    // The view to decorate the shelf belongs to the shelf: another page covers it.
+    val decorated by libraryViewModel.decorating.collectAsStateWithLifecycle()
+    val decorating = decorated.takeIf { destination?.hasRoute(LibraryRoute::class) == true }
+    val beside = decoratesBeside()
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            // Beside a panel everything else makes room.
+            modifier = if (decorating != null && beside) Modifier.padding(end = PANEL_WIDTH) else Modifier,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (TopTabs.any { destination?.hasRoute(it.type) == true }) {
+                    NavigationBar {
+                        TopTabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = destination?.hasRoute(tab.type) == true,
+                                onClick = { openTab(tab.route) },
+                                icon = {
+                                    if (tab.route == FriendsRoute && waitingLoans > 0) {
+                                        BadgedBox(badge = { Badge(Modifier.testTag("loansBadge")) { Text(waitingLoans.toString()) } }) { Icon(tab.icon, contentDescription = null) }
+                                    } else {
+                                        Icon(tab.icon, contentDescription = null)
+                                    }
+                                },
+                                label = { Text(stringResource(tab.label), maxLines = 1) },
+                                modifier = Modifier.testTag(tab.tag),
+                            )
+                        }
                     }
                 }
-            }
-        },
-    ) { padding ->
-        // Short fades: during a transition the screen that leaves still covers the new one
-        // and takes its taps, so a long crossfade makes buttons feel dead.
-        NavHost(
-            navController = nav,
-            startDestination = LibraryRoute,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            // A new page rises into place, the old one sinks back. A book comes forward
-            // out of the shelf (see its route below). How the page below comes in is chosen
-            // for every change of page, so that is where the app notes whether a swipe uncovers it.
-            enterTransition = { swipe.revealing = false; fadeIn(tween(TRANSITION_MS)) + if (motion) slideInVertically(tween(TRANSITION_MS)) { it / 36 } else EnterTransition.None },
-            exitTransition = { fadeOut(tween(TRANSITION_MS)) },
-            popEnterTransition = { swipe.revealing = false; fadeIn(tween(TRANSITION_MS)) },
-            popExitTransition = { fadeOut(tween(TRANSITION_MS)) + if (motion) slideOutVertically(tween(TRANSITION_MS)) { it / 36 } else ExitTransition.None },
-            // Going back with a swipe from the edge (see BackSwipe.kt). The back button of the
-            // three-button bar is no swipe: it takes the two pop transitions above.
-            predictivePopEnterTransition = { _ -> swipe.revealing = motion; backSwipeEnter() },
-            predictivePopExitTransition = { edge -> backSwipeExit(backSwipeMove(motion, edge)) },
-        ) {
-            page<LibraryRoute>(swipe) {
-                LibraryScreen(
-                    libraryViewModel,
-                    onOpenBook = { nav.navigate(BookRoute(it)) },
-                    onAdd = { adding = true },
-                    onSettings = { nav.navigate(SettingsRoute) },
-                    // The account, with the form for signing in, is at the top of the friends' tab.
-                    onSignIn = { openTab(FriendsRoute) },
-                )
-            }
-            page<ListsRoute>(swipe) {
-                ListsScreen(libraryViewModel) { filter ->
-                    libraryViewModel.setFilter(filter)
-                    openTab(LibraryRoute)
+            },
+        ) { padding ->
+            // Short fades: during a transition the screen that leaves still covers the new one
+            // and takes its taps, so a long crossfade makes buttons feel dead.
+            NavHost(
+                navController = nav,
+                startDestination = LibraryRoute,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                // A new page rises into place, the old one sinks back. A book comes forward
+                // out of the shelf (see its route below). How the page below comes in is chosen
+                // for every change of page, so that is where the app notes whether a swipe uncovers it.
+                enterTransition = { swipe.revealing = false; fadeIn(tween(TRANSITION_MS)) + if (motion) slideInVertically(tween(TRANSITION_MS)) { it / 36 } else EnterTransition.None },
+                exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+                popEnterTransition = { swipe.revealing = false; fadeIn(tween(TRANSITION_MS)) },
+                popExitTransition = { fadeOut(tween(TRANSITION_MS)) + if (motion) slideOutVertically(tween(TRANSITION_MS)) { it / 36 } else ExitTransition.None },
+                // Going back with a swipe from the edge (see BackSwipe.kt). The back button of the
+                // three-button bar is no swipe: it takes the two pop transitions above.
+                predictivePopEnterTransition = { _ -> swipe.revealing = motion; backSwipeEnter() },
+                predictivePopExitTransition = { edge -> backSwipeExit(backSwipeMove(motion, edge)) },
+            ) {
+                page<LibraryRoute>(swipe) {
+                    LibraryScreen(
+                        libraryViewModel,
+                        onOpenBook = { nav.navigate(BookRoute(it)) },
+                        onAdd = { adding = true },
+                        onSettings = { nav.navigate(SettingsRoute) },
+                        // The account, with the form for signing in, is at the top of the friends' tab.
+                        onSignIn = { openTab(FriendsRoute) },
+                        covered = if (decorating == null) null else if (beside) 0.dp else (decorateSheetHeight() - padding.calculateBottomPadding()).coerceAtLeast(0.dp),
+                    )
+                }
+                page<ListsRoute>(swipe) {
+                    ListsScreen(libraryViewModel) { filter ->
+                        libraryViewModel.setFilter(filter)
+                        openTab(LibraryRoute)
+                    }
+                }
+                page<StatsRoute>(swipe) {
+                    StatsScreen(
+                        onGoals = { nav.navigate(GoalsRoute) },
+                        onCalendar = { nav.navigate(CalendarRoute) },
+                        onRecap = { nav.navigate(RecapRoute) },
+                        onMilestones = { nav.navigate(MilestonesRoute) },
+                    )
+                }
+                page<CalendarRoute>(swipe) { CalendarScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<RecapRoute>(swipe) { RecapScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<MilestonesRoute>(swipe) { MilestonesScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<QuotesRoute>(swipe) { QuotesScreen(onAdd = { nav.navigate(QuoteRoute()) }, onEdit = { nav.navigate(QuoteRoute(quoteId = it)) }) }
+                page<FriendsRoute>(swipe) {
+                    FriendsScreen(onOpenFriend = { nav.navigate(FriendRoute(it)) }, onLoans = { nav.navigate(LoansRoute) }, onOpenBook = { nav.navigate(BookRoute(it)) })
+                }
+                page<BookRoute>(
+                    swipe,
+                    enterTransition = { fadeIn(tween(TRANSITION_MS)) + if (motion) scaleIn(tween(TRANSITION_MS), initialScale = 0.93f) else EnterTransition.None },
+                    popExitTransition = { fadeOut(tween(TRANSITION_MS)) + if (motion) scaleOut(tween(TRANSITION_MS), targetScale = 0.93f) else ExitTransition.None },
+                ) { stackEntry ->
+                    val route = stackEntry.toRoute<BookRoute>()
+                    BookScreen(
+                        bookId = route.id,
+                        onBack = back,
+                        onEdit = { nav.navigate(EditRoute(route.id)) },
+                        onAddQuote = { nav.navigate(QuoteRoute(bookId = route.id)) },
+                        onEditQuote = { nav.navigate(QuoteRoute(quoteId = it)) },
+                        onTimer = { nav.navigate(TimerRoute(route.id)) },
+                    )
+                }
+                page<EditRoute>(swipe) { stackEntry ->
+                    val route = stackEntry.toRoute<EditRoute>()
+                    EditScreen(route.id, onBack = back, onSaved = { id -> if (route.id == 0L) openNewBook(id) else nav.popBackStack() }, onOpenCart = ::openCart)
+                }
+                page<ScanRoute>(swipe) { ScanScreen(onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onOpenCart = ::openCart) }
+                page<SearchRoute>(swipe) { stackEntry ->
+                    SearchScreen(stackEntry.toRoute<SearchRoute>().query, onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onScan = { nav.navigate(ScanRoute) }, onOpenCart = ::openCart)
+                }
+                page<CartRoute>(swipe) {
+                    CartScreen(onBack = back) { count ->
+                        Toast.makeText(context, context.resources.getQuantityString(R.plurals.cart_shelved, count, count), Toast.LENGTH_LONG).show()
+                        // The books are on the shelf, and so is the reader. The screens that found them are done.
+                        if (!nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
+                    }
+                }
+                page<QuoteRoute>(swipe) { stackEntry ->
+                    val route = stackEntry.toRoute<QuoteRoute>()
+                    QuoteEditScreen(route.quoteId, route.bookId, onBack = back)
+                }
+                page<TimerRoute>(swipe) { stackEntry -> TimerScreen(stackEntry.toRoute<TimerRoute>().bookId, onBack = back) }
+                page<GoalsRoute>(swipe) { GoalsScreen(onBack = back) }
+                page<FriendRoute>(swipe) { stackEntry -> FriendLibraryScreen(stackEntry.toRoute<FriendRoute>().id, onBack = back) }
+                page<LoansRoute>(swipe) { LoansScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<SettingsRoute>(swipe) {
+                    SettingsScreen(
+                        onBack = back,
+                        // The shelf is decorated where it stands.
+                        onDecorate = {
+                            libraryViewModel.decorate()
+                            if (!nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
+                        },
+                    )
                 }
             }
-            page<StatsRoute>(swipe) {
-                StatsScreen(
-                    onGoals = { nav.navigate(GoalsRoute) },
-                    onCalendar = { nav.navigate(CalendarRoute) },
-                    onRecap = { nav.navigate(RecapRoute) },
-                    onMilestones = { nav.navigate(MilestonesRoute) },
-                )
-            }
-            page<CalendarRoute>(swipe) { CalendarScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-            page<RecapRoute>(swipe) { RecapScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-            page<MilestonesRoute>(swipe) { MilestonesScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-            page<QuotesRoute>(swipe) { QuotesScreen(onAdd = { nav.navigate(QuoteRoute()) }, onEdit = { nav.navigate(QuoteRoute(quoteId = it)) }) }
-            page<FriendsRoute>(swipe) {
-                FriendsScreen(onOpenFriend = { nav.navigate(FriendRoute(it)) }, onLoans = { nav.navigate(LoansRoute) }, onOpenBook = { nav.navigate(BookRoute(it)) })
-            }
-            page<BookRoute>(
-                swipe,
-                enterTransition = { fadeIn(tween(TRANSITION_MS)) + if (motion) scaleIn(tween(TRANSITION_MS), initialScale = 0.93f) else EnterTransition.None },
-                popExitTransition = { fadeOut(tween(TRANSITION_MS)) + if (motion) scaleOut(tween(TRANSITION_MS), targetScale = 0.93f) else ExitTransition.None },
-            ) { stackEntry ->
-                val route = stackEntry.toRoute<BookRoute>()
-                BookScreen(
-                    bookId = route.id,
-                    onBack = back,
-                    onEdit = { nav.navigate(EditRoute(route.id)) },
-                    onAddQuote = { nav.navigate(QuoteRoute(bookId = route.id)) },
-                    onEditQuote = { nav.navigate(QuoteRoute(quoteId = it)) },
-                    onTimer = { nav.navigate(TimerRoute(route.id)) },
-                )
-            }
-            page<EditRoute>(swipe) { stackEntry ->
-                val route = stackEntry.toRoute<EditRoute>()
-                EditScreen(route.id, onBack = back, onSaved = { id -> if (route.id == 0L) openNewBook(id) else nav.popBackStack() }, onOpenCart = ::openCart)
-            }
-            page<ScanRoute>(swipe) { ScanScreen(onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onOpenCart = ::openCart) }
-            page<SearchRoute>(swipe) { stackEntry ->
-                SearchScreen(stackEntry.toRoute<SearchRoute>().query, onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onScan = { nav.navigate(ScanRoute) }, onOpenCart = ::openCart)
-            }
-            page<CartRoute>(swipe) {
-                CartScreen(onBack = back) { count ->
-                    Toast.makeText(context, context.resources.getQuantityString(R.plurals.cart_shelved, count, count), Toast.LENGTH_LONG).show()
-                    // The books are on the shelf, and so is the reader. The screens that found them are done.
-                    if (!nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
-                }
-            }
-            page<QuoteRoute>(swipe) { stackEntry ->
-                val route = stackEntry.toRoute<QuoteRoute>()
-                QuoteEditScreen(route.quoteId, route.bookId, onBack = back)
-            }
-            page<TimerRoute>(swipe) { stackEntry -> TimerScreen(stackEntry.toRoute<TimerRoute>().bookId, onBack = back) }
-            page<GoalsRoute>(swipe) { GoalsScreen(onBack = back) }
-            page<FriendRoute>(swipe) { stackEntry -> FriendLibraryScreen(stackEntry.toRoute<FriendRoute>().id, onBack = back) }
-            page<LoansRoute>(swipe) { LoansScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-            page<SettingsRoute>(swipe) { SettingsScreen(onBack = back) }
         }
+        DecorateView(libraryViewModel, decorating)
     }
 
     if (adding) {

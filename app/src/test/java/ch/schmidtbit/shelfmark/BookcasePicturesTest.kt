@@ -15,6 +15,7 @@ import ch.schmidtbit.shelfmark.ui.components.Pass
 import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.awayBacking
 import ch.schmidtbit.shelfmark.ui.components.contrast
+import ch.schmidtbit.shelfmark.ui.components.countInk
 import ch.schmidtbit.shelfmark.ui.components.mix
 import ch.schmidtbit.shelfmark.ui.components.ornamentSpec
 import ch.schmidtbit.shelfmark.ui.components.pixels
@@ -23,8 +24,13 @@ import ch.schmidtbit.shelfmark.ui.components.plateInk
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.Wall
+import ch.schmidtbit.shelfmark.ui.theme.WallFace
+import ch.schmidtbit.shelfmark.ui.theme.WallKind
 import ch.schmidtbit.shelfmark.ui.theme.schemeOf
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
+import java.io.File
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.float
@@ -40,9 +46,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /** The pictures the bookcase is drawn with: the walls and the ornaments, and that words on labels can be read in front of them. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,32 +54,95 @@ import kotlin.math.roundToInt
 class BookcasePicturesTest {
     private val resources = ApplicationProvider.getApplicationContext<Application>().resources
 
-    @Test fun theWallThatHangsIsDecodedOnceAndKept() {
-        // One tile of 1024 by 1024 for each of the ten walls.
-        Wall.entries.forEach { wall ->
-            val tile = WallTiles.get(resources, wall.picture)
-            assertEquals(wall.key, 1024, tile.width)
-            assertEquals(wall.key, 1024, tile.height)
+    // ---- the walls ----
+
+    /** All walls there are, by name: a wallpaper in each of its ten colours, the others as they are. */
+    private val walls: Map<String, WallFace> = WallKind.entries.flatMap { kind ->
+        if (kind.paper) Wall.entries.map { "${kind.key} ${it.key}" to kind.face(it) } else listOf(kind.key to kind.face(Wall.SAGE))
+    }.toMap()
+
+    @Test fun theWallsAreThoseOfTheList() {
+        val list = Json.parseToJsonElement(File("../web/public/shelf/walls.json").readText()).jsonObject
+        fun JsonElement.text(key: String) = jsonObject.getValue(key).jsonPrimitive.content
+        val colours = list.getValue("colours").jsonArray
+        assertEquals(colours.map { it.text("key") to it.text("light").toBoolean() }, Wall.entries.map { it.key to !it.dark })
+        val kinds = list.getValue("walls").jsonArray
+        assertEquals(kinds.map { it.text("key") }, WallKind.entries.map { it.key })
+        /** The file of the website, as the resource of the app is called. */
+        fun resource(file: String) = file.removeSuffix(".webp").replace('-', '_').let { "shelf_$it" }
+        kinds.zip(WallKind.entries).forEach { (entry, kind) ->
+            assertEquals(kind.key, entry.text("paper").toBoolean(), kind.paper)
+            Wall.entries.forEach { colour ->
+                val face = kind.face(colour)
+                val of = "${kind.key} ${colour.key}"
+                fun named(key: String) = resource(entry.text(key).replace("{colour}", colour.key))
+                assertEquals(of, named("picture"), resources.getResourceEntryName(face.picture))
+                assertEquals(of, named("swatch"), resources.getResourceEntryName(kind.swatch(colour)))
+                assertEquals(of, if (entry.text("normal") == "null") null else named("normal"), face.normal?.let(resources::getResourceEntryName))
+                assertEquals(of, entry.text("tile").toFloat(), face.tile)
+                assertEquals(of, entry.text("open").toBoolean(), face.open)
+                assertEquals(of, if (kind.paper) colour.dark else !entry.text("light").toBoolean(), face.dark)
+            }
         }
-        val light = WallTiles.get(resources, Wall.SAGE.picture)
-        val dark = WallTiles.get(resources, Wall.FOREST.picture)
-        // The same picture every time it is asked for, and the one before it is kept as well.
-        assertSame(light, WallTiles.get(resources, Wall.SAGE.picture))
-        assertSame(dark, WallTiles.get(resources, Wall.FOREST.picture))
-        assertNotSame(light, dark)
-        // Two at the most: a third one lets the oldest go.
-        WallTiles.get(resources, Wall.ROSE.picture)
-        assertNotSame(light, WallTiles.get(resources, Wall.SAGE.picture))
-        assertEquals(listOf(R.drawable.shelf_wall_sage, R.drawable.shelf_wall_forest), listOf(Wall.SAGE.picture, Wall.FOREST.picture))
-        // What draws a wall and what lights it know it by one description, whichever wall it is.
-        Wall.entries.forEach { assertEquals(listOf(it.picture, R.drawable.shelf_wall_normal, 320f, it.dark, false), it.face.let { face -> listOf(face.picture, face.normal, face.tile, face.dark, face.open) }) }
     }
 
-    @Test fun aLightWallIsLightAndADarkOneDark() = Wall.entries.forEach { wall ->
-        val tile = WallTiles.get(resources, wall.picture)
-        val pixels = IntArray(tile.width * tile.height).also { tile.readPixels(it) }
-        val mean = (pixels.indices step 97).map { luminanceOf(pixels[it]) }.average()
-        assertEquals(wall.key, wall.dark, mean < 0.3)
+    @Test fun theWallThatHangsIsDecodedOnceAndKept() {
+        // One tile for each wall, 1024 by 1024; the sky is as fine but twice as large.
+        walls.forEach { (name, wall) ->
+            val tile = WallTiles.get(resources, wall.picture)
+            assertEquals(name, (wall.tile * 3.2f).roundToInt(), tile.width)
+            assertEquals(name, tile.width, tile.height)
+        }
+        val light = WallTiles.get(resources, Wall.SAGE.face.picture)
+        val dark = WallTiles.get(resources, Wall.FOREST.face.picture)
+        // The same picture every time it is asked for, and the one before it is kept as well.
+        assertSame(light, WallTiles.get(resources, Wall.SAGE.face.picture))
+        assertSame(dark, WallTiles.get(resources, Wall.FOREST.face.picture))
+        assertNotSame(light, dark)
+        // Two at the most: a third one lets the oldest go.
+        WallTiles.get(resources, Wall.ROSE.face.picture)
+        assertNotSame(light, WallTiles.get(resources, Wall.SAGE.face.picture))
+    }
+
+    private fun pixelsOf(wall: WallFace): IntArray = WallTiles.get(resources, wall.picture).let { tile -> IntArray(tile.width * tile.height).also { tile.readPixels(it) } }
+
+    @Test fun aLightWallpaperIsLightAndADarkOneDark() = Wall.entries.forEach { colour ->
+        WallKind.entries.filter { it.paper }.forEach { kind ->
+            val pixels = pixelsOf(kind.face(colour))
+            val mean = (pixels.indices step 97).map { luminanceOf(pixels[it]) }.average()
+            assertEquals("${kind.key} ${colour.key}: $mean", colour.dark, mean < 0.3)
+        }
+    }
+
+    @Test fun wordsChipsAndDashesCanBeReadInFrontOfEveryWall() {
+        var least = Float.MAX_VALUE
+        var leastDash = Float.MAX_VALUE
+        walls.forEach { (name, wall) ->
+            // The darkest and the lightest pixel there is in it.
+            val pixels = pixelsOf(wall)
+            val worst = listOf(pixels.minBy(::luminanceOf), pixels.maxBy(::luminanceOf)).map { Color(it) }
+            themes.forEach { preset ->
+                val scheme = schemeOf(preset)
+                val page = scheme.background
+                val plate = plateAlpha(page, scheme.onBackground)
+                val inks = listOf(scheme.onBackground, plateInk(scheme.onSurfaceVariant, scheme.onBackground, page), plateInk(scheme.primary, scheme.onBackground, page))
+                val words = inks.minOf { ink -> worst.minOf { contrast(ink, mix(it, page, plate)) } }
+                assertTrue("$name, ${preset.key}: $words", words >= 4.5f)
+                least = minOf(least, words)
+                val dashes = worst.minOf { contrast(scheme.onSurfaceVariant, mix(it, page, awayBacking(page, scheme.onSurfaceVariant))) }
+                assertTrue("$name, ${preset.key}: $dashes", dashes >= 3f)
+                leastDash = minOf(leastDash, dashes)
+            }
+        }
+        // A chip is filled on every wall, and so is the number on the label of a shelf: nothing shows through behind their words.
+        val chip = themes.minOf { preset ->
+            val scheme = schemeOf(preset)
+            val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background)
+            minOf(contrast(quiet, scheme.surface), contrast(scheme.onSecondaryContainer, scheme.secondaryContainer))
+        }
+        val count = themes.minOf { preset -> schemeOf(preset).let { contrast(countInk(it), it.surfaceContainerHighest) } }
+        println("CONTRAST in front of ${walls.size} walls in ${themes.size} themes: words $least, chips $chip, dashes $leastDash, numbers $count")
+        assertTrue("$chip $count", chip >= 4.5f && count >= 4.5f)
     }
 
     // ---- the ornaments ----

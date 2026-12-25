@@ -2,39 +2,40 @@ package ch.schmidtbit.shelfmark
 
 import android.content.Intent
 import androidx.activity.BackEventCompat
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.swipe
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -63,22 +64,25 @@ import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.BookSource
 import ch.schmidtbit.shelfmark.data.remote.ImageProbe
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
-import ch.schmidtbit.shelfmark.data.repo.SyncResult
-import ch.schmidtbit.shelfmark.data.repo.TimerState
-import ch.schmidtbit.shelfmark.data.server.RemoteFriend
-import ch.schmidtbit.shelfmark.data.server.ServerApi
-import ch.schmidtbit.shelfmark.data.server.ServerConfig
-import ch.schmidtbit.shelfmark.work.Notifier
 import ch.schmidtbit.shelfmark.data.repo.ImportResult
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
+import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
+import ch.schmidtbit.shelfmark.data.server.RemoteFriend
+import ch.schmidtbit.shelfmark.data.server.ServerApi
+import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.util.Dates
+import ch.schmidtbit.shelfmark.work.Notifier
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,9 +106,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
-import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 
 /** A catalogue that answers from memory, so the add-a-book flows can run without a network. */
 private object FakeCatalogue : BookSource {
@@ -893,23 +894,6 @@ class AppFlowTest {
         waitForTag("milestone_BOOKS")
         waitForText("Nächster Meilenstein: 10")
         shot("100_milestones")
-    }
-
-    @Test fun aShelfGetsDecorated() {
-        start(samples = true)
-        appDoes { container.settings.setViewMode(ViewMode.SPINES) }
-        waitForTag("spineShelf")
-        tap("decorate_READING")
-        tap("addOrnament_PLANT")
-        tap("addOrnament_MUG")
-        waitFor { runBlocking { container.library.ornaments.first() }.size == 2 }
-        waitForTag("ornamentRow")
-        shot("44_ornament_dialog")
-        tap("ornamentDone")
-        val ornaments = runBlocking { container.library.ornaments.first() }
-        assertEquals(setOf(OrnamentKind.PLANT, OrnamentKind.MUG), ornaments.map { it.kind }.toSet())
-        assertTrue(ornaments.all { it.shelfKey == "READING" })
-        shot("45_shelf_decorated")
     }
 
     @Config(sdk = [35], qualifiers = "de")
@@ -2632,6 +2616,20 @@ class AppFlowTest {
         assertTrue(compose.onAllNodesWithContentDescription("Der Prozess").fetchSemanticsNodes().isEmpty())
     }
 
+    /** Opens the view to decorate the shelf at one of its tabs. */
+    private fun openDecorate(tab: String) {
+        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        tap("menuDecorate")
+        tap("decorateTab_$tab")
+    }
+
+    /** A tap on something in that view. The shelf goes on moving behind it, so nothing waits for it to come to rest. */
+    private fun tapDecorate(tag: String) {
+        waitForTag(tag)
+        compose.bringInSight(tag) { settle() }
+        tap(tag)
+    }
+
     @Test fun theShelfIsAliveAndCanBeStilled() {
         runBlocking {
             SampleBooks.create(Dates.today()).forEach { container.library.addBook(it) }
@@ -2653,11 +2651,10 @@ class AppFlowTest {
         back()
 
         // And all of it can be switched off.
-        tap("openSettings")
-        scrollTo("motion")
-        tap("motion")
+        openDecorate("MOOD")
+        tapDecorate("motion")
         waitFor { !settingsNow().motion }
-        back()
+        tap("decorateClose")
         waitForTag("spineShelf")
         shot("49_still_shelf")
     }
@@ -3112,10 +3109,9 @@ class AppFlowTest {
         waitForTag("spineShelf")
         assertTrue(!hasTag("faceOut_$faust"))
 
-        tap("openSettings")
-        scrollTo("faceOutReading")
+        openDecorate("MOOD")
         waitForText("Was ich lese, mit dem Cover zeigen")
-        tap("faceOutReading")
+        tapDecorate("faceOutReading")
         waitFor { settingsNow().faceOutReading }
         back()
         // Faust is being read and shows its cover. The others keep their spines.
@@ -3174,11 +3170,10 @@ class AppFlowTest {
         waitFor { !hasTag("snow") }
         waitForTag("fairyLights")
 
-        // The switch is in the settings during the season, and puts it all away.
-        tap("openSettings")
-        scrollTo("festive")
+        // The switch is there during the season, and puts it all away.
+        openDecorate("MOOD")
         waitForText("Festliche Dekoration")
-        tap("festive")
+        tapDecorate("festive")
         waitFor { !settingsNow().festive }
         back()
         waitForTag("spineShelf")
@@ -3196,8 +3191,8 @@ class AppFlowTest {
         comeBack()
         waitFor { !hasTag("fairyLights") }
         assertTrue(!hasTag("snow"))
-        tap("openSettings")
-        scrollTo("motion")
+        openDecorate("MOOD")
+        waitForTag("motion")
         settle()
         assertTrue(!hasTag("festive"))
     }
@@ -3468,14 +3463,14 @@ class AppFlowTest {
         // Paper comes with the light sage wall.
         assertTrue(wallLight() > 0.35f)
 
-        tap("openSettings")
-        scrollTo("wallpaperRow")
-        // The swatches show a piece of their wall once it is decoded, away from the main thread.
-        waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 11 }
+        openDecorate("WALL")
+        compose.bringInSight("wallpaperRow") { settle() }
+        // The swatches show a piece of their wall once it is decoded, away from the main thread: eleven walls, and the ten colours after the one of the theme.
+        waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 22 }
         // The row is one group, named, and each swatch a radio button named by its wall; the
         // first stands for the wall of the theme, and it is the one chosen.
         val row = compose.onNodeWithTag("wallpaperRow").fetchSemanticsNode().config
-        assertEquals(listOf("Tapete"), row[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Farbe"), row[SemanticsProperties.ContentDescription])
         fun swatch(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config
         listOf("wallpaper_theme" to "Wie das Theme", "wallpaper_sage" to "Salbei", "wallpaper_midnight" to "Mitternacht", "wallpaper_charcoal" to "Kohle").forEach { (tag, name) ->
             assertEquals(tag, listOf(name), swatch(tag)[SemanticsProperties.ContentDescription])
@@ -3483,18 +3478,17 @@ class AppFlowTest {
         }
         assertEquals(true, swatch("wallpaper_theme")[SemanticsProperties.Selected])
         assertEquals(false, swatch("wallpaper_sage")[SemanticsProperties.Selected])
-        shot("122_settings_wallpaper")
+        shot("122_wallpaper_colours")
 
         // The midnight wall behind the light theme: saved as a setting of the account, and hung at once.
-        scrollTo("wallpaper_midnight")
-        tap("wallpaper_midnight")
+        tapDecorate("wallpaper_midnight")
         waitFor { settingsNow().wallpaper == "midnight" }
         waitFor { swatch("wallpaper_midnight")[SemanticsProperties.Selected] }
         assertEquals(false, swatch("wallpaper_theme")[SemanticsProperties.Selected])
         assertEquals("midnight", settingsNow().vaultPrefs().wallpaper)
         back()
         waitForTag("spineShelf")
-        assertTrue(wallLight() < 0.15f)
+        waitFor { wallLight() < 0.15f }
         assertEquals("paper", settingsNow().theme)
         shot("120_light_theme_dark_wall")
 
@@ -3508,9 +3502,8 @@ class AppFlowTest {
         shot("121_dark_theme_light_wall")
 
         // Like the theme again: Ember hangs its dark cocoa wall.
-        tap("openSettings")
-        scrollTo("wallpaper_theme")
-        tap("wallpaper_theme")
+        openDecorate("WALL")
+        tapDecorate("wallpaper_theme")
         waitFor { settingsNow().wallpaper == "" }
         back()
         waitForTag("spineShelf")

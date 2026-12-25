@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.os.Looper
 import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
@@ -29,11 +30,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.theme.WallFace
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -42,6 +38,11 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 // The workshop of the light: how the light of a candle, a lamp or a burst falls on every point of a
 // compartment, on its wall, its wood and its books, against the relief of what they are made of
@@ -409,6 +410,7 @@ internal class LightWorkshop(private val resources: Resources, private val fonts
     }
 
     suspend fun make(order: LightOrder): LightSet = coroutineScope {
+        if (Looper.myLooper() == Looper.getMainLooper()) ShelfStats.workedOnMain++
         val still = order.lights.filter { it.kind != LightKind.BULB }
         val wide = order.wide
         val across = (wide * FINE).roundToInt()
@@ -419,8 +421,10 @@ internal class LightWorkshop(private val resources: Resources, private val fonts
 
         val wall = async {
             // Nothing falls on an open sky.
-            if (order.wall.open || still.isEmpty()) return@async null
-            val map = ReliefMaps.ofWall(resources, order.wall.normal)
+            // The night sky has no relief: no light falls on it.
+            val relief = order.wall.normal
+            if (relief == null || order.wall.open || still.isEmpty()) return@async null
+            val map = ReliefMaps.ofWall(resources, relief)
             val fine = map.width / order.wall.tile
             // Every embossed leaf lies on its printed one: the relief begins where the picture of the wall does.
             val surface = object : Surface(wide, order.floor, across, down, floatArrayOf(left, 0f, -CASE_DEPTH), RIGHT, DOWN, NEAR) {

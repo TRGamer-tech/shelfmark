@@ -17,6 +17,26 @@ sealed interface LibraryFilter {
     data object Borrowed : LibraryFilter
 }
 
+/** A shelf that can be decorated, with its [name] and how many [books] stand on it. */
+data class DecoratedShelf(val key: String, val name: String, val books: Int)
+
+/** The filter that shows the shelf with this [key] by itself. */
+private fun filterOf(key: String): LibraryFilter =
+    key.removePrefix("list_").toLongOrNull()?.let { LibraryFilter.OnShelf(it) } ?: LibraryFilter.Status(ReadingStatus.valueOf(key))
+
+/** The key of the shelf of a list of one's own, as its ornaments know it. */
+internal fun listKey(shelfId: Long): String = "list_$shelfId"
+
+/** All shelves that can be decorated, from the top of the bookcase to its foot, [names] being those of the built-in ones. */
+internal fun LibraryState.toDecorate(names: Map<ReadingStatus, String>): List<DecoratedShelf> {
+    val here = all.mapTo(HashSet()) { it.id }
+    return StatusOrder.mapNotNull { status -> count(status).takeIf { it > 0 }?.let { DecoratedShelf(status.name, names.getValue(status), it) } } +
+        shelves.map { shelf -> DecoratedShelf(listKey(shelf.id), shelf.name, links.count { it.shelfId == shelf.id && it.bookId in here }) }
+}
+
+/** Whether the shelf with this [key] is on the screen, among all of them or by itself. */
+internal fun LibraryState.shows(key: String): Boolean = query.isBlank() && (filter == LibraryFilter.All || filter == filterOf(key))
+
 object LibraryLogic {
     fun matches(book: Book, filter: LibraryFilter, shelfMembers: Set<Long>): Boolean = when (filter) {
         LibraryFilter.All -> true

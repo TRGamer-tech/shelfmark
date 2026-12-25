@@ -12,11 +12,14 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
+import ch.schmidtbit.shelfmark.ui.components.LookAt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LibraryState(
@@ -67,4 +70,37 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     fun setQuery(value: String) { query.value = value }
     fun setViewMode(value: ViewMode) { viewModelScope.launch { container.settings.setViewMode(value) } }
     fun setSort(value: SortOrder) { viewModelScope.launch { container.settings.setSort(value) } }
+
+    // ---- the view to decorate the shelf ----
+
+    private val open = MutableStateFlow<Decorating?>(null)
+
+    /** The view to decorate the shelf while it is open, or null. */
+    val decorating: StateFlow<Decorating?> = open.asStateFlow()
+
+    /** The tab it was last at, for as long as the app is open. It begins with the wall. */
+    private var lastTab = DecorateTab.WALL
+    private var looks = 0
+
+    /** Opens the view, or turns it to another [tab]; without one it is at the tab it was last at. */
+    fun decorate(tab: DecorateTab = lastTab) {
+        lastTab = tab
+        open.update { it?.copy(tab = tab) ?: Decorating(tab) }
+    }
+
+    /** Opens the view for the things on the shelf with this [key], or goes on with that shelf, and looks at it. */
+    fun decorateShelf(key: String) {
+        lastTab = DecorateTab.SHELF
+        // A shelf that is not on the screen is only found among all of them.
+        if (!state.value.shows(key)) {
+            query.value = ""
+            filter.value = LibraryFilter.All
+        }
+        open.value = Decorating(DecorateTab.SHELF, key, LookAt(key, 0, ++looks))
+    }
+
+    /** Looks at the place behind so many [books] of a shelf, where something changes. */
+    fun lookAt(key: String, books: Int) = open.update { it?.copy(looking = LookAt(key, books, ++looks)) }
+
+    fun closeDecorate() { open.value = null }
 }

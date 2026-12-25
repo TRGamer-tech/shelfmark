@@ -199,6 +199,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     /** The wall behind the shelves, by its key, or "" for the wall of the theme. */
     suspend fun setWallpaper(key: String) { store.edit { it[WALLPAPER] = key } }
 
+    /** The kind of wall behind the shelves, by its key. */
+    suspend fun setWall(key: String) { store.edit { it[WALL] = key } }
+
     /**
      * Stores a sign-in. With [userId] given (a fresh sign-in, not a renewed token) the
      * account becomes who this library belongs to, and everything this device remembered

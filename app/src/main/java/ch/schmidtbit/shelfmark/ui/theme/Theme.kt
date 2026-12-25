@@ -199,13 +199,14 @@ private val AppTypography = Typography().let { base ->
 /** Serif italic used for quotes. */
 val QuoteStyle = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 26.sp)
 
-/** The theme of [themeKey], and the wall that hangs with it: [wallpaper] where the reader chose one (see [wallFor]). */
+/** The theme of [themeKey], and the [wall] that stands behind the shelves, a wallpaper in the colour of [wallpaper] where the reader chose one (see [wallFor]). */
 @Composable
-fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<CustomTheme> = emptyList(), wallpaper: String = "", content: @Composable () -> Unit) {
+fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<CustomTheme> = emptyList(), wallpaper: String = "", wall: String = "", content: @Composable () -> Unit) {
     val preset = presetFor(themeKey, isSystemInDarkTheme(), custom)
     val scheme = remember(preset) { schemeOf(preset) }
     val shelf = remember(preset) { shelfColorsOf(preset) }
-    CompositionLocalProvider(LocalShelfColors provides shelf, LocalWall provides wallFor(wallpaper, preset)) {
+    val face = remember(preset, wallpaper, wall) { WallKind.of(wall).face(wallFor(wallpaper, preset)) }
+    CompositionLocalProvider(LocalShelfColors provides shelf, LocalWall provides face) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
     }
 }

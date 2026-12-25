@@ -4,7 +4,10 @@ import android.graphics.RenderNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -15,18 +18,23 @@ import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.ImageProbe
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.ui.components.Burst
 import ch.schmidtbit.shelfmark.ui.components.LightCabinet
 import ch.schmidtbit.shelfmark.ui.components.LightOrder
 import ch.schmidtbit.shelfmark.ui.components.LightRoom
 import ch.schmidtbit.shelfmark.ui.components.LightWorkshop
-import ch.schmidtbit.shelfmark.ui.components.Burst
 import ch.schmidtbit.shelfmark.ui.components.OrnamentPictures
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfStats
 import ch.schmidtbit.shelfmark.ui.components.ShelfThing
 import ch.schmidtbit.shelfmark.ui.components.Shell
+import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.litRow
 import ch.schmidtbit.shelfmark.ui.theme.Wall
+import ch.schmidtbit.shelfmark.ui.theme.WallKind
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,9 +54,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
-import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 
 /**
  * The shelf may look like a photograph, but it must cost next to nothing: light is worked out once
@@ -209,6 +214,55 @@ class ShelfSpeedTest {
         // Its light is drawn once on the compartment and once on each ornament there, not once a frame: nine seconds are more than five hundred.
         assertTrue("${before.drawnSince} for ${before.workedSince}", before.drawnSince <= 7 * before.workedSince)
         assertTrue("${ShelfStats.lineCalls}", ShelfStats.lineCalls in 6..36)
+    }
+
+    private fun tap(tag: String) {
+        waitFor { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag(tag).onFirst().performClick()
+        play(640)
+    }
+
+    @Test fun openingTheViewToDecorateWorksOutNothing() {
+        open()
+        val walls = WallTiles.kept
+        val before = Counts()
+        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        tap("menuDecorate")
+        waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 22 }
+        listOf("decorateTab_MOOD", "decorateTab_WALL", "decorateClose").forEach { tap(it) }
+        play(640)
+        println("SPEED the view opened, turned and closed: composed ${before.composedSince}, worked out ${before.workedSince}")
+        assertEquals("worked out", 0, before.workedSince)
+        // The walls to choose from are small pictures: not one of the large ones was read for them.
+        assertEquals(walls, WallTiles.kept)
+    }
+
+    @Test fun aNewWallIsLitOnceAndNotOnTheMainThread() {
+        ShelfStats.workedOnMain = 0
+        val opened = Counts()
+        open()
+        val lights = opened.workedSince
+        assertTrue("$lights", lights > 0)
+        val before = Counts()
+        appDoes { container.settings.setWall("brick") }
+        play(640)
+        waitFor { ShelfStats.working.get() == 0 }
+        play(2000)
+        println("SPEED another wall, $lights lights in sight: worked out ${before.workedSince}, light drawn ${before.drawnSince}")
+        // Each light once, against the new relief, and none of it where frames are drawn.
+        assertTrue("${before.workedSince} for $lights", before.workedSince in 1..lights)
+        assertEquals(0, ShelfStats.workedOnMain)
+        assertEquals(setOf(WallKind.BRICK.face(Wall.SAGE).picture), WallTiles.kept - Wall.COCOA.face.picture)
+        // Back to the wall before it nothing is worked out at all.
+        val again = Counts()
+        appDoes { container.settings.setWall("willow") }
+        play(1200)
+        assertEquals(0, again.workedSince)
+        // Nothing in front of the sky lights it, but the wood and the books are lit as before.
+        appDoes { container.settings.setWall("night_sky") }
+        play(640)
+        waitFor { ShelfStats.working.get() == 0 }
+        assertTrue("${again.workedSince}", again.workedSince in 1..lights)
     }
 
     @Test fun onlyTheOrnamentsOnTheShelfAreDecoded() {

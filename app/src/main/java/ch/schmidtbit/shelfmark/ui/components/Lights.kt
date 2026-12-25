@@ -114,7 +114,7 @@ private fun LightLayer(place: Place, strength: () -> Float, sources: (LightRoom)
     val resources = LocalContext.current.resources
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current.density
-    val wall = LocalWall.current.face
+    val wall = LocalWall.current
     val pace = LocalPace.current
     val workshop = remember(resources, fonts) { LightWorkshop(resources, fonts) }
     val set = remember { mutableStateOf<LightSet?>(null) }

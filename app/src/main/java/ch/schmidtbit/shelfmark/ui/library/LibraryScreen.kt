@@ -2,6 +2,7 @@
 
 package ch.schmidtbit.shelfmark.ui.library
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,13 +24,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +43,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -56,7 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.widget.Toast
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -68,41 +70,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
-import ch.schmidtbit.shelfmark.ui.components.DustMotes
-import ch.schmidtbit.shelfmark.ui.components.LampLight
-import ch.schmidtbit.shelfmark.ui.components.LivelyScope
-import ch.schmidtbit.shelfmark.ui.components.Fireworks
-import ch.schmidtbit.shelfmark.ui.components.LocalFestive
-import ch.schmidtbit.shelfmark.ui.components.Snow
-import ch.schmidtbit.shelfmark.ui.components.OrnamentView
-import ch.schmidtbit.shelfmark.ui.components.litStillLife
-import ch.schmidtbit.shelfmark.ui.components.rememberFireworks
-import ch.schmidtbit.shelfmark.ui.components.LocalFireworks
-import ch.schmidtbit.shelfmark.ui.components.LocalReadingSession
-import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
-import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
-import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
-import ch.schmidtbit.shelfmark.ui.components.WallScroll
-import ch.schmidtbit.shelfmark.ui.components.ShelfWall
-import ch.schmidtbit.shelfmark.ui.components.BookcaseCrown
-import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
-import ch.schmidtbit.shelfmark.ui.components.Compartment
-import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
-import ch.schmidtbit.shelfmark.ui.components.STAND_DP
-import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
-import ch.schmidtbit.shelfmark.ui.components.festivePhase
-import ch.schmidtbit.shelfmark.ui.components.accentInk
-import ch.schmidtbit.shelfmark.ui.components.paperLabel
-import ch.schmidtbit.shelfmark.ui.components.quietInk
-import ch.schmidtbit.shelfmark.data.model.OrnamentKind
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.canTurn
 import ch.schmidtbit.shelfmark.data.model.progress
@@ -111,16 +84,44 @@ import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.awayWords
+import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
 import ch.schmidtbit.shelfmark.ui.components.BookCover
-import ch.schmidtbit.shelfmark.ui.components.awayAmount
-import ch.schmidtbit.shelfmark.ui.components.awayLine
-import ch.schmidtbit.shelfmark.ui.components.dashedOutline
-import ch.schmidtbit.shelfmark.ui.components.seeThrough
+import ch.schmidtbit.shelfmark.ui.components.BookcaseCrown
+import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
+import ch.schmidtbit.shelfmark.ui.components.Compartment
 import ch.schmidtbit.shelfmark.ui.components.CoverShelf
+import ch.schmidtbit.shelfmark.ui.components.DustMotes
+import ch.schmidtbit.shelfmark.ui.components.Fireworks
+import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
+import ch.schmidtbit.shelfmark.ui.components.LampLight
+import ch.schmidtbit.shelfmark.ui.components.LivelyScope
+import ch.schmidtbit.shelfmark.ui.components.LocalFestive
+import ch.schmidtbit.shelfmark.ui.components.LocalFireworks
+import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.LocalReadingSession
+import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
+import ch.schmidtbit.shelfmark.ui.components.OrnamentView
 import ch.schmidtbit.shelfmark.ui.components.RatingBar
+import ch.schmidtbit.shelfmark.ui.components.STAND_DP
+import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfSection
+import ch.schmidtbit.shelfmark.ui.components.ShelfWall
+import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.SpineShelf
+import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
+import ch.schmidtbit.shelfmark.ui.components.WallScroll
+import ch.schmidtbit.shelfmark.ui.components.accentInk
+import ch.schmidtbit.shelfmark.ui.components.awayAmount
+import ch.schmidtbit.shelfmark.ui.components.awayLine
+import ch.schmidtbit.shelfmark.ui.components.clockTime
+import ch.schmidtbit.shelfmark.ui.components.dashedOutline
+import ch.schmidtbit.shelfmark.ui.components.festivePhase
+import ch.schmidtbit.shelfmark.ui.components.litStillLife
+import ch.schmidtbit.shelfmark.ui.components.paperLabel
+import ch.schmidtbit.shelfmark.ui.components.quietInk
+import ch.schmidtbit.shelfmark.ui.components.rememberFireworks
+import ch.schmidtbit.shelfmark.ui.components.seeThrough
 import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
@@ -138,6 +139,8 @@ fun LibraryScreen(
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onSignIn: () -> Unit = {},
+    /** While the shelf is being decorated: how much of this screen the view for that covers from below. */
+    covered: Dp? = null,
 ) {
     val container = LocalContainer.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -182,6 +185,7 @@ fun LibraryScreen(
                             sort = state.settings.sort,
                             onViewMode = viewModel::setViewMode,
                             onSort = viewModel::setSort,
+                            onDecorate = { viewModel.decorate(DecorateTab.WALL) },
                         )
                     }
                     IconButton(onClick = onSettings, modifier = Modifier.testTag("openSettings")) {
@@ -192,7 +196,8 @@ fun LibraryScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            // Out of the way while the shelf is being decorated.
+            if (covered == null) ExtendedFloatingActionButton(
                 onClick = onAdd,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.add_book)) },
@@ -231,7 +236,7 @@ fun LibraryScreen(
                                 state.loading -> Unit
                                 state.all.isEmpty() -> EmptyLibrary(onAdd)
                                 state.visible.isEmpty() -> NothingMatches()
-                                else -> Shelves(state, onOpenBook, viewModel::setFilter)
+                                else -> Shelves(state, viewModel, onOpenBook, covered)
                             }
                         }
                     }
@@ -272,6 +277,7 @@ private fun ViewMenu(
     sort: SortOrder,
     onViewMode: (ViewMode) -> Unit,
     onSort: (SortOrder) -> Unit,
+    onDecorate: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         MenuHeading(stringResource(R.string.library_view))
@@ -288,6 +294,13 @@ private fun ViewMenu(
         SortOrder.entries.forEach { order ->
             CheckItem(stringResource(order.labelRes()), order == sort) { onSort(order); onDismiss() }
         }
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.decorate_title)) },
+            onClick = { onDismiss(); onDecorate() },
+            leadingIcon = { Icon(Icons.Rounded.LocalFlorist, contentDescription = null) },
+            modifier = Modifier.testTag("menuDecorate"),
+        )
     }
 }
 
@@ -346,12 +359,13 @@ private fun Chip(label: String, count: Int, selected: Boolean, onClick: () -> Un
         onClick = onClick,
         label = { Text("$label  $count", maxLines = 1) },
         // On the wall a chip is filled, so that the picture does not show through behind its words.
-        colors = if (LocalOnWall.current) FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface) else FilterChipDefaults.filterChipColors(),
+        colors = if (LocalOnWall.current) FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface, labelColor = quietInk()) else FilterChipDefaults.filterChipColors(),
     )
 }
 
 @Composable
-private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (LibraryFilter) -> Unit) {
+private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook: (Long) -> Unit, covered: Dp?) {
+    val onFilter = viewModel::setFilter
     val coverDir = LocalContainer.current.covers.dir
     val reading = MaterialTheme.colorScheme.secondary
     val lent = LocalShelfColors.current.spice
@@ -386,7 +400,6 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
     // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
     val grouped = state.filter == LibraryFilter.All && state.query.isBlank()
     val labels = StatusOrder.associateWith { stringResource(it.labelRes()) }
-    var decorating by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
     val emptyList = stringResource(R.string.list_empty_shelf)
     val sections = remember(state.visible, state.ornaments, state.filter, state.shelves, state.links, coverDir, grouped, labels, emptyList, resources, faceOutReading) {
         fun section(key: String, title: String, books: List<Book>, emptyHint: String? = null, onOpen: (() -> Unit)?) = ShelfSection(
@@ -395,7 +408,7 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
             title = title,
             onOpen = onOpen,
             ornaments = state.ornaments.filter { it.shelfKey == key }.map { it.position to it.kind },
-            onDecorate = { decorating = Triple(key, title, books.size) },
+            onDecorate = { viewModel.decorateShelf(key) },
             emptyHint = emptyHint,
         )
         when {
@@ -407,18 +420,19 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
                 // A book that is on a list stands there as well as on the shelf of its state.
                 state.shelves.map { shelf ->
                     val ids = state.links.filter { it.shelfId == shelf.id }.mapTo(HashSet()) { it.bookId }
-                    section("list_${shelf.id}", shelf.name, state.visible.filter { it.id in ids }, emptyHint = emptyList) { onFilter(LibraryFilter.OnShelf(shelf.id)) }
+                    section(listKey(shelf.id), shelf.name, state.visible.filter { it.id in ids }, emptyHint = emptyList) { onFilter(LibraryFilter.OnShelf(shelf.id)) }
                 }
             // A single list keeps its heading, so it can be decorated too.
             state.filter is LibraryFilter.Status && state.query.isBlank() ->
                 listOf(section(state.filter.status.name, labels.getValue(state.filter.status), state.visible, onOpen = null))
             state.filter is LibraryFilter.OnShelf && state.query.isBlank() ->
-                listOf(section("list_${state.filter.shelfId}", state.shelves.firstOrNull { it.id == state.filter.shelfId }?.name.orEmpty(), state.visible, onOpen = null))
+                listOf(section(listKey(state.filter.shelfId), state.shelves.firstOrNull { it.id == state.filter.shelfId }?.name.orEmpty(), state.visible, onOpen = null))
             else -> listOf(ShelfSection("all", state.visible.map(::item)))
         }
     }
-    decorating?.let { (key, title, count) -> OrnamentDialog(key, title, count) { decorating = null } }
-    val bottomSpace = PaddingValues(top = 4.dp, bottom = 96.dp)
+    // Below the last shelf there is room for the button, or for the view to decorate it, so that every shelf can be scrolled free.
+    val bottomSpace = remember(covered) { PaddingValues(top = 4.dp, bottom = if (covered == null) 96.dp else covered + 16.dp) }
+    val decorating by viewModel.decorating.collectAsStateWithLifecycle()
     // The book that was last read in, to pick up where one left off.
     val current = remember(state.all) { state.all.filter { it.status == ReadingStatus.READING }.maxByOrNull { it.updatedAt } }
     val header: @Composable () -> Unit = {
@@ -435,8 +449,8 @@ private fun Shelves(state: LibraryState, onOpenBook: (Long) -> Unit, onFilter: (
         }
     }
     when (state.settings.viewMode) {
-        ViewMode.COVERS -> CoverShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header)
-        ViewMode.SPINES -> SpineShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header, onTurn = turn)
+        ViewMode.COVERS -> CoverShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header, lookAt = decorating?.looking)
+        ViewMode.SPINES -> SpineShelf(sections, { onOpenBook(it.key) }, contentPadding = bottomSpace, header = header, onTurn = turn, lookAt = decorating?.looking)
         ViewMode.LIST -> LazyColumn(contentPadding = bottomSpace, modifier = Modifier.fillMaxSize().testTag("bookList")) {
             item(key = "header") { header() }
             items(state.visible, key = { it.id }) { book ->
@@ -494,7 +508,7 @@ fun BookRow(book: Book, cover: Any?, modifier: Modifier = Modifier, onClick: () 
  */
 @Composable
 private fun Greeting(name: String, bookCount: Int) {
-    val hour = remember { java.time.LocalTime.now().hour }
+    val hour = remember { (clockTime ?: java.time.LocalTime.now()).hour }
     val text = when (LocalFestive.current?.let(FestiveSeason::greeting)) {
         FestiveGreeting.CHRISTMAS -> if (name.isBlank()) stringResource(R.string.greeting_christmas) else stringResource(R.string.greeting_christmas_name, name)
         FestiveGreeting.NEW_YEARS_EVE -> if (name.isBlank()) stringResource(R.string.greeting_new_years_eve) else stringResource(R.string.greeting_new_years_eve_name, name)

@@ -8,12 +8,12 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,9 +25,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,15 +43,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,37 +58,32 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.BuildConfig
-import ch.schmidtbit.shelfmark.ui.friends.AccountForm
-import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
-import ch.schmidtbit.shelfmark.ui.friends.ToggleRow
-import androidx.compose.foundation.layout.Row
 import ch.schmidtbit.shelfmark.R
+import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.WebsitePage
-import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.LocalImporter
+import ch.schmidtbit.shelfmark.ui.WebsitePage
 import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
+import ch.schmidtbit.shelfmark.ui.friends.AccountForm
+import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
+import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
-import ch.schmidtbit.shelfmark.ui.theme.Wall
-import ch.schmidtbit.shelfmark.ui.theme.presetFor
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
-import ch.schmidtbit.shelfmark.data.repo.BackupManager
-import ch.schmidtbit.shelfmark.util.FestiveSeason
-import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** Reading speeds on offer, in pages per hour. Stored as minutes per page. */
 val SpeedPresets = listOf(20, 30, 40, 50, 65)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     val container = LocalContainer.current
     val importer = LocalImporter.current
     val context = LocalContext.current
@@ -94,8 +93,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     var themeEditorOpen by remember { mutableStateOf(false) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
     val coverJob by container.coverJob.collectAsStateWithLifecycle()
-    // The pictures of the walls, only while the settings are open.
-    val swatches = rememberWallSwatches()
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         // The place the reader picked may be a drive that is gone or an app that gives no way in:
@@ -124,28 +121,19 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionCard(stringResource(R.string.settings_theme)) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
                 TextButton(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
-                // The wall behind the shelves, with the theme or a colour of its own.
-                val themeWall = presetFor(settings.theme, isSystemInDarkTheme(), settings.customThemes).wall
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.settings_wallpaper), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.settings_wallpaper_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-                WallpaperPicker(Wall.of(settings.wallpaper), themeWall, stringResource(R.string.settings_wallpaper), swatches, onPick = { wall -> container.launch { container.settings.setWallpaper(wall?.key.orEmpty()) } })
             }
-            // How the shelf shows the books, next to how it looks. The view itself is chosen on the shelf.
-            SectionCard(stringResource(R.string.library_view)) {
-                ToggleRow(stringResource(R.string.settings_face_out_reading), stringResource(R.string.settings_face_out_reading_hint), settings.faceOutReading, "faceOutReading") {
-                    container.launch { container.settings.setFaceOutReading(it) }
-                }
-            }
-            SectionCard(stringResource(R.string.settings_motion)) {
-                ToggleRow(stringResource(R.string.settings_motion_switch), stringResource(R.string.settings_motion_hint), settings.motion, "motion") {
-                    container.launch { container.settings.setMotion(it) }
-                }
-                // Only while there is something to switch: the rest of the year it would be a switch that does nothing.
-                if (FestiveSeason.contains(container.calendarDay())) {
-                    ToggleRow(stringResource(R.string.settings_festive), stringResource(R.string.settings_festive_hint), settings.festive, "festive") {
-                        container.launch { container.settings.setFestive(it) }
+            // Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view.
+            Card(
+                onClick = onDecorate,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("openDecorate"),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.decorate_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.decorate_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                     }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             SectionCard(stringResource(R.string.settings_speed)) {
@@ -211,7 +199,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Text(if (progress == null) stringResource(R.string.cover_find_missing) else stringResource(R.string.cover_finding, progress.first, progress.second))
                 }
             }
-            ThemeEditorHost(themeEditorOpen, editingTheme, swatches) { themeEditorOpen = false }
+            ThemeEditorHost(themeEditorOpen, editingTheme) { themeEditorOpen = false }
             SectionCard(stringResource(R.string.settings_about)) {
                 Text("Shelfmark ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
@@ -221,12 +209,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ThemeEditorHost(open: Boolean, theme: CustomTheme?, swatches: Map<Wall, ImageBitmap>, onClose: () -> Unit) {
+private fun ThemeEditorHost(open: Boolean, theme: CustomTheme?, onClose: () -> Unit) {
     if (!open) return
     val container = LocalContainer.current
     ThemeEditorDialog(
         existing = theme,
-        swatches = swatches,
         onDismiss = onClose,
         onSave = { saved ->
             onClose()

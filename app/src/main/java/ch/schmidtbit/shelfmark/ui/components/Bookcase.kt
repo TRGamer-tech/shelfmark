@@ -3,16 +3,24 @@ package ch.schmidtbit.shelfmark.ui.components
 import android.content.res.Resources
 import android.graphics.Matrix
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +50,10 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
+import ch.schmidtbit.shelfmark.ui.theme.WallFace
 import ch.schmidtbit.shelfmark.util.FestivePhase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // The library is a bookcase standing in front of a wall. The wall is one picture behind the spine
 // view and the covers view (see "The wall" in supabase/README.md). The bookcase has an open back: through each compartment the wall
@@ -133,13 +144,16 @@ internal fun surnameOf(authors: String): String? =
 // ---- the wall ----
 
 /**
- * The painted walls, decoded when they are hung: never per book, never per frame. A wall is
- * 1024 by 1024, four megabytes, so only the one that hangs is kept, and the one before it, so
- * that going back and forth between a light and a dark theme decodes nothing.
+ * The pictures of the walls, decoded when they are hung: never per book, never per frame. A wall is
+ * 1024 by 1024, four megabytes, so only the one that hangs is kept, and the one before it, which is
+ * seen until the new one has faded in and is there again when a reader goes back and forth.
  */
 internal object WallTiles {
     private const val KEEP = 2
     private val decoded = LinkedHashMap<Int, ImageBitmap>()
+
+    /** What is kept, for the tests. */
+    val kept: Set<Int> get() = synchronized(decoded) { decoded.keys.toSet() }
 
     /** The wall whose picture is [picture]. */
     fun get(resources: Resources, @DrawableRes picture: Int): ImageBitmap = synchronized(decoded) {
@@ -158,17 +172,12 @@ internal object WallTiles {
  */
 @Composable
 internal fun ShelfWall(modifier: Modifier = Modifier) {
-    val wall = LocalWall.current.face
-    val resources = LocalContext.current.resources
+    val wall = LocalWall.current
     val density = LocalDensity.current.density
     val moving = LocalMotion.current
     val perspective = LocalWallScroll.current?.perspective
     val night = isNight()
-    val tile = wall.tile * density
-    val paper = remember(wall, density, resources) {
-        val picture = WallTiles.get(resources, wall.picture)
-        ShaderBrush(ImageShader(picture, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(tile / picture.width, tile / picture.width) }) })
-    }
+    val hung = rememberHungWalls(wall, density)
     val at = remember { Corner() }
     Spacer(
         modifier
@@ -181,16 +190,62 @@ internal fun ShelfWall(modifier: Modifier = Modifier) {
                 val eye = perspective?.eye?.takeIf { moving && !it.isNaN() } ?: crown
                 val begins = eye + (crown - eye) * away - at.top
                 val left = size.width / 2f * (1f - away)
-                withTransform({
-                    translate(left, wrap(begins, tile * away) - tile * away)
-                    scale(away, away, Offset.Zero)
-                }) {
-                    // From a tile above to below the screen, and as far out on both sides.
-                    drawRect(paper, Offset(-left / away, 0f), Size(size.width / away, size.height / away + 2 * tile))
+                fun hang(paper: Hung, alpha: Float) {
+                    val tile = paper.tile
+                    withTransform({
+                        translate(left, wrap(begins, tile * away) - tile * away)
+                        scale(away, away, Offset.Zero)
+                    }) {
+                        // From a tile above to below the screen, and as far out on both sides.
+                        drawRect(paper.brush, Offset(-left / away, 0f), Size(size.width / away, size.height / away + 2 * tile), alpha = alpha)
+                    }
+                    if (night && !paper.wall.open) drawRect(Night.copy(alpha = nightOnWall(paper.wall.dark)), alpha = alpha)
                 }
-                if (night && !wall.open) drawRect(Night.copy(alpha = nightOnWall(wall.dark)))
+                hung.before?.let { hang(it, 1f) }
+                hang(hung.now, if (hung.before == null) 1f else hung.fade.value)
             },
     )
+}
+
+/** A [wall] as it is drawn: its picture as a brush, a [tile] of it so many pixels wide. */
+private class Hung(val wall: WallFace, val brush: ShaderBrush, val tile: Float)
+
+/** A new wall takes this long to come up over the one before it. */
+private const val WALL_FADE_MS = 200
+
+/** The wall that hangs, and until it has come up the one [before] it. */
+@Stable
+private class HungWalls(first: Hung) {
+    var now by mutableStateOf(first)
+    var before by mutableStateOf<Hung?>(null)
+    val fade = Animatable(1f)
+}
+
+/** The first wall is there with the screen; the picture of a new one is decoded away from the main thread, and then it fades in. */
+@Composable
+private fun rememberHungWalls(wall: WallFace, density: Float): HungWalls {
+    val resources = LocalContext.current.resources
+    fun hung(): Hung {
+        val picture = WallTiles.get(resources, wall.picture)
+        val tile = wall.tile * density
+        return Hung(wall, ShaderBrush(ImageShader(picture, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(tile / picture.width, tile / picture.width) }) }), tile)
+    }
+    val walls = remember(resources, density) { HungWalls(hung()) }
+    LaunchedEffect(walls, wall) {
+        if (walls.now.wall == wall && walls.before == null) return@LaunchedEffect
+        ShelfStats.working.incrementAndGet()
+        val next = try {
+            withContext(Dispatchers.Default) { hung() }
+        } finally {
+            ShelfStats.working.decrementAndGet()
+        }
+        walls.before = walls.now
+        walls.fade.snapTo(0f)
+        walls.now = next
+        walls.fade.animateTo(1f, tween(WALL_FADE_MS))
+        walls.before = null
+    }
+    return walls
 }
 
 private class Corner {
@@ -305,7 +360,7 @@ internal fun Compartment(
     val phase = festivePhase()
     val sight = rememberSight()
     val density = LocalDensity.current.density
-    val open = LocalWall.current.face.open
+    val open = LocalWall.current.open
     val place = remember(row, number, stack, sight) { Place(row, number, stack, sight) }
     CompositionLocalProvider(LocalPlace provides place) {
         Layout(
@@ -452,6 +507,25 @@ internal fun awayBacking(page: Color, line: Color): Float = solidEnough(line, pa
 /** The colour of quiet words: on a label in front of the wall as readable as they have to be. */
 @Composable
 internal fun quietInk(): Color = inkOnWall(MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** The colour of a number on its own small ground on a label, readable there. */
+@Composable
+internal fun countInk(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return remember(scheme) { countInk(scheme) }
+}
+
+/** As quiet as the other quiet words of the label, and only where that is not enough a little stronger. */
+internal fun countInk(scheme: ColorScheme): Color {
+    val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background)
+    var amount = 0f
+    var colour = quiet
+    while (amount < 1f && contrast(colour, scheme.surfaceContainerHighest) < 4.5f + MARGIN) {
+        amount += 0.05f
+        colour = lerp(quiet, scheme.onBackground, amount)
+    }
+    return colour
+}
 
 /** The accent colour of words such as a button's, the same way. */
 @Composable

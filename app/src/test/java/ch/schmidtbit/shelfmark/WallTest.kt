@@ -3,14 +3,15 @@ package ch.schmidtbit.shelfmark
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.Wall
+import ch.schmidtbit.shelfmark.ui.theme.WallKind
 import ch.schmidtbit.shelfmark.ui.theme.presetFor
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
 import ch.schmidtbit.shelfmark.ui.theme.wall
 import ch.schmidtbit.shelfmark.ui.theme.wallFor
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
 
 /**
  * Which wall hangs behind the shelves, checked against "The wall" in supabase/README.md: the
@@ -35,6 +36,26 @@ class WallTest {
             assertEquals(tone, Wall.entries.filter { it.dark == (tone == "dark") }.map { it.key }, named)
         }
         assertEquals(10, Wall.entries.size)
+    }
+
+    @Test fun theKindsOfWallAreTheOnesOfTheContract() {
+        // | `""` or `willow` | wallpaper with willow boughs | the ten below |, and the others several to a line.
+        val kinds = rows.filter { it.size == 3 && it[0] != "Key" }
+        val keys = kinds.flatMap { row -> Regex("[a-z_]+").findAll(row[0].replace(" or ", " ")).map { it.value to row[2] } }.toMap()
+        assertEquals(WallKind.entries.map { it.key }.toSet(), keys.keys)
+        WallKind.entries.forEach { kind ->
+            assertEquals(kind.key, keys.getValue(kind.key) == "the ten below", kind.paper)
+            if (!kind.paper) assertEquals(kind.key, keys.getValue(kind.key).endsWith("dark"), kind.face(Wall.SAGE).dark)
+            assertEquals(kind, WallKind.of(kind.key))
+        }
+        // No choice, and one that a newer app made, are the willow.
+        assertEquals(WallKind.WILLOW, WallKind.of(""))
+        assertEquals(WallKind.WILLOW, WallKind.of("aurora"))
+        // Only a wallpaper has a colour, and its tone from that. The sky takes no light and has no relief.
+        assertEquals(WallKind.BRICK.face(Wall.SAGE), WallKind.BRICK.face(Wall.PLUM))
+        assertEquals(listOf(false, true), listOf(Wall.SAGE, Wall.PLUM).map { WallKind.MARBLE.face(it).dark })
+        assertEquals(listOf(WallKind.NIGHT_SKY), WallKind.entries.filter { it.face(Wall.SAGE).open })
+        assertNull(WallKind.NIGHT_SKY.face(Wall.SAGE).normal)
     }
 
     @Test fun everyThemeHangsTheWallTheContractGivesIt() {

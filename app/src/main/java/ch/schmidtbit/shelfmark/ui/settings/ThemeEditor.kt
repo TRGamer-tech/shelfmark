@@ -34,12 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
+import ch.schmidtbit.shelfmark.ui.components.WallpaperPicker
 import ch.schmidtbit.shelfmark.ui.theme.Wall
 import ch.schmidtbit.shelfmark.ui.theme.defaultWall
 import java.util.UUID
@@ -56,7 +56,7 @@ fun parseHex(text: String): Int? {
 
 /** Build a theme of one's own from four colours: background, cards, accent and text. */
 @Composable
-fun ThemeEditorDialog(existing: CustomTheme?, swatches: Map<Wall, ImageBitmap>, onDismiss: () -> Unit, onSave: (CustomTheme) -> Unit, onDelete: (() -> Unit)?) {
+fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (CustomTheme) -> Unit, onDelete: (() -> Unit)?) {
     // A new theme starts from the warm dark default, so there is something to change.
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var background by remember { mutableIntStateOf(existing?.background ?: 0xFF1F1A17.toInt()) }
@@ -92,7 +92,6 @@ fun ThemeEditorDialog(existing: CustomTheme?, swatches: Map<Wall, ImageBitmap>, 
                     selected = Wall.of(wallpaper) ?: defaultWall(background, text),
                     themeWall = null,
                     label = stringResource(R.string.settings_wallpaper),
-                    swatches = swatches,
                     onPick = { wall -> wall?.let { wallpaper = it.key } },
                     tag = "themeWallpaper",
                     wrap = true,
