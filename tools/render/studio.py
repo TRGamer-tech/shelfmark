@@ -28,6 +28,8 @@ def reset():
     s.cycles.transparent_max_bounces = 16
     s.cycles.sample_clamp_indirect = 6
     s.render.film_transparent = True
+    s.cycles.film_transparent_glass = True
+    s.cycles.film_transparent_roughness = 0.1
     s.render.image_settings.file_format = "PNG"
     s.render.image_settings.color_mode = "RGBA"
     s.render.image_settings.color_depth = "16"

@@ -116,10 +116,54 @@ def print_in_frame(out):
     img.convert("RGB").save(out / "print.png")
 
 
+def screen(mono, out):
+    """What the old terminal shows: phosphor on black, with lines, bloom and a waiting prompt."""
+    w, h = 960, 720
+    img = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(mono), 74)
+    for i, line in enumerate(["$ ls /shelf", "books  candle  cat", "globe  mug  willow", "$ uptime", "up 1887 pages", "$"]):
+        d.text((70, 62 + i * 98), line, fill=235, font=font)
+    sharp = np.asarray(img, np.float32) / 255
+    bloom = np.asarray(img.filter(ImageFilter.GaussianBlur(7)), np.float32) / 255
+    far = np.asarray(img.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255
+    y, x = np.mgrid[0:h, 0:w]
+    v = (sharp * 0.95 + bloom * 0.75 + far * 0.5 + 0.045) * (0.80 + 0.20 * np.cos(2 * np.pi * y / 6))
+    v *= 1 - 0.45 * (((x / w - 0.5) * 2) ** 2 + ((y / h - 0.5) * 2) ** 2) / 2
+    Image.fromarray((np.clip(v[..., None] * np.array([0.34, 1.0, 0.46]), 0, 1) * 255).astype(np.uint8)).save(out / "screen.png")
+
+
+def page(fonts, out):
+    """A page of a book, close enough to see that it is one: the crane is folded from it."""
+    s = 1024
+    r = random.Random(3)
+    rng = np.random.default_rng(9)
+    paper = np.array([236, 226, 202.]) * (0.965 + 0.06 * soft_noise(rng, s, s, 8)[..., None])
+    img = Image.fromarray(np.clip(paper, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    for row in range(34):
+        x, y = 40, 24 + row * 30
+        while x < s - 60:
+            L = r.choice((16, 24, 34, 46, 60, 74))
+            if x + L > s - 40:
+                break
+            for k in range(0, L, 9):
+                d.rounded_rectangle([x + k, y + r.choice((0, 0, -5)), x + k + 6, y + 11], 2, fill=(74, 64, 54))
+            x += L + 13
+    img.filter(ImageFilter.GaussianBlur(0.8)).save(out / "page.png")
+
+
+def label(font, out):
+    img = Image.new("RGB", (480, 240), (232, 221, 192))
+    ImageDraw.Draw(img).text((240, 118), "A 1", fill=(44, 34, 28), font=ImageFont.truetype(str(font), 150), anchor="mm")
+    img.save(out / "label.png")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--land", required=True)
     p.add_argument("--font", required=True)
+    p.add_argument("--mono", required=True, help="a monospaced font for the terminal, for example DejaVu Sans Mono")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     o = Path(a.out)
@@ -127,4 +171,7 @@ if __name__ == "__main__":
     globe(a.land, o)
     clock(a.font, o)
     print_in_frame(o)
+    screen(a.mono, o)
+    page(a.font, o)
+    label(a.font, o)
     print("pictures done")

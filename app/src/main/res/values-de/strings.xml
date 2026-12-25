@@ -421,11 +421,17 @@
     <string name="ornament_bookstack">Bücherstapel</string>
     <string name="ornament_cactus">Kaktus</string>
     <string name="ornament_candle">Kerze</string>
+    <string name="ornament_cardbox">Zettelkasten</string>
     <string name="ornament_cat">Schlafende Katze</string>
     <string name="ornament_clock">Uhr</string>
+    <string name="ornament_computer">Alter Computer</string>
+    <string name="ornament_crane">Papierkranich</string>
+    <string name="ornament_crystal">Amethyst</string>
     <string name="ornament_dialog_title">%1$s dekorieren</string>
     <string name="ornament_frame">Bilderrahmen</string>
+    <string name="ornament_glasses">Lesebrille</string>
     <string name="ornament_globe">Globus</string>
+    <string name="ornament_hourglass">Sanduhr</string>
     <string name="ornament_lamp">Lampe</string>
     <string name="ornament_move_left">Nach links</string>
     <string name="ornament_move_right">Nach rechts</string>

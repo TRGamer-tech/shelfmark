@@ -795,6 +795,253 @@ def cat():
     return {}
 
 
+
+def glass(name, tint=(1, 1, 1), ior=1.45, rough=0.0):
+    m = material(name, tint, rough, ior=ior)
+    m.node_tree.nodes["Principled BSDF"].inputs["Transmission Weight"].default_value = 1
+    return m
+
+
+@ornament("hourglass", 26, 50)
+def hourglass():
+    nut = wood("nut", (0.235, 0.105, 0.045), (0.085, 0.035, 0.015), 1.0, "x", 0.5, 0.3)
+    metal = brass("posts", 0.2, 0.4)
+    for z in (0.0, 4.62):
+        lathe("plate", [(0, z), (1.14, z), (1.14, z), (1.22, z + 0.07), (1.22, z + 0.22), (1.14, z + 0.30), (1.05, z + 0.34), (0, z + 0.34)], nut)
+    for a in (-2.45, -0.70, 1.57):
+        x, y = 1.0 * math.cos(a), 1.0 * math.sin(a)
+        o = lathe("post", [(0.075, 0.3), (0.075, 0.55), (0.12, 0.65), (0.075, 0.75), (0.06, 1.6), (0.10, 2.40), (0.13, 2.48), (0.10, 2.56), (0.06, 3.4), (0.075, 4.2), (0.12, 4.3), (0.075, 4.4), (0.075, 4.65)], metal, seg=32)
+        o.location = (x, y, 0)
+    clear = glass("clear")
+    prof = [(0.30, 0.34), (0.62, 0.48), (0.80, 0.95), (0.79, 1.45), (0.52, 2.02), (0.16, 2.36), (0.085, 2.48), (0.16, 2.60), (0.52, 2.94), (0.79, 3.51), (0.80, 4.01), (0.62, 4.48), (0.30, 4.62)]
+    o = lathe("bulbs", prof, clear, steps=14)
+    mod = o.modifiers.new("t", "SOLIDIFY"); mod.thickness = 0.035
+    sand = material("sand", (0.66, 0.42, 0.20), 0.95)
+    g = noise(sand, 60, 3, 0.7)
+    colour_from(sand, ramp(sand, g, [(0.35, (0.46, 0.27, 0.12)), (0.65, (0.80, 0.56, 0.30))]))
+    bump(sand, g, 0.5, 0.02)
+    lathe("heap", [(0, 0.40), (0.58, 0.50), (0.755, 0.95), (0.755, 1.02), (0.755, 1.02), (0.45, 1.26), (0.12, 1.47), (0, 1.49)], sand, steps=10)
+    lathe("rest", [(0, 2.50), (0.05, 2.54), (0.13, 2.62), (0.49, 2.96), (0.66, 3.22), (0.66, 3.22), (0.35, 3.10), (0.08, 2.93), (0, 2.92)], sand, steps=10)
+    c = math.cos(st.TILT)
+    return dict(marks=dict(sand=[13.0, round(25 - (2.48 - 2.5) * c * 10, 2), round(25 - (1.49 - 2.5) * c * 10, 2)]))
+
+
+@ornament("glasses", 48, 22)
+def glasses():
+    shell = material("tortoise", (0.30, 0.11, 0.03), 0.10, coat=0.8, sss=0.35, sss_radius=(0.5, 0.2, 0.05), sss_scale=0.1)
+    colour_from(shell, ramp(shell, noise(shell, 2.6, 4, 0.55, distortion=1.5), [(0.36, (0.020, 0.007, 0.003)), (0.48, (0.14, 0.045, 0.012)), (0.60, (0.50, 0.20, 0.045)), (0.75, (0.62, 0.30, 0.08))]))
+    metal = brass("hinge", 0.2, 0.3)
+    # Thin lenses: they show what is behind them and only shine a little.
+    lens = glass("lens", (0.98, 1.0, 0.99), 1.03)
+    lens.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0.55
+    parts = []
+    r = 0.93
+    for s in (-1, 1):
+        ring = []
+        for i in range(25):
+            a = 2 * math.pi * i / 24
+            ring.append((s * 1.24 + r * 1.06 * math.cos(a), 0.05 * math.cos(a) ** 2, 1.06 + r * math.sin(a)))
+        parts.append(tube("rim", ring, 0.125, shell, 0.125))
+        d = lathe("lens", [(0, 0.035), (0.5, 0.045), (r - 0.02, 0.0), (r - 0.02, 0.0), (0.5, -0.02), (0, -0.03)], lens, seg=64)
+        d.rotation_euler = (math.pi / 2, 0, 0); d.location = (s * 1.24, 0.02, 1.06); d.scale = (1.06, 1, 1)
+        parts.append(d)
+        parts.append(box("hinge", (0.10, 0.22, 0.16), (s * 2.27, 0.14, 1.42), metal, 0.02, 2))
+        # The arms are folded: they cross behind the lenses.
+        arm = [(s * 2.27, 0.22, 1.42), (s * 1.6, 0.40 + 0.10 * (s > 0), 1.40), (s * 0.2, 0.48 + 0.12 * (s > 0), 1.33), (-s * 1.1, 0.46 + 0.12 * (s > 0), 1.20), (-s * 1.75, 0.42 + 0.12 * (s > 0), 0.86), (-s * 1.98, 0.40 + 0.12 * (s > 0), 0.42)]
+        o = tube("arm", arm, 0.085, shell, 0.10); o.scale = (1, 0.7, 1.0)
+        parts.append(o)
+    parts.append(tube("bridge", [(-0.36, 0.0, 1.30), (-0.2, -0.04, 1.46), (0.2, -0.04, 1.46), (0.36, 0.0, 1.30)], 0.115, shell, 0.115))
+    turn = Matrix.Translation((0, 0, 0.04)) @ Matrix.Rotation(math.radians(-10), 4, "X") @ Matrix.Rotation(math.radians(5), 4, "Z")
+    bpy.context.view_layer.update()
+    for o in parts:
+        o.matrix_world = turn @ o.matrix_world
+    return {}
+
+
+@ornament("cardbox", 54, 38)
+def cardbox():
+    oak = wood("oak", (0.42, 0.225, 0.095), (0.22, 0.10, 0.038), 0.8, "x", 0.3, 0.4)
+    end = wood("end", (0.34, 0.175, 0.072), (0.17, 0.075, 0.028), 1.4, "z", 0.3, 0.4)
+    metal = brass("pull", 0.22, 0.6)
+    W, D, H = 5.1, 2.9, 2.35
+    box("front", (W, 0.22, H), (0, -D / 2, H / 2 + 0.06), oak, 0.05)
+    box("back", (W, 0.22, H + 0.3), (0, D / 2, H / 2 + 0.21), oak, 0.05)
+    for s in (-1, 1):
+        box("side", (0.22, D, H), (s * (W / 2 - 0.11), 0, H / 2 + 0.06), end, 0.04)
+        for k in range(4):          # dovetails show their ends on the front
+            box("tail", (0.20, 0.03, 0.30), (s * (W / 2 - 0.12), -D / 2 - 0.105, 0.42 + k * 0.56), end, 0.012, 1)
+    box("base", (W + 0.26, D + 0.26, 0.16), (0, 0, 0.08), oak, 0.05)
+    card = material("card", (0.80, 0.72, 0.55), 0.9)
+    colour_from(card, ramp(card, noise(card, 1.2, 4, 0.6), [(0.3, (0.72, 0.62, 0.44)), (0.7, (0.86, 0.79, 0.62))]))
+    tabs = [material("tab" + str(i), c, 0.8) for i, c in enumerate(((0.55, 0.16, 0.10), (0.13, 0.24, 0.30), (0.62, 0.42, 0.13), (0.20, 0.28, 0.14)))]
+    r = st.random.Random(6)
+    y = -D / 2 + 0.25
+    i = 0
+    while y < D / 2 - 0.25:
+        divider = i % 6 == 3
+        h = H + (0.62 if divider else r.uniform(0.18, 0.40))
+        lean = r.uniform(-0.015, 0.03)
+        box("card", (W - 0.56, 0.022, h), (r.uniform(-0.02, 0.02), y + lean, h / 2 + 0.16), card, 0.0, rot=(-0.05, r.uniform(-0.006, 0.006), 0))
+        if divider:
+            k = (i // 6) % 4
+            box("tab", (0.92, 0.030, 0.40), (-1.62 + 1.08 * k, y + lean - 0.03 + 0.05 * 1.3, h + 0.28), tabs[k], 0.015, 2, rot=(-0.05, 0, 0))
+        y += r.uniform(0.045, 0.085)
+        i += 1
+    # The label holder, with a shelfmark in it, and a small pull below.
+    zc, yy = 1.52, -D / 2 - 0.13
+    for sx, sz, w, h in ((0, 0.36, 1.62, 0.10), (0, -0.36, 1.62, 0.10), (-0.78, 0, 0.10, 0.80), (0.78, 0, 0.10, 0.80)):
+        box("holder", (w, 0.07, h), (sx, yy, zc + sz), metal, 0.025, 2)
+    q = mesh("label", [(-0.74, yy + 0.015, zc - 0.33), (0.74, yy + 0.015, zc - 0.33), (0.74, yy + 0.015, zc + 0.33), (-0.74, yy + 0.015, zc + 0.33)], [(0, 1, 2, 3)], image_material("label", PICTURES / "label.png", 0.8), smooth=False)
+    ly = q.data.uv_layers.new(name="uv")
+    for k, c in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        ly.data[k].uv = c
+    o = lathe("knob", [(0.0, 0.0), (0.20, 0.0), (0.20, 0.03), (0.09, 0.08), (0.08, 0.16), (0.19, 0.24), (0.20, 0.31), (0.12, 0.37), (0, 0.38)], metal, seg=48)
+    o.rotation_euler = (math.pi / 2, 0, 0); o.location = (0, -D / 2 - 0.10, 0.66)
+    return {}
+
+
+@ornament("computer", 58, 54, self_light=True)
+def computer():
+    plastic = material("plastic", (0.62, 0.55, 0.42), 0.5, coat=0.05)
+    aged = noise(plastic, 0.8, 6, 0.6)
+    colour_from(plastic, ramp(plastic, aged, [(0.3, (0.56, 0.48, 0.35)), (0.7, (0.68, 0.61, 0.47))]))
+    bump(plastic, noise(plastic, 60, 2, 0.5), 0.10, 0.01)
+    dark = material("bezel", (0.030, 0.028, 0.026), 0.45)
+    grey = material("grey", (0.20, 0.185, 0.165), 0.6)
+    # The case: a deep box with soft corners and a face that leans back a little.
+    body = box("case", (5.0, 3.6, 4.15), (0, 0.35, 2.92), plastic, 0.30, 8)
+    box("hood", (5.28, 0.62, 4.40), (0, -1.42, 2.95), plastic, 0.24, 8)
+    box("well", (4.34, 0.20, 3.42), (0, -1.68, 3.12), dark, 0.22, 6)
+    box("neck", (2.6, 2.2, 0.42), (0, 0.2, 0.72), grey, 0.10)
+    box("foot", (4.3, 3.0, 0.26), (0, 0.1, 0.40), plastic, 0.10)
+    for k in range(9):
+        box("vent", (0.13, 0.05, 0.36), (-1.9 + 0.22 * k, -1.745, 1.06), dark, 0.02, 1)
+    # A bulging tube.
+    glow = bpy.data.materials.new("screen")
+    nt = glow.node_tree
+    b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.010, 0.016, 0.012, 1)
+    b.inputs["Roughness"].default_value = 0.10
+    b.inputs["Coat Weight"].default_value = 0.6
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(str(PICTURES / "screen.png")); t.interpolation = "Cubic"
+    nt.links.new(t.outputs[0], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = 0
+    sw, sh, nx, nz = 3.86, 2.94, 48, 36
+    verts, faces, uv = [], [], []
+    for j in range(nz + 1):
+        for i in range(nx + 1):
+            u, v = i / nx * 2 - 1, j / nz * 2 - 1
+            # Round corners: pull the edge in where both are large.
+            k = 1 - 0.055 * (abs(u) ** 5 * abs(v) ** 5)
+            x, z = u * sw / 2 * k, v * sh / 2 * k
+            verts.append((x, -1.80 - 0.20 * (1 - u * u) * (1 - v * v) ** 0.9 if abs(v) < 1 else -1.80, 3.12 + z)); uv.append((i / nx, j / nz))
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+    q = mesh("tube", verts, faces, glow)
+    ly = q.data.uv_layers.new(name="uv")
+    for loop in q.data.loops:
+        ly.data[loop.index].uv = uv[loop.vertex_index]
+    led = material("led", (0.02, 0.10, 0.03), 0.3)
+    ball("led", 0.055, (2.05, -1.74, 1.06), led, seg=16)
+    # The keyboard, in front of the foot.
+    box("board", (5.5, 1.55, 0.26), (0, -2.55, 0.15), plastic, 0.08, 4, rot=(0.07, 0, 0))
+    key, dkey = material("key", (0.70, 0.64, 0.52), 0.5), material("dkey", (0.26, 0.235, 0.21), 0.5)
+    for row in range(4):
+        n = 15 - (row == 3) * 6
+        for k in range(n):
+            w = 0.30 if row < 3 else (0.30 if k not in (4,) else 1.9)
+            x = -2.38 + 0.34 * k if row < 3 else -2.38 + 0.34 * k + (1.62 if k > 4 else 0.80 if k == 4 else 0)
+            side = k in (0, n - 1) or (row == 0 and k > 11)
+            box("key", (w, 0.26, 0.14), (x, -2.02 - 0.345 * row, 0.335 - 0.024 * row), dkey if side else key, 0.035, 2, rot=(0.07, 0, 0))
+    c = math.cos(st.TILT)
+    # The place after the last prompt, for the cursor that blinks.
+    cx, cz = (150 / 960 - 0.5) * sw, 3.12 + (0.5 - (62 + 5 * 98 + 48) / 720) * sh
+    return dict(marks=dict(cursor=[round(29 + cx * 10, 2), round(27 - ((cz - 2.7) * c + 1.9 * math.sin(st.TILT)) * 10, 2), 1.7, 2.9], screen=[29.0, round(27 - ((3.12 - 2.7) * c + 1.95 * math.sin(st.TILT)) * 10, 2)]),
+                switch=lambda on: setattr(b.inputs["Emission Strength"], "default_value", 3.2 if on else 0.0),
+                light=[("POINT", (0, -3.4, 3.1), 14, 0.9)], glow=(0.42, 1.0, 0.52))
+
+
+@ornament("crane", 44, 38)
+def crane():
+    paper = image_material("page", PICTURES / "page.png", 0.85)
+    faces = []
+
+    def tri(a, b, c, uva=(0, 0), uvb=(1, 0), uvc=(0.5, 1)):
+        faces.append(((a, b, c), (uva, uvb, uvc)))
+
+    def both(a, b, c, *uv):
+        """The same fold on both sides of the bird."""
+        tri(a, b, c, *uv)
+        tri(*[(p[0], -p[1], p[2]) for p in (a, c, b)], *([uv[0], uv[2], uv[1]] if uv else []))
+    keel_a, keel_b, low = (-0.95, 0, 0.42), (0.95, 0, 0.42), (0.0, 0, 0.0)
+    hip_a, hip_b, back = (-0.42, -0.40, 0.78), (0.42, -0.40, 0.78), (0, -0.10, 1.42)
+    both(low, keel_b, hip_b, (0.5, 0), (0.9, 0.1), (0.7, 0.4)); both(low, hip_b, hip_a, (0.5, 0), (0.7, 0.4), (0.3, 0.4)); both(low, hip_a, keel_a, (0.5, 0), (0.3, 0.4), (0.1, 0.1))
+    both(hip_a, hip_b, back, (0.3, 0.4), (0.7, 0.4), (0.5, 0.8))
+    both(keel_b, (0.40, -0.06, 1.18), hip_b, (0.9, 0.1), (0.7, 0.7), (0.7, 0.4)); both(keel_a, hip_a, (-0.40, -0.06, 1.18), (0.1, 0.1), (0.3, 0.4), (0.3, 0.7))
+    # Neck and head, tail.
+    top, bend = (1.98, 0, 2.78), (2.52, 0, 2.24)
+    both(keel_b, (1.02, -0.13, 1.42), (0.42, -0.05, 1.12), (0.9, 0.1), (0.8, 0.5), (0.7, 0.6)); both(keel_b, top, (1.02, -0.13, 1.42), (0.9, 0.1), (0.95, 1), (0.8, 0.5)); both((0.42, -0.05, 1.12), (1.02, -0.13, 1.42), top, (0.7, 0.6), (0.8, 0.5), (0.95, 1))
+    both(top, bend, (1.80, -0.09, 2.40), (0.95, 1), (1, 0.8), (0.88, 0.85))
+    tail = (-2.15, 0, 2.95)
+    both(keel_a, (-0.42, -0.05, 1.12), (-1.05, -0.12, 1.46), (0.1, 0.1), (0.3, 0.6), (0.2, 0.5)); both(keel_a, (-1.05, -0.12, 1.46), tail, (0.1, 0.1), (0.2, 0.5), (0.05, 1)); both((-0.42, -0.05, 1.12), tail, (-1.05, -0.12, 1.46), (0.3, 0.6), (0.05, 1), (0.2, 0.5))
+    # Wings: each a sheet with one crease, held up and out.
+    for s in (-1, 1):
+        r0, r1, mid = (-0.72, s * 0.16, 1.10), (0.72, s * 0.16, 1.10), (0.02, s * 0.62, 1.52)
+        tip = (-0.30, s * 2.25, 2.95)
+        lead, trail = (0.62, s * 1.15, 1.94), (-0.86, s * 1.20, 1.98)
+        for t in ((r1, lead, mid), (lead, tip, mid), (tip, trail, mid), (trail, r0, mid), (r0, r1, mid)):
+            tri(*t, *[((p[0] + 1) / 2 * 0.8, abs(p[1]) / 2.3) for p in t])
+    verts, fs, uvs = [], [], []
+    for pts, uv in faces:
+        fs.append(tuple(range(len(verts), len(verts) + 3))); verts += pts; uvs += uv
+    o = mesh("crane", verts, fs, paper, smooth=False)
+    ly = o.data.uv_layers.new(name="uv")
+    for loop in o.data.loops:
+        u, v = uvs[loop.vertex_index]
+        ly.data[loop.index].uv = (u * 0.42 + 0.1, v * 0.42 + 0.1)
+    mod = o.modifiers.new("t", "SOLIDIFY"); mod.thickness = 0.022
+    o.rotation_euler = (0, 0, math.radians(-33))
+    o.location = (-0.12, 0, 0.02)
+    return {}
+
+
+@ornament("crystal", 42, 34)
+def crystal():
+    rock = material("rock", (0.20, 0.17, 0.16), 0.9)
+    n1 = noise(rock, 2.2, 8, 0.7)
+    colour_from(rock, ramp(rock, n1, [(0.3, (0.075, 0.060, 0.056)), (0.55, (0.23, 0.195, 0.175)), (0.75, (0.40, 0.355, 0.32))]))
+    bump(rock, n1, 0.9, 0.12)
+    r = st.random.Random(11)
+
+    def rough(a, z):
+        return 1 + 0.07 * math.sin(3 * a + 1) + 0.05 * math.sin(7 * a + 2 * z) + 0.03 * math.sin(13 * a - 5 * z)
+    o = lathe("rock", [(0, 0), (1.55, 0.0), (1.92, 0.12), (1.98, 0.42), (1.70, 0.80), (1.1, 0.98), (0, 1.02)], rock, seg=160, shape=rough)
+    o.scale = (1, 0.72, 1)
+    gem = material("amethyst", (0.42, 0.13, 0.72), 0.035, ior=1.54)
+    b = gem.node_tree.nodes["Principled BSDF"]
+    b.inputs["Transmission Weight"].default_value = 0.72
+    b.inputs["Coat Weight"].default_value = 0.4
+    haze = noise(gem, 1.6, 5, 0.6)
+    colour_from(gem, ramp(gem, haze, [(0.30, (0.20, 0.035, 0.46)), (0.55, (0.48, 0.17, 0.80)), (0.78, (0.80, 0.62, 0.95))]))
+    points = [(0.05, 0.0, 2.45, 0.42, 0.02, 0.02), (-0.62, -0.18, 1.85, 0.33, -0.30, -0.05), (0.72, -0.12, 1.95, 0.35, 0.30, -0.06), (-1.12, 0.05, 1.25, 0.27, -0.58, 0.0), (1.20, 0.08, 1.30, 0.28, 0.56, 0.0), (0.30, -0.52, 1.35, 0.29, 0.14, -0.40), (-0.28, -0.55, 1.20, 0.26, -0.12, -0.42), (0.98, -0.50, 0.90, 0.22, 0.42, -0.45), (-0.95, -0.48, 0.88, 0.22, -0.46, -0.42), (-0.30, 0.42, 1.95, 0.30, -0.12, 0.25), (0.48, 0.40, 1.70, 0.28, 0.20, 0.28), (1.50, -0.18, 0.75, 0.18, 0.85, -0.15), (-1.48, -0.15, 0.72, 0.18, -0.85, -0.12), (0.02, -0.80, 0.70, 0.18, 0.03, -0.75)]
+    for x, y, length, rad, lx, ly in points:
+        d = Vector((lx, ly, 1)).normalized()
+        turn = r.uniform(0, math.pi / 3)
+        verts = []
+        for z, k in ((-0.1, 1.0), (length - rad * 1.35, 0.94)):
+            for i in range(6):
+                a = turn + i * math.pi / 3
+                verts.append((rad * k * math.cos(a), rad * k * math.sin(a), z + (0.10 * rad * math.sin(2 * a) if z > 0 else 0)))
+        verts.append((rad * 0.12 * r.uniform(-1, 1), rad * 0.12 * r.uniform(-1, 1), length))
+        fs = [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)] + [(6 + i, 6 + (i + 1) % 6, 12) for i in range(6)] + [tuple(range(5, -1, -1))]
+        o = mesh("point", verts, fs, gem, smooth=False)
+        o.matrix_world = Matrix.Translation((x, y, 0.72 - 0.10 * abs(x))) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        mod = o.modifiers.new("b", "BEVEL"); mod.width = 0.012; mod.segments = 1
+    return {}
+
+
 # --- rendering ---------------------------------------------------------------------------
 
 def render(name, out, samples, density=4, margin=6):
@@ -815,6 +1062,8 @@ def render(name, out, samples, density=4, margin=6):
             lamps = [st.lamp("own", kind, loc, power, extra.get("glow", (1.0, 0.72, 0.42)), size) for kind, loc, power, size in extra["light"]]
         else:
             lamps = st.light_for(which, w, h)
+        if "switch" in extra:
+            extra["switch"](which == "self")
         s.render.filepath = str(out / f"{name}-{which}.png")
         bpy.ops.render.render(write_still=True)
         for o in lamps:

@@ -96,9 +96,20 @@ it. Draw `room`, then the light passes added. The old drawings go. What lives:
 - mug: two or three thin wisps of steam from `steam`, rising 30 dp in about 4 s, alpha at most
   0.14, brighter when a lamp stands near;
 - cat: breathes, 1.2 % taller and back every 3.4 s, from its feet;
-- candle: the flame. Everything else stands still.
+- candle: the flame;
+- old computer: its screen is a light. It adds its own `self` picture and lights what stands
+  around it in green: (0.42, 1.0, 0.52), k 0.55, far 34, reach 170, from `marks.screen`, steady.
+  The cursor (`marks.cursor`: x, y, width, height, in rgb(120, 255, 150)) blinks, 0.53 s on and
+  0.53 s off; without movement it stays on;
+- hourglass: while a reading session is running, a thread of sand 0.5 dp wide falls from the
+  neck to the heap (`marks.sand`: x, from y, to y), rgb(205, 148, 84), its brightness trembling
+  a little. Otherwise the sand rests.
 
-The picker shows the `room` pictures.
+Everything else stands still.
+
+The order in the picker, twenty in all: PLANT, CACTUS, CANDLE, MUG, VASE, LAMP, GLOBE, CLOCK,
+TROPHY, FRAME, PUMPKIN, BOOKEND, CAT, BOOKSTACK, then the six new ones: HOURGLASS, GLASSES,
+CARDBOX, COMPUTER, CRANE, CRYSTAL. The picker shows the `room` pictures.
 
 ## 7. Speed
 
