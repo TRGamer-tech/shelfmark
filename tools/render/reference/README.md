@@ -71,6 +71,8 @@ its shine and one light: how much comes back dull and how much as a glint toward
 is what makes a flame wander over the weave, the creases of leather, the open pores of the wood
 and the embossed leaves.
 
+- The wall's map lies exactly on its picture: every embossed leaf on its printed leaf, in every
+  compartment and at every scroll position.
 - Wall, floor, ceiling, sides, board edges: their map (floor and ceiling: the same `timber-faces`
   strip as the colour, laid flat). The board's edges are rounded over 2 dp.
 - Spines: the material's map (64, 40 and 64 dp per tile) laid on a round back (angle 2.0 across),
