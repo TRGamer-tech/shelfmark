@@ -73,6 +73,13 @@ Settled between both sides, where the reference leaves room:
     glows at 0.45.
 16. The flower button on a shelf has the same kind of rounded label as the heading beside it, not a
     circle.
+17. The eye of the website is where the app's is: 112 below the top of the window (the app's bar
+    and its row of chips) plus 0.30 of the height that is left above the navigation, at every
+    width, whether the page is scrolled or not.
+18. The screen of the old computer keeps its own light at full strength and in its own colour in
+    daylight too; flames and lamp shades keep half of theirs.
+19. Icons at the top and the flower and the arrow on a shelf have the quiet colour of the labels,
+    not that of the headings. The number beside a heading stands in a round shape 26 high.
 
 ## 1. Where you stand
 
