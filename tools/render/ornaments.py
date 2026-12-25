@@ -434,7 +434,7 @@ def clock():
     o.rotation_euler = (math.pi / 2, 0, 0); o.location = (cx, -0.76, cz)
     c, si = math.cos(st.TILT), math.sin(st.TILT)
     # Where the clients turn the hands: the middle of the dial and its radius.
-    y = 25 - ((cz - 2.5) * c + 0.80 * si) * 10
+    y = 25 - ((cz - 2.5) * c - 0.80 * si) * 10      # nearer to us is lower in the picture
     return dict(marks=dict(dial=[22.0, round(y, 2)], radius=round(face_r * 10, 2)))
 
 
@@ -958,7 +958,8 @@ def computer():
     c = math.cos(st.TILT)
     # The place after the last prompt, for the cursor that blinks.
     cx, cz = (150 / 960 - 0.5) * sw, 3.12 + (0.5 - (62 + 5 * 98 + 48) / 720) * sh
-    return dict(marks=dict(cursor=[round(29 + cx * 10, 2), round(27 - ((cz - 2.7) * c + 1.9 * math.sin(st.TILT)) * 10, 2), 1.7, 2.9], screen=[29.0, round(27 - ((3.12 - 2.7) * c + 1.95 * math.sin(st.TILT)) * 10, 2)]),
+    si = math.sin(st.TILT)
+    return dict(marks=dict(cursor=[round(29 + cx * 10 + 0.45, 2), round(27 - ((cz - 2.7) * c - 1.9 * si) * 10 - 1.4, 2), 1.7, 2.9], screen=[29.0, round(27 - ((3.12 - 2.7) * c - 1.95 * si) * 10, 2)]),
                 switch=lambda on: setattr(b.inputs["Emission Strength"], "default_value", 3.2 if on else 0.0),
                 light=[("POINT", (0, -3.4, 3.1), 14, 0.9)], glow=(0.42, 1.0, 0.52))
 
