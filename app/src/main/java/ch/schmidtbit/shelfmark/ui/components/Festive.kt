@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -129,12 +130,14 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier) {
 
 /**
  * A little snow behind the shelf, in place of the dust in the lamplight. As restrained as the
- * dust: a few slow flakes. Without movement there is none.
+ * dust: a few slow flakes. Without movement there is none. It is on the wall, so it moves with
+ * the wall as the shelves scroll.
  */
 @Composable
 fun Snow(modifier: Modifier = Modifier) {
     if (!LocalMotion.current) return
     val time = LocalShelfTime.current
+    val shift = rememberWallShift()
     // White is lost on a light wall: there the flakes are a cool grey that still reads as snow.
     val light = !LocalWall.current.dark
     val flake = if (light) Color(0xFF8FA3B8) else Color(0xFFF4F7FB)
@@ -147,14 +150,20 @@ fun Snow(modifier: Modifier = Modifier) {
             // A whole screen in about half a minute to a minute: slow enough to be calm.
             val fall = 0.018f + ((seed * 5.3f) % 1f) * 0.016f
             val x = (x0 + 0.03f * sin(t * (0.35f + 0.1f * (i % 3)) + i * 1.7f)) * size.width
-            val y = (((y0 + t * fall) % 1f) + 1f) % 1f * size.height
             val radius = (1.3f + (i % 4) * 0.4f).dp.toPx()
+            val y = onWall((((y0 + t * fall) % 1f) + 1f) % 1f * size.height, shift(), size.height, radius)
             drawCircle(flake.copy(alpha = if (light) 0.5f else 0.65f), radius = radius, center = Offset(x, y))
         }
     }
 }
 
 private const val FLAKES = 18
+
+/**
+ * Where something at [y] on the wall is once the wall moved by [shift]: it goes round, as the
+ * wall repeats, out of sight by [reach] at either end before it comes back at the other.
+ */
+internal fun onWall(y: Float, shift: Float, height: Float, reach: Float): Float = wrap(y + shift + reach, height + 2 * reach) - reach
 
 // ---- the New Year ----
 
@@ -302,17 +311,19 @@ internal fun burstWithin(fraction: Float, length: Float, margin: Float): Float =
  * places, each blooming slowly, holding a moment and fading while it sinks a little. Nothing
  * flashes and never more than five show at once. Without movement four quiet bursts stand still.
  * Like the snow it is behind everything on the shelves and only drawn: nothing in it is heard or
- * can be tapped.
+ * can be tapped. It is on the wall and moves with it as the shelves scroll.
  */
 @Composable
 fun Fireworks(modifier: Modifier = Modifier) {
     val dark = LocalWall.current.dark
     val colours = newYearColours(dark)
+    val shift = rememberWallShift()
     if (!LocalMotion.current) {
         Canvas(modifier.testTag("fireworks")) {
             val alpha = stillBurstAlpha(dark)
             StillBursts.forEach { b ->
-                burst(Offset(b.x * size.width, b.y * size.height), b.radius.dp.toPx(), colours[b.colour], b.turn, alpha, grow = 1f, fall = 0f)
+                val radius = b.radius.dp.toPx()
+                burst(Offset(b.x * size.width, onWall(b.y * size.height, shift(), size.height, radius)), radius, colours[b.colour], b.turn, alpha, grow = 1f, fall = 0f)
             }
         }
         return
@@ -331,8 +342,9 @@ fun Fireworks(modifier: Modifier = Modifier) {
         repeat(fireworkSlots(size.width / density)) { slot ->
             val state = burstState(times.age(slot, t)) ?: return@repeat
             val look = burstLook(seed, slot, times.number(slot))
-            val centre = Offset(burstWithin(look.x, size.width, margin), burstWithin(look.y, size.height, margin))
-            burst(centre, look.radius.dp.toPx(), colours[look.colour], look.turn, peak * state.alpha, state.scale, state.fall)
+            val radius = look.radius.dp.toPx()
+            val centre = Offset(burstWithin(look.x, size.width, margin), onWall(burstWithin(look.y, size.height, margin), shift(), size.height, radius))
+            burst(centre, radius, colours[look.colour], look.turn, peak * state.alpha, state.scale, state.fall)
         }
     }
 }
@@ -419,11 +431,12 @@ internal fun confettiOf(seed: Int, lengthDp: Float): List<ConfettiPiece> {
 /**
  * Confetti on the top of a board for the New Year, left lying where it fell: drawn after the board
  * and before what stands on it, so that it lies between the books and never over one. It never
- * moves. This is as large as the board, from the back of its top face to the foot of its front;
- * [seed] places the pieces.
+ * moves. This reaches from as deep as a top face can be seen down to the foot of the board's
+ * front; [seed] places the pieces, and the top face is drawn as deep as the eye sees it, [tilt]:
+ * above the eye it is not seen, and nor is the confetti on it.
  */
 @Composable
-internal fun Confetti(seed: Int, modifier: Modifier = Modifier) {
+internal fun Confetti(seed: Int, tilt: () -> Float, modifier: Modifier = Modifier) {
     val dark = LocalWall.current.dark
     // The board is the theme's wood, light in a light theme: there white confetti needs an edge.
     val lightWood = !LocalShelfColors.current.dark
@@ -457,18 +470,27 @@ internal fun Confetti(seed: Int, modifier: Modifier = Modifier) {
                     }
                 }
                 val line = Stroke(1f * px)
+                val frontTop = TOP_FACE_MAX_DP * px
                 onDrawBehind {
-                    pieces.forEachIndexed { i, piece ->
-                        val colour = colours[piece.colour]
-                        val outline = edge.takeIf { piece.colour == 4 }
-                        val strip = shapes[i]
-                        if (strip != null) {
-                            drawPath(strip, colour)
-                            outline?.let { drawPath(strip, it, style = line) }
-                        } else {
-                            val centre = Offset(piece.along * px, piece.down * px)
-                            drawCircle(colour, radius = DOT_DP * px, center = centre)
-                            outline?.let { drawCircle(it, radius = DOT_DP * px, center = centre, style = line) }
+                    val depth = topFaceDp(tilt()) * px
+                    if (depth <= 0f) return@onDrawBehind
+                    // Laid out on a top face BOARD_TOP_DP deep, and seen as deep as it is seen.
+                    withTransform({
+                        translate(top = frontTop - depth)
+                        scale(1f, depth / (BOARD_TOP_DP * px), pivot = Offset.Zero)
+                    }) {
+                        pieces.forEachIndexed { i, piece ->
+                            val colour = colours[piece.colour]
+                            val outline = edge.takeIf { piece.colour == 4 }
+                            val strip = shapes[i]
+                            if (strip != null) {
+                                drawPath(strip, colour)
+                                outline?.let { drawPath(strip, it, style = line) }
+                            } else {
+                                val centre = Offset(piece.along * px, piece.down * px)
+                                drawCircle(colour, radius = DOT_DP * px, center = centre)
+                                outline?.let { drawCircle(it, radius = DOT_DP * px, center = centre, style = line) }
+                            }
                         }
                     }
                 }
