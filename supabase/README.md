@@ -179,22 +179,35 @@ every book that is `READING` stands face out as well, whatever its own `faceOut`
 ## The festive season
 
 From the first Sunday of Advent (the fourth Sunday before 25 December) until 6 January,
-both included, the shelf is festive: fairy lights along the front edge of every shelf
-board, a little snow drifting where the dust drifts the rest of the year, and on a few
-days a greeting of the day instead of the usual one (24 to 26 December "Merry Christmas",
-31 December "Happy New Year's Eve", 1 January "Happy New Year"). On 7 January it is all gone
-again by itself: the season is decided from the reader's own calendar day each time a page
-is drawn, nothing is stored about it.
+both included, the shelf is festive. The season has three phases, decided from the reader's
+own calendar day each time a page is drawn; nothing is stored about it, so on 7 January it
+is all gone again by itself.
 
-- `prefs.festive` switches it off and on for the account. The switch is shown in the
+| Phase | Days | What the shelf shows |
+|---|---|---|
+| `christmas` | first Sunday of Advent to 26 December | fairy lights along the front edge of every shelf board, and snow |
+| `newYear` | 31 December and 1 January | fireworks on the wall behind the shelves, confetti on the boards, and snow |
+| `winter` | 27 to 30 December, 2 to 6 January | snow only |
+
+The snow drifts where the dust drifts the rest of the year. On a few days there is a
+greeting of the day instead of the usual one: 24 to 26 December "Merry Christmas",
+31 December "Happy New Year's Eve", 1 January "Happy New Year".
+`supabase/samples/festive-season.json` holds days with their phase and greeting; both
+clients test their rule against it.
+
+- `prefs.festive` switches all of it off and on for the account. The switch is shown in the
   settings only during the season.
 - The lights twinkle slowly (no light changes more than twice a second, and never all at
-  once) and the snow falls slowly. With the lively shelf off or with less movement asked for
-  by the system, the lights glow without twinkling and no snow falls.
+  once) and the snow falls slowly. The fireworks bloom slowly and fade, a few at a time at
+  changing places on the wall: nothing flashes, nothing changes its brightness faster than
+  over half a second, and never more than five bursts show at once.
+- With the lively shelf off or with less movement asked for by the system, the lights glow
+  without twinkling, no snow falls, and the fireworks stand still as a few quiet bursts.
+- Confetti lies still on the boards, between and behind the books.
 - It is decoration: a screen reader does not hear it, nothing can be tapped, and it never
-  covers a book or its words.
-- The website's front page shows the lights on its shelf during the season as well, without
-  a switch.
+  covers a book or its words (the fireworks are on the wall, behind books and labels).
+- The website's front page shows the lights on its shelf in the `christmas` phase and a few
+  still bursts and the confetti in the `newYear` phase, without a switch and without movement.
 
 ## Books that are away
 
