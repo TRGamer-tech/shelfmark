@@ -234,16 +234,25 @@ clients test their rule against it.
 - `prefs.festive` switches all of it off and on for the account. The switch is shown in the
   settings only during the season.
 - The lights twinkle slowly (no light changes more than twice a second, and never all at
-  once) and the snow falls slowly. The fireworks bloom slowly and fade, a few at a time at
-  changing places on the wall: nothing flashes, nothing changes its brightness faster than
-  over half a second, and never more than five bursts show at once.
+  once) and the snow falls slowly. The fireworks are real shells (willow, peony, crown) that
+  light the shelf: at most three burst at once and two never start within 1.2 seconds of each
+  other, so there are always fewer than three flashes in a second. In this phase the room is
+  dark, as at midnight, so that their light shows.
 - With the lively shelf off or with less movement asked for by the system, the lights glow
-  without twinkling, no snow falls, and the fireworks stand still as a few quiet bursts.
+  without twinkling, no snow falls, and three bursts stand still.
 - Confetti lies still on the boards, between and behind the books.
 - It is decoration: a screen reader does not hear it, nothing can be tapped, and it never
   covers a book or its words (the fireworks are on the wall, behind books and labels).
 - The website's front page shows the lights on its shelf in the `christmas` phase and a few
   still bursts and the confetti in the `newYear` phase, without a switch and without movement.
+
+## Light on the shelf
+
+A candle, a lamp, the fairy lights and the fireworks light what stands around them, in the app
+and on the website alike. How, and with which numbers, is written down in
+[tools/render/reference](../tools/render/reference/README.md); both clients test against the
+`light-cases.json` there. The ornaments are pictures rendered once per direction of light by
+`tools/render/ornaments.py`. None of this is stored in the library.
 
 ## Books that are away
 
