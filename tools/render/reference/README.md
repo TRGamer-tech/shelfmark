@@ -1,92 +1,129 @@
 # The light of the shelf
 
-This is the reference the app and the website are built from. `index.html` with `proto.js`
-draws it (serve the folder above the renders; `?mode=candle|lights|newyear&dark=1&t=1.5`), and
-`light-cases.json` (made by `cases.cjs`) holds the numbers both clients test against.
+This is the reference the app and the website are built from. The owner's words for it: "almost
+hyper realistic but still fast", "any light source should behave like one", "it should LOOK like
+you can TOUCH it", "we are looking at a shelf from the perspective of a grown adult".
 
-The idea in one sentence: **every light is one picture of what it lights, drawn once, and only
-its strength changes.** That is why it can look like a photograph and still cost almost nothing.
+- `light.js`: pure functions with all the numbers. Port these.
+- `light-cases.json` (written by `cases.cjs`): what they must answer. Test against it.
+- `scene.js` and `index.html`: how they are used, as one still picture. It may be slow, the
+  clients may not (section 8). Options: `?mode=candle|lights|newyear&dark=1&wall=cocoa&t=0.75`,
+  `power=0` New Year without the bursts, `relief=0` without normal maps, `rows=1` the second set.
+- `pictures/`: what it looks like. When in doubt, the pictures win.
 
-## 1. Light is a gain
+Where the reference simplifies (its own rows, no headings, no covers), the client's real shelf
+stays: headings on paper labels, see-through books, covers, face-out books, leaning, tap targets,
+accessibility, contrast rules, no filled box behind or below a title.
+
+## 1. Where you stand
+
+The bookcase is a real space. x right, y down, z towards you, in dp (1 dp is 1.45 mm). The front
+is z = 0, the case is 186 deep (27 cm), your eye is 1192 (1.7 m) in front of it, in the middle of
+the bookcase's width and at **0.30 of the visible height**: an adult looks down on most shelves.
+`project()` puts any point on the screen. Things at depth z shrink towards the eye point.
+
+- As you scroll, the eye stays where it is on the screen, so boards passing 0.30 of the height
+  turn from showing their top to showing their underside. (This replaces the earlier rule with
+  the middle of the screen, and the earlier heights of the faces.)
+- The wall is at z = -186, so it is 0.865 as large and moves at 0.865 of the scroll, together
+  with the back edges of all compartments. (This replaces 0.9.)
+- Each compartment is an open box: ceiling, floor, two sides, and the wall through the open
+  back. Draw it cut to its front opening, so that no panel ever covers the board above or
+  below it, and all edges meet: the side panel's back edge is the wall's edge.
+- Faces are the wood mapped in true perspective (grain runs to the vanishing point), not
+  a picture squeezed into a shape. A face less than 0.7 dp high is not drawn.
+- Books stand 18 back from the edge and are 97 deep, ornaments stand with them: below the eye
+  you see a strip of board in front of them, above the eye the board hides their feet. The board's
+  front edge is drawn over everything that stands on it. The shift is only drawn, nothing is laid
+  out anew.
+- Books show their top (pages between the two covers, fine lines) when it is below the eye, and
+  the side that faces the middle of the case. Draw them from the outside towards the middle, so
+  nearer ones cover farther ones. A leaning book leans with all its faces.
+- With the lively shelf off or less movement asked for: the geometry is the same but frozen as if
+  every row stood at 0.62 of the visible height; the wall moves exactly with the shelves.
+
+## 2. Wood
+
+`timber-boards` (six front edges of 16 dp, one above the other), `timber-faces` (three tops of
+64 dp, stretched over the depth of 186), `timber-panels` (two sides of 32 dp, grain upwards, also
+for the outer sides), 3 pixels per dp, closed along the grain after 683 dp. They hold colour as a
+factor: multiply with the theme's wood colour divided by 0.86. Give neighbouring boards different
+strips and offsets. Shading of the room as in `scene.js`: each face its gradient, a light upper
+edge and a dark lower edge on every board, soft shadows on floor and wall to the right.
+
+## 3. Light is a gain
 
 A surface that gets L more light than the room gives is `1 + G x L` times as bright (G = 2.2).
-Blend mode color-dodge does exactly that when the light picture holds `1 - 1 / (1 + G x L)` per
-colour channel. So a blue book by a candle stays blue and gets brighter; nothing turns milky.
+Blend mode color-dodge does exactly that when the light picture holds `gain(L)` per channel, with
+a ceiling of 0.74. So a blue book by a candle stays blue and gets brighter; nothing turns milky.
 
-- One light picture per compartment and light, on black, contributions added, then held under a
-  ceiling of 0.74 (multiply by rgb(188)), then laid over the finished compartment with
-  color-dodge. The ceiling keeps white from burning out.
-- Falloff with distance: `(1 + (r / far)^2)^-1.5`.
-- The room itself: light walls 1.0, dark walls 0.80, New Year 0.48 (the lights are off, it is
-  midnight). Drawn as a veil of rgb(6, 7, 16) at `1 - room` over wood, books and objects. The
-  wall gets a veil only at New Year: 0.35 on dark walls, 0.62 on light ones. In daylight a
-  candle does little: on light walls, outside New Year, every lamp counts 0.30.
-- Paper labels, buttons and cards lie above all light and never change: the readability
-  tests stay as they are.
+The room itself: light walls 1.0, dark walls 0.78, New Year 0.48 (the lamps are off, it is
+midnight), as a veil of rgb(6, 7, 16) at `1 - room` over wood, books and objects; the wall gets
+one only at New Year (0.30 dark walls, 0.60 light walls). On light walls, outside New Year, every
+lamp counts 0.32: in daylight a candle does little. Paper labels, buttons, chips and cards lie
+above all light and never change, so the readability tests stay as they are.
 
-## 2. Who gets light from a candle or a lamp
+## 4. Surfaces you can touch
 
-Flame colour (1.0, 0.63, 0.32), far 46, reach 260. Lamp (1.0, 0.76, 0.50), far 52, reach 280.
-Both k = 1.35. Boards are solid: light never leaves its compartment.
+Every material has a normal map (`*-normal`): red and green say how the surface leans to the
+right and down (128 is flat), blue how much it shines. `at()` answers for one point, its normal,
+its shine and one light: how much comes back dull and how much as a glint towards your eye. That
+is what makes a flame wander over the weave, the creases of leather, the open pores of the wood
+and the embossed leaves.
 
-- **The wall**, only where the light can see it. `sees()` in proto.js walks outwards from the
-  light and keeps the steepest edge so far, which gives the wedge above the neighbouring books.
-  Three wedges from light positions 2.4 dp apart, added, make the soft edge a real flame has.
-  The lamp's shade also cuts its light into a cone up and a cone down.
-- **The round backs of the books.** The light stands 26 dp in front of the spines, so the near
-  side of every back catches most (the per-spine gradient in proto.js).
-- **The board** it stands on, its front edge, and the inner sides of the case if nothing taller
-  than 60 dp stands between.
-- **Ornaments**: their own `left` or `right` picture, tinted with the light, added on top,
-  unless a book stands between. A lit candle or lamp adds its own `self` picture.
+- Wall, floor, ceiling, sides, board edges: their map (floor and ceiling: the same `timber-faces`
+  strip as the colour, laid flat). The board's edges are rounded over 2 dp.
+- Spines: the material's map (64, 40 and 64 dp per tile) laid on a round back (angle 2.0 across),
+  plus raised bands on leather, plus the letters: stamped foil has the shine 0.97 and pressed
+  edges, ink 0.3. The lettering's relief is made from its own drawing.
+- Tops and sides of books, being small, get one value each.
+- Ornaments have their light passes (section 7), rendered with every bump they have.
 
-The flame is the picture loop `flame` (4 by 4 frames of 24 by 44 dp, additive, drawn 12 by 22 dp
-with its foot on the wick, about 12 frames a second, cross-faded) with a small halo. The strength
-of everything it lights follows the flame: `1 + 0.06 sin(...) + 0.04 sin(...)` with uneven
-periods between 0.4 and 2.3 s, now and then a dip to 0.82 over 0.25 s. The lamp is steady.
+## 5. The lights
 
-## 3. Fairy lights
+| Light | Place | far | Colour | k |
+|---|---|---|---|---|
+| candle | flame, z 6 | 150 | 1, 0.64, 0.33 | 1.35 |
+| lamp | bulb, z 6 | 160 | 1, 0.78, 0.52 | 1.25 |
+| old computer | screen, z 34 | 74 | 0.42, 1, 0.52 | 0.75 |
+| fairy bulb | on its board, z 9 | 24 | its colour | 1.0 |
+| firework | the burst, z -140 | 170 | `tint(shell)` | 7.0 x `glow` |
+| the same, thrown back by the room behind you | z 260 | 330 | `tint(shell)` | 1.25 x `glow` |
 
-Each bulb lights the board it hangs on and the wall and book tops just below: pools of far 17,
-reach 62, in its colour. Bulbs twinkle in two groups per board, so a board has two light
-pictures whose strength changes. Same twinkle limits as before.
+Boards are solid: candle, lamp and computer light only their own compartment. Where they arrive:
 
-## 4. Fireworks
+- wall: `sees()`, three times from places 3 dp apart, softened by 3 dp; the lamp's shade cuts
+  its light into a cone up and one down, softened by 13 dp;
+- floor: `shadows()` seen from above, books block it, ornaments by 0.6;
+- sides: below the horizon that `sees()` finds at that edge it stays dark;
+- bursts reach wall, ceiling, floor, sides, tops and rounded edges of the books directly, and
+  the fronts through the room behind you (that light counts 0.2 on the wall, 0.33 on the floor).
 
-Real shells, computed, not drawn. Stars leave the centre evenly over a ball and are slowed by
-the air (`drag`) while they fall; their place at any moment is a formula, so nothing has to be
-remembered from frame to frame:
+The flame is the loop `flame` (4 by 4 frames of 24 by 44 dp, additive, drawn 12 by 22 dp with its
+foot on the wick, about 12 frames a second, cross-faded) with a small halo. Everything it lights
+follows it: `1 + 0.06 sin + 0.04 sin` with uneven periods between 0.4 and 2.3 s, now and then a
+dip to 0.82 over 0.25 s. Lamp and computer are steady. Fairy lights twinkle in two groups per
+board, so a board has two light pictures; same twinkle limits as before.
 
-    e = (1 - exp(-drag x t)) / drag;  x = x0 + vx x e;  y = y0 + vy x e + 1.9 x fall x (t - e) / drag
+## 6. Fireworks
 
-Three kinds, values in `light-cases.json`: `willow` (gold, long hanging trails; the wallpaper is
-willow too), `peony` (red) and `crown` (silver to blue). Each star is a trail of `seg` pieces;
-all pieces of the same age are ONE batched line call (Android: drawPoints/drawLines with a float
-array, web: one canvas path), a wide faint one for the glow and a thin bright one, added. Stars
-gutter out near their end. A flash in the first 0.22 s, and smoke lit from inside.
+Real shells, computed, not drawn: `star()` gives the place of a star at any moment, so nothing has
+to be remembered from frame to frame. Three kinds in `SHELLS`: `willow` (gold, long hanging
+trails; the wallpaper is willow too), `peony` (red), `crown` (silver to blue). Each star is a trail
+of `seg` pieces; all pieces of the same age are ONE batched line call (Android: drawLines with a
+float array, web: one canvas path), a wide faint one for the glow and a thin bright one, added.
+Stars gutter out near their end. A flash in the first 0.22 s, and smoke lit from inside. They burn
+between the wall and the books: books, ornaments, boards and sides stand in front of them.
 
-- At most 3 burst at once, and never two starts within 1.2 s: that stays well under three
-  flashes a second. The light rises over 0.09 s and follows `glow()`.
-- **They light the shelf.** They burst between the wall and the books, so they light the wall
-  around them, the tops of the boards (with the shadows of the books falling towards you and away
-  from the burst), the inner sides, the edges and top rims of the books on the side of the
-  burst, and through the room a little of every front. Ornaments get their `back` picture and
-  0.28 of `left` or `right`. Use 1.4 times the strengths in proto.js for books and boards.
+- At most 3 burst at once and never two starts within 1.2 s: always fewer than three flashes a
+  second. The light rises over 0.09 s and follows `glow()`. Choose places where a gap between the
+  books shows them.
 - Less movement, or the lively shelf off: three bursts standing still, each at its best moment
   (willow t = 1.5, peony 0.55, crown 0.7) with their light, no flash. The website's front page
   shows the same still version.
 - Confetti stays. Snow stays.
 
-## 5. The books
-
-`spine-cloth`, `spine-leather`, `spine-paper` are reliefs lit from the upper left; multiply them
-with the colour of the book (tiles of 64, 40 and 64 dp). Then, from proto.js: the round back
-(`rounded`, eight stops), the gloss of the material, raised bands on leather with a gold line
-above and below, gold rules on cloth, two creases on a read paperback, cap and foot shading, and
-the title pressed in: gold foil (the five-stop gradient) on cloth and leather, ink on the rest.
-Gold foil only where the title still reaches the contrast the tests ask for; otherwise the old ink.
-
-## 6. The ornaments
+## 7. The ornaments
 
 `ornaments.json`: `box` is the size on the shelf, `at` and `size` say where the picture sits in
 it. Draw `room`, then the light passes added. The old drawings go. What lives:
@@ -98,7 +135,7 @@ it. Draw `room`, then the light passes added. The old drawings go. What lives:
 - cat: breathes, 1.2 % taller and back every 3.4 s, from its feet;
 - candle: the flame;
 - old computer: its screen is a light. It adds its own `self` picture and lights what stands
-  around it in green: (0.42, 1.0, 0.52), k 0.55, far 34, reach 170, from `marks.screen`, steady.
+  around it in green (section 5), from `marks.screen`, steady.
   The cursor (`marks.cursor`: x, y, width, height, in rgb(120, 255, 150)) blinks, 0.53 s on and
   0.53 s off; without movement it stays on;
 - hourglass: while a reading session is running, a thread of sand 0.5 dp wide falls from the
@@ -111,19 +148,34 @@ The order in the picker, twenty in all: PLANT, CACTUS, CANDLE, MUG, VASE, LAMP, 
 TROPHY, FRAME, PUMPKIN, BOOKEND, CAT, BOOKSTACK, then the six new ones: HOURGLASS, GLASSES,
 CARDBOX, COMPUTER, CRANE, CRYSTAL. The picker shows the `room` pictures.
 
-## 7. Speed
+## 8. Speed
 
-- Light pictures are recorded once and kept (app: a GraphicsLayer each, web: an element each)
-  until something on the shelf changes. A flicker changes one opacity and draws nothing new.
-- Fireworks: one canvas for all bursts (web: window size, at most 1.5 pixels per dp), at most
-  36 line calls a frame. Per burst and visible compartment the light picture is drawn once, at
-  the start of the burst; afterwards only its strength changes.
-- Nothing runs for a compartment that is not on the screen, or while the app is in the
-  background. Only the pictures of ornaments on the shelf are decoded, at the size they are drawn.
-- Scrolling recomposes nothing and re-records no light.
-- If frames take longer than 20 ms on average over one second, step down: first two bursts and
-  half the stars, then the still version.
+The light is worked out per pixel, but **only when the shelf or a light changes, never per
+frame**. A frame only puts finished pictures together.
+
+- Every face (wall, floor, ceiling, two sides, board edge) and every spine keeps its light
+  picture in its own flat coordinates, so scrolling does not touch it: the face is only placed in
+  perspective. App: a bitmap per face, drawn with a perspective matrix (setPolyToPoly) and
+  color-dodge. Web: real 3D transforms on the faces, light as a child with mix-blend-mode, the
+  eye point as one custom property written in a requestAnimationFrame; the browser's compositor
+  does the rest.
+- Pictures of steady lights are added into one. A candle has its own, because it flickers: its
+  flicker is one opacity. The same for each burst; its pictures are worked out before it starts.
+- Working out happens off the main thread (app: Dispatchers.Default, plain loops over int arrays;
+  web: a worker), at 1 pixel per dp for faces and 2 for spines. Until a picture is there, the
+  shelf shows the room's light only and the new light fades in over 200 ms.
+- Only compartments on the screen plus one above and below keep pictures; at most 24 MB in all.
+  Nothing runs off screen or in the background. Ornaments are decoded only when they stand on a
+  shelf, at the size they are drawn.
+- Fireworks: one canvas for all bursts (web: at most 1.5 pixels per dp), at most 36 line calls
+  a frame.
+- Scrolling recomposes and lays out nothing.
+- If frames take longer than 20 ms on average over one second, step down: two bursts and half
+  the stars, then the still version, then no glints. Never step up again in the same visit.
 - Web budget, measured in the e2e with the CPU slowed 4 times: scrolling a full library with a
-  candle and a lamp on screen, 95 % of frames under 16.7 ms of work; New Year under 20 ms.
-- App: a test counts what is redrawn per frame while the candle burns: no recomposition, no new
-  light picture. Android before 10 has no color-dodge: there use Screen at 0.6.
+  candle and a lamp on screen, 95 % of frames under 16.7 ms of work; New Year under 20 ms. The
+  maps load after the first paint, at most 1.4 MB, and only for the shelf view.
+- App: tests count recompositions and worked-out pictures while the candle burns, while
+  scrolling, and during a burst: none, none, and one set per burst. A test measures how long one
+  compartment's light takes to work out.
+- Android before 10 has no color-dodge: there use Screen at 0.6.

@@ -43,10 +43,21 @@ for f in sorted(src.glob("*.json")):
         if key in info:
             entry[key] = info[key]
     index[name] = entry
-for name in ("spine-cloth", "spine-leather", "spine-paper", "flame"):
-    im = Image.open(tiles / f"{name}.png")
+# Colour maps as they are; normal maps without loss, because every pixel is a direction. Wood and
+# wall need them only as fine as the light pictures are, so those are halved.
+def keep(name, im, **how):
+    global total
     for out in (app / f"shelf_{name.replace('-', '_')}.webp", web / f"{name}.webp"):
-        im.save(out, "WEBP", quality=88, method=6)
+        im.save(out, "WEBP", method=6, **how)
     total += (web / f"{name}.webp").stat().st_size
+
+
+for name in ("spine-cloth", "spine-leather", "spine-paper", "timber-boards", "timber-faces", "timber-panels", "flame"):
+    keep(name, Image.open(tiles / f"{name}.png"), quality=86)
+for name in ("spine-cloth", "spine-leather", "spine-paper"):
+    keep(name + "-normal", Image.open(tiles / f"{name}-normal.png").convert("RGB"), lossless=True)
+for name in ("timber-boards", "timber-faces", "timber-panels", "wall"):
+    im = Image.open(tiles / f"{name}-normal.png").convert("RGB")
+    keep(name + "-normal", im.resize((im.width // 2, im.height // 2), Image.BOX), quality=60, lossless=True)
 (web / "orn" / "ornaments.json").write_text(json.dumps(index, indent=2) + "\n")
 print(len(index), "ornaments,", total // 1000, "KB")

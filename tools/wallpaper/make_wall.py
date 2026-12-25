@@ -369,6 +369,21 @@ def paint(name, theme):
     return img.resize((TILE, TILE), Image.LANCZOS)
 
 
+def relief():
+    """Where the leaves are, in front and behind, 0 to 1: for the embossing of the paper."""
+    size = TILE * SCALE
+    rng = random.Random(SEED)
+    out = []
+    behind = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    paint_ferns(WrapDraw(behind, size), rng, THEMES["sage"], size)
+    paint_boughs(WrapDraw(behind, size), rng, THEMES["sage"], size, "back")
+    front = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    paint_boughs(WrapDraw(front, size), random.Random(SEED + 1), THEMES["sage"], size, "front")
+    for layer in (front, behind):
+        out.append(np.asarray(layer.getchannel("A").resize((TILE, TILE), Image.LANCZOS), dtype=np.float64) / 255)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", action="store_true", help="also write 2x2 previews")

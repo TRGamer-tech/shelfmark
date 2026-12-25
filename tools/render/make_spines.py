@@ -37,7 +37,7 @@ def lit(height, depth, mean, contrast=1.0):
     return s * mean
 
 
-def cloth():
+def cloth_height():
     """Book cloth: a plain weave, one thread over, one under, no two threads alike."""
     y, x = np.mgrid[0:N, 0:N]
     pitch = 4
@@ -47,25 +47,35 @@ def cloth():
     over = ((x // pitch + y // pitch) % 2).astype(float)
     h = a * (0.55 + 0.45 * over) + b * (1.0 - 0.45 * over)
     slub = np.clip(noise(1.0, 26, 3) - 1.5, 0, 2) + np.clip(noise(26, 1.0, 4) - 1.6, 0, 2)
-    m = lit(h + 0.25 * slub, 0.42, 0.90, 0.62)
-    return m * (1 + 0.030 * noise(30, 30, 5) + 0.05 * slub)
+    return h + 0.25 * slub
 
 
-def leather():
+def cloth():
+    return lit(cloth_height(), 0.42, 0.90, 0.62) * (1 + 0.030 * noise(30, 30, 5))
+
+
+def leather_height():
     """Leather: small swellings between fine creases, darker in the creases, rubbed in places."""
     ridge = np.minimum(np.abs(noise(4.2, 4.2, 11)), np.abs(noise(5.4, 4.6, 12)))
     pores = np.clip(noise(1.1, 1.1, 13) - 1.7, 0, None)
     h = np.minimum(ridge, 0.55) / 0.55
     h = h ** 0.6 - 0.35 * pores
-    crease = np.clip(1 - ridge / 0.10, 0, 1)
+    return h, np.clip(1 - ridge / 0.10, 0, 1)
+
+
+def leather():
+    h, crease = leather_height()
     m = lit(h, 0.85, 0.90, 0.75) * (1 - 0.16 * crease)
     return m * (1 + 0.055 * noise(46, 40, 14))
 
 
+def paper_height():
+    """The laminated card of a paperback: almost flat, a little cloudy."""
+    return noise(2.2, 2.2, 21) * 0.25 + noise(9, 9, 22) * 0.5
+
+
 def paper():
-    """The laminated card of a paperback: almost flat, a little cloudy, a few rubbed specks."""
-    h = noise(2.2, 2.2, 21) * 0.25 + noise(9, 9, 22) * 0.5
-    m = lit(h, 0.10, 0.955, 0.8)
+    m = lit(paper_height(), 0.10, 0.955, 0.8)
     speck = np.clip(noise(0.8, 0.8, 23) - 3.0, 0, None)
     return m * (1 + 0.012 * noise(34, 34, 24)) + 0.12 * speck
 
