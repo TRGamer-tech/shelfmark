@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.printToString
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.Lifecycle
@@ -3417,18 +3419,18 @@ class AppFlowTest {
         showShelf("heading_NONE")
         waitForTag("leaning")
         waitForTag("faceOut_$dune")
-        // The wall stays where it is while the shelves scroll past it.
+        // The wall is one layer behind the list, whatever the shelves do: only its picture moves.
         assertEquals(wall, boundsOf("wall"))
         // Each row is a compartment of one bookcase, closed by its board: the compartments touch.
-        // The second row has the underside of the board above it (6), 14 dp above its tallest book,
-        // and its board (22), whose top face the books stand on, 3 dp in from its back.
+        // The second row has room for the underside of the board above it (6), 14 dp above its
+        // tallest book, and the front of its board (16), on whose top line the books stand.
         val heading = boundsOf("shelf_NONE")
         val shelves = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
         val (first, second) = shelves
         assertEquals(first.bottom, second.top, 1f)
         // Dune does not fit on the first row any more, between the sides of the bookcase.
         val tallest = maxOf(spineHeight("Dune", BookFormat.HARDCOVER), listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) })
-        assertEquals((6f + 14f + tallest + 19f) * px, second.height, 3f)
+        assertEquals((6f + 14f + tallest + 16f) * px, second.height, 3f)
         assertEquals(wall.width, second.width, 1f)
         assertTrue(boundsOf("faceOut_$dune").top >= second.top)
         shot("110_bookcase_light")
@@ -3596,6 +3598,120 @@ class AppFlowTest {
         assertTrue(hasTag("surname", unmerged = true))
         assertTrue(compose.onAllNodesWithText("Kuang", useUnmergedTree = false).fetchSemanticsNodes().isEmpty())
         shot("123_jacket_spines")
+    }
+
+    /** The books of the bookcase that is walked along in the tests of the perspective: enough for a few rows. */
+    private fun fillTheBookcase() = runBlocking {
+        listOf(
+            "Der Vorleser" to 208, "Middlemarch" to 880, "Heidi" to 260, "Tschick" to 254, "Emma" to 474, "Momo" to 300, "Babel" to 545,
+            "Krabat" to 256, "The Hobbit" to 310, "Faust" to 224, "Dracula" to 488, "Effi Briest" to 336, "Jane Eyre" to 592, "Moby Dick" to 720,
+            "Der Zauberberg" to 1008, "Frankenstein" to 280, "Siddhartha" to 160, "Homo Faber" to 208,
+        ).forEachIndexed { i, (title, pages) ->
+            container.library.addBook(Book(title = title, authors = "Anna Autorin", pageCount = pages, status = if (i % 3 == 0) ReadingStatus.READ else ReadingStatus.NONE))
+        }
+        container.settings.setViewMode(ViewMode.SPINES)
+        container.settings.setTheme("paper")
+    }
+
+    /**
+     * The boards of the bookcase on the screen, by the middle of their fronts (16 dp at the bottom
+     * of each piece that carries one), and the eye: the middle of the visible list.
+     */
+    private fun boardsAndEye(): Pair<List<Float>, Float> {
+        val px = 2.625f
+        val list = boundsOf("spineShelf")
+        val boards = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot.bottom - 8f * px }.filter { it > list.top && it < list.bottom }.sorted()
+        return boards to (list.top + list.bottom) / 2f
+    }
+
+    /**
+     * Whether the bookcase is wood at [y], just inside its left side, between the side and the
+     * first book: much more red than blue there, on average over a few pixels, unlike the wall.
+     */
+    private fun androidx.compose.ui.graphics.PixelMap.woodAt(y: Float): Boolean {
+        val px = 2.625f
+        val colours = (0..6).map { this[(28f * px + it).toInt(), y.toInt()] }
+        return colours.map { it.red - it.blue }.average() > 0.15
+    }
+
+    @Test fun theBookcaseIsSeenFromWhereTheEyeIs() {
+        fillTheBookcase()
+        start()
+        waitForTag("spineShelf")
+        // Scrolled by finger, so that the eye, the middle of the list, lies between two boards. The
+        // clock goes on by hand: with the lively shelf the screen is never still.
+        val px = 2.625f
+        compose.onNodeWithTag("spineShelf").performTouchInput { swipe(Offset(centerX, bottom - 200f), Offset(centerX, bottom - 200f - 900f), durationMillis = 1500) }
+        settle()
+        val (boards, eye) = boardsAndEye()
+        val above = boards.last { it < eye }
+        val below = boards.first { it > eye }
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        // Below the board above the eye its underside, dark wood; above the board below the eye its
+        // top face, light wood. The top face of the board above the eye does not show: there is the
+        // wall of its compartment.
+        assertTrue("underside", pixels.woodAt(above + 8f * px + 2f * px))
+        assertTrue("top face", pixels.woodAt(below - 8f * px - 1.5f * px))
+        assertTrue("no top face", !pixels.woodAt(above - 8f * px - 6f * px))
+        shot("130_perspective_light")
+        appDoes { container.settings.setTheme("ember") }
+        settle()
+        shot("131_perspective_dark")
+        // Without movement every board is seen from a little above, wherever it is: no undersides.
+        appDoes { container.settings.setMotion(false) }
+        settle()
+        val still = compose.onRoot().captureToImage().toPixelMap()
+        val (stillBoards, stillEye) = boardsAndEye()
+        val stillAbove = stillBoards.last { it < stillEye }
+        assertTrue("no underside", !still.woodAt(stillAbove + 8f * px + 2f * px))
+        assertTrue("a top face", still.woodAt(stillAbove - 8f * px - 1.5f * px))
+        appDoes { container.settings.setTheme("paper") }
+        settle()
+        shot("132_perspective_still")
+    }
+
+    /**
+     * How far the wall moved between [before] and [after]: the shift, from [from] to [to] pixels,
+     * at which a strip of the wall at the left edge of the screen, beside the bookcase, looks most
+     * alike, between [top] and [bottom].
+     */
+    private fun wallShift(before: androidx.compose.ui.graphics.PixelMap, after: androidx.compose.ui.graphics.PixelMap, from: Int, to: Int, top: Int, bottom: Int): Int =
+        (minOf(from, to)..maxOf(from, to)).minBy { shift ->
+            var sum = 0.0
+            for (y in top until bottom) for (x in 1..4) {
+                val a = after[x, y]
+                val b = before[x, y - shift]
+                sum += (a.red - b.red).let { it * it } + (a.green - b.green).let { it * it } + (a.blue - b.blue).let { it * it }
+            }
+            sum
+        }
+
+    private fun wallMovesBy(follow: Float) {
+        fillTheBookcase()
+        start()
+        waitForTag("spineShelf")
+        settle()
+        val before = compose.onRoot().captureToImage().toPixelMap()
+        // How far the shelves went, by a book that stays in sight: the newest, first on its shelf.
+        fun book() = compose.onAllNodesWithContentDescription("Homo Faber").onFirst().fetchSemanticsNode().boundsInRoot.top
+        val start = book()
+        // Slowly, so that it hardly flings on.
+        compose.onNodeWithTag("spineShelf").performTouchInput { swipe(Offset(centerX, bottom - 200f), Offset(centerX, bottom - 200f - 350f), durationMillis = 2000) }
+        settle()
+        val moved = book() - start
+        assertTrue("$moved", moved < -250f)
+        val after = compose.onRoot().captureToImage().toPixelMap()
+        val list = boundsOf("spineShelf")
+        // Where the wall was is looked for below: a shift up of [moved] shows there what was lower down before.
+        val shift = wallShift(before, after, (moved * 1.15f).toInt(), (moved * 0.75f).toInt(), (list.top + 10f).toInt(), (list.bottom + moved * 1.15f - 10f).toInt())
+        assertEquals("the wall moved by $shift for $moved", follow * moved, shift.toFloat(), 4f)
+    }
+
+    @Test fun theWallMovesWithTheShelvesATouchSlower() = wallMovesBy(0.9f)
+
+    @Test fun withoutMovementTheWallMovesWithTheShelvesExactly() {
+        runBlocking { container.settings.setMotion(false) }
+        wallMovesBy(1f)
     }
 
     /** The colour on the screen at [x], [y], in pixels. */

@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -65,6 +66,8 @@ import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.SpiceBar
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
+import ch.schmidtbit.shelfmark.ui.components.WallScroll
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
 import ch.schmidtbit.shelfmark.ui.components.paperLabel
 import ch.schmidtbit.shelfmark.ui.components.quietInk
@@ -135,9 +138,10 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        // A friend's books stand in a bookcase in front of the same painted wall as one's own.
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            ShelfWall(Modifier.matchParentSize())
+        // A friend's books stand in a bookcase in front of the same painted wall as one's own, which moves with them.
+        val wallScroll = remember { WallScroll() }
+        Box(Modifier.fillMaxSize().padding(padding).nestedScroll(wallScroll.connection)) {
+            CompositionLocalProvider(LocalWallScroll provides wallScroll) { ShelfWall(Modifier.matchParentSize()) }
             CompositionLocalProvider(LocalOnWall provides true) {
                 Column(Modifier.fillMaxSize()) {
                     Row(

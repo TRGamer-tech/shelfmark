@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.widget.Toast
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -78,6 +79,8 @@ import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
 import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
+import ch.schmidtbit.shelfmark.ui.components.WallScroll
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
 import ch.schmidtbit.shelfmark.ui.components.BookcaseCrown
 import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
@@ -197,29 +200,33 @@ fun LibraryScreen(
             val festive = LocalFestive.current != null
             // The shelves of the spine and the covers view hang on the painted wall; the list keeps its page.
             val onWall = state.settings.viewMode != ViewMode.LIST
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                // The wall has a lamp of its own above it; the page has the lamplight it always had.
-                if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
-                // At the New Year there are fireworks on the wall, behind the shelves, the books and their labels.
-                if (onWall && festivePhase() == FestivePhase.NEW_YEAR) Fireworks(Modifier.matchParentSize())
-                // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
-                if (festive) Snow(Modifier.matchParentSize())
-                CompositionLocalProvider(LocalOnWall provides onWall) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (state.settings.signedOutNotice && container.server.available) {
-                            SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
-                        }
-                        FilterRow(state, viewModel::setFilter)
-                        when {
-                            state.loading -> Unit
-                            state.all.isEmpty() -> EmptyLibrary(onAdd)
-                            state.visible.isEmpty() -> NothingMatches()
-                            else -> Shelves(state, onOpenBook, viewModel::setFilter)
+            // The wall moves with the shelves as they scroll, a touch slower.
+            val wallScroll = remember { WallScroll() }
+            CompositionLocalProvider(LocalWallScroll provides wallScroll) {
+                Box(Modifier.fillMaxSize().padding(padding).nestedScroll(wallScroll.connection)) {
+                    // The wall has a lamp of its own above it; the page has the lamplight it always had.
+                    if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
+                    // At the New Year there are fireworks on the wall, behind the shelves, the books and their labels.
+                    if (onWall && festivePhase() == FestivePhase.NEW_YEAR) Fireworks(Modifier.matchParentSize())
+                    // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
+                    if (festive) Snow(Modifier.matchParentSize())
+                    CompositionLocalProvider(LocalOnWall provides onWall) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (state.settings.signedOutNotice && container.server.available) {
+                                SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
+                            }
+                            FilterRow(state, viewModel::setFilter)
+                            when {
+                                state.loading -> Unit
+                                state.all.isEmpty() -> EmptyLibrary(onAdd)
+                                state.visible.isEmpty() -> NothingMatches()
+                                else -> Shelves(state, onOpenBook, viewModel::setFilter)
+                            }
                         }
                     }
+                    // In front of the books, where dust is. It is only drawn, so every tap goes through to the shelf.
+                    if (!festive) DustMotes(Modifier.matchParentSize())
                 }
-                // In front of the books, where dust is. It is only drawn, so every tap goes through to the shelf.
-                if (!festive) DustMotes(Modifier.matchParentSize())
             }
         }
     }

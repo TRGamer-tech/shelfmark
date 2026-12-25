@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
@@ -35,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
@@ -42,6 +48,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -337,15 +347,18 @@ internal const val WEAVE_LIGHT = 0.035f
 internal const val WEAVE_DARK = 0.045f
 
 /**
- * The painted wall behind the bookcase of the library: one picture behind all of it, which
- * stays where it is while the bookcase scrolls past, as a wallpaper does. A veil of the page's
- * colour keeps its pattern quiet, and one lamp above the middle lights it warmly.
+ * The painted wall behind the bookcase of the library: one picture behind all of it. It moves
+ * with the shelves as they scroll, a touch slower, as it hangs behind the open back of the
+ * bookcase (see [wallFollow]); only the picture moves, not this layer, and only its drawing is
+ * done again. A veil of the page's colour keeps its pattern quiet, and one lamp above the
+ * middle of the screen lights it warmly.
  */
 @Composable
 internal fun ShelfWall(modifier: Modifier = Modifier) {
     val look = rememberBookcase()
     val page = MaterialTheme.colorScheme.background
     val pageDark = LocalShelfColors.current.dark
+    val shift = rememberWallShift()
     Spacer(
         modifier
             .testTag("wall")
@@ -356,8 +369,11 @@ internal fun ShelfWall(modifier: Modifier = Modifier) {
                     center = Offset(size.width / 2f, 0f),
                     radius = (LAMP_REACH * size.width).coerceAtLeast(1f),
                 )
+                val tile = WALL_TILE_DP.dp.toPx()
                 onDrawBehind {
-                    drawRect(look.wall)
+                    // The picture repeats every tile, so moving it by the rest of a tile is moving it all the way.
+                    val moved = wrap(shift(), tile)
+                    translate(0f, moved) { drawRect(look.wall, Offset(0f, -moved), size) }
                     drawRect(veil)
                     drawRect(lamp)
                 }
@@ -373,8 +389,13 @@ internal const val CASE_MARGIN_DP = 6f
 /** The front of a side panel, its grain running upright. */
 internal const val PANEL_DP = 14f
 
-/** The inner side of a panel, seen inside each compartment: lit on the left, in shade on the right. */
+/**
+ * The inner side of a panel, seen inside each compartment: lit on the left, in shade on the
+ * right. It runs back into the bookcase: 6 wide at the front, and at its ends, where the board
+ * faces meet it, it narrows to 4 at the back.
+ */
 internal const val INNER_SIDE_DP = 6f
+internal const val INNER_SIDE_BACK_DP = 4f
 internal const val INNER_LIT = 0.10f
 internal const val INNER_SHADE = 0.28f
 
@@ -384,15 +405,19 @@ internal const val CASE_INSIDE_DP = CASE_MARGIN_DP + PANEL_DP + INNER_SIDE_DP
 /** A board runs between the fronts of the two panels, this far from the edge of the screen. */
 internal const val BOARD_INSET_DP = CASE_MARGIN_DP + PANEL_DP
 
-/** A shelf board: its top face, seen from a little above, that the books stand on, and its front. */
-internal const val BOARD_TOP_DP = 6f
+/**
+ * The front of a shelf board: all of a board that takes room in the bookcase. Its top face, or
+ * its underside, is seen as well, as deep as the eye sees it (see [tiltOf]), and takes its room
+ * from the compartment above or below it.
+ */
 internal const val BOARD_FRONT_DP = 16f
-internal const val BOARD_DP = BOARD_TOP_DP + BOARD_FRONT_DP
+internal const val BOARD_DP = BOARD_FRONT_DP
 
-/** The underside of a board, or of the crown, seen from below as the top of the compartment under it. */
+/** How deep the top face of a board is in the drawing of its confetti, which follows it as it is seen. */
+internal const val BOARD_TOP_DP = 6f
+
+/** Room at the top of a compartment, below the board above it, for its underside to show in. */
 internal const val UNDERSIDE_DP = 6f
-internal const val UNDERSIDE_FROM = 0.38f
-internal const val UNDERSIDE_TO = 0.15f
 
 /** The crown on top of the bookcase, reaching a little beyond its sides. */
 internal const val CROWN_DP = 12f
@@ -414,9 +439,6 @@ internal const val SHADE_BOTTOM = 0.20f
 /** The darkest the wall gets inside a compartment: in a top corner, under the dim and two shadings. */
 internal const val COMPARTMENT_DARKEST = 1f - (1f - COMPARTMENT_DIM) * (1f - SHADE_TOP) * (1f - SHADE_SIDE)
 
-/** Where a book stands: this far onto the top face of its board, from the back. */
-internal const val FOOT_DP = 3f
-
 /** Room above the tallest book of a row, and from the inside of a panel to the first and the last book. */
 internal const val HEADROOM_DP = 14f
 internal const val ROW_GAP_DP = 6f
@@ -425,11 +447,145 @@ internal const val ROW_GAP_DP = 6f
 internal const val ROW_INSET_DP = CASE_INSIDE_DP + ROW_GAP_DP
 internal fun rowRoom(widthDp: Float): Float = widthDp - 2 * ROW_INSET_DP
 
-/** How far up from its bottom edge a row's books stand: on their board, [FOOT_DP] onto its top face. */
-internal const val STAND_DP = BOARD_DP - FOOT_DP
+/** How far up from its bottom edge a row's books stand: on the top line of their board's front. */
+internal const val STAND_DP = BOARD_FRONT_DP
 
 /** Whether what is drawn stands in front of the painted wall, where words need a label of paper under them. */
 val LocalOnWall = staticCompositionLocalOf { false }
+
+// ---- the eye ----
+
+// You stand in front of a tall bookcase and walk along it as you scroll. The eye is at the
+// middle of the part of the bookcase that is seen. A board above it shows its underside, a
+// board below it its top, and the books below it their tops. Where nothing is to move, every
+// board is seen as from a little above, as always.
+
+/** How a board is seen without movement: from a little above. */
+internal const val STILL_TILT = 0.5f
+
+/**
+ * How a board is seen, from -1 (far above the eye) to 1 (far below it): how far the middle of
+ * its front, at [frontMiddle], is from the [eye], in halves of the visible height, [half].
+ */
+internal fun tiltOf(frontMiddle: Float, eye: Float, half: Float): Float =
+    if (half <= 0f) STILL_TILT else ((frontMiddle - eye) / half).coerceIn(-1f, 1f)
+
+/** How deep the top face of a board seen at [tilt] is, in dp: 2 and up to 12 below the eye, none above it. */
+internal fun topFaceDp(tilt: Float): Float = if (tilt >= 0f) 2f + 10f * tilt else 0f
+
+/** How deep its underside is, in dp: 2 and up to 10 above the eye, none below it. */
+internal fun undersideDp(tilt: Float): Float = if (tilt < 0f) 2f + 8f * -tilt else 0f
+
+/** How much of the top of a book standing on a board seen at [tilt] shows, in dp: up to 5 below the eye. */
+internal fun bookTopDp(tilt: Float): Float = if (tilt > 0f) 5f * tilt else 0f
+
+/** A board's faces narrow this much at their back, towards the middle of the screen, where the eye looks. */
+internal const val FACE_NARROW_DP = 4f
+
+/** The deepest a top face gets, the room it is given above a board. */
+internal const val TOP_FACE_MAX_DP = 12f
+
+/** The underside of a board is in shade: this much black over its wood. */
+internal const val UNDERSIDE_SHADE = 0.35f
+
+/** The light from the upper left along the front of a board: white at its left end, black at its right one. */
+internal const val FRONT_LIGHT = 0.10f
+
+/** The shadow of a book or an ornament on the top face of its board, behind it: this dark and this deep. */
+internal const val SHELF_SHADOW_ALPHA = 0.20f
+internal const val SHELF_SHADOW_DP = 3f
+
+/** Where the eye is: the middle of the visible part of the bookcase, and half its height, in pixels on the screen. */
+@Stable
+internal class Perspective {
+    var eye by mutableFloatStateOf(Float.NaN)
+    var half by mutableFloatStateOf(1f)
+}
+
+/** The eye of the bookcase that is drawn, or null where there is no list to walk along. */
+internal val LocalPerspective = staticCompositionLocalOf<Perspective?> { null }
+
+/** How the board that what is drawn stands on is seen, asked while drawing, so that only drawing follows it. */
+internal val LocalTilt = staticCompositionLocalOf<() -> Float> { { STILL_TILT } }
+
+/** The list of a bookcase tells [perspective] where the eye is: the middle of what is seen of it. */
+internal fun Modifier.eyeOf(perspective: Perspective): Modifier = onGloballyPositioned { list ->
+    perspective.half = list.size.height / 2f
+    perspective.eye = list.positionInRoot().y + list.size.height / 2f
+}
+
+/**
+ * Where a piece of the bookcase is on the screen, kept up while the list scrolls, so that its
+ * boards can be drawn as the eye sees them. Only drawing reads it: nothing is composed again.
+ */
+@Stable
+internal class Sight(private val perspective: Perspective?, val moving: Boolean) {
+    var top by mutableFloatStateOf(Float.NaN)
+    var height by mutableFloatStateOf(0f)
+
+    /** How a face is seen whose front has its middle [middle] pixels below the top of this piece. */
+    fun tilt(middle: Float): Float {
+        val eye = perspective ?: return STILL_TILT
+        if (!moving || top.isNaN() || eye.eye.isNaN()) return STILL_TILT
+        return tiltOf(top + middle, eye.eye, eye.half)
+    }
+}
+
+/** A [Sight] for a piece of the bookcase: moving with the list where there is movement and a list, else still. */
+@Composable
+internal fun rememberSight(): Sight {
+    val perspective = LocalPerspective.current
+    val moving = LocalMotion.current && perspective != null
+    return remember(perspective, moving) { Sight(perspective, moving) }
+}
+
+/** Keeps [sight] up to date with where this is on the screen, while it moves. */
+internal fun Modifier.watchedBy(sight: Sight): Modifier =
+    if (!sight.moving) this else onGloballyPositioned {
+        sight.top = it.positionInRoot().y
+        sight.height = it.size.height.toFloat()
+    }
+
+// ---- the wall moves ----
+
+/**
+ * How far the shelves have scrolled since the screen appeared, in pixels, negative as they go
+ * up. The wall follows them (see [wallFollow]); snow and fireworks move with the wall.
+ */
+@Stable
+class WallScroll {
+    var moved by mutableFloatStateOf(0f)
+
+    /** Hears every scroll of the shelves below it, by finger and by fling. A jump to a place moves the wall along with nothing. */
+    val connection = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            moved += consumed.y
+            return Offset.Zero
+        }
+    }
+}
+
+/** The scroll of the shelves in front of the wall, or null where the wall does not move. */
+val LocalWallScroll = staticCompositionLocalOf<WallScroll?> { null }
+
+/**
+ * How much of the scroll the wall follows: it hangs behind the open back of the bookcase, a
+ * little deeper than the shelves, so it slides a touch slower. Without movement, all of it.
+ */
+internal fun wallFollow(motion: Boolean): Float = if (motion) 0.9f else 1f
+
+/** [value] brought into 0 until [period]. */
+internal fun wrap(value: Float, period: Float): Float = if (period <= 0f) value else ((value % period) + period) % period
+
+/** How far the wall has moved, in pixels, as [scroll] and the movement say; read it while drawing. */
+@Composable
+internal fun rememberWallShift(): () -> Float {
+    val scroll = LocalWallScroll.current
+    val follow = wallFollow(LocalMotion.current)
+    return remember(scroll, follow) { { (scroll?.moved ?: 0f) * follow } }
+}
+
+// ---- the pieces of the bookcase ----
 
 /** Mixes [seed] into a number of its own, so that neighbouring boards get quite different stretches of grain. */
 private fun spread(seed: Int, salt: Int): Int {
@@ -463,51 +619,116 @@ private fun DrawScope.panels(look: BookcaseLook, top: Float, bottom: Float) {
 }
 
 /**
+ * The front of a board, a crown or a plinth from [left] to [right] and from [top], [height]
+ * high: wood with the light running along it from the upper left.
+ */
+private fun DrawScope.front(look: BookcaseLook, left: Float, right: Float, top: Float, height: Float, shift: Offset) {
+    val size = Size(right - left, height)
+    wood(look.grain, look.face, Offset(left, top), size, shift)
+    drawRect(
+        Brush.horizontalGradient(listOf(Color.White.copy(alpha = FRONT_LIGHT), Color.Black.copy(alpha = FRONT_LIGHT)), startX = left, endX = right),
+        Offset(left, top),
+        size,
+    )
+}
+
+/**
+ * The top face of a board, seen from above: from its front edge at [frontTop], from [left] to
+ * [right], back to [depth] above it, narrowing towards the middle of the screen at its back.
+ */
+private fun DrawScope.topFace(look: BookcaseLook, path: Path, left: Float, right: Float, frontTop: Float, depth: Float, shift: Offset) {
+    if (depth <= 0f) return
+    val narrow = FACE_NARROW_DP.dp.toPx()
+    path.reset()
+    path.moveTo(left, frontTop)
+    path.lineTo(right, frontTop)
+    path.lineTo(right - narrow, frontTop - depth)
+    path.lineTo(left + narrow, frontTop - depth)
+    path.close()
+    clipPath(path) {
+        wood(look.grain, look.top, Offset(left, frontTop - depth), Size(right - left, depth), shift)
+        // Darker towards the back, where less of the light reaches.
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent), startY = frontTop - depth, endY = frontTop), Offset(left, frontTop - depth), Size(right - left, depth))
+    }
+}
+
+/** The underside of a board, seen from below: from its front edge at [frontBottom] down [depth], in shade, narrowing at its back. */
+private fun DrawScope.underside(look: BookcaseLook, path: Path, left: Float, right: Float, frontBottom: Float, depth: Float, shift: Offset) {
+    if (depth <= 0f) return
+    val narrow = FACE_NARROW_DP.dp.toPx()
+    path.reset()
+    path.moveTo(left, frontBottom)
+    path.lineTo(right, frontBottom)
+    path.lineTo(right - narrow, frontBottom + depth)
+    path.lineTo(left + narrow, frontBottom + depth)
+    path.close()
+    clipPath(path) {
+        wood(look.grain, look.face, Offset(left, frontBottom), Size(right - left, depth), shift)
+        drawRect(Color.Black.copy(alpha = UNDERSIDE_SHADE), Offset(left, frontBottom), Size(right - left, depth))
+    }
+}
+
+/**
  * The top of the bookcase: its crown, a little wider than the bookcase and lit along its top
- * edge. The underside below it belongs to the compartment under it.
+ * edge. Below the eye its top shows above it; its underside, above the eye, is drawn by the
+ * compartment under it.
  */
 @Composable
 internal fun BookcaseCrown(modifier: Modifier = Modifier) {
     val look = rememberBookcase()
+    val sight = rememberSight()
     Spacer(
         modifier
             .fillMaxWidth()
             .height(CROWN_DP.dp)
             .testTag("bookcaseCrown")
-            .drawBehind {
+            .watchedBy(sight)
+            .drawWithCache {
+                val path = Path()
                 val left = (CASE_MARGIN_DP - CROWN_OVERHANG_DP).dp.toPx()
-                val width = size.width - 2 * left
-                wood(look.grain, look.face, Offset(left, 0f), Size(width, size.height), grainShift(0, 11, look.tile))
-                drawRect(Color.White.copy(alpha = 0.30f), Offset(left, 0f), Size(width, 1.dp.toPx()))
+                val shift = grainShift(0, 11, look.tile)
+                onDrawBehind {
+                    val tilt = sight.tilt(size.height / 2f)
+                    topFace(look, path, left, size.width - left, 0f, topFaceDp(tilt).dp.toPx(), shift + Offset(0f, look.tile.height * 0.5f))
+                    front(look, left, size.width - left, 0f, size.height, shift)
+                    drawRect(Color.White.copy(alpha = 0.30f), Offset(left, 0f), Size(size.width - 2 * left, 1.dp.toPx()))
+                }
             },
     )
 }
 
 /**
  * The foot of the bookcase: the plinth, set back between the sides, which run down to the floor,
- * and darker; the board above reaches out over it. Below it, a soft shadow on the wall.
+ * and darker; the board above reaches out over it, and above the eye its underside shows. Below
+ * it, a soft shadow on the wall.
  */
 @Composable
 internal fun BookcasePlinth(modifier: Modifier = Modifier) {
     val look = rememberBookcase()
+    val sight = rememberSight()
     Spacer(
         modifier
             .fillMaxWidth()
             .height((PLINTH_DP + FLOOR_SHADOW_DP).dp)
             .testTag("bookcasePlinth")
+            .watchedBy(sight)
             .drawWithCache {
+                val path = Path()
                 val floor = PLINTH_DP.dp.toPx()
                 val caseLeft = CASE_MARGIN_DP.dp.toPx()
                 val inside = BOARD_INSET_DP.dp.toPx()
                 val setBack = PLINTH_SET_BACK_DP.dp.toPx()
                 val shadow = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), startY = floor, endY = size.height)
                 val overhang = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent), startY = 0f, endY = setBack)
+                val shift = grainShift(1, 13, look.tile)
                 onDrawBehind {
                     drawRect(shadow, Offset(caseLeft, floor), Size(size.width - 2 * caseLeft, size.height - floor))
-                    val front = Size(size.width - 2 * inside, floor)
-                    wood(look.grain, look.face, Offset(inside, 0f), front, grainShift(1, 13, look.tile))
-                    drawRect(Color.Black.copy(alpha = PLINTH_DARK), Offset(inside, 0f), front)
-                    drawRect(overhang, Offset(inside, 0f), Size(front.width, setBack))
+                    front(look, inside, size.width - inside, 0f, floor, shift)
+                    drawRect(Color.Black.copy(alpha = PLINTH_DARK), Offset(inside, 0f), Size(size.width - 2 * inside, floor))
+                    drawRect(overhang, Offset(inside, 0f), Size(size.width - 2 * inside, setBack))
+                    // The underside of the last board, when it is above the eye.
+                    val above = sight.tilt(-BOARD_FRONT_DP.dp.toPx() / 2f)
+                    underside(look, path, inside, size.width - inside, 0f, undersideDp(above).dp.toPx(), shift)
                     panels(look, 0f, floor)
                 }
             },
@@ -516,91 +737,113 @@ internal fun BookcasePlinth(modifier: Modifier = Modifier) {
 
 /**
  * A compartment of the bookcase, or a part of one, as wide as the screen. [top]: it begins
- * below a board or the crown, whose underside shows at its top. [board]: a shelf board closes
- * it at the bottom, and what is in it stands on that board. Between the side panels its back
- * is open: the wall shows through, dimmer, and darker towards its edges. [seed] gives the
- * board its own stretch of grain, and its confetti at the New Year, which lies on the board
- * between what stands on it; at Christmas lights hang from its front edge, in front of everything.
+ * below a board, or below the crown when [belowCrown]; where that is above the eye, its
+ * underside shows at the top. [board]: a shelf board closes it at the bottom, and what is in
+ * it stands on the top line of that board's front; below the eye the board's top face shows
+ * behind them. Between the side panels the back is open: the wall shows through, dimmer, and
+ * darker towards the edges. [seed] gives the board its own stretch of grain, and its confetti
+ * at the New Year, which lies on its top face between what stands on it; at Christmas lights
+ * hang from its front edge, in front of everything.
  */
 @Composable
-internal fun Compartment(seed: Int, top: Boolean, board: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun Compartment(seed: Int, top: Boolean, board: Boolean, modifier: Modifier = Modifier, belowCrown: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val look = rememberBookcase()
     val phase = festivePhase()
+    val sight = rememberSight()
+    val density = LocalDensity.current
+    // How the board of this compartment is seen, for what stands on it.
+    val tilt: () -> Float = remember(sight, density) { { sight.tilt(sight.height - with(density) { BOARD_FRONT_DP.dp.toPx() } / 2f) } }
     Box(
         modifier
             .fillMaxWidth()
             .then(if (board) Modifier.testTag("wallShelf") else Modifier)
+            .watchedBy(sight)
             .drawWithCache {
-                val piece = CompartmentDrawing(seed, top, board, this, look)
-                onDrawBehind { piece.draw(this) }
+                val piece = CompartmentDrawing(seed, top, board, belowCrown, this, look)
+                onDrawBehind { piece.draw(this, sight) }
             },
     ) {
-        // The board is drawn behind all of this: what comes before the content lies on it, below the books.
-        val onBoard = Modifier.align(Alignment.BottomStart).padding(horizontal = BOARD_INSET_DP.dp).fillMaxWidth().height(BOARD_DP.dp)
-        if (board && phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
-        content()
-        if (board && phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
+        CompositionLocalProvider(LocalTilt provides tilt) {
+            // The board is drawn behind all of this: confetti lies on its top face, below the books.
+            if (board && phase == FestivePhase.NEW_YEAR) {
+                Confetti(seed, tilt, Modifier.align(Alignment.BottomStart).padding(horizontal = BOARD_INSET_DP.dp).fillMaxWidth().height((TOP_FACE_MAX_DP + BOARD_FRONT_DP).dp))
+            }
+            content()
+            if (board && phase == FestivePhase.CHRISTMAS) {
+                FairyLights(top = 0.dp, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = BOARD_INSET_DP.dp).fillMaxWidth().height(BOARD_FRONT_DP.dp))
+            }
+        }
     }
 }
 
-/** Everything of a compartment that is drawn behind what is in it, worked out once for its size. */
-private class CompartmentDrawing(seed: Int, private val top: Boolean, private val board: Boolean, scope: CacheDrawScope, private val look: BookcaseLook) {
+/** Everything of a compartment that is drawn behind what is in it: worked out once for its size, its board faces as the eye sees them. */
+private class CompartmentDrawing(seed: Int, private val top: Boolean, private val board: Boolean, belowCrown: Boolean, scope: CacheDrawScope, private val look: BookcaseLook) {
     private val width = scope.size.width
     private val height = scope.size.height
     private val px = scope.density
     private val inside = BOARD_INSET_DP * px
     private val wallLeft = CASE_INSIDE_DP * px
     private val wallRight = width - wallLeft
-    private val wallTop = if (top) UNDERSIDE_DP * px else 0f
-    private val boardTop = if (board) height - BOARD_DP * px else height
+    private val frontTop = if (board) height - BOARD_FRONT_DP * px else height
+    private val aboveMiddle = -(if (belowCrown) CROWN_DP else BOARD_FRONT_DP) * px / 2f
     private val shade = SHADE_DP * px
     private val boardShift = grainShift(seed, 3, look.tile)
     private val undersideShift = grainShift(seed, 5, look.tile)
-    private val fromTop = Brush.verticalGradient(listOf(Color.Black.copy(alpha = SHADE_TOP), Color.Transparent), startY = wallTop, endY = wallTop + shade)
-    private val fromBottom = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHADE_BOTTOM)), startY = boardTop - shade, endY = boardTop)
+    private val fromTop = Brush.verticalGradient(listOf(Color.Black.copy(alpha = SHADE_TOP), Color.Transparent), startY = 0f, endY = shade)
+    private val fromBottom = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHADE_BOTTOM)), startY = frontTop - shade, endY = frontTop)
     private val fromLeft = Brush.horizontalGradient(listOf(Color.Black.copy(alpha = SHADE_SIDE), Color.Transparent), startX = wallLeft, endX = wallLeft + shade)
     private val fromRight = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHADE_SIDE)), startX = wallRight - shade, endX = wallRight)
-    private val underside = Brush.verticalGradient(listOf(Color.Black.copy(alpha = UNDERSIDE_FROM), Color.Black.copy(alpha = UNDERSIDE_TO)), startY = 0f, endY = UNDERSIDE_DP * px)
+    private val face = Path()
+    private val side = Path()
 
-    fun draw(scope: DrawScope) = with(scope) {
+    fun draw(scope: DrawScope, sight: Sight) = with(scope) {
         if (width <= 0f || height <= 0f) return@with
+        // How the board above and the board below are seen from where the eye is now.
+        val undersideDepth = if (top) undersideDp(sight.tilt(aboveMiddle)) * px else 0f
+        val topDepth = if (board) topFaceDp(sight.tilt(height - BOARD_FRONT_DP * px / 2f)) * px else 0f
         // The wall through the open back, darker inside the bookcase than outside it.
-        val back = Size(wallRight - wallLeft, boardTop - wallTop)
+        val back = Size(wallRight - wallLeft, frontTop)
         if (back.width > 0f && back.height > 0f) {
-            drawRect(Color.Black.copy(alpha = COMPARTMENT_DIM), Offset(wallLeft, wallTop), back)
-            if (top) drawRect(fromTop, Offset(wallLeft, wallTop), Size(back.width, minOf(shade, back.height)))
-            if (board) drawRect(fromBottom, Offset(wallLeft, maxOf(wallTop, boardTop - shade)), Size(back.width, minOf(shade, back.height)))
-            drawRect(fromLeft, Offset(wallLeft, wallTop), Size(minOf(shade, back.width), back.height))
-            drawRect(fromRight, Offset(maxOf(wallLeft, wallRight - shade), wallTop), Size(minOf(shade, back.width), back.height))
+            drawRect(Color.Black.copy(alpha = COMPARTMENT_DIM), Offset(wallLeft, 0f), back)
+            if (top) drawRect(fromTop, Offset(wallLeft, 0f), Size(back.width, minOf(shade, back.height)))
+            if (board) drawRect(fromBottom, Offset(wallLeft, maxOf(0f, frontTop - shade)), Size(back.width, minOf(shade, back.height)))
+            drawRect(fromLeft, Offset(wallLeft, 0f), Size(minOf(shade, back.width), back.height))
+            drawRect(fromRight, Offset(maxOf(wallLeft, wallRight - shade), 0f), Size(minOf(shade, back.width), back.height))
         }
-        // The inner sides of the panels: the left one in the light from the upper left, the right one in shade.
-        val side = INNER_SIDE_DP * px
-        val sides = Size(side, boardTop - wallTop)
-        wood(look.upright, look.face, Offset(inside, wallTop), sides, Offset(look.tile.width * 0.31f, 0f))
-        drawRect(Color.Black.copy(alpha = INNER_LIT), Offset(inside, wallTop), sides)
-        wood(look.upright, look.face, Offset(wallRight, wallTop), sides, Offset(look.tile.width * 0.83f, 0f))
-        drawRect(Color.Black.copy(alpha = INNER_SHADE), Offset(wallRight, wallTop), sides)
-        val across = width - 2 * inside
-        // The underside of the board above, seen from below.
-        if (top) {
-            val strip = Size(across, UNDERSIDE_DP * px)
-            wood(look.grain, look.face, Offset(inside, 0f), strip, undersideShift)
-            drawRect(underside, Offset(inside, 0f), strip)
+        // The inner sides of the panels, running back into the bookcase: the left one in the light
+        // from the upper left, the right one in shade. Where a board face meets them, their back
+        // edge is shorter than their front one, as it is further away.
+        sideFace(inside, inside + INNER_SIDE_DP * px, undersideDepth, topDepth, Offset(look.tile.width * 0.31f, 0f), INNER_LIT)
+        sideFace(width - inside, width - inside - INNER_SIDE_DP * px, undersideDepth, topDepth, Offset(look.tile.width * 0.83f, 0f), INNER_SHADE)
+        // The underside of the board above, seen from below, and the top face of this board, seen from above.
+        underside(look, face, inside, width - inside, 0f, undersideDepth, undersideShift)
+        if (board) {
+            topFace(look, face, inside, width - inside, frontTop, topDepth, boardShift + Offset(0f, look.tile.height * 0.5f))
+            front(look, inside, width - inside, frontTop, BOARD_FRONT_DP * px, boardShift)
+            val line = 1.dp.toPx()
+            drawRect(Color.White.copy(alpha = 0.25f), Offset(inside, frontTop), Size(width - 2 * inside, line))
+            drawRect(Color.Black.copy(alpha = 0.35f), Offset(inside, height - line), Size(width - 2 * inside, line))
         }
-        if (board) board(across)
         panels(look, 0f, height)
     }
 
-    /** The board: its top face in lighter wood, then its front, lit along its upper edge and dark along its lower one. */
-    private fun DrawScope.board(across: Float) {
-        val topFace = Size(across, BOARD_TOP_DP * px)
-        wood(look.grain, look.top, Offset(inside, boardTop), topFace, boardShift + Offset(0f, look.tile.height * 0.5f))
-        val frontTop = boardTop + topFace.height
-        val front = Size(across, BOARD_FRONT_DP * px)
-        wood(look.grain, look.face, Offset(inside, frontTop), front, boardShift)
-        val line = 1.dp.toPx()
-        drawRect(Color.White.copy(alpha = 0.25f), Offset(inside, frontTop), Size(across, line))
-        drawRect(Color.Black.copy(alpha = 0.35f), Offset(inside, height - line), Size(across, line))
+    /**
+     * An inner side face from [front] (at the panel) to [back] (at the open back), from the top of
+     * this piece to the front of its board, its back edge shortened by the faces that meet it.
+     * Those are drawn over it and narrow by [FACE_NARROW_DP]: there it is [INNER_SIDE_BACK_DP] wide.
+     */
+    private fun DrawScope.sideFace(front: Float, back: Float, above: Float, below: Float, shift: Offset, dark: Float) {
+        side.reset()
+        side.moveTo(front, 0f)
+        side.lineTo(back, above)
+        side.lineTo(back, frontTop - below)
+        side.lineTo(front, frontTop)
+        side.close()
+        val left = minOf(front, back)
+        clipPath(side) {
+            wood(look.upright, look.face, Offset(left, 0f), Size(kotlin.math.abs(back - front), frontTop), shift)
+            drawRect(Color.Black.copy(alpha = dark), Offset(left, 0f), Size(kotlin.math.abs(back - front), frontTop))
+        }
     }
 }
 
@@ -734,9 +977,8 @@ internal const val CAST_SPREAD_DP = 2f
 
 internal const val CAST_ALPHA = 0.18f
 
-/** The dark line where a book or an ornament stands on the board. */
+/** Where a leaning book touches its board: this dark at the corner it stands on. */
 internal const val CONTACT_ALPHA = 0.25f
-internal const val CONTACT_DP = 3f
 
 /**
  * A cast shadow is six shapes on top of each other, each a little larger than the one before.
@@ -750,7 +992,7 @@ internal val CAST_LAYER_ALPHA = 1f - (1f - CAST_ALPHA).pow(1f / CastSteps.size)
 
 /**
  * The shadow a book of [width] and [height] throws onto the wall behind it. It ends at its
- * foot: below that is the board, where [contactShadow] is.
+ * foot; behind that is the top face of the board, where [shelfShadow] is.
  */
 internal fun DrawScope.castShadow(width: Float, height: Float, corner: Float) {
     val spread = CAST_SPREAD_DP.dp.toPx()
@@ -764,32 +1006,33 @@ internal fun DrawScope.castShadow(width: Float, height: Float, corner: Float) {
     }
 }
 
-/** A fade from dark to nothing, in three steps of a dp each. */
-private val ContactSteps = floatArrayOf(0.833f, 0.5f, 0.167f)
-
-/** The soft dark line on the board where something stands from [left] to [right], its foot at [foot]. */
-internal fun DrawScope.contactShadow(left: Float, right: Float, foot: Float) {
-    val width = right - left
-    if (width <= 0f) return
-    val step = CONTACT_DP.dp.toPx() / ContactSteps.size
-    val soft = minOf(1.5.dp.toPx(), width / 4f) / width
-    val brush = Brush.horizontalGradient(
-        0f to Color.Transparent, soft to Color.Black, 1f - soft to Color.Black, 1f to Color.Transparent,
-        startX = left, endX = right,
+/**
+ * The soft shadow on the top face of the board behind something that stands on it from [left]
+ * to [right], its foot at [foot], when the board is below the eye ([tilt]) and its top shows:
+ * as wide as it is, [SHELF_SHADOW_DP] deep or as deep as the face, and a little to the right,
+ * as the light comes from the upper left.
+ */
+internal fun DrawScope.shelfShadow(left: Float, right: Float, foot: Float, tilt: Float) {
+    val depth = minOf(SHELF_SHADOW_DP, topFaceDp(tilt)).dp.toPx()
+    if (depth <= 0f || right <= left) return
+    val offset = CAST_OFFSET_DP.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SHELF_SHADOW_ALPHA)), startY = foot - depth, endY = foot),
+        Offset(left + offset, foot - depth),
+        Size(right - left, depth),
     )
-    ContactSteps.forEachIndexed { i, strength ->
-        drawRect(brush, Offset(left, foot + i * step), Size(width, step), alpha = CONTACT_ALPHA * strength)
-    }
 }
 
 /**
- * Where a leaning book touches the board: at the corner it stands on, fading out along the
- * board as its bottom edge rises off it. [foot] is that corner, [reach] how far along it fades.
+ * Where a leaning book touches its board: at the corner it stands on, on the top face behind
+ * it, fading out along the board as its bottom edge rises off it. [foot] is that corner,
+ * [reach] how far along it fades. Nothing where the top face does not show.
  */
-internal fun DrawScope.footShadow(foot: Offset, reach: Float) {
-    val depth = CONTACT_DP.dp.toPx()
+internal fun DrawScope.footShadow(foot: Offset, reach: Float, tilt: Float) {
+    val depth = minOf(SHELF_SHADOW_DP, topFaceDp(tilt)).dp.toPx()
+    if (depth <= 0f) return
     val centre = Offset(foot.x + reach * 0.25f, foot.y)
-    clipRect(left = foot.x - reach, top = foot.y, right = foot.x + 2 * reach, bottom = foot.y + 2 * depth) {
+    clipRect(left = foot.x - reach, top = foot.y - depth, right = foot.x + 2 * reach, bottom = foot.y) {
         scale(1f, depth / reach, pivot = centre) {
             drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = CONTACT_ALPHA), Color.Transparent), center = centre, radius = reach), reach, centre)
         }
@@ -880,15 +1123,16 @@ internal object OrnamentShades {
     }
 }
 
-/** The shadows of an ornament on the shelf: on the wall to its right, and where it stands. */
+/** The shadows of an ornament on the shelf: on the wall to its right, and behind where it stands, on the top of the board. */
 @Composable
 internal fun Modifier.ornamentShadows(kind: OrnamentKind): Modifier {
     val density = LocalDensity.current
     val shade = remember(kind, density) { OrnamentShades.of(kind, density) }
+    val tilt = LocalTilt.current
     return drawBehind {
         clipRect(-shade.margin, -shade.margin, size.width + CAST_OFFSET_DP.dp.toPx() + shade.margin, size.height) {
             drawImage(shade.image, Offset(CAST_OFFSET_DP.dp.toPx() - shade.margin, -shade.margin))
         }
-        contactShadow(shade.footLeft, shade.footRight, size.height)
+        shelfShadow(shade.footLeft, shade.footRight, size.height, tilt())
     }
 }

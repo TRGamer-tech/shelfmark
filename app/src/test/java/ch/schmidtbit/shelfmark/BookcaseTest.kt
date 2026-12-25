@@ -36,8 +36,21 @@ import ch.schmidtbit.shelfmark.ui.components.STAND_DP
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfThing
 import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_DP
-import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_FROM
-import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_TO
+import ch.schmidtbit.shelfmark.ui.components.FACE_NARROW_DP
+import ch.schmidtbit.shelfmark.ui.components.FRONT_LIGHT
+import ch.schmidtbit.shelfmark.ui.components.INNER_SIDE_BACK_DP
+import ch.schmidtbit.shelfmark.ui.components.SHELF_SHADOW_ALPHA
+import ch.schmidtbit.shelfmark.ui.components.SHELF_SHADOW_DP
+import ch.schmidtbit.shelfmark.ui.components.STILL_TILT
+import ch.schmidtbit.shelfmark.ui.components.TOP_FACE_MAX_DP
+import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_SHADE
+import ch.schmidtbit.shelfmark.ui.components.bookTopDp
+import ch.schmidtbit.shelfmark.ui.components.onWall
+import ch.schmidtbit.shelfmark.ui.components.tiltOf
+import ch.schmidtbit.shelfmark.ui.components.topFaceDp
+import ch.schmidtbit.shelfmark.ui.components.undersideDp
+import ch.schmidtbit.shelfmark.ui.components.wallFollow
+import ch.schmidtbit.shelfmark.ui.components.wrap
 import ch.schmidtbit.shelfmark.ui.components.creaseBetween
 import ch.schmidtbit.shelfmark.ui.components.lerpDark
 import ch.schmidtbit.shelfmark.ui.components.lerpLight
@@ -175,13 +188,14 @@ class BookcaseTest {
         assertEquals(14f, PANEL_DP)
         assertEquals(6f, INNER_SIDE_DP)
         assertEquals(26f, CASE_INSIDE_DP)
-        // A board: its top face 6, its front 16, and its underside 6 as the top of the next compartment.
-        assertEquals(6f, BOARD_TOP_DP)
+        // A board takes the room of its front, 16; its top face or its underside take theirs from the
+        // compartments, which keep their height: 6 at the top of a compartment for the underside.
         assertEquals(16f, BOARD_FRONT_DP)
-        assertEquals(22f, BOARD_DP)
+        assertEquals(16f, BOARD_DP)
         assertEquals(6f, UNDERSIDE_DP)
-        assertEquals(0.38f, UNDERSIDE_FROM)
-        assertEquals(0.15f, UNDERSIDE_TO)
+        assertEquals(12f, TOP_FACE_MAX_DP)
+        assertEquals(6f, BOARD_TOP_DP)
+        assertEquals(listOf(6f, 4f), listOf(INNER_SIDE_DP, INNER_SIDE_BACK_DP))
         // The crown 12, reaching 4 beyond the sides; the plinth 22, set back 4 and darker.
         assertEquals(12f, CROWN_DP)
         assertEquals(4f, CROWN_OVERHANG_DP)
@@ -194,11 +208,60 @@ class BookcaseTest {
         assertEquals(listOf(0.38f, 0.30f, 0.20f), listOf(SHADE_TOP, SHADE_SIDE, SHADE_BOTTOM))
         assertEquals(listOf(0.10f, 0.28f), listOf(INNER_LIT, INNER_SHADE))
         assertEquals(1f - 0.88f * 0.62f * 0.70f, COMPARTMENT_DARKEST, 0.0001f)
-        // A row of books stands on its board and has the room between the panels.
-        assertEquals(19f, STAND_DP)
+        // A row of books stands on the top line of its board's front and has the room between the panels.
+        assertEquals(16f, STAND_DP)
         assertEquals(412f - 64f, rowRoom(412f))
         assertEquals(2f, CREASE_DP)
         assertEquals(0.30f, CREASE_ALPHA)
+    }
+
+    @Test fun aBoardIsSeenAsTheEyeSeesIt() {
+        // d: how far the middle of a board's front is from the eye, in halves of the visible height.
+        val eye = 1200f
+        val half = 950f
+        assertEquals(0f, tiltOf(eye, eye, half))
+        assertEquals(0.5f, tiltOf(eye + half / 2f, eye, half), 0.0001f)
+        assertEquals(-0.25f, tiltOf(eye - half / 4f, eye, half), 0.0001f)
+        // Beyond the edges of what is seen it stays at its most.
+        assertEquals(1f, tiltOf(eye + 3 * half, eye, half))
+        assertEquals(-1f, tiltOf(eye - 3 * half, eye, half))
+        // Below the eye a top face, 2 and up to 12 deep, and no underside.
+        assertEquals(2f, topFaceDp(0f))
+        assertEquals(7f, topFaceDp(0.5f))
+        assertEquals(12f, topFaceDp(1f))
+        assertEquals(0f, undersideDp(0.5f))
+        // Above it an underside, 2 and up to 10 deep, and no top face.
+        assertEquals(0f, topFaceDp(-0.5f))
+        assertEquals(6f, undersideDp(-0.5f))
+        assertEquals(10f, undersideDp(-1f))
+        assertEquals(TOP_FACE_MAX_DP, (0..100).maxOf { topFaceDp(it / 100f) })
+        // The tops of the books below the eye, up to 5; none above it.
+        assertEquals(2.5f, bookTopDp(0.5f))
+        assertEquals(5f, bookTopDp(1f))
+        assertEquals(0f, bookTopDp(0f))
+        assertEquals(0f, bookTopDp(-0.7f))
+        // Without movement every board is seen as from a little above, and books show their tops at 2.5.
+        assertEquals(0.5f, STILL_TILT)
+        assertEquals(2.5f, bookTopDp(STILL_TILT))
+        assertEquals(7f, topFaceDp(STILL_TILT))
+        // The faces narrow by 4 at their back, the underside is in shade, and the light runs along the fronts.
+        assertEquals(4f, FACE_NARROW_DP)
+        assertEquals(0.35f, UNDERSIDE_SHADE)
+        assertEquals(0.10f, FRONT_LIGHT)
+        assertEquals(listOf(0.20f, 3f), listOf(SHELF_SHADOW_ALPHA, SHELF_SHADOW_DP))
+    }
+
+    @Test fun theWallFollowsTheShelvesALittleSlower() {
+        assertEquals(0.9f, wallFollow(motion = true))
+        assertEquals(1f, wallFollow(motion = false))
+        // The picture repeats, so a move is kept within one tile; something on the wall goes round.
+        assertEquals(20f, wrap(-300f, 320f))
+        assertEquals(5f, wrap(645f, 320f))
+        assertEquals(100f, onWall(100f, 0f, 800f, 10f))
+        assertEquals(50f, onWall(100f, -50f, 800f, 10f))
+        // Past the bottom it goes on out of sight by its reach, then it comes back above the top.
+        assertEquals(805f, onWall(795f, 10f, 800f, 10f), 0.001f)
+        assertEquals(-5f, onWall(805f, 10f, 800f, 10f), 0.001f)
     }
 
     @Test fun theWoodKeepsTheBrightnessOfTheTheme() {

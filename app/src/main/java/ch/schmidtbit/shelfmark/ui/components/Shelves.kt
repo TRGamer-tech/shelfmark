@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import ch.schmidtbit.shelfmark.util.FestivePhase
@@ -256,8 +258,8 @@ private fun StandingRow(top: Boolean, inset: Float, spacing: Dp, content: @Compo
  * for, on a label of paper, where they can be read.
  */
 @Composable
-private fun EmptyShelf(hint: String, sectionKey: String, top: Boolean) {
-    Compartment(seed = sectionKey.hashCode(), top = top, board = true) {
+private fun EmptyShelf(hint: String, sectionKey: String, top: Boolean, belowCrown: Boolean = false) {
+    Compartment(seed = sectionKey.hashCode(), top = top, board = true, belowCrown = belowCrown) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -277,9 +279,9 @@ private fun EmptyShelf(hint: String, sectionKey: String, top: Boolean) {
  * nothing follows it, so a board closes the compartment right below.
  */
 @Composable
-private fun ShelfHeading(section: ShelfSection, decorate: Boolean = false, closed: Boolean = false) {
+private fun ShelfHeading(section: ShelfSection, decorate: Boolean = false, closed: Boolean = false, belowCrown: Boolean = false) {
     val title = section.title ?: return
-    Compartment(seed = section.key.hashCode() * 31 - 1, top = true, board = closed) {
+    Compartment(seed = section.key.hashCode() * 31 - 1, top = true, board = closed, belowCrown = belowCrown) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -332,47 +334,52 @@ fun CoverShelf(
 ) {
     // In front of the painted wall the dashes of a cover that is away lie on a strip of the page.
     val backing = if (LocalOnWall.current) MaterialTheme.colorScheme.background else Color.Unspecified
+    val perspective = remember { Perspective() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
         val prepared = remember(sections, columns) { sections.map { it to it.items.chunked(columns) }.filter { (section, rows) -> shows(section, rows.size) } }
-        LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().testTag("coverShelf")) {
-            if (header != null) item(key = "header") { header() }
-            if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
-            prepared.forEach { (section, rows) ->
-                val titled = section.title != null
-                if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, closed = rows.isEmpty() && section.emptyHint == null) }
-                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled) }
-                items(rows.size, key = { "${section.key}_${rows[it].first().key}" }) { index ->
-                    val row = rows[index]
-                    val top = index > 0 || !titled
-                    Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true) {
-                        StandingRow(top, COVER_INSET_DP, 12.dp) {
-                            row.forEachIndexed { column, item ->
-                                Box(Modifier.weight(1f).settleIn(index * 2 + column)) {
-                                    BookCover(
-                                        title = item.title,
-                                        authors = item.authors,
-                                        model = item.cover,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .bookPress { onClick(item) }
-                                            .semantics {
-                                                contentDescription = item.title
-                                                // There is no room for the words next to a cover, so they are only heard.
-                                                item.away?.let { stateDescription = it }
-                                            },
-                                        away = item.away != null,
-                                        backing = backing,
-                                    )
-                                    item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
+        CompositionLocalProvider(LocalPerspective provides perspective) {
+            LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag("coverShelf")) {
+                if (header != null) item(key = "header") { header() }
+                if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
+                prepared.forEachIndexed { at, (section, rows) ->
+                    val titled = section.title != null
+                    // The first piece of the bookcase is under its crown.
+                    val first = at == 0
+                    if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, closed = rows.isEmpty() && section.emptyHint == null, belowCrown = first) }
+                    if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled, belowCrown = first && !titled) }
+                    items(rows.size, key = { "${section.key}_${rows[it].first().key}" }) { index ->
+                        val row = rows[index]
+                        val top = index > 0 || !titled
+                        Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true, belowCrown = first && index == 0 && !titled) {
+                            StandingRow(top, COVER_INSET_DP, 12.dp) {
+                                row.forEachIndexed { column, item ->
+                                    Box(Modifier.weight(1f).settleIn(index * 2 + column).topEdge()) {
+                                        BookCover(
+                                            title = item.title,
+                                            authors = item.authors,
+                                            model = item.cover,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .bookPress { onClick(item) }
+                                                .semantics {
+                                                    contentDescription = item.title
+                                                    // There is no room for the words next to a cover, so they are only heard.
+                                                    item.away?.let { stateDescription = it }
+                                                },
+                                            away = item.away != null,
+                                            backing = backing,
+                                        )
+                                        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
+                                    }
                                 }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
+                if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
             }
-            if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
         }
     }
 }
@@ -466,6 +473,7 @@ fun SpineShelf(
             .semantics { customActions = listOf(CustomAccessibilityAction(label) { onTurn(item); true }) }
     }
     val look = rememberBookcase()
+    val perspective = remember { Perspective() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val available = rowRoom(maxWidth.value)
         val prepared = remember(sections, available) {
@@ -474,56 +482,60 @@ fun SpineShelf(
                 Triple(section, things, packRows(things.map { it.width }, available, gap = 2f))
             }.filter { (section, _, rows) -> shows(section, rows.size) }
         }
-        LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().testTag("spineShelf")) {
-            if (header != null) item(key = "header") { header() }
-            if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
-            prepared.forEach { (section, things, rows) ->
-                val titled = section.title != null
-                if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, decorate = true, closed = rows.isEmpty() && section.emptyHint == null) }
-                if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled) }
-                items(rows.size, key = { "${section.key}_row$it" }) { index ->
-                    val row = rows[index]
-                    val lean = remember(section.key, index, things, available) { leanOf(section.key, index, row.map { things[it] }, available) }
-                    val top = index > 0 || !titled
-                    Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true) {
-                        StandingRow(top, ROW_INSET_DP, 2.dp) {
-                            for (i in row) {
-                                val place = Modifier.settleIn(index * 3 + (i - row.first))
-                                val leaning = lean != null && i == row.last
-                                // The last book of a shelf that is not full leans on its neighbour and touches it only at its corner.
-                                val crease = if (leaning) 0f else creaseBetween(if (i > row.first) things[i - 1] else null, things[i])
-                                when (val thing = things[i]) {
-                                    is ShelfThing.Spine ->
-                                        if (leaning) {
-                                            Box(place.padding(start = lean!!.offset.dp)) {
-                                                Spine(
-                                                    thing.item,
-                                                    look,
-                                                    Modifier
-                                                        .graphicsLayer {
-                                                            rotationZ = -lean.angle
-                                                            transformOrigin = TransformOrigin(0f, 1f)
-                                                        }
-                                                        .press(thing.item)
-                                                        .testTag("leaning"),
-                                                    lean = lean.angle,
-                                                )
+        CompositionLocalProvider(LocalPerspective provides perspective) {
+            LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag("spineShelf")) {
+                if (header != null) item(key = "header") { header() }
+                if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
+                prepared.forEachIndexed { at, (section, things, rows) ->
+                    val titled = section.title != null
+                    // The first piece of the bookcase is under its crown.
+                    val first = at == 0
+                    if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, decorate = true, closed = rows.isEmpty() && section.emptyHint == null, belowCrown = first) }
+                    if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled, belowCrown = first && !titled) }
+                    items(rows.size, key = { "${section.key}_row$it" }) { index ->
+                        val row = rows[index]
+                        val lean = remember(section.key, index, things, available) { leanOf(section.key, index, row.map { things[it] }, available) }
+                        val top = index > 0 || !titled
+                        Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true, belowCrown = first && index == 0 && !titled) {
+                            StandingRow(top, ROW_INSET_DP, 2.dp) {
+                                for (i in row) {
+                                    val place = Modifier.settleIn(index * 3 + (i - row.first))
+                                    val leaning = lean != null && i == row.last
+                                    // The last book of a shelf that is not full leans on its neighbour and touches it only at its corner.
+                                    val crease = if (leaning) 0f else creaseBetween(if (i > row.first) things[i - 1] else null, things[i])
+                                    when (val thing = things[i]) {
+                                        is ShelfThing.Spine ->
+                                            if (leaning) {
+                                                Box(place.padding(start = lean!!.offset.dp)) {
+                                                    Spine(
+                                                        thing.item,
+                                                        look,
+                                                        Modifier
+                                                            .graphicsLayer {
+                                                                rotationZ = -lean.angle
+                                                                transformOrigin = TransformOrigin(0f, 1f)
+                                                            }
+                                                            .press(thing.item)
+                                                            .testTag("leaning"),
+                                                        lean = lean.angle,
+                                                    )
+                                                }
+                                            } else {
+                                                Spine(thing.item, look, place.press(thing.item), crease = crease)
                                             }
-                                        } else {
-                                            Spine(thing.item, look, place.press(thing.item), crease = crease)
+                                        is ShelfThing.Cover -> FaceOut(thing.item, place, Modifier.press(thing.item), crease)
+                                        is ShelfThing.Deco -> {
+                                            val name = stringResource(thing.kind.labelRes())
+                                            OrnamentView(thing.kind, place.ornamentShadows(thing.kind).semantics { contentDescription = name })
                                         }
-                                    is ShelfThing.Cover -> FaceOut(thing.item, place, Modifier.press(thing.item), crease)
-                                    is ShelfThing.Deco -> {
-                                        val name = stringResource(thing.kind.labelRes())
-                                        OrnamentView(thing.kind, place.ornamentShadows(thing.kind).semantics { contentDescription = name })
                                     }
                                 }
                             }
                         }
                     }
                 }
+                if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
             }
-            if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
         }
     }
 }
@@ -536,9 +548,48 @@ private fun DrawScope.crease(height: Float) {
     drawRect(Color.Black.copy(alpha = CREASE_ALPHA), Offset(-wide, size.height - high), Size(wide, high))
 }
 
-/** The pages of a closed book, seen past its cover: cream on a light shelf, a little dimmer on a dark one. */
-private val PagesLight = Color(0xFFEFE6D2)
-private val PagesDark = Color(0xFFCFC4AC)
+/** The pages of a closed book, seen past its cover or from above: cream, a little dimmer on a dark shelf or wall. */
+internal val PagesLight = Color(0xFFEFE6D2)
+internal val PagesDark = Color(0xFFCFC4AC)
+
+/**
+ * The top of a book standing on a board below the eye, seen from above, [depth] deep, over its
+ * own top edge: the page edges in [pages] between the two boards of its cover in [cover], with
+ * fine lines between the leaves, a little darker at the back. It reaches down behind the round
+ * corners of a spine, so that no gap shows there.
+ */
+private fun DrawScope.bookTop(depth: Float, cover: Color, pages: Color) {
+    if (depth <= 0f) return
+    val w = size.width
+    val board = 1.dp.toPx()
+    val under = 3.dp.toPx()
+    drawRect(cover, Offset(0f, -depth), Size(w, depth + under))
+    drawRect(pages, Offset(board, -depth), Size(w - 2 * board, depth + under))
+    val leaves = if (w >= 40.dp.toPx()) 3 else 2
+    val thin = 0.5.dp.toPx()
+    for (i in 1..leaves) {
+        drawRect(Leaves.copy(alpha = 0.22f), Offset(board + (w - 2 * board) * i / (leaves + 1), -depth), Size(thin, depth + under))
+    }
+    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent), startY = -depth, endY = 0f), Offset(0f, -depth), Size(w, depth))
+}
+
+/**
+ * The top edge of a book that shows its cover, seen from above when its board is below the eye:
+ * a strip of page cream as wide as the book, as deep as [bookTopDp] says. It needs [LocalTilt].
+ */
+@Composable
+internal fun Modifier.topEdge(): Modifier {
+    val tilt = LocalTilt.current
+    val pages = if (LocalWall.current.dark) PagesDark else PagesLight
+    return drawBehind {
+        val depth = bookTopDp(tilt()).dp.toPx()
+        if (depth > 0f) {
+            drawRect(pages, Offset(0f, -depth), Size(size.width, depth + 1.dp.toPx()))
+            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent), startY = -depth, endY = 0f), Offset(0f, -depth), Size(size.width, depth))
+        }
+        shelfShadow(0f, size.width, size.height, tilt())
+    }
+}
 
 /** How much of the pages shows along the right and the bottom of a book face out, in dp. */
 internal const val PAGE_BLOCK_DP = 3f
@@ -552,6 +603,8 @@ internal const val PAGE_BLOCK_DP = 3f
 @Composable
 private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier, crease: Float = 0f) {
     val pages = if (LocalShelfColors.current.dark) PagesDark else PagesLight
+    val tilt = LocalTilt.current
+    val wallPages = if (LocalWall.current.dark) PagesDark else PagesLight
     val shape = coverShape()
     Box(place.size(faceOutWidth(item.title, item.format).dp, spineHeight(item.title, item.format).dp).testTag("faceOut_${item.key}")) {
         Box(
@@ -560,9 +613,13 @@ private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier, crease: F
                 .then(press)
                 .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
                 .drawBehind {
+                    val seen = tilt()
                     crease(crease)
                     castShadow(size.width, size.height, 3.dp.toPx())
-                    contactShadow(0f, size.width, size.height)
+                    shelfShadow(0f, size.width, size.height, seen)
+                    // Its top edge, the pages from above, as wide as the cover and its page block.
+                    val depth = bookTopDp(seen).dp.toPx()
+                    if (depth > 0f) drawRect(wallPages, Offset(0f, -depth), Size(size.width, depth + 1.dp.toPx()))
                     pageBlock(pages)
                 }
                 .drawWithContent {
@@ -653,20 +710,26 @@ private fun Spine(item: ShelfItem, look: BookcaseLook, modifier: Modifier = Modi
     val width = spineWidth(item.pageCount)
     val height = spineHeight(item.title, item.format)
     val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
+    // How its board is seen, asked while drawing: as the shelves scroll only this drawing follows.
+    val tilt = LocalTilt.current
+    val pages = if (LocalWall.current.dark) PagesDark else PagesLight
     Box(
         modifier
             .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
             .width(width.dp)
             .height(height.dp)
             .drawBehind {
+                val seen = tilt()
                 crease(crease)
                 castShadow(size.width, size.height, 3.dp.toPx())
                 if (lean == 0f) {
-                    contactShadow(0f, size.width, size.height)
+                    shelfShadow(0f, size.width, size.height, seen)
                 } else {
                     // Back into the board's own direction: the book leans, the board does not.
-                    rotate(lean, pivot = Offset(0f, size.height)) { footShadow(Offset(0f, size.height), size.width * 0.45f) }
+                    rotate(lean, pivot = Offset(0f, size.height)) { footShadow(Offset(0f, size.height), size.width * 0.45f, seen) }
                 }
+                // Below the eye its top shows, leaning with it where it leans.
+                bookTop(bookTopDp(seen).dp.toPx(), paint.colour, pages)
             }
             .clip(shape)
             .background(paint.colour)
