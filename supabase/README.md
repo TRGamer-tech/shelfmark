@@ -73,9 +73,45 @@ the same on every device: `profileName`, `shareStatus` and `shareRatings` (what 
 see), `minutesPerPage`, `theme` (a theme key, `system`, or `custom:<id>`), `customThemes`,
 `viewMode` (`COVERS`, `SPINES` or `LIST`), `sort` (`ADDED`, `TITLE`, `AUTHOR` or `RATING`),
 `motion` (the lively shelf on or off), `faceOutReading` (books being read stand with their
-cover to the front, see [Face out](#face-out); default `false`) and `festive` (the festive
-decoration, see [The festive season](#the-festive-season); default `true`). Ornaments and
-lists are part of the library itself.
+cover to the front, see [Face out](#face-out); default `false`), `festive` (the festive
+decoration, see [The festive season](#the-festive-season); default `true`) and `wallpaper`
+(the colour of the wall behind the shelves, see [The wall](#the-wall); default `""`, which
+means the wall the theme comes with). A custom theme in `customThemes` may carry its own
+`wallpaper` as well. Ornaments and lists are part of the library itself.
+
+## The wall
+
+Behind the shelves hangs a painted wallpaper of willow boughs (`tools/wallpaper/make_wall.py`
+paints every colourway from one seed). There are ten colourways, five light and five dark:
+
+| Key | Light or dark |
+|---|---|
+| `sage`, `rose`, `sky`, `sand`, `lavender` | light |
+| `forest`, `midnight`, `plum`, `cocoa`, `charcoal` | dark |
+
+Which one hangs, the first that applies:
+
+1. `prefs.wallpaper`, when it is one of the keys above.
+2. With a custom theme as `prefs.theme`: that theme's own `wallpaper`, when it is one of the
+   keys; otherwise `sage` for a light custom theme and `forest` for a dark one (light means
+   its background is lighter than its text).
+3. The wall the theme comes with:
+
+| Theme | Wall | Theme | Wall |
+|---|---|---|---|
+| `paper` | `sage` | `ember` | `cocoa` |
+| `peach` | `sand` | `forest` | `forest` |
+| `lavender` | `lavender` | `midnight` | `midnight` |
+| `rose` | `rose` | `plum` | `plum` |
+| `slate` | `sky` | `deepsea` | `midnight` |
+| `sage` | `sage` | `ocean` | `forest` |
+| `sky` | `sky` | `mocha` | `cocoa` |
+| `sand` | `sand` | `cocoa` | `cocoa` |
+| `mint` | `sage` | `graphite` | `charcoal` |
+
+`system` follows the light or dark theme it stands for at that moment. An unknown key (from
+a newer version) is treated like `""`. Snow, fireworks and confetti take their light or dark
+colours from the wall, not from the theme, so they always show on it.
 
 Saving works by revision:
 

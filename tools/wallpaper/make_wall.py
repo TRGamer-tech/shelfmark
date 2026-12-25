@@ -4,7 +4,7 @@
 The picture is original and generated from a fixed seed, so anybody can
 rebuild the exact same files. It tiles without seams in both directions.
 
-    python3 tools/wallpaper/make_wall.py            # writes both themes
+    python3 tools/wallpaper/make_wall.py            # writes every colourway
     python3 tools/wallpaper/make_wall.py --preview  # also writes 2x2 previews
     python3 tools/wallpaper/make_wall.py --out /some/folder --preview
 
@@ -28,7 +28,8 @@ OUT_APP = ROOT / "app/src/main/res/drawable-nodpi"
 OUT_WEB = ROOT / "web/public/shelf"
 
 THEMES = {
-    "light": {
+    "sage": {
+        "dark": False,
         "paper": (232, 223, 202),
         "paper_dark": (219, 207, 182),
         "grain": 7.0,
@@ -43,7 +44,8 @@ THEMES = {
         "berry": (178, 104, 78),
         "firefly": None,
     },
-    "dark": {
+    "forest": {
+        "dark": True,
         "paper": (31, 41, 34),
         "paper_dark": (25, 34, 28),
         "grain": 5.0,
@@ -59,6 +61,60 @@ THEMES = {
         "firefly": (250, 222, 140),
     },
 }
+
+
+def _ways(dark, paper, paper_dark, back, front, vein, branch, fern, blossom, edge, eye, berry):
+    return {
+        "dark": dark, "paper": paper, "paper_dark": paper_dark, "grain": 5.0 if dark else 7.0,
+        "back_leaf": back, "front_leaf": front, "vein": vein, "branch": branch, "fern": fern,
+        "blossom": blossom, "blossom_edge": edge, "blossom_eye": eye, "berry": berry,
+        "firefly": (250, 222, 140) if dark else None,
+    }
+
+
+# More colourways of the same picture. Same seed, so the leaves sit in the same places.
+THEMES.update({
+    "rose": _ways(False, (240, 226, 224), (230, 212, 210),
+                  [(214, 196, 196), (208, 190, 192), (220, 204, 202)],
+                  [(176, 120, 128), (160, 108, 118), (140, 150, 112), (188, 136, 140)],
+                  (236, 220, 218), (130, 96, 90), (196, 170, 170),
+                  (250, 240, 238), (228, 186, 190), (210, 150, 90), (170, 80, 90)),
+    "sky": _ways(False, (226, 233, 238), (212, 222, 229),
+                 [(196, 208, 216), (190, 204, 212), (202, 212, 220)],
+                 [(112, 138, 160), (98, 124, 148), (128, 152, 170), (140, 160, 150)],
+                 (222, 230, 236), (104, 110, 120), (172, 188, 200),
+                 (246, 248, 250), (196, 210, 224), (200, 170, 100), (90, 110, 160)),
+    "sand": _ways(False, (238, 226, 200), (226, 210, 180),
+                  [(214, 200, 164), (208, 194, 156), (220, 206, 172)],
+                  [(164, 140, 82), (146, 124, 70), (130, 138, 88), (176, 150, 96)],
+                  (234, 224, 196), (128, 100, 66), (196, 182, 140),
+                  (250, 244, 228), (230, 206, 168), (200, 130, 60), (176, 92, 56)),
+    "lavender": _ways(False, (236, 230, 240), (224, 216, 232),
+                      [(206, 198, 216), (200, 192, 212), (212, 204, 222)],
+                      [(140, 118, 166), (124, 104, 152), (126, 142, 120), (156, 132, 178)],
+                      (230, 224, 238), (110, 96, 120), (184, 174, 198),
+                      (248, 244, 250), (214, 196, 226), (200, 160, 90), (130, 80, 140)),
+    "midnight": _ways(True, (24, 30, 48), (19, 24, 40),
+                      [(34, 42, 64), (38, 46, 68), (31, 38, 58)],
+                      [(60, 76, 110), (54, 68, 100), (70, 86, 120), (58, 80, 96)],
+                      (90, 108, 140), (58, 56, 66), (40, 52, 76),
+                      (150, 156, 176), (108, 114, 134), (176, 150, 80), (120, 70, 90)),
+    "plum": _ways(True, (38, 26, 44), (31, 21, 37),
+                  [(54, 38, 60), (58, 42, 64), (50, 35, 56)],
+                  [(96, 66, 104), (86, 58, 96), (108, 76, 116), (74, 84, 70)],
+                  (130, 100, 138), (66, 50, 60), (62, 44, 70),
+                  (170, 150, 170), (126, 104, 128), (180, 140, 80), (140, 70, 90)),
+    "cocoa": _ways(True, (40, 30, 24), (33, 24, 19),
+                   [(56, 42, 32), (60, 46, 35), (52, 39, 30)],
+                   [(110, 82, 56), (98, 72, 48), (122, 92, 62), (88, 92, 60)],
+                   (140, 112, 80), (70, 52, 38), (64, 50, 38),
+                   (180, 160, 130), (136, 112, 90), (190, 140, 70), (140, 70, 50)),
+    "charcoal": _ways(True, (30, 31, 32), (24, 25, 26),
+                      [(44, 46, 46), (48, 50, 50), (40, 42, 42)],
+                      [(76, 86, 80), (68, 78, 72), (86, 96, 90), (90, 90, 96)],
+                      (110, 120, 114), (60, 58, 56), (50, 54, 52),
+                      (160, 160, 160), (118, 118, 118), (170, 150, 100), (120, 80, 80)),
+})
 
 
 def tileable_noise(rng, size, cells):
@@ -298,7 +354,7 @@ def paint(name, theme):
     shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     paint_boughs(WrapDraw(front, size), random.Random(SEED + 1), theme, size, "front")
     alpha = front.getchannel("A")
-    shadow.putalpha(alpha.point(lambda a: int(a * (0.22 if name == "light" else 0.4))))
+    shadow.putalpha(alpha.point(lambda a: int(a * (0.4 if theme["dark"] else 0.22))))
     shadow = shadow.transform(shadow.size, Image.AFFINE, (1, 0, -3 * SCALE, 0, 1, -4 * SCALE), resample=Image.BILINEAR)
     img = Image.alpha_composite(img, soften(shadow, 3 * SCALE))
     img = Image.alpha_composite(img, front)
