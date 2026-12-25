@@ -188,13 +188,15 @@
         "background": -15723248,
         "card": -14932964,
         "accent": -8665985,
-        "text": -1511192
+        "text": -1511192,
+        "wallpaper": "midnight"
       }
     ],
     "viewMode": "SPINES",
     "sort": "TITLE",
     "motion": false,
     "faceOutReading": true,
-    "festive": false
+    "festive": false,
+    "wallpaper": "rose"
   }
 }

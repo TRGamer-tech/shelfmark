@@ -6,6 +6,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/BookCover";
+import { useBookcaseDepth } from "@/components/Depth";
+import { useReducedMotion } from "@/components/Fireworks";
 import { useI18n } from "@/components/i18n";
 import { statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
@@ -163,10 +165,13 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose }: { fr
 
 export default function FriendLibraryPage() {
   const { t, plural } = useI18n();
-  const { friends, libraries, syncFriends, lastSync } = useLibrary();
+  const { friends, libraries, syncFriends, lastSync, prefs } = useLibrary();
   const friendId = useSearchParams().get("id") ?? "";
   const [filter, setFilter] = useState<FriendFilter>({ kind: "all" });
   const [openId, setOpenId] = useState<number | null>(null);
+  // A friend's books stand in a bookcase in front of the same painted wall as one's own, seen as one's own are.
+  const reducedMotion = useReducedMotion();
+  useBookcaseDepth(prefs.motion && !reducedMotion);
 
   // Opened directly (a bookmark, a reload): the friends have to be fetched first.
   useEffect(() => {
@@ -202,7 +207,9 @@ export default function FriendLibraryPage() {
   }));
 
   return (
-    <div className="page page-wide" data-testid="friend-library">
+    <div className="page page-wide on-wall" data-testid="friend-library">
+      <div className="shelf-wall" aria-hidden="true" data-testid="shelf-wall" />
+      <div style={{ position: "relative" }}>
       <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends" />
       {!entry ? (
         <EmptyHint>{friend ? t("web_friend_no_library", name) : lastSync === 0 ? t("server_syncing") : t("library_nothing_matches")}</EmptyHint>
@@ -218,6 +225,7 @@ export default function FriendLibraryPage() {
           {visible.length === 0 ? <EmptyHint>{t("library_nothing_matches")}</EmptyHint> : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
         </>
       )}
+      </div>
       {open && entry ? (
         <FriendBookDialog
           key={open.id}

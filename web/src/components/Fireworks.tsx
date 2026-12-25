@@ -34,6 +34,32 @@ function BurstView({ burst, moving, left, top }: { burst: Omit<Burst, "x" | "y">
   // Half the side of its picture: the radius, the dots on the rays and how far they sink.
   const half = Math.ceil(burst.r + 2 + BURST_SINK.dots + 1);
   const colour = `var(--firework-${FIREWORK_NAMES[burst.colour]})`;
+  // The burst, and its echo one wall further down: the wall moves with the page and wraps
+  // around (globals.css, "the wall"), so that a burst that moves out at the top comes in again
+  // below. Without movement the echo is not drawn.
+  const picture = (echo: boolean) => (
+    <svg className={echo ? "burst-echo" : undefined} width={2 * half} height={2 * half} viewBox={`${-half} ${-half} ${2 * half} ${2 * half}`} focusable="false">
+      {echo ? null : (
+        <defs>
+          <radialGradient id={glow}>
+            <stop offset="0" style={{ stopColor: colour, stopOpacity: 0.35 }} />
+            <stop offset="1" style={{ stopColor: colour, stopOpacity: 0 }} />
+          </radialGradient>
+        </defs>
+      )}
+      <circle r={burst.r * 0.5} fill={`url(#${glow})`} />
+      <g className="burst-rays" style={{ stroke: colour }}>
+        {rays.map((ray, i) => (
+          <line key={i} x1={ray.x1.toFixed(2)} y1={ray.y1.toFixed(2)} x2={ray.x2.toFixed(2)} y2={ray.y2.toFixed(2)} />
+        ))}
+      </g>
+      <g className="burst-dots" style={{ fill: colour }}>
+        {rays.map((ray, i) => (
+          <circle key={i} cx={ray.x2.toFixed(2)} cy={ray.y2.toFixed(2)} r={2} />
+        ))}
+      </g>
+    </svg>
+  );
   return (
     <span
       className={moving ? "burst burst-moving" : "burst"}
@@ -41,25 +67,8 @@ function BurstView({ burst, moving, left, top }: { burst: Omit<Burst, "x" | "y">
       data-testid="burst"
       data-colour={FIREWORK_NAMES[burst.colour]}
     >
-      <svg width={2 * half} height={2 * half} viewBox={`${-half} ${-half} ${2 * half} ${2 * half}`} focusable="false">
-        <defs>
-          <radialGradient id={glow}>
-            <stop offset="0" style={{ stopColor: colour, stopOpacity: 0.35 }} />
-            <stop offset="1" style={{ stopColor: colour, stopOpacity: 0 }} />
-          </radialGradient>
-        </defs>
-        <circle r={burst.r * 0.5} fill={`url(#${glow})`} />
-        <g className="burst-rays" style={{ stroke: colour }}>
-          {rays.map((ray, i) => (
-            <line key={i} x1={ray.x1.toFixed(2)} y1={ray.y1.toFixed(2)} x2={ray.x2.toFixed(2)} y2={ray.y2.toFixed(2)} />
-          ))}
-        </g>
-        <g className="burst-dots" style={{ fill: colour }}>
-          {rays.map((ray, i) => (
-            <circle key={i} cx={ray.x2.toFixed(2)} cy={ray.y2.toFixed(2)} r={2} />
-          ))}
-        </g>
-      </svg>
+      {picture(false)}
+      {picture(true)}
     </span>
   );
 }

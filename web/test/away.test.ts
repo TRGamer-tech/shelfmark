@@ -149,13 +149,13 @@ test("the dashed outline can be seen in every theme, on every ground a book stan
 test("only the picture of an away book is see-through: its words keep their full contrast", () => {
   // The stylesheet without its comments: they speak of these things in whole sentences.
   const css = readFileSync(fileURLToPath(new URL("../src/app/globals.css", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  // Every rule that makes something see-through for an away book names the picture: a cover, the body of a spine, or
-  // the pages of a book that stands face out.
+  // Every rule that makes something see-through for an away book names the picture: a cover, the body of a spine, the
+  // pages of a book that stands face out, or the top of a book, seen from above in the bookcase.
   const faded = Array.from(css.matchAll(/([^{}]*\.away[^{}]*)\{([^}]*)\}/g)).filter(([, , body]) => /(^|[;\s])opacity\s*:/.test(body));
   assert.ok(faded.length > 0, "a rule that makes an away book see-through");
   for (const [, selector] of faded) {
     for (const part of selector.split(",")) {
-      assert.match(part.trim(), /(\.cover|\.spine-body|\.face-out\.away::before)$/, `see-through: ${part.trim()}`);
+      assert.match(part.trim(), /(\.cover|\.spine-body|\.face-out\.away::before|\.spine-top|\.face-top)$/, `see-through: ${part.trim()}`);
     }
   }
   // About 45 percent see-through, as the contract has it, in one place.

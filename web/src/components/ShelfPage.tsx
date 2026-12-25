@@ -15,7 +15,8 @@ import { OrnamentDialog } from "@/components/OrnamentDialog";
 import { OrnamentView } from "@/components/Ornaments";
 import { RatingBar } from "@/components/Ratings";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
-import { Confetti, CoverShelf, FestiveShelves, ShelfBoard, SpineShelf, WOOD } from "@/components/Shelves";
+import { CoverShelf, FestiveShelves, SmallCase, SpineShelf } from "@/components/Shelves";
+import { useBookcaseDepth } from "@/components/Depth";
 import { Fireworks, useReducedMotion } from "@/components/Fireworks";
 import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
@@ -231,6 +232,9 @@ export function ShelfPage() {
   const empty = vault.books.length === 0;
   const nothing = !empty && visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "");
   const wall = viewMode !== "LIST";
+  // On a lively shelf the bookcase is seen from where the reader stands as it scrolls, and the
+  // wall moves a little slower than the page (Depth.tsx); otherwise it is seen a little from above.
+  useBookcaseDepth(wall && prefs.motion && !reducedMotion);
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && query.trim() === "";
@@ -444,15 +448,13 @@ export function ShelfPage() {
           {empty ? (
             <div className="empty-shelf" data-testid="empty-library">
               {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
-              <div className="still-life-board" style={WOOD}>
-                <div className="still-life shelf-row" data-testid="still-life">
-                  <Confetti seed={0} />
+              <div className="still-life-board">
+                <SmallCase rowClass="still-life" rowTestId="still-life">
                   <OrnamentView kind="LAMP" lively={prefs.motion} decorative standing />
                   <OrnamentView kind="BOOKSTACK" decorative standing />
                   <OrnamentView kind="MUG" decorative standing />
                   <OrnamentView kind="CAT" decorative standing />
-                </div>
-                <ShelfBoard wall />
+                </SmallCase>
               </div>
               <div className="plate empty-shelf-words">
                 <h2>{t("library_empty_title")}</h2>

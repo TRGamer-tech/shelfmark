@@ -1,7 +1,9 @@
 "use client";
 
-// Books on wooden boards, as in ui/components/Shelves.kt of the app: standing spine out
-// with ornaments between them, standing face out, or as a plain list.
+// Books in a wooden bookcase, as in ui/components/Shelves.kt of the app: standing spine out
+// with ornaments between them, standing face out, or as a plain list. Every row of books is
+// a compartment of the bookcase, with the wall seen through its open back; in a wide window
+// the bookcase is two, side by side.
 
 import Link from "next/link";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -11,11 +13,13 @@ import type { FestivePhase } from "@/lib/festive";
 import { BOARD_TOP, BULB_COLOURS, CONFETTI_OVERHANG, FIREWORK_NAMES, bulbsFor, confettiFor, festivePhase } from "@/lib/festive";
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import type { ShelfThing } from "@/lib/shelf";
-import { arrange, faceOutSize, leanOf, packRows, spineGradient, spineHeight, spineLook, spineStyle, spineWidth, thingWidth } from "@/lib/shelf";
-import { BOARD_GRAIN, grainOffset } from "@/lib/wood";
+import { arrange, faceOutSize, leanOf, packRows, spineGradient, spineHeight, spineLook, spineStyle, spineText, spineWidth, thingHeight, thingWidth } from "@/lib/shelf";
+import type { CaseLayout } from "@/lib/wood";
+import { CASE, caseCount, caseWidth, casesFor, compartmentHeight, grainOffset, grainPlace, rowHeight, rowRoom } from "@/lib/wood";
 import { BookCover } from "./BookCover";
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
+import { measureSerif, useFontsReady } from "./measure";
 import { OrnamentView } from "./Ornaments";
 import { IconButton } from "./ui";
 
@@ -211,51 +215,85 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 }
 
 /**
- * A small iron bracket under a board, seen from the front, 10 by 14 pixels as in the app: its
- * arm under the board, its leg down the wall on the side of the board's end, and a curved
- * brace between them. Lit on its left edge, as everything here is lit from the upper left,
- * with two screws in the leg. The right one is the left one mirrored, but for its light.
+ * A board of the bookcase, seen from the front: the edge of the board the row above stands
+ * on (its top face, as deep as the eye sees it, is drawn at the foot of the row, its underside
+ * at the top of the compartment below), with its grain cut at the place of its compartment
+ * (globals.css, "the bookcase"). Until 26 December the lights hang from it.
+ * The confetti of the New Year lies on its top, in the row (Confetti). [plain] is the small
+ * board of the sign-in page, which stands in no bookcase.
  */
-function Bracket({ side }: { side: "left" | "right" }) {
-  const mirrored = side === "right";
-  const leg = mirrored ? 7.6 : 0;
+export function ShelfBoard({ plain = false }: { plain?: boolean }) {
+  const lights = useContext(Festive) === "christmas";
+  if (plain) {
+    return (
+      <>
+        <div className="board-plain" aria-hidden="true" />
+        <div className="board-shadow" aria-hidden="true" />
+      </>
+    );
+  }
   return (
-    <svg className={`bracket bracket-${side}`} width={10} height={14} viewBox="0 0 10 14" focusable="false" aria-hidden="true">
-      <g transform={mirrored ? "matrix(-1 0 0 1 10 0)" : undefined}>
-        <rect width={10} height={2.4} rx={0.6} />
-        <rect width={2.4} height={14} rx={1.2} />
-        <path d="M2.4 10.08Q3.2 3.2 9.2 2.4L7.8 2.4Q2.8 4 2.4 7.7Z" />
-      </g>
-      <rect className="bracket-light" x={leg} width={0.6} height={12.8} fillOpacity={0.18} />
-      <rect className="bracket-light" width={10} height={0.6} fillOpacity={0.14} />
-      <circle className="bracket-light" cx={leg + 1.2} cy={5} r={0.55} fillOpacity={0.3} />
-      <circle className="bracket-light" cx={leg + 1.2} cy={10.5} r={0.55} fillOpacity={0.3} />
-    </svg>
+    <div className="board" aria-hidden="true">
+      {lights ? <FairyLights /> : null}
+    </div>
+  );
+}
+
+/** Where the grain of a compartment's wood is cut, from its own seed (lib/wood.ts). */
+function grainStyle(seed: number): React.CSSProperties {
+  const place = grainPlace(seed);
+  return { "--grain-x": `${place.x}px`, "--grain-y": `${place.y}px` } as React.CSSProperties;
+}
+
+/**
+ * One compartment of the bookcase: under the board above it (or the crown), its heading on a
+ * paper label at the top left and the button to decorate it at the top right, the row of
+ * books standing on the board below, and the front of that board. The wall is seen through
+ * its open back, darker inside (globals.css). The last compartment of a bookcase takes what
+ * room is left, so that two bookcases side by side end at the same floor.
+ */
+function Compartment({ seed, last, heading, rowClass, rowTestId, children }: { seed: number; last: boolean; heading?: ReactNode; rowClass: string; rowTestId?: string; children?: ReactNode }) {
+  return (
+    <div className={last ? "compartment compartment-last" : "compartment"} style={grainStyle(seed)}>
+      {heading}
+      <div className={`shelf-row ${rowClass}`} data-testid={rowTestId}>
+        <Confetti seed={seed} />
+        {children}
+      </div>
+      <ShelfBoard />
+    </div>
   );
 }
 
 /**
- * The board a row stands on. On a wall shelf (the spine and the covers view) it is the front
- * of a board whose top is the strip at the foot of the row, with its own grain, [grainAt]
- * being where along the grain it was cut, on two iron brackets. On the wall come first the
- * brackets, then the board, then the lights that hang from it until 26 December. The
- * confetti of the New Year lies on its top, in the row (Confetti).
+ * A bookcase: the crown on top, a side panel left and right that runs down to the floor,
+ * its compartments between them, one under the other, and the plinth at the foot, with a
+ * soft shadow on the wall below. All of it is only drawn: a screen reader hears the books.
  */
-export function ShelfBoard({ wall = false, grainAt = 0 }: { wall?: boolean; grainAt?: number }) {
-  const lights = useContext(Festive) === "christmas";
+function Case({ children, seed }: { children: ReactNode; seed: number }) {
   return (
-    <>
-      <div className={wall ? "board board-wall" : "board"} style={wall ? ({ "--grain-at": `${-grainAt}px` } as React.CSSProperties) : undefined} aria-hidden="true">
-        {wall ? (
-          <>
-            <Bracket side="left" />
-            <Bracket side="right" />
-          </>
-        ) : null}
-        {lights ? <FairyLights /> : null}
+    <div className="case" style={grainStyle(seed)}>
+      <div className="case-crown" aria-hidden="true" />
+      <div className="case-body">
+        <span className="case-side case-side-left" aria-hidden="true" />
+        <span className="case-side case-side-right" aria-hidden="true" />
+        {children}
+        <div className="case-plinth" aria-hidden="true" />
       </div>
-      <div className="board-shadow" aria-hidden="true" />
-    </>
+    </div>
+  );
+}
+
+/** A bookcase of one compartment, for a few things that stand by themselves (the empty library). */
+export function SmallCase({ children, rowClass = "", rowTestId }: { children: ReactNode; rowClass?: string; rowTestId?: string }) {
+  return (
+    <div className="bookcase bookcase-small">
+      <Case seed={0}>
+        <Compartment seed={0} last rowClass={rowClass} rowTestId={rowTestId}>
+          {children}
+        </Compartment>
+      </Case>
+    </div>
   );
 }
 
@@ -287,21 +325,6 @@ function Heading({ section, decorate }: { section: ShelfSection; decorate: boole
       <span className="grow" />
       {decorate && section.onDecorate ? <DecorateButton section={section} /> : null}
     </div>
-  );
-}
-
-function EmptyShelf({ hint, sectionKey }: { hint: string; sectionKey: string }) {
-  // On the wall the words are on a paper label, where they can be read.
-  return (
-    <>
-      <div className="shelf-row shelf-row-empty">
-        <Confetti seed={grainOffset(sectionKey, 0)} />
-        <p className="plate muted" data-testid={`empty-shelf-${sectionKey}`}>
-          {hint}
-        </p>
-      </div>
-      <ShelfBoard wall grainAt={grainOffset(sectionKey, 0)} />
-    </>
   );
 }
 
@@ -428,33 +451,45 @@ function Clickable({
 
 /**
  * A book of the spine view: its spine, or, turned face out, its cover. It is one link
- * either way, so that the focus stays on a book that is turned by keyboard.
+ * either way, so that the focus stays on a book that is turned by keyboard. [crease] is how
+ * high the dark line is where it touches the book before it, the lower of the two.
  */
-function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; lean: { angle: number; offset: number } | null }) {
-  // Called, not drawn as a component of its own: the link has to stay the same element.
-  if (item.faceOut) return faceOutOf(item, order, onClick, onTurn);
+function Spine({ item, onClick, onTurn, order, lean, crease }: { item: ShelfItem; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; lean: { angle: number; offset: number } | null; crease: number | null }) {
+  const fonts = useFontsReady();
   const width = spineWidth(item.pageCount);
   const height = spineHeight(item.title, item.format);
   // What the book is bound in, from its title: cloth, leather, a paperback or a jacket.
   const material = spineStyle(item.title);
+  const words = useMemo(
+    () => spineText({ title: item.title, authors: item.authors, style: material, width, height, marked: !!item.label }, measureSerif),
+    // The fonts are not read, but once they arrive the words are measured again.
+    [item.title, item.authors, material, width, height, item.label, fonts],
+  );
+  // Called, not drawn as a component of its own: the link has to stay the same element.
+  if (item.faceOut) return faceOutOf(item, order, onClick, onTurn, crease);
   const look = spineLook(item.title, material);
   const style: React.CSSProperties & Record<string, string | number> = {
     width,
     height,
     color: look.ink,
     "--i": Math.min(order, 14),
+    "--spine": look.color,
   };
   if (look.band) style["--band"] = look.band;
+  if (crease) style["--crease"] = `${crease}px`;
   if (lean) {
     // The last book of a shelf that is not full leans on its neighbour.
     style.marginLeft = lean.offset;
     style.rotate = `${-lean.angle}deg`;
   }
+  const classes = ["spine", `spine-${material}`, "settle", width >= 44 ? "spine-wide" : "", item.pressed ? "spine-out" : "", item.label ? "spine-marked" : "", crease ? "creased" : ""];
   return (
-    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`spine spine-${material} settle ${width >= 44 ? "spine-wide" : ""} ${item.pressed ? "spine-out" : ""} ${item.label ? "spine-marked" : ""}`} style={style} testId={lean ? "leaning" : "spine"}>
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={classes.filter((c) => c !== "").join(" ")} style={style} testId={lean ? "leaning" : "spine"}>
       {/* The book itself, apart from the place it stands in: of a book that is away the place keeps its outline and the book is see-through. */}
       <span className="spine-body" style={{ background: spineGradient(item.title, material) }}>
-        {/* Head and tail bands belong to a book bound in cloth. Leather has raised ribs instead, the others neither (globals.css). */}
+        {/* The head: a darker cap where the spine rounds over, with the head band under it on cloth and leather. A paperback is flat. */}
+        {material === "paperback" ? null : <span className="spine-head" />}
+        {/* Head and tail bands belong to a book bound in cloth. Leather has raised ribs instead (globals.css), a jacket two printed bands, a paperback neither. */}
         {material === "cloth" ? (
           <>
             <span className="spine-band" style={{ top: 9 }} />
@@ -462,15 +497,28 @@ function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClic
             {item.label ? null : <span className="spine-band" style={{ bottom: 10 }} />}
           </>
         ) : null}
-        <span className="spine-title" aria-hidden="true">
+        {material === "jacket" ? (
+          <>
+            <span className="spine-print spine-print-head" />
+            <span className="spine-print spine-print-foot" />
+          </>
+        ) : null}
+        <span className="spine-title" style={{ top: words.title.top, bottom: words.title.bottom }} aria-hidden="true">
           <span>{item.title}</span>
         </span>
+        {words.author ? (
+          <span className="spine-author" style={{ bottom: words.author.bottom }} aria-hidden="true">
+            {words.author.text}
+          </span>
+        ) : null}
         {item.label ? (
           <span className="spine-label" aria-hidden="true">
             {item.label}
           </span>
         ) : null}
       </span>
+      {/* Its top, where the eye looks down on it (globals.css, "the bookcase in perspective"). */}
+      <span className="spine-top" aria-hidden="true" />
       {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
@@ -480,76 +528,173 @@ function Spine({ item, onClick, onTurn, order, lean }: { item: ShelfItem; onClic
  * A book of the spine view that shows its cover: as tall as its spine would be, upright,
  * with the ribbon of its list, and away when it is away.
  */
-function faceOutOf(item: ShelfItem, order: number, onClick?: (item: ShelfItem) => void, onTurn?: (item: ShelfItem) => void) {
+function faceOutOf(item: ShelfItem, order: number, onClick?: (item: ShelfItem) => void, onTurn?: (item: ShelfItem) => void, crease: number | null = null) {
   const [width, height] = faceOutSize(item.title, item.format);
+  const style = { width, height, "--i": Math.min(order, 14), ...(crease ? { "--crease": `${crease}px` } : {}) } as React.CSSProperties;
   return (
-    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""}`} style={{ width, height, "--i": Math.min(order, 14) } as React.CSSProperties} testId="face-out">
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
       <BookCover title={item.title} authors={item.authors} url={item.cover} />
+      <span className="face-top" aria-hidden="true" />
       {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
 }
 
-function SpineSection({ section, onClick, onTurn, lively }: { section: ShelfSection; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; lively: boolean }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
+/** What stands on the shelves of a section in the spine view, in order: books spine out or face out, and ornaments. */
+function thingsOf(section: ShelfSection): ShelfThing[] {
   const ornaments = section.ornaments ?? [];
-  const things = useMemo<ShelfThing[]>(
-    () =>
-      arrange(
-        section.items.length,
-        ornaments.map((o) => o.position),
-      ).map(([isBook, index]) =>
-        isBook
-          ? { type: section.items[index].faceOut ? "face" : "spine", index, title: section.items[index].title, pageCount: section.items[index].pageCount, format: section.items[index].format }
-          : { type: "deco", index, kind: ornaments[index].kind },
-      ),
-    [section.items, ornaments],
+  return arrange(
+    section.items.length,
+    ornaments.map((o) => o.position),
+  ).map(([isBook, index]) =>
+    isBook
+      ? { type: section.items[index].faceOut ? "face" : "spine", index, title: section.items[index].title, pageCount: section.items[index].pageCount, format: section.items[index].format }
+      : { type: "deco", index, kind: ornaments[index].kind },
   );
-  // The board is as wide as the section, the books keep 16 pixels from either end.
-  const available = width - 32;
-  const rows = width > 0 ? packRows(things.map(thingWidth), available, 2) : [];
+}
+
+/** A section as its compartments: the rows its things fill, as [first, last] of [things], and how high each compartment is. */
+interface Laid {
+  section: ShelfSection;
+  /** The width of the bookcase it was laid out for. */
+  width: number;
+  things: ShelfThing[];
+  rows: [number, number][];
+  heights: number[];
+}
+
+function laySpines(section: ShelfSection, width: number): Laid {
+  const things = thingsOf(section);
+  const rows = packRows(things.map(thingWidth), rowRoom(width), 2);
+  const heights = rows.map(([first, last], index) => compartmentHeight(rowHeight(Math.max(...things.slice(first, last + 1).map(thingHeight))), index === 0 && !!section.title));
+  // A shelf with nothing on it is one compartment with its heading and, where it has them, the words of an empty shelf.
+  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, !!section.title));
+  return { section, width, things, rows, heights };
+}
+
+/** How many covers stand in a row of a bookcase of [width]: one per 112 pixels, three to eight. */
+function coverColumns(width: number): number {
+  return Math.min(8, Math.max(3, Math.floor(rowRoom(width, CASE.coverInset) / 112)));
+}
+
+/** How high a row of covers is in a bookcase of [width]: covers of two to three, 12 pixels apart. */
+function coverRow(width: number): number {
+  const columns = coverColumns(width);
+  return rowHeight(((rowRoom(width, CASE.coverInset) - 12 * (columns - 1)) / columns) * 1.5);
+}
+
+function layCovers(section: ShelfSection, width: number): Laid {
+  const columns = coverColumns(width);
+  const rows: [number, number][] = [];
+  for (let i = 0; i < section.items.length; i += columns) rows.push([i, Math.min(section.items.length, i + columns) - 1]);
+  const heights = rows.map((_, index) => compartmentHeight(coverRow(width), index === 0 && !!section.title));
+  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, !!section.title));
+  return { section, width, things: [], rows, heights };
+}
+
+/**
+ * The shelves of a library as bookcases: one, or in a wide window two side by side, each
+ * holding whole sections, the taller filled up with empty compartments so that both end at
+ * the same floor. [draw] draws the compartments of a section; it is told which is the very
+ * last of its bookcase.
+ */
+function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections: ShelfSection[]; grouped: boolean; testId: string; lay: (section: ShelfSection, width: number) => Laid; filler: (width: number) => number; draw: (laid: Laid, lastOfCase: boolean) => ReactNode }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const count = caseCount(width, grouped);
+  const each = caseWidth(width, count);
+  const laid = width > 0 ? sections.map((section) => lay(section, each)) : [];
+  const fillerHeight = compartmentHeight(filler(each), false);
+  const layout: CaseLayout = casesFor(
+    laid.map((l) => l.heights.reduce((sum, h) => sum + h, 0)),
+    count,
+    fillerHeight,
+  );
   return (
-    <div ref={ref}>
-      {things.length === 0 && section.emptyHint ? <EmptyShelf hint={section.emptyHint} sectionKey={section.key} /> : null}
-      {rows.map(([first, last], rowIndex) => {
-        const row = things.slice(first, last + 1);
-        const lean = leanOf(section.key, rowIndex, row, available);
-        return (
-          <div key={rowIndex}>
-            <div className="shelf-row shelf-row-spines">
-              <Confetti seed={grainOffset(section.key, rowIndex)} />
-              {row.map((thing, position) =>
-                thing.type !== "deco" ? (
-                  <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={position === row.length - 1 ? lean : null} />
-                ) : (
-                  <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} standing className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />
-                ),
-              )}
-            </div>
-            <ShelfBoard wall grainAt={grainOffset(section.key, rowIndex)} />
-          </div>
-        );
-      })}
+    <div ref={ref} className={count > 1 ? "bookcase bookcase-two" : "bookcase"} data-testid={testId} data-cases={width > 0 ? count : undefined}>
+      {width > 0
+        ? layout.columns.map((column, c) => (
+            <Case key={c} seed={grainOffset(`case${c}`, column.length)}>
+              {column.map((index, i) => (
+                <section key={laid[index].section.key} className="shelf-section">
+                  {draw(laid[index], i === column.length - 1 && layout.fillers[c] === 0)}
+                </section>
+              ))}
+              {Array.from({ length: layout.fillers[c] }, (_, f) => (
+                <Compartment key={`filler${f}`} seed={grainOffset(`filler${c}`, f)} last={f === layout.fillers[c] - 1} rowClass="shelf-row-filler" />
+              ))}
+            </Case>
+          ))
+        : null}
     </div>
   );
 }
 
-function CoverSection({ section, onClick }: { section: ShelfSection; onClick?: (item: ShelfItem) => void }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
-  const columns = Math.min(8, Math.max(3, Math.floor(width / 112)));
-  const rows: ShelfItem[][] = [];
-  if (width > 0) for (let i = 0; i < section.items.length; i += columns) rows.push(section.items.slice(i, i + columns));
+function SpineCompartments({ laid, last, onClick, onTurn, lively }: { laid: Laid; last: boolean; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; lively: boolean }) {
+  const { section, things, rows } = laid;
+  const heading = <Heading section={section} decorate />;
+  if (rows.length === 0) {
+    // On the wall the words of an empty shelf are on a paper label, where they can be read.
+    return (
+      <Compartment seed={grainOffset(section.key, 0)} last={last} heading={heading} rowClass="shelf-row-empty">
+        {section.emptyHint ? (
+          <p className="plate muted" data-testid={`empty-shelf-${section.key}`}>
+            {section.emptyHint}
+          </p>
+        ) : null}
+      </Compartment>
+    );
+  }
+  const available = rowRoom(laid.width);
   return (
-    <div ref={ref}>
-      {section.items.length === 0 && section.emptyHint ? <EmptyShelf hint={section.emptyHint} sectionKey={section.key} /> : null}
-      {rows.map((row, rowIndex) => (
-        <div key={row[0].key}>
-          <div className="shelf-row shelf-row-covers">
-            <Confetti seed={grainOffset(section.key, rowIndex)} />
+    <>
+      {rows.map(([first, lastThing], rowIndex) => {
+        const row = things.slice(first, lastThing + 1);
+        const lean = leanOf(section.key, rowIndex, row, available);
+        return (
+          <Compartment key={rowIndex} seed={grainOffset(section.key, rowIndex)} last={last && rowIndex === rows.length - 1} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-spines">
+            {row.map((thing, position) => {
+              if (thing.type === "deco") {
+                return <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} standing className="settle" style={{ "--i": Math.min(rowIndex * 3 + position, 14) } as React.CSSProperties} />;
+              }
+              // Where two books touch, a dark crease as high as the lower of them. A book that leans touches its neighbour only at the top.
+              const before = row[position - 1];
+              const leaning = position === row.length - 1 && lean !== null;
+              const crease = before && before.type !== "deco" && !leaning ? Math.min(thingHeight(before), thingHeight(thing)) : null;
+              return <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} onClick={onClick} onTurn={onTurn} order={rowIndex * 3 + position} lean={leaning ? lean : null} crease={crease} />;
+            })}
+          </Compartment>
+        );
+      })}
+    </>
+  );
+}
+
+function CoverCompartments({ laid, last, onClick }: { laid: Laid; last: boolean; onClick?: (item: ShelfItem) => void }) {
+  const { section, rows } = laid;
+  const heading = <Heading section={section} decorate={false} />;
+  if (rows.length === 0) {
+    return (
+      <Compartment seed={grainOffset(section.key, 0)} last={last} heading={heading} rowClass="shelf-row-empty">
+        {section.emptyHint ? (
+          <p className="plate muted" data-testid={`empty-shelf-${section.key}`}>
+            {section.emptyHint}
+          </p>
+        ) : null}
+      </Compartment>
+    );
+  }
+  const columns = coverColumns(laid.width);
+  return (
+    <>
+      {rows.map(([first, lastItem], rowIndex) => {
+        const row = section.items.slice(first, lastItem + 1);
+        return (
+          <Compartment key={row[0].key} seed={grainOffset(section.key, rowIndex)} last={last && rowIndex === rows.length - 1} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-covers">
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">
                   <BookCover title={item.title} authors={item.authors} url={item.cover} />
+                  <span className="face-top" aria-hidden="true" />
                 </Clickable>
                 {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
               </div>
@@ -557,46 +702,37 @@ function CoverSection({ section, onClick }: { section: ShelfSection; onClick?: (
             {Array.from({ length: columns - row.length }, (_, i) => (
               <div key={`gap${i}`} />
             ))}
-          </div>
-          <ShelfBoard wall grainAt={grainOffset(section.key, rowIndex)} />
-        </div>
-      ))}
-    </div>
+          </Compartment>
+        );
+      })}
+    </>
   );
 }
-
-function sectionClass(section: ShelfSection, grouped: boolean): string {
-  // A long shelf takes the whole width of the bookcase, short ones share it.
-  return `shelf-section ${grouped && section.items.length > 12 ? "shelf-section-wide" : ""}`;
-}
-
-/** The grain of the boards, drawn once (lib/wood.ts) and shared by every board below whoever carries it. */
-export const WOOD = { "--board-grain": BOARD_GRAIN } as React.CSSProperties;
 
 /** Books standing spine out, the way they do on a real shelf. Needs no cover pictures at all. */
 export function SpineShelf({ sections, onClick, onTurn, grouped = false, lively = true }: ShelfProps) {
   return (
-    <div className={`bookcase ${grouped ? "bookcase-grouped" : ""}`} style={WOOD} data-testid="spine-shelf">
-      {sections.map((section) => (
-        <section key={section.key} className={sectionClass(section, grouped)}>
-          <Heading section={section} decorate />
-          <SpineSection section={section} onClick={onClick} onTurn={onTurn} lively={lively} />
-        </section>
-      ))}
-    </div>
+    <Bookcases
+      sections={sections}
+      grouped={grouped}
+      testId="spine-shelf"
+      lay={laySpines}
+      filler={() => CASE.fillerRow}
+      draw={(laid, last) => <SpineCompartments laid={laid} last={last} onClick={onClick} onTurn={onTurn} lively={lively} />}
+    />
   );
 }
 
-/** Books standing face out on shelf boards, one group of shelves per section. */
+/** Books standing face out in the compartments of the bookcase, one run of compartments per section. */
 export function CoverShelf({ sections, onClick, grouped = false }: ShelfProps) {
   return (
-    <div className={`bookcase ${grouped ? "bookcase-grouped" : ""}`} style={WOOD} data-testid="cover-shelf">
-      {sections.map((section) => (
-        <section key={section.key} className={sectionClass(section, grouped)}>
-          <Heading section={section} decorate={false} />
-          <CoverSection section={section} onClick={onClick} />
-        </section>
-      ))}
-    </div>
+    <Bookcases
+      sections={sections}
+      grouped={grouped}
+      testId="cover-shelf"
+      lay={layCovers}
+      filler={coverRow}
+      draw={(laid, last) => <CoverCompartments laid={laid} last={last} onClick={onClick} />}
+    />
   );
 }

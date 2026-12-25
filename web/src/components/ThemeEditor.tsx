@@ -5,9 +5,10 @@
 
 import { useState } from "react";
 import type { CustomTheme } from "@/lib/model";
-import { argbOfRgb, hexOf, hsvOfRgb, parseHex, rgbOfArgb, rgbOfHsv } from "@/lib/theme";
+import { argbOfRgb, coloursWall, hexOf, hsvOfRgb, parseHex, rgbOfArgb, rgbOfHsv } from "@/lib/theme";
 import { useI18n } from "./i18n";
 import { Button, Dialog, Field } from "./ui";
+import { WallpaperPicker } from "./WallpaperPicker";
 
 /** Hue, saturation and brightness sliders, plus a field for those who know their hex codes. */
 function ColourPicker({ initial, onPick, onClose }: { initial: number; onPick: (argb: number) => void; onClose: () => void }) {
@@ -95,11 +96,14 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
     text: existing?.text ?? (0xfff0eae4 | 0),
   });
   const [picking, setPicking] = useState<Part | null>(null);
+  // The theme's own wallpaper. Until one is chosen it is the one its colours call for
+  // (supabase/README.md, "The wall"), and a word a newer app stored stays as it was.
+  const [wallpaper, setWallpaper] = useState(existing?.wallpaper ?? "");
 
   const save = () => {
     if (name.trim() === "") return;
     // What a newer app stored with the theme is carried along.
-    onSave({ ...(existing ?? {}), id: existing?.id ?? crypto.randomUUID(), name: name.trim(), ...colours });
+    onSave({ ...(existing ?? {}), id: existing?.id ?? crypto.randomUUID(), name: name.trim(), ...colours, wallpaper });
   };
 
   return (
@@ -143,6 +147,7 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
           </button>
         ))}
       </div>
+      <WallpaperPicker value={wallpaper} fallback={coloursWall(rgbOfArgb(colours.background), rgbOfArgb(colours.text))} onPick={setWallpaper} testId="theme-wallpaper" />
       {picking ? (
         <ColourPicker
           initial={colours[picking]}

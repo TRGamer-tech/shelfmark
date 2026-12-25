@@ -35,7 +35,7 @@ const BOOK: Shape = {
   readCount: ["int", false], favorite: ["boolean", false], faceOut: ["boolean", false], genres: ["string", false], tags: ["string", false],
   series: ["string", false], seriesPosition: ["float", false], addedAt: ["long", false], updatedAt: ["long", false],
 };
-const THEME: Shape = { id: ["string", true], name: ["string", true], background: ["int", true], card: ["int", true], accent: ["int", true], text: ["int", true] };
+const THEME: Shape = { id: ["string", true], name: ["string", true], background: ["int", true], card: ["int", true], accent: ["int", true], text: ["int", true], wallpaper: ["string", false] };
 const VAULT: Shape = {
   exportedAt: ["long", true],
   books: [{ list: BOOK }, true],
@@ -47,7 +47,7 @@ const VAULT: Shape = {
   goals: [{ list: { id: ["long", false], name: ["string", false], kind: [["BOOKS", "PAGES", "MINUTES"], false], target: ["int", true], startDay: ["long", true], endDay: ["long", true], repeat: [["ONCE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"], false], archived: ["boolean", false], createdAt: ["long", false] } }, false],
   purchases: [{ list: { id: ["long", false], bookId: ["long", true], day: ["long", true], price: ["float", false], currency: ["string", false], store: ["string", false], note: ["string", false] } }, false],
   ornaments: [{ list: { id: ["long", false], shelfKey: ["string", true], kind: [ORNAMENTS, true], position: ["int", false] } }, false],
-  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false], faceOutReading: ["boolean", false], festive: ["boolean", false] } }, false],
+  prefs: [{ object: { profileName: ["string", false], shareStatus: ["boolean", false], shareRatings: ["boolean", false], minutesPerPage: ["float", false], theme: ["string", false], customThemes: [{ list: THEME }, false], viewMode: ["string", false], sort: ["string", false], motion: ["boolean", false], faceOutReading: ["boolean", false], festive: ["boolean", false], wallpaper: ["string", false] } }, false],
 };
 
 /** Everything the app would trip over, or would silently drop because it has no field for it. */
@@ -111,7 +111,7 @@ test("whatever the website does to a library, the app can read the result", () =
   const novel = book({ id: 1795400000000001, title: "Emma", authors: "Jane Austen", pageCount: 474, format: "PAPERBACK", isbn: "9780141439587" });
   const changes = [
     setPrefs({ profileName: "Anna", theme: "ember", viewMode: "SPINES", sort: "RATING", motion: false, minutesPerPage: 1.7, shareRatings: false }),
-    saveCustomTheme({ id: "moor", name: "Moor", background: -15723248, card: -14932964, accent: -8665985, text: -1511192 }),
+    saveCustomTheme({ id: "moor", name: "Moor", background: -15723248, card: -14932964, accent: -8665985, text: -1511192, wallpaper: "midnight" }),
     createShelf(1795400000000002, "Holiday", 1795400000000),
     addBook(novel, [1795400000000002], 1795400000000),
     addBook(book({ id: 1795400000000003, title: "Wish", status: "WISHLIST", ownership: "NOT_OWNED", lendable: false }), [], 1795400000001),
@@ -127,6 +127,8 @@ test("whatever the website does to a library, the app can read the result", () =
     // A book turned face out, the books being read face out, and no festive season.
     setFaceOut(1795400000000003, true, 1795400000008),
     setPrefs({ faceOutReading: true, festive: false }),
+    // A wallpaper of the reader's own, apart from the theme.
+    setPrefs({ wallpaper: "rose" }),
     // Ben has Emma on loan, and a book of Cleo's is here on loan: what the loans do to the library.
     followLoans([lent, borrowed], () => undefined, utcZone, 1795400000009),
   ];
@@ -149,6 +151,8 @@ test("whatever the website does to a library, the app can read the result", () =
   assert.equal(back.books.find((b) => b.id === 1795400000000003)!.faceOut, true);
   assert.equal(prefsOf(back).faceOutReading, true);
   assert.equal(prefsOf(back).festive, false);
+  assert.equal(prefsOf(back).wallpaper, "rose");
+  assert.equal(prefsOf(back).customThemes[0].wallpaper, "midnight");
   assert.deepEqual(writeVault(back), written);
   // An empty library is a document too.
   assert.deepEqual(problemsOf(JSON.parse(JSON.stringify(writeVault(emptyVault()))), VAULT, "vault"), []);

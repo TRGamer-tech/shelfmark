@@ -1,0 +1,26 @@
+{
+  "about": "The walls of the contract (\"The wall\" in supabase/README.md): the ten colourways, light and dark, the wall each theme comes with, and the wall of a theme of one's own that names none. test/bookcase.test.ts holds this against the contract where it is there, and against lib/theme.ts.",
+  "light": ["sage", "rose", "sky", "sand", "lavender"],
+  "dark": ["forest", "midnight", "plum", "cocoa", "charcoal"],
+  "themes": {
+    "paper": "sage",
+    "peach": "sand",
+    "lavender": "lavender",
+    "rose": "rose",
+    "slate": "sky",
+    "sage": "sage",
+    "sky": "sky",
+    "sand": "sand",
+    "mint": "sage",
+    "ember": "cocoa",
+    "forest": "forest",
+    "midnight": "midnight",
+    "plum": "plum",
+    "deepsea": "midnight",
+    "ocean": "forest",
+    "mocha": "cocoa",
+    "cocoa": "cocoa",
+    "graphite": "charcoal"
+  },
+  "custom": { "light": "sage", "dark": "forest" }
+}

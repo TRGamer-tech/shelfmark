@@ -137,7 +137,7 @@ export default function LoginPage() {
               <OrnamentView kind="CANDLE" decorative />
               <OrnamentView kind="CAT" decorative />
             </div>
-            <ShelfBoard />
+            <ShelfBoard plain />
           </div>
         </div>
 

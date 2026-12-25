@@ -60,7 +60,10 @@ export const LEATHER_DEPTH = 0.25;
 /** The contrast a gold title must reach, the usual rule for small text. Short of it the title keeps its light ink. */
 export const GOLD_CONTRAST = 4.5;
 
-/** How a spine looks: the colour it is bound in, the ink of its title and, on a jacket, the label the title is on. */
+/** How much deeper or lighter than the spine the printed bands of a jacket are. */
+export const JACKET_BAND = 0.3;
+
+/** How a spine looks: the colour it is bound in, the ink of its title and, on a jacket, the colour of its printed bands. */
 export interface SpineLook {
   color: string;
   ink: string;
@@ -69,19 +72,23 @@ export interface SpineLook {
 
 /**
  * The look of a spine of colour [base] made of [style]. Leather is a shade deeper, with its
- * title in gold where gold can be read well, else in light ink. A jacket has a light label
- * behind its title, so the title on it is dark and far easier to read than on the bare spine.
+ * title in gold where gold can be read well, else in light ink. A jacket is printed: the
+ * colour of the book, with a band near its head and one near its foot in a deeper or a
+ * lighter shade of it, whichever stands further from the ink. Its title stands on the spine
+ * itself, as on cloth, never on a label.
  */
 export function spineLookOf(base: string, style: SpineStyle): SpineLook {
   if (style === "leather") {
     const hide = darker(base, LEATHER_DEPTH);
     return { color: hide, ink: contrastOf(LEATHER_GOLD, spineMiddle(hide)) >= GOLD_CONTRAST ? LEATHER_GOLD : inkOn(hide) };
   }
+  const ink = inkOn(base);
   if (style === "jacket") {
-    const band = lighter(base, 0.8);
-    return { color: base, ink: inkOn(band), band };
+    const deeper = darker(base, JACKET_BAND);
+    const paler = lighter(base, JACKET_BAND);
+    return { color: base, ink, band: contrastOf(ink, deeper) >= contrastOf(ink, paler) ? deeper : paler };
   }
-  return { color: base, ink: inkOn(base) };
+  return { color: base, ink };
 }
 
 /** The lightest part of a spine's round shading: the middle, where the title is. */
@@ -103,6 +110,77 @@ export function spineWidth(pageCount: number): number {
 /** Height of a spine, varied a little per title so the row looks like a real shelf. */
 export function spineHeight(title: string, format: BookFormat | string): number {
   return 146 + (Math.abs(javaHash(title)) % 5) * 6 + (format === "HARDCOVER" ? 12 : 0);
+}
+
+// ---- what is written on a spine ----
+
+/** The title of a spine: bold serif of 11 pixels, its lines 13 apart where a wide spine gives it two. */
+export const SPINE_TITLE = { size: 11, line: 13 };
+/** Spines at least this wide set a long title in two lines. */
+export const WIDE_SPINE = 44;
+/** The surname of the author at the foot of a spine: 70 percent of the title, and only on a spine at least this wide. */
+export const SPINE_AUTHOR = { size: 7.7, minWidth: 18, gap: 5 };
+/** The two printed bands of a jacket: how far from the head and the foot they are, and how high, as parts of the height. */
+export const JACKET_BANDS = { top: [0.06, 0.12], bottom: [0.05, 0.1] } as const;
+
+/** The surname of the first author, as the shelf sorts by it: the last word before the first comma. "" for none. */
+export function surnameOf(authors: string): string {
+  const first = authors.split(",")[0].trim();
+  return first.split(/\s+/).pop() ?? "";
+}
+
+/** Where the words of a spine stand: its title between [top] and [bottom] pixels from the head and the foot, and the author's surname, if any, ending [bottom] above the foot. */
+export interface SpineText {
+  title: { top: number; bottom: number };
+  author: { text: string; bottom: number } | null;
+}
+
+/** Whether [text] goes into [lines] lines of [room] pixels, broken between words; [measure] says how long a piece of it is. */
+export function fitsIn(text: string, room: number, lines: number, measure: (piece: string) => number): boolean {
+  // A pixel to spare, as the browser and the measure may round apart.
+  const length = room - 1;
+  if (length <= 0) return false;
+  if (lines <= 1) return measure(text) <= length;
+  const space = measure(" ");
+  let used = 1;
+  let line = -1;
+  for (const word of text.split(/\s+/).filter((w) => w !== "")) {
+    const width = measure(word);
+    if (width > length) return false;
+    if (line < 0) line = width;
+    else if (line + space + width <= length) line += space + width;
+    else {
+      used++;
+      line = width;
+    }
+  }
+  return used <= lines;
+}
+
+/**
+ * The words of a spine of [width] by [height] made of [style]: the title between the head and
+ * the foot, 20 pixels from either (on a jacket it may stand on a printed band, which reads well
+ * with its ink), and the surname of the first author at the foot, small, 3 pixels above the
+ * tail band (on leather above the lower ribs, on a paperback above the publisher's block, on a
+ * jacket above its lower band, with a label of the front page above that). The surname is only
+ * written where the spine is wide enough and the title still fits whole beside it; otherwise
+ * the title keeps all the room. [measure] says how long a text is in the font of the spine at a
+ * size.
+ */
+export function spineText(
+  spine: { title: string; authors: string; style: SpineStyle; width: number; height: number; marked: boolean },
+  measure: (text: string, size: number) => number,
+): SpineText {
+  const { style, height } = spine;
+  const plain: SpineText = { title: { top: 20, bottom: spine.marked ? 32 : 20 }, author: null };
+  const surname = surnameOf(spine.authors);
+  if (surname === "" || spine.width < SPINE_AUTHOR.minWidth) return plain;
+  const jacketFoot = height * (1 - JACKET_BANDS.bottom[0] - JACKET_BANDS.bottom[1]);
+  const foot = spine.marked ? 30 : style === "cloth" ? 15 : style === "leather" ? 17.5 : style === "paperback" ? 20 : Math.round((height - jacketFoot + 3) * 10) / 10;
+  const bottom = Math.ceil(foot + measure(surname, SPINE_AUTHOR.size) + SPINE_AUTHOR.gap);
+  const lines = spine.width >= WIDE_SPINE ? 2 : 1;
+  if (!fitsIn(spine.title, height - 20 - bottom, lines, (piece) => measure(piece, SPINE_TITLE.size))) return plain;
+  return { title: { top: 20, bottom }, author: { text: surname, bottom: foot } };
 }
 
 /**
@@ -194,6 +272,11 @@ export function thingWidth(thing: ShelfThing): number {
   return ornamentSize(thing.kind)[0];
 }
 
+export function thingHeight(thing: ShelfThing): number {
+  if (thing.type === "deco") return ornamentSize(thing.kind)[1];
+  return spineHeight(thing.title, thing.format);
+}
+
 /**
  * Puts every ornament behind the book it follows. Ornaments beyond the last book end up
  * at the end. Returns [isBook, index] pairs in the order things stand on the shelf.
@@ -277,10 +360,26 @@ export function inkOn(hex: string): string {
   return luminanceOf(hex) > 0.45 ? "#211D17" : "#F8F1E1";
 }
 
-/** Lighter in the middle, darker at the edges: a spine is rounded. */
+/**
+ * The light on a rounded spine, as it comes from the upper left: a fine light line at the very
+ * left edge, the left edge in shade (black 0.30), a highlight at 30 percent of the width (white
+ * 0.12), the colour of the book itself in the middle, where the title is, and the right edge in
+ * deeper shade (black 0.35).
+ */
+export const SPINE_ROUNDING = "linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 1px, rgba(0, 0, 0, 0.3) 1px, rgba(0, 0, 0, 0) 16%, rgba(255, 255, 255, 0.12) 30%, rgba(255, 255, 255, 0) 46%, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.35))";
+
+/** The colours of a spine under its title, from left to right: what the rounding makes of the colour of the book there (SPINE_ROUNDING). */
+export function spineGround(color: string, at: number): string {
+  if (at <= 0.16) return darker(color, 0.3 * (1 - at / 0.16));
+  if (at <= 0.3) return lighter(color, (0.12 * (at - 0.16)) / 0.14);
+  if (at <= 0.46) return lighter(color, (0.12 * (0.46 - at)) / 0.16);
+  if (at <= 0.54) return color;
+  return darker(color, (0.35 * (at - 0.54)) / 0.46);
+}
+
+/** A spine is rounded: the colour of the book under the light of SPINE_ROUNDING. */
 export function spineGradient(title: string, style: SpineStyle = spineStyle(title)): string {
-  const base = spineLook(title, style).color;
-  return `linear-gradient(90deg, ${darker(base, 0.28)}, ${lighter(base, 0.1)}, ${darker(base, 0.22)})`;
+  return `${SPINE_ROUNDING}, ${spineLook(title, style).color}`;
 }
 
 export function clothGradient(title: string): string {
