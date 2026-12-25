@@ -118,13 +118,12 @@ THEMES.update({
 
 
 def tileable_noise(rng, size, cells):
-    """Smooth value noise that wraps around at the edges."""
-    grid = rng.random((cells, cells))
-    grid = np.concatenate([grid, grid[:1]], axis=0)
-    grid = np.concatenate([grid, grid[:, :1]], axis=1)
-    img = Image.fromarray((grid * 255).astype(np.uint8))
-    img = img.resize((size + size // cells, size + size // cells), Image.BICUBIC)
-    return np.asarray(img, dtype=np.float32)[:size, :size] / 255.0
+    """Smooth noise that closes exactly at the edges, about `cells` clouds across."""
+    f = np.fft.fftfreq(size)
+    reach = size / cells / 3.2
+    spec = np.fft.fft2(rng.normal(size=(size, size))) * np.exp(-2 * np.pi ** 2 * reach ** 2 * (f[None, :] ** 2 + f[:, None] ** 2))
+    n = np.real(np.fft.ifft2(spec))
+    return ((n - n.min()) / (n.max() - n.min())).astype(np.float32)
 
 
 def paper(theme, rng, size):
