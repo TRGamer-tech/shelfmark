@@ -57,10 +57,12 @@ available in English and German.
   ones, also while it is still empty.
 - Book spines on wooden boards, covers, or a plain list. Books without a cover picture get a
   drawn cloth cover, so every book looks like a book.
-- Each row stands in a wooden bay papered with willow branches (fireflies in the dark themes),
-  with wood grain, lamplight and soft shadows. Spines come in cloth, leather, paperback and
-  dust jacket. The wall picture is painted by `tools/wallpaper/make_wall.py` from a fixed seed,
-  so anyone can paint it again or change it.
+- The shelves are one wooden bookcase with side panels, a crown and a base, standing in front
+  of a wall papered with willow branches in ten colours (fireflies in the dark ones). Every
+  theme comes with its wall, and the wall can be chosen on its own. Spines come in cloth,
+  leather, paperback and dust jacket and carry the author's name at the foot. The wall and the
+  wood grain are painted by `tools/wallpaper/make_wall.py` and `make_wood.py` from fixed
+  seeds, so anyone can paint them again or change them.
 - Between the spines, single books can stand face out, the way a bookshop shows a book it
   likes: turn one on its page or with a long press on the shelf, or let every book you are
   reading show its cover.
