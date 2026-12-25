@@ -79,3 +79,22 @@ work out any light again; only a changed wall or thing does.
   on a phone and, on the website, on a wide screen.
 - An unknown `prefs.wall` shows willow and is written back unchanged.
 - The old dialog and the moved settings are gone, their tests move along.
+
+## 4. Settled by the app, the website follows
+
+The app was finished first. Its pictures `same-wall-cubes`, `same-wall-pages` and
+`same-decorate-wall` (set up like the other `same-*` pictures) show the result.
+
+- Text of a chip that is not chosen has the quiet colour of the labels, not the outline's grey:
+  on light walls the grey only reached 4.0 to 1. The number beside a shelf's name uses the same
+  colour, a little stronger only in themes that would otherwise fall below 4.5 to 1.
+- Lowest contrast over all walls and themes: words on labels 4.57, chips 5.97, numbers 4.56,
+  outline of see-through books 3.05.
+- Names below the swatches may break over two lines and are hyphenated by the language
+  ("Nussbaumtäfe-lung"), never cut off.
+- The colour row comes last in the wall tab, below the other walls, only for a wallpaper.
+- Only the head of the sheet pulls it up or down. Scrolling the things inside never moves it.
+- On a wide screen the bookcase gets narrower beside the panel. That works out its light once;
+  on a phone opening the view works out none.
+- Opened from the settings, the view shows the tab used last, the wall the first time.
+- Going back to the wall chosen before works out no light either.

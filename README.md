@@ -57,26 +57,33 @@ available in English and German.
   ones, also while it is still empty.
 - Book spines on wooden boards, covers, or a plain list. Books without a cover picture get a
   drawn cloth cover, so every book looks like a book.
-- The shelves are one wooden bookcase with side panels, a crown and a base, standing in front
-  of a wall papered with willow branches in ten colours (fireflies in the dark ones). Every
-  theme comes with its wall, and the wall can be chosen on its own. Spines come in cloth,
-  leather, paperback and dust jacket and carry the author's name at the foot. The wall and the
-  wood grain are painted by `tools/wallpaper/make_wall.py` and `make_wood.py` from fixed
-  seeds, so anyone can paint them again or change them.
+- The shelves are one wooden bookcase with real depth, seen from the eye level of a grown
+  adult: you look down on the lower boards and up under the higher ones. Spines come in cloth,
+  leather, paperback and dust jacket and carry the author's name at the foot. Wood, bindings
+  and walls have a relief that catches the light.
+- Light behaves like light: candle, lamp, the old computer, fairy lights and fireworks light
+  up the boards, the wall and the books next to them, and cast shadows. It is worked out once
+  when something on the shelf changes, not while you scroll, so the shelf stays fast.
+- Eleven walls to stand it in front of: wallpaper with willow, marbled paper, satin stripes or
+  forest floor in ten colours each, or oak or walnut panelling, brick, whitewashed brick, pixel
+  planks, book pages or the night sky. Every theme comes with its wallpaper colour, and the
+  wall can be chosen on its own.
+- **Decorate the shelf** is the one place for all of that: things on the shelves, wall and mood,
+  with the shelf in view and changing while you choose. The flower on every shelf opens it.
 - Between the spines, single books can stand face out, the way a bookshop shows a book it
   likes: turn one on its page or with a long press on the shelf, or let every book you are
   reading show its cover.
 - From the first Sunday of Advent to 6 January the shelf is festive: fairy lights along the
-  boards until 26 December, a little snow all season, fireworks on the wall and confetti on
-  the boards on New Year's Eve and New Year's Day, and a greeting on the holidays. It can be
+  boards until 26 December, a little snow all season, fireworks behind the shelves and
+  confetti on the boards on New Year's Eve and New Year's Day, and a greeting on the holidays. It can be
   switched off, and it packs itself away on 7 January.
-- It lives a little: lamplight falls on the shelf and dust drifts in it, books settle into
+- It lives a little: candles flicker and dust drifts in the lamplight, books settle into
   place and rise under your finger, and the last book of a shelf that is not full leans on its
   neighbour.
-- Ornaments to put between the books: a candle that flickers, tea that steams, a clock that
-  tells the time, a sleeping cat, a plant, a globe and eight more.
+- Twenty things to put between the books, among them a candle, tea that steams, a clock that
+  tells the time, a sleeping cat, an hourglass, an old computer and a paper crane.
 - The shelf greets you and offers the book you are reading.
-- All movement can be switched off (Settings > A lively shelf), and is off where the phone
+- All movement can be switched off (Decorate the shelf > Mood), and is off where the phone
   has animations disabled.
 - 18 themes in light and dark, or build your own from four colours.
 
@@ -351,6 +358,13 @@ Release > Run workflow** on `main`) or by pushing such a tag. It reads these rep
 | `SHELFMARK_WEBSITE_URL` | The address of the website, for the link in the app. Optional |
 
 Notes for a release go into `docs/releases/<tag>.md`.
+
+**Pictures.** Everything on the shelf is made by scripts in this repository, so anyone can make
+it again or change it: `tools/render` builds the things, timber and bindings with
+[Blender](https://www.blender.org) as a Python module, each thing lit from several sides so
+that the app and the website can mix the light themselves; `tools/wallpaper` paints the walls
+from fixed seeds. The rules both sides follow for light and perspective, with pictures to
+compare against, are in [`tools/render/reference`](tools/render/reference/README.md).
 
 **Changing the database.** Raise the version in `AppDatabase` and add a migration (an
 `AutoMigration` is enough for new tables and columns). `MigrationTest` opens a database of the
