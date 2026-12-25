@@ -15,6 +15,22 @@ Where the reference simplifies (its own rows, no headings, no covers), the clien
 stays: headings on paper labels, see-through books, covers, face-out books, leaning, tap targets,
 accessibility, contrast rules, no filled box behind or below a title.
 
+## The same on both sides
+
+The app and the website must look the same, and stay fast. `showcase-vault.json` is one library
+(21 books, 11 objects) in the format of the vault. Both clients load it and take the same
+pictures, 411 dp wide and 914 high at 2 pixels per dp, clock set to 14 December 2026 10:08:30
+(outside every greeting; `festive` is off in it), time of the flame 0, seeds as in the code:
+
+| Name | Theme | What |
+|---|---|---|
+| `same-ember-top`, `same-ember-scrolled` | ember | spine view, at the top and scrolled by 700 dp |
+| `same-paper-top`, `same-paper-scrolled` | paper | the same |
+| `same-newyear` | ember, `festive` on, 31 December 2026 | the moment 0.75 s after a willow burst at 0.7 of the width and 0.45 of the height |
+
+They are laid over each other. Differences allowed: fonts by a pixel, the bars at the top and
+bottom. Not allowed: other sizes, colours, brightness, wood, places of books and objects.
+
 ## 1. Where you stand
 
 The bookcase is a real space. x right, y down, z towards you, in dp (1 dp is 1.45 mm). The front

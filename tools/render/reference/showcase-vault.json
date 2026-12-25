@@ -1,0 +1,309 @@
+{
+ "exportedAt": 1795400000000,
+ "books": [
+  {
+   "id": 1,
+   "title": "Der Vorleser",
+   "authors": "Bernhard Schlink",
+   "pageCount": 206,
+   "format": "PAPERBACK",
+   "status": "READING",
+   "addedAt": 1791944000000,
+   "updatedAt": 1795140800000,
+   "currentPage": 68,
+   "startedOn": 20768
+  },
+  {
+   "id": 2,
+   "title": "Dune",
+   "authors": "Frank Herbert",
+   "pageCount": 688,
+   "format": "HARDCOVER",
+   "status": "READING",
+   "addedAt": 1791944001000,
+   "updatedAt": 1795140801000,
+   "currentPage": 229,
+   "startedOn": 20768,
+   "faceOut": true
+  },
+  {
+   "id": 3,
+   "title": "Middlemarch",
+   "authors": "George Eliot",
+   "pageCount": 904,
+   "format": "HARDCOVER",
+   "status": "READING",
+   "addedAt": 1791944002000,
+   "updatedAt": 1795140802000,
+   "currentPage": 301,
+   "startedOn": 20768
+  },
+  {
+   "id": 4,
+   "title": "The Hobbit",
+   "authors": "J. R. R. Tolkien",
+   "pageCount": 310,
+   "format": "PAPERBACK",
+   "status": "NONE",
+   "addedAt": 1791944003000,
+   "updatedAt": 1795140803000
+  },
+  {
+   "id": 5,
+   "title": "Krabat",
+   "authors": "Otfried Preussler",
+   "pageCount": 256,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1791944004000,
+   "updatedAt": 1795140804000
+  },
+  {
+   "id": 6,
+   "title": "Babel",
+   "authors": "R. F. Kuang",
+   "pageCount": 560,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1791944005000,
+   "updatedAt": 1795140805000
+  },
+  {
+   "id": 7,
+   "title": "Momo",
+   "authors": "Michael Ende",
+   "pageCount": 304,
+   "format": "PAPERBACK",
+   "status": "NONE",
+   "addedAt": 1791944006000,
+   "updatedAt": 1795140806000
+  },
+  {
+   "id": 8,
+   "title": "Emma",
+   "authors": "Jane Austen",
+   "pageCount": 474,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1791944007000,
+   "updatedAt": 1795140807000
+  },
+  {
+   "id": 9,
+   "title": "Solaris",
+   "authors": "Stanislaw Lem",
+   "pageCount": 238,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1791944008000,
+   "updatedAt": 1795140808000
+  },
+  {
+   "id": 10,
+   "title": "Tschick",
+   "authors": "Wolfgang Herrndorf",
+   "pageCount": 256,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1791944009000,
+   "updatedAt": 1795140809000
+  },
+  {
+   "id": 11,
+   "title": "Heidi",
+   "authors": "Johanna Spyri",
+   "pageCount": 240,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944010000,
+   "updatedAt": 1795140810000
+  },
+  {
+   "id": 12,
+   "title": "Dracula",
+   "authors": "Bram Stoker",
+   "pageCount": 488,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944011000,
+   "updatedAt": 1795140811000
+  },
+  {
+   "id": 13,
+   "title": "Faust",
+   "authors": "Johann Wolfgang von Goethe",
+   "pageCount": 160,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1791944012000,
+   "updatedAt": 1795140812000
+  },
+  {
+   "id": 14,
+   "title": "Siddhartha",
+   "authors": "Hermann Hesse",
+   "pageCount": 136,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944013000,
+   "updatedAt": 1795140813000
+  },
+  {
+   "id": 15,
+   "title": "Moby Dick",
+   "authors": "Herman Melville",
+   "pageCount": 720,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944014000,
+   "updatedAt": 1795140814000
+  },
+  {
+   "id": 16,
+   "title": "Jane Eyre",
+   "authors": "Charlotte Bronte",
+   "pageCount": 624,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1791944015000,
+   "updatedAt": 1795140815000
+  },
+  {
+   "id": 17,
+   "title": "Walden",
+   "authors": "Henry David Thoreau",
+   "pageCount": 352,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944016000,
+   "updatedAt": 1795140816000
+  },
+  {
+   "id": 18,
+   "title": "Ulysses",
+   "authors": "James Joyce",
+   "pageCount": 1040,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1791944017000,
+   "updatedAt": 1795140817000
+  },
+  {
+   "id": 19,
+   "title": "Medea",
+   "authors": "Christa Wolf",
+   "pageCount": 236,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1791944018000,
+   "updatedAt": 1795140818000
+  },
+  {
+   "id": 20,
+   "title": "King of Greed",
+   "authors": "Ana Huang",
+   "pageCount": 400,
+   "format": "HARDCOVER",
+   "status": "WISHLIST",
+   "addedAt": 1791944019000,
+   "updatedAt": 1795140819000,
+   "ownership": "NOT_OWNED"
+  },
+  {
+   "id": 21,
+   "title": "Darkmouth",
+   "authors": "Shane Hegarty",
+   "pageCount": 432,
+   "format": "HARDCOVER",
+   "status": "WISHLIST",
+   "addedAt": 1791944020000,
+   "updatedAt": 1795140820000,
+   "ownership": "NOT_OWNED"
+  }
+ ],
+ "shelves": [],
+ "links": [],
+ "quotes": [],
+ "sessions": [],
+ "notes": [],
+ "goals": [],
+ "purchases": [],
+ "ornaments": [
+  {
+   "id": 1,
+   "shelfKey": "READING",
+   "kind": "CANDLE",
+   "position": 1
+  },
+  {
+   "id": 2,
+   "shelfKey": "READING",
+   "kind": "GLOBE",
+   "position": 3
+  },
+  {
+   "id": 3,
+   "shelfKey": "NONE",
+   "kind": "LAMP",
+   "position": 2
+  },
+  {
+   "id": 4,
+   "shelfKey": "NONE",
+   "kind": "CAT",
+   "position": 4
+  },
+  {
+   "id": 5,
+   "shelfKey": "NONE",
+   "kind": "CLOCK",
+   "position": 6
+  },
+  {
+   "id": 6,
+   "shelfKey": "READ",
+   "kind": "COMPUTER",
+   "position": 3
+  },
+  {
+   "id": 7,
+   "shelfKey": "READ",
+   "kind": "VASE",
+   "position": 5
+  },
+  {
+   "id": 8,
+   "shelfKey": "READ",
+   "kind": "CANDLE",
+   "position": 7
+  },
+  {
+   "id": 9,
+   "shelfKey": "READ",
+   "kind": "HOURGLASS",
+   "position": 10
+  },
+  {
+   "id": 10,
+   "shelfKey": "WISHLIST",
+   "kind": "CRYSTAL",
+   "position": 2
+  },
+  {
+   "id": 11,
+   "shelfKey": "WISHLIST",
+   "kind": "CRANE",
+   "position": 2
+  }
+ ],
+ "prefs": {
+  "profileName": "Martin",
+  "theme": "ember",
+  "viewMode": "SPINES",
+  "sort": "ADDED",
+  "motion": true,
+  "faceOutReading": false,
+  "festive": false,
+  "wallpaper": ""
+ }
+}
