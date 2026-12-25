@@ -70,6 +70,8 @@ fun BookCover(
     backing: Color = Color.Unspecified,
     /** How bright the room is that the bookcase stands in (see [roomLight]). */
     room: Float = 1f,
+    /** A ribbon hangs over its upper corner: the title of a drawn cover begins below it. */
+    ribbon: Boolean = false,
 ) {
     val shape = coverShape(cornerRadius)
     Box(
@@ -79,7 +81,7 @@ fun BookCover(
             .then(if (elevation > 0.dp) Modifier.shadow(elevation, shape) else Modifier)
             .clip(shape),
     ) {
-        GeneratedCover(title, authors, Modifier.fillMaxSize(), tiny)
+        GeneratedCover(title, authors, Modifier.fillMaxSize(), tiny, ribbon)
         if (model != null) {
             AsyncImage(
                 model = model,
@@ -103,7 +105,7 @@ fun BookCover(
 fun coverShape(cornerRadius: Dp = 4.dp): Shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = cornerRadius, bottomEnd = cornerRadius)
 
 @Composable
-fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier, tiny: Boolean = false) {
+fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier, tiny: Boolean = false, ribbon: Boolean = false) {
     val base = remember(title) { bookColor(title) }
     val ink = remember(base) { contentColorOn(base) }
     if (tiny) {
@@ -124,7 +126,7 @@ fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 10.dp),
+                .padding(start = 14.dp, top = if (ribbon) 26.dp else 12.dp, end = 10.dp, bottom = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(

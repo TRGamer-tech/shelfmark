@@ -428,7 +428,6 @@
     <string name="ornament_computer">Old computer</string>
     <string name="ornament_crane">Paper crane</string>
     <string name="ornament_crystal">Amethyst</string>
-    <string name="ornament_dialog_title">Decorate %1$s</string>
     <string name="ornament_frame">Picture frame</string>
     <string name="ornament_glasses">Reading glasses</string>
     <string name="ornament_globe">Globe</string>
@@ -437,7 +436,6 @@
     <string name="ornament_move_left">Move left</string>
     <string name="ornament_move_right">Move right</string>
     <string name="ornament_mug">Mug</string>
-    <string name="ornament_on_shelf">On this shelf</string>
     <string name="ornament_plant">Plant</string>
     <string name="ornament_pumpkin">Pumpkin</string>
     <string name="ornament_title">Decorate shelf</string>
@@ -578,7 +576,6 @@
     <string name="settings_face_out_reading">Show what I am reading with its cover</string>
     <string name="settings_face_out_reading_hint">In the spine view, books you are reading stand with their cover to the front.</string>
     <string name="settings_wallpaper">Wallpaper</string>
-    <string name="settings_wallpaper_hint">The colour of the wall behind the shelves. Without a choice of your own it matches the theme.</string>
     <string name="settings_wallpaper_theme">Like the theme</string>
     <string name="wall_sage">Sage</string>
     <string name="wall_rose">Rose</string>
@@ -618,7 +615,6 @@
     <string name="settings_import_text">Bring your books over from Goodreads, StoryGraph or any CSV list. Shelfmark recognises the columns and shows what it found before anything is saved.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System</string>
-    <string name="settings_motion">A lively shelf</string>
     <string name="settings_motion_hint">Candles flicker, dust drifts in the lamplight, books settle onto the shelf.</string>
     <string name="settings_motion_switch">Gentle movement</string>
     <string name="settings_profile">Profile</string>

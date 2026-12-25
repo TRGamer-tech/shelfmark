@@ -80,6 +80,15 @@ Settled between both sides, where the reference leaves room:
     daylight too; flames and lamp shades keep half of theirs.
 19. Icons at the top and the flower and the arrow on a shelf have the quiet colour of the labels,
     not that of the headings. The number beside a heading stands in a round shape 26 high.
+20. Fairy bulbs hang at 18 + 43 x i from the inner side, as far as the board goes, in turn warm
+    white, red, green and amber. Bulb i on board ri twinkles in group
+    `(0b10010110 >> ((i + 3 x ri) mod 8)) & 1`, the groups in 3.6 and 4.9 seconds. Their wire is 7
+    below the top line and sags to 9 between them. In daylight they count 0.32, as every lamp does.
+21. A book that shows its cover is as deep as its spine would be wide, and its right side is its
+    pages, rgb(222, 209, 178). Its pages lie the other way, so no lines are seen on its top. On the
+    top of any other book the lines are never finer than the screen, or they look dotted. The cover
+    shows around the pages: 0.9 in front of them, 0.6 behind. A top above the eye is not drawn.
+22. Signs and words on the accent colour and on red are #1B1714 or white, whichever stands out more.
 
 ## 1. Where you stand
 

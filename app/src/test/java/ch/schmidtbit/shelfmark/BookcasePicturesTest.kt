@@ -147,6 +147,19 @@ class BookcasePicturesTest {
         assertTrue("$chip $count", chip >= 4.5f && count >= 4.5f)
     }
 
+    @Test fun signsOnTheAccentColourAreInTheInkThatStandsOutMore() {
+        // The check mark, the switch and the filled buttons: white on Ember's orange was 2.7 to 1.
+        val least = themes.minOf { preset ->
+            val scheme = schemeOf(preset)
+            listOf(scheme.primary to scheme.onPrimary, scheme.error to scheme.onError).minOf { (ground, ink) ->
+                val other = listOf(Color.White, Color(0xFF1B1714)).first { it != ink }
+                assertTrue(preset.key, contrast(ink, ground) >= contrast(other, ground))
+                contrast(ink, ground)
+            }
+        }
+        assertTrue("$least", least >= 4.3f)
+    }
+
     // ---- the light on them ----
 
     @Test fun lightIsLaidOnAsWellAsEachAndroidCan() {

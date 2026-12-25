@@ -6,6 +6,7 @@ import ch.schmidtbit.shelfmark.ui.components.ANNOUNCED_S
 import ch.schmidtbit.shelfmark.ui.components.BULB_GROUPS
 import ch.schmidtbit.shelfmark.ui.components.bulbGroup
 import ch.schmidtbit.shelfmark.ui.components.bulbLights
+import ch.schmidtbit.shelfmark.ui.components.lampsCount
 import ch.schmidtbit.shelfmark.ui.components.CONFETTI_DEEP_DP
 import ch.schmidtbit.shelfmark.ui.components.confettiCount
 import ch.schmidtbit.shelfmark.ui.components.confettiOf
@@ -219,6 +220,8 @@ class FestiveSeasonTest {
         val lights = (0 until BULB_GROUPS).flatMap { bulbLights(0, it, 411f, 200f) }.sortedBy { it.x }
         assertEquals((0 until 9).map { 38f + it * 43f }, lights.map { it.x })
         assertTrue(lights.all { it.y == 211f && it.z == 9f && it.far == 24f && it.k == 1f })
+        // In daylight as little as a candle.
+        assertTrue(bulbLights(0, 0, 411f, 200f, lampsCount(wallDark = false, night = false)).all { it.k == 0.32f })
     }
 
     @Test fun confettiLiesOnEveryBoard() {

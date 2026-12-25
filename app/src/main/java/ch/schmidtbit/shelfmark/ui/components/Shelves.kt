@@ -562,6 +562,7 @@ fun CoverShelf(
                             away = item.away != null,
                             backing = backing,
                             room = room,
+                            ribbon = item.ribbon != null,
                         )
                         item.ribbon?.let { Ribbon(it.inRoom(room), Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
                     }
@@ -755,7 +756,7 @@ private fun Modifier.block(standing: Standing, colour: Color, leaves: Boolean = 
     val room = roomLight()
     if (standing.away) return this
     return drawWithCache {
-        val block = BlockDrawing(colour, room, standing.w, standing.h, standing.deep, (place.row?.width ?: 0f) / 2f - standing.x, leaves)
+        val block = BlockDrawing(colour, room, standing.w, standing.h, standing.deep, (place.row?.width ?: 0f) / 2f - standing.x, density, leaves)
         onDrawBehind {
             // From the floor up: how far it is lifted, and how high the book is.
             val floor = place.floor(density)
@@ -800,7 +801,7 @@ private fun FaceOut(item: ShelfItem, standing: Standing, place: Modifier, press:
                     item.away?.let { stateDescription = it }
                 },
         ) {
-            BookCover(title = item.title, authors = item.authors, model = item.cover, modifier = Modifier.fillMaxSize(), elevation = 0.dp, ratio = null, room = room)
+            BookCover(title = item.title, authors = item.authors, model = item.cover, modifier = Modifier.fillMaxSize(), elevation = 0.dp, ratio = null, room = room, ribbon = item.ribbon != null)
         }
         item.ribbon?.let { Ribbon(it.inRoom(room), Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
     }

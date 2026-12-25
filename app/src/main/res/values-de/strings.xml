@@ -427,7 +427,6 @@
     <string name="ornament_computer">Alter Computer</string>
     <string name="ornament_crane">Papierkranich</string>
     <string name="ornament_crystal">Amethyst</string>
-    <string name="ornament_dialog_title">%1$s dekorieren</string>
     <string name="ornament_frame">Bilderrahmen</string>
     <string name="ornament_glasses">Lesebrille</string>
     <string name="ornament_globe">Globus</string>
@@ -436,7 +435,6 @@
     <string name="ornament_move_left">Nach links</string>
     <string name="ornament_move_right">Nach rechts</string>
     <string name="ornament_mug">Tasse</string>
-    <string name="ornament_on_shelf">Auf diesem Regal</string>
     <string name="ornament_plant">Pflanze</string>
     <string name="ornament_pumpkin">Kürbis</string>
     <string name="ornament_title">Regal dekorieren</string>
@@ -577,7 +575,6 @@
     <string name="settings_face_out_reading">Was ich lese, mit dem Cover zeigen</string>
     <string name="settings_face_out_reading_hint">In der Rücken-Ansicht stehen Bücher, die du gerade liest, mit dem Cover nach vorne.</string>
     <string name="settings_wallpaper">Tapete</string>
-    <string name="settings_wallpaper_hint">Die Farbe der Wand hinter den Regalen. Ohne eigene Wahl passt sie zum Theme.</string>
     <string name="settings_wallpaper_theme">Wie das Theme</string>
     <string name="wall_sage">Salbei</string>
     <string name="wall_rose">Rosé</string>
@@ -617,7 +614,6 @@
     <string name="settings_import_text">Hole deine Bücher aus Goodreads, StoryGraph oder einer beliebigen CSV-Liste. Shelfmark erkennt die Spalten und zeigt, was gefunden wurde, bevor etwas gespeichert wird.</string>
     <string name="settings_language">Sprache</string>
     <string name="settings_language_system">System</string>
-    <string name="settings_motion">Lebendiges Regal</string>
     <string name="settings_motion_hint">Kerzen flackern, Staub tanzt im Lampenlicht, Bücher rücken sich im Regal zurecht.</string>
     <string name="settings_motion_switch">Sanfte Bewegung</string>
     <string name="settings_profile">Profil</string>

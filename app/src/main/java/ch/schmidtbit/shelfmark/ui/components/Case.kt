@@ -701,25 +701,38 @@ internal class BlockShape(private val eye: Eye, x: Float, y: Float, w: Float, h:
 
 /** The pages of a closed book from above, a leaf every [PAGE_DP], light in the middle of the paper and dim where they begin and end. */
 private const val PAGE_DP = 2.2f
-private const val PAGE_FINE = 8
-private val Pages: Bitmap by lazy {
+
+/**
+ * How many points of the picture of the pages make a leaf at [density] pixels to the dp: no more
+ * than the screen has for it at the back of a book. The line between two leaves is one of them, and
+ * a finer one would fall between the pixels here and there and look dotted.
+ */
+private fun pageFine(density: Float): Int = (PAGE_DP * density * backScale(BOOK_DEPTH)).toInt().coerceIn(3, 8)
+
+private val pagePictures = arrayOfNulls<Bitmap>(9)
+
+private fun pagePicture(fine: Int): Bitmap = pagePictures[fine] ?: run {
     val down = 64
     val front = Color(140, 126, 98)
     val light = Color(222, 209, 178)
     val back = Color(168, 153, 122)
     Bitmap.createBitmap(
-        IntArray(PAGE_FINE * down) { i ->
-            val v = (i / PAGE_FINE + 0.5f) / down
+        IntArray(fine * down) { i ->
+            val v = (i / fine + 0.5f) / down
             val paper = if (v < 0.2f) mix(front, light, v / 0.2f) else mix(light, back, (v - 0.2f) / 0.8f)
-            // A line between two leaves, about a third of a dp wide.
-            (if (i % PAGE_FINE == 0) mix(paper, Color(90, 74, 50), 0.38f) else paper).toArgb()
+            // The wider the line between two leaves, the softer it is: it takes as much light on every screen.
+            (if (i % fine == 0) mix(paper, Color(90, 74, 50), 0.0475f * fine) else paper).toArgb()
         },
-        PAGE_FINE, down, Bitmap.Config.ARGB_8888,
+        fine, down, Bitmap.Config.ARGB_8888,
     )
-}
+}.also { pagePictures[fine] = it }
 
-/** Draws the side and the top of a book in [colour] around its front, which is [w] by [h] and has its corner at 0, 0. The eye is [eyeX] to its right. */
-internal class BlockDrawing(colour: Color, room: Float, private val w: Float, private val h: Float, private val deep: Float, private val eyeX: Float, leaves: Boolean = false) {
+/**
+ * Draws the side and the top of a book in [colour] around its front, which is [w] by [h] and has its
+ * corner at 0, 0. The eye is [eyeX] to its right, the screen has [density] pixels to the dp. With
+ * [leaves] the book shows its cover, not its spine.
+ */
+internal class BlockDrawing(colour: Color, room: Float, private val w: Float, private val h: Float, private val deep: Float, private val eyeX: Float, density: Float, leaves: Boolean = false) {
     private val placer = Placer()
     private val outline = Path()
     private val seen = BlockShape(Eye(eyeX, 0f), 0f, 0f, w, h, deep)
@@ -730,8 +743,10 @@ internal class BlockDrawing(colour: Color, room: Float, private val w: Float, pr
     private val side = shaded(across(seen.edge, if (seen.edgeBack == seen.edge) seen.edge + 1f else seen.edgeBack, 0f to part(sideColour, 0.62f * room), 1f to part(sideColour, 0.26f * room)))
     private val cover = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = part(colour, 0.70f * room) }
     private val pages = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        shader = BitmapShader(Pages, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(PAGE_DP / PAGE_FINE, deep / Pages.height) })
+        // Those of a book that shows its cover lie the other way, too close together to be told apart.
+        val picture = pagePicture(if (leaves) 1 else pageFine(density))
+        shader = BitmapShader(picture, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(PAGE_DP / picture.width, deep / picture.height) })
         }
         if (room < 1f) colorFilter = veiled(1f, 1f, 1f, room)
     }

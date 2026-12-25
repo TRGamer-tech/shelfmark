@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path as WirePath
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -104,11 +106,24 @@ private inline fun bulbs(number: Int, length: Float, group: Int, bulb: (i: Int, 
     }
 }
 
-/** What the bulbs of a [group] give on the board with this [number] of a bookcase [width] wide, whose top line is at [floor]. */
-internal fun bulbLights(number: Int, group: Int, width: Float, floor: Float): List<LightSource> = buildList {
+/** What the bulbs of a [group] give on the board with this [number] of a bookcase [width] wide, whose top line is at [floor]. In daylight they count as little as any lamp ([counts]). */
+internal fun bulbLights(number: Int, group: Int, width: Float, floor: Float, counts: Float = 1f): List<LightSource> = buildList {
     bulbs(number, width - 2 * BOARD_INSET_DP, group) { i, x ->
-        add(LightSource(BOARD_INSET_DP + x, floor + 11f, 9f, 24f, BulbLights[i % BulbLights.size], 1f, LightKind.BULB))
+        add(LightSource(BOARD_INSET_DP + x, floor + 11f, 9f, 24f, BulbLights[i % BulbLights.size], counts, LightKind.BULB))
     }
+}
+
+/** The wire along [length] dp of a board from [left] on, whose front begins at [top]: it sags a little between the bulbs it carries. */
+private fun wireOf(length: Float, left: Float, top: Float): WirePath = WirePath().apply {
+    var before = 0f
+    moveTo(left, top + 5f)
+    var x = BULB_FIRST_DP
+    while (x < length - 4f) {
+        quadraticTo(left + (before + x) / 2f, top + if (before == 0f) 8f else 11f, left + x, top + 7f)
+        before = x
+        x += BULB_STEP_DP
+    }
+    quadraticTo(left + (before + length) / 2f, top + 8f, left + length, top + 5f)
 }
 
 /**
@@ -123,10 +138,12 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier, number: Int = 0) {
         val inset = if (LocalPlace.current != null) BOARD_INSET_DP else 0f
         Spacer(
             Modifier.matchParentSize().graphicsLayer().drawBehind {
+                val length = size.width / density - 2 * inset
                 scaledToDp {
+                    drawPath(wireOf(length, inset, top.value), Color(0xBF1D2A1C), style = Stroke(1.1f))
                     // The sockets, and the glass as it is unlit.
                     repeat(BULB_GROUPS) { group ->
-                        bulbs(number, size.width / density - 2 * inset, group) { i, x ->
+                        bulbs(number, length, group) { i, x ->
                             val y = top.value + BULB_DOWN_DP
                             drawOval(lerpDark(Bulbs[i % Bulbs.size], 0.55f), Offset(inset + x - 2f, y - 2.4f), Size(4f, 5f))
                             drawRect(Color(0xFF1D2A1C), Offset(inset + x - 1.6f, y - 6f), Size(3.2f, 4f))

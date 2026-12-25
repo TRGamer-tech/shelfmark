@@ -79,8 +79,8 @@ internal fun Lights(place: Place, boardAbove: Boolean) {
     }
     if (bulbs) repeat(BULB_GROUPS) { group ->
         val number = place.number
-        val sources: (LightRoom) -> List<LightSource> = remember(number, group, boardAbove) {
-            { room -> bulbLights(number, group, room.width, room.floor) + if (boardAbove) bulbLights(number - 1, group, room.width, -BOARD_FRONT_DP) else emptyList() }
+        val sources: (LightRoom) -> List<LightSource> = remember(number, group, boardAbove, counts) {
+            { room -> bulbLights(number, group, room.width, room.floor, counts) + if (boardAbove) bulbLights(number - 1, group, room.width, -BOARD_FRONT_DP, counts) else emptyList() }
         }
         LightLayer(place, twinkleOf(group), sources)
     }

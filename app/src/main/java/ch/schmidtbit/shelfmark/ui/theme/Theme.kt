@@ -72,7 +72,13 @@ fun presetFor(key: String, systemDark: Boolean, custom: List<CustomTheme> = empt
         ?: custom.firstOrNull { it.key == key }?.toPreset()
         ?: ThemePresets.first { it.key == if (systemDark) "ember" else "paper" }
 
-private fun textOn(color: Color): Color = if (color.luminance() > 0.45f) Color(0xFF1B1714) else Color.White
+private val DarkInk = Color(0xFF1B1714)
+
+/** The ink for words and signs on [color]: whichever of the two stands out more, as on the website. */
+private fun textOn(color: Color): Color {
+    val ground = color.luminance() + 0.05f
+    return if (ground / (DarkInk.luminance() + 0.05f) >= 1.05f / ground) DarkInk else Color.White
+}
 
 /** Builds a complete Material colour scheme from the four colours of a preset. */
 fun schemeOf(p: ThemePreset): ColorScheme {
@@ -91,7 +97,7 @@ fun schemeOf(p: ThemePreset): ColorScheme {
         secondaryContainer = lerp(p.card, p.accent, if (p.dark) 0.18f else 0.14f),
         onSecondaryContainer = p.text,
         tertiary = danger,
-        onTertiary = Color.White,
+        onTertiary = textOn(danger),
         tertiaryContainer = lerp(p.card, danger, 0.22f),
         onTertiaryContainer = p.text,
         background = p.background,
@@ -104,7 +110,7 @@ fun schemeOf(p: ThemePreset): ColorScheme {
         inverseSurface = p.text,
         inverseOnSurface = p.background,
         error = danger,
-        onError = Color.White,
+        onError = textOn(danger),
         errorContainer = lerp(p.card, danger, 0.25f),
         onErrorContainer = p.text,
         outline = lerp(p.card, p.text, 0.38f),
