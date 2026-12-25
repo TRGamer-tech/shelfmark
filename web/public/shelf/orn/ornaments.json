@@ -1,0 +1,303 @@
+{
+  "bookend": {
+    "box": [
+      28,
+      74
+    ],
+    "at": [
+      -0.25,
+      -0.5
+    ],
+    "size": [
+      28.5,
+      76.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "bookstack": {
+    "box": [
+      64,
+      44
+    ],
+    "at": [
+      0.75,
+      0.5
+    ],
+    "size": [
+      62.75,
+      46.75
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "cactus": {
+    "box": [
+      36,
+      68
+    ],
+    "at": [
+      3.25,
+      1.0
+    ],
+    "size": [
+      29.5,
+      68.75
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "candle": {
+    "box": [
+      22,
+      58
+    ],
+    "at": [
+      -0.5,
+      13.75
+    ],
+    "size": [
+      22.75,
+      45.5
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back",
+      "self"
+    ],
+    "flame": [
+      11.5,
+      15.1
+    ]
+  },
+  "cat": {
+    "box": [
+      74,
+      40
+    ],
+    "at": [
+      2.5,
+      4.75
+    ],
+    "size": [
+      76.0,
+      38.5
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "clock": {
+    "box": [
+      44,
+      50
+    ],
+    "at": [
+      0.0,
+      1.5
+    ],
+    "size": [
+      44.0,
+      50.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ],
+    "marks": {
+      "dial": [
+        22.0,
+        20.45
+      ],
+      "radius": 13.6
+    }
+  },
+  "frame": {
+    "box": [
+      50,
+      62
+    ],
+    "at": [
+      0.0,
+      0.5
+    ],
+    "size": [
+      50.0,
+      62.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "globe": {
+    "box": [
+      46,
+      70
+    ],
+    "at": [
+      3.0,
+      2.25
+    ],
+    "size": [
+      42.25,
+      69.75
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "lamp": {
+    "box": [
+      48,
+      92
+    ],
+    "at": [
+      -0.5,
+      1.0
+    ],
+    "size": [
+      49.0,
+      93.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back",
+      "self"
+    ],
+    "bulb": [
+      24.0,
+      33.1
+    ]
+  },
+  "mug": {
+    "box": [
+      42,
+      40
+    ],
+    "at": [
+      0.25,
+      0.0
+    ],
+    "size": [
+      41.75,
+      42.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ],
+    "steam": [
+      15.8,
+      6.1
+    ]
+  },
+  "plant": {
+    "box": [
+      46,
+      78
+    ],
+    "at": [
+      8.5,
+      4.25
+    ],
+    "size": [
+      29.0,
+      76.0
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "pumpkin": {
+    "box": [
+      52,
+      42
+    ],
+    "at": [
+      0.25,
+      -0.5
+    ],
+    "size": [
+      52.0,
+      44.25
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "trophy": {
+    "box": [
+      42,
+      72
+    ],
+    "at": [
+      0.0,
+      -1.5
+    ],
+    "size": [
+      42.0,
+      75.75
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  },
+  "vase": {
+    "box": [
+      36,
+      84
+    ],
+    "at": [
+      2.5,
+      1.0
+    ],
+    "size": [
+      31.0,
+      84.25
+    ],
+    "passes": [
+      "room",
+      "left",
+      "right",
+      "back"
+    ]
+  }
+}
