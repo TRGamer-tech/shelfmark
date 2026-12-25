@@ -56,15 +56,19 @@ Settled between both sides, where the reference leaves room:
    free above the tallest. See-through books show only their spine: no top, no side, no shadow.
 9. Glints are worked out for a fixed eye per compartment: the middle of the shelf area, 224 above
    the floor, so that light pictures do not depend on scrolling.
-10. A burst has one light picture per face, worked out at its peak `glow(0.09)` with a ceiling of
-    0.86 instead of 0.74, and drawn with the opacity `glow(t) / glow(0.09)`. All other lights keep
-    0.74.
+10. A burst has one light picture per face, worked out at a glow of 0.35 (k = 7.0 x 0.35, thrown
+    back by the room 1.25 x 0.35) with the usual ceiling of 0.74, and drawn with the opacity
+    `min(1, glow(t) / 0.35)`. (Worked out at the peak instead, a pale wall turns grey: opacity on a
+    saturated dodge picture mixes in white.)
 11. Ornaments under a burst: their added pictures are made for full strength and drawn with the
     opacity `min(1, 5.25 x glow(t))`.
 12. The crown stays 12 high and reaches 4 over the sides, the plinth 22 high and 4 set back, shaded
     like the crown and the board edges in `scene.js`, the plinth with black at 0.25 on top.
 13. The crease between two books is black at 0.42, fills the 2 dp gap and is as high as the lower
     book; there is none beside an ornament, a leaning or a see-through book.
+14. The stars of a burst are drawn over the light on the wall, not under it, or the dodge
+    bleaches them.
+15. Fairy bulbs hang 12 below the top line of their board.
 
 ## 1. Where you stand
 
