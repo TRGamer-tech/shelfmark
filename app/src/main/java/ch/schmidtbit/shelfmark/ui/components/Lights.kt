@@ -190,8 +190,9 @@ private fun Modifier.lightLayer(coarse: Float, strength: () -> Float): Modifier 
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = width.toFloat() / small.width
             scaleY = height.toFloat() / small.height
-            alpha = (strength() * LightShare).coerceIn(0f, 1f)
-            blendMode = LightBlend
+            alpha = (strength() * LightMix.here.share).coerceIn(0f, 1f)
+            blendMode = LightMix.here.blend
+            colorFilter = LightMix.here.filter
             compositingStrategy = CompositingStrategy.Offscreen
             clip = true
         }

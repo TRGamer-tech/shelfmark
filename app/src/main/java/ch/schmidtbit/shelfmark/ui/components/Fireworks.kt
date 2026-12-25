@@ -397,9 +397,7 @@ internal class FireworkPainter {
         if (Build.VERSION.SDK_INT >= 29) blendMode = android.graphics.BlendMode.PLUS else xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
 
-    private val light = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        if (Build.VERSION.SDK_INT >= 29) blendMode = android.graphics.BlendMode.COLOR_DODGE else xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-    }
+    private val light = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { LightMix.here.on(this) }
     private val area = RectF()
 
     /** How many line calls the last frame took. */
@@ -531,7 +529,7 @@ internal fun Fireworks(show: FireworkShow, modifier: Modifier = Modifier) {
         }
         // First the light on the wall, then the stars in front of it.
         for (slot in 0 until if (still) 1 else MAX_BURSTS) {
-            val strength = (if (still) up() else show.strength(slot)) * LightShare
+            val strength = (if (still) up() else show.strength(slot)) * LightMix.here.share
             if (strength <= 0f) continue
             show.onWall[slot].forEach { (place, set) -> set.wall?.let { painter.wall(this, it, place, top.floatValue, strength) } }
         }

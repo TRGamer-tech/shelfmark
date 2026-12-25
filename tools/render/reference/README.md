@@ -246,4 +246,6 @@ frame**. A frame only puts finished pictures together.
 - App: tests count recompositions and worked-out pictures while the candle burns, while
   scrolling, and during a burst: none, none, and one set per burst. A test measures how long one
   compartment's light takes to work out.
-- Android before 10 has no color-dodge: there use Screen at 0.6.
+- Android before 10 has no color-dodge. Android 9 uses Overlay, with the light picture shifted
+  (0.8 x value + 127.5) so that black changes nothing; it at most doubles the brightness. Android 8
+  uses Screen at 0.35: more of it turns the books milky.

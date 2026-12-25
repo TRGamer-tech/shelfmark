@@ -2,7 +2,6 @@ package ch.schmidtbit.shelfmark
 
 import android.graphics.RenderNode
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,7 +33,6 @@ import ch.schmidtbit.shelfmark.ui.theme.Wall
 import ch.schmidtbit.shelfmark.ui.theme.WallKind
 import java.io.File
 import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,7 +62,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w411dp-h914dp-420dpi")
 class ShelfSpeedTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = appRule()
     @get:Rule val folder = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -86,6 +84,8 @@ class ShelfSpeedTest {
         )
         app.container = container
         compose.mainClock.autoAdvance = false
+        // A test before this one may have ended while a light was being worked out, which then nobody counted off.
+        ShelfStats.working.set(0)
         LightCabinet.clear()
         OrnamentPictures.forget()
     }
@@ -113,8 +113,7 @@ class ShelfSpeedTest {
      * into the display lists of its layers, where only what has changed is drawn again.
      */
     private fun play(ms: Long) = repeat((ms / 16).toInt()) {
-        ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
-        compose.mainClock.advanceTimeBy(16)
+        compose.turnClock(16)
         scenario?.onActivity { activity ->
             val view = activity.window.decorView
             if (view.width == 0) return@onActivity

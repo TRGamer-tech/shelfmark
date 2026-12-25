@@ -120,11 +120,27 @@ class ShowcaseTest : ShelfScreenTest() {
 
     // ---- older phones ----
 
-    /** Before Android 10 there is no colour dodge: light is laid on with Screen there. */
+    /** Before Android 10 there is no colour dodge: light is laid on in another way there (see LightMix). */
     @Config(sdk = [28], qualifiers = "de-w411dp-h914dp-320dpi")
-    @Test fun lightOnAnOlderPhone() {
+    @Test fun lightOnAndroid9() {
         open("ember")
         shot("162_android_9_ember")
+    }
+
+    private fun burstAtItsPeak(name: String) {
+        day = LocalDate.of(2026, 12, 31)
+        FireworkShow.staged = StagedBurst(Shell.WILLOW, x = 0.7f, y = 0.45f * 914f, age = 0.35f)
+        open("ember", festive = true)
+        shot(name)
+    }
+
+    @Config(sdk = [28], qualifiers = "de-w411dp-h914dp-320dpi")
+    @Test fun aBurstOnAndroid9() = burstAtItsPeak("163_android_9_burst")
+
+    @Config(sdk = [27], qualifiers = "de-w411dp-h914dp-320dpi")
+    @Test fun lightOnAndroid8() {
+        open("ember")
+        shot("164_android_8_ember")
     }
 
     // ---- the shelf as the owner looks at it ----

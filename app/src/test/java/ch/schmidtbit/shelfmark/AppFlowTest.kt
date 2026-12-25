@@ -11,13 +11,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -147,7 +148,7 @@ private object FakeCatalogue : BookSource {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w412dp-h915dp-420dpi")
 class AppFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = appRule()
     @get:Rule val folder = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -235,20 +236,22 @@ class AppFlowTest {
      * it is there for a test that waits for something that never comes: on a machine that is
      * busy with other things a turn can take a second or more, so it is a generous one.
      */
-    private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) {
+    private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) = try {
         compose.waitUntil(timeoutMs) {
-            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(100)
+            compose.turnClock(100)
             condition()
         }
+    } catch (e: ComposeTimeoutException) {
+        // What is on the screen instead is the first thing to know.
+        val shown = runCatching { compose.onAllNodes(isRoot()).printToString(maxDepth = 12) }.getOrElse { it.toString() }
+        throw AssertionError("Waited in vain. On the screen:\n$shown", e)
     }
 
     private fun waitForText(text: String) = waitFor { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun waitForTag(tag: String) = waitFor { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     /** Waits out a running screen transition: the screen that leaves still takes the taps until it is gone. */
     private fun pause() = repeat(3) {
-        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
-        compose.mainClock.advanceTimeBy(100)
+        compose.turnClock(100)
     }
 
     private fun tap(tag: String) { waitForTag(tag); pause(); compose.onAllNodesWithTag(tag).onFirst().performClick() }
@@ -281,7 +284,7 @@ class AppFlowTest {
                 why = tried.exceptionOrNull()
                 tried.isSuccess
             }
-        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        } catch (e: AssertionError) {
             // Which of the two it was is the first thing to know: the item never came, or the app never got that far.
             val shown = runCatching { compose.onNodeWithTag(listTag).printToString(maxDepth = 6) }.getOrElse { it.toString() }
             throw AssertionError("'$tag' did not appear in '$listTag'. The app: sync ${container.server.status.value}, loans ${loans().map { it.state }}, activity ${scenario?.state}. Last try: ${why?.message?.lineSequence()?.firstOrNull()}\nOn screen:\n$shown", e)
@@ -296,9 +299,9 @@ class AppFlowTest {
     /** Lets a screen transition run to its end, so the screen left behind is gone. */
     private fun settle() {
         repeat(12) {
-            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(100)
+            compose.turnClock(100)
         }
+        compose.layOutDialog()
         compose.waitForIdle()
     }
 
@@ -1719,8 +1722,9 @@ class AppFlowTest {
         tap("confirmDeleteYes")
         waitFor { quotes().isEmpty() }
 
-        // A goal.
+        // A goal. It shows above the button that leads to all of them, and moves it down when it turns up.
         tap("tabStats")
+        waitForText("12 Bücher, jedes Jahr")
         tap("openGoals")
         tap("deleteGoal")
         waitForText("Dieses Ziel löschen?")
@@ -3236,8 +3240,7 @@ class AppFlowTest {
         appDoes { container.settings.setViewMode(ViewMode.SPINES) }
         waitForTag("fireworks")
         repeat((seconds * 10).toInt()) {
-            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(100)
+            compose.turnClock(100)
         }
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }

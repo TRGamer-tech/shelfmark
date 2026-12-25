@@ -3,12 +3,14 @@ package ch.schmidtbit.shelfmark
 import android.app.Application
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.components.AWAY_BACKING
+import ch.schmidtbit.shelfmark.ui.components.LightMix
 import ch.schmidtbit.shelfmark.ui.components.OrnamentPictures
 import ch.schmidtbit.shelfmark.ui.components.PLATE_ALPHA
 import ch.schmidtbit.shelfmark.ui.components.Pass
@@ -143,6 +145,15 @@ class BookcasePicturesTest {
         val count = themes.minOf { preset -> schemeOf(preset).let { contrast(countInk(it), it.surfaceContainerHighest) } }
         println("CONTRAST in front of ${walls.size} walls in ${themes.size} themes: words $least, chips $chip, dashes $leastDash, numbers $count")
         assertTrue("$chip $count", chip >= 4.5f && count >= 4.5f)
+    }
+
+    // ---- the light on them ----
+
+    @Test fun lightIsLaidOnAsWellAsEachAndroidCan() {
+        fun of(sdk: Int) = LightMix.of(sdk).let { Triple(it.blend, it.share, it.filter != null) }
+        (29..37).forEach { assertEquals("$it", Triple(BlendMode.ColorDodge, 1f, false), of(it)) }
+        assertEquals(Triple(BlendMode.Overlay, 1f, true), of(28))
+        listOf(26, 27).forEach { assertEquals("$it", Triple(BlendMode.Screen, 0.35f, false), of(it)) }
     }
 
     // ---- the ornaments ----

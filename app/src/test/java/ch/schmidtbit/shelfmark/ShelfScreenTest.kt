@@ -1,7 +1,6 @@
 package ch.schmidtbit.shelfmark
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -20,7 +19,6 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +37,7 @@ import org.robolectric.shadows.ShadowLooper
  * eight past ten. The clock goes on by hand: with the lively shelf the screen is never still.
  */
 abstract class ShelfScreenTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = appRule()
     @get:Rule val folder = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,6 +58,8 @@ abstract class ShelfScreenTest {
         )
         app.container = container
         compose.mainClock.autoAdvance = false
+        // A test before this one may have ended while a light was being worked out, which then nobody counted off.
+        ShelfStats.working.set(0)
         clockTime = LocalTime.of(10, 8, 30)
     }
 
@@ -83,8 +83,7 @@ abstract class ShelfScreenTest {
     }
 
     protected fun turn(times: Int = 1) = repeat(times) {
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.mainClock.advanceTimeBy(50)
+        compose.turnClock(50)
     }
 
     protected fun waitFor(condition: () -> Boolean) = compose.waitUntil(60_000) {

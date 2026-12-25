@@ -1,5 +1,9 @@
 package ch.schmidtbit.shelfmark.ui.components
 
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -8,6 +12,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import java.util.concurrent.atomic.AtomicInteger
@@ -372,6 +378,38 @@ internal object ShelfStats {
     @Volatile var lineCalls = 0
 }
 
-/** Android 10 and newer brighten with color-dodge. Before that there is only screen, which is milkier, and so gets less. */
-internal val LightBlend: BlendMode = if (Build.VERSION.SDK_INT >= 29) BlendMode.ColorDodge else BlendMode.Screen
-internal val LightShare: Float = if (Build.VERSION.SDK_INT >= 29) 1f else 0.6f
+/**
+ * How the pictures of light are laid over what they light: with this [blend] ([frame] is what it is
+ * called before Android 10), [share] of their strength, and lifted where the blend wants them lighter
+ * than they are worked out.
+ */
+internal class LightMix private constructor(val blend: BlendMode, val share: Float, private val frame: PorterDuff.Mode?, lifted: Boolean = false) {
+    /** What makes no light, black, becomes the middle grey that overlay leaves alone, and light what is above it. */
+    private val lift: FloatArray? = if (lifted) floatArrayOf(0.8f, 0f, 0f, 0f, 127.5f, 0f, 0.8f, 0f, 0f, 127.5f, 0f, 0f, 0.8f, 0f, 127.5f, 0f, 0f, 0f, 1f, 0f) else null
+
+    /** For a layer of light. */
+    val filter: ColorFilter? = lift?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
+
+    /** The same for a picture of light that is drawn with a [paint]. */
+    fun on(paint: Paint) {
+        if (frame != null) paint.xfermode = PorterDuffXfermode(frame) else if (Build.VERSION.SDK_INT >= 29) paint.blendMode = android.graphics.BlendMode.COLOR_DODGE
+        lift?.let { paint.colorFilter = ColorMatrixColorFilter(it) }
+    }
+
+    companion object {
+        /**
+         * The one place that decides it. Android 10 and newer brighten with color-dodge, which gives
+         * everything more of its own colour, as light does. Android 9 has no dodge, but overlay, which
+         * does so up to twice as light. Android 8 draws overlay only without the help of the graphics
+         * chip; there is screen, which adds white, and so there is little of it.
+         */
+        fun of(sdk: Int): LightMix = when {
+            sdk >= 29 -> LightMix(BlendMode.ColorDodge, 1f, frame = null)
+            sdk == 28 -> LightMix(BlendMode.Overlay, 1f, PorterDuff.Mode.OVERLAY, lifted = true)
+            else -> LightMix(BlendMode.Screen, 0.35f, PorterDuff.Mode.SCREEN)
+        }
+
+        /** The one of this phone. */
+        val here: LightMix = of(Build.VERSION.SDK_INT)
+    }
+}
