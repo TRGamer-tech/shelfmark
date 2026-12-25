@@ -2,11 +2,20 @@ package ch.schmidtbit.shelfmark.ui.theme
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
+
+/**
+ * Everything about a wall that matters to what is drawn: its [picture] and the relief of it, its
+ * normal map ([normal]), how many dp wide a tile of both is, whether it counts as a [dark] wall, and
+ * whether it is no wall at all but [open], as the night sky is: nothing shades it and no light falls on it.
+ */
+@Immutable
+data class WallFace(@param:DrawableRes val picture: Int, @param:DrawableRes val normal: Int, val tile: Float, val dark: Boolean, val open: Boolean)
 
 /**
  * The colourways of the painted wall behind the shelves (see "The wall" in supabase/README.md):
@@ -26,6 +35,9 @@ enum class Wall(val key: String, val dark: Boolean, @DrawableRes val picture: In
     COCOA("cocoa", true, R.drawable.shelf_wall_cocoa, R.string.wall_cocoa, Color(40, 30, 24)),
     CHARCOAL("charcoal", true, R.drawable.shelf_wall_charcoal, R.string.wall_charcoal, Color(30, 31, 32)),
     ;
+
+    /** What this wall is to everything that draws it or is lit in front of it. */
+    val face: WallFace get() = WallFace(picture, R.drawable.shelf_wall_normal, 320f, dark, open = false)
 
     companion object {
         /** The wall with this key. Null for "" and for a key this app does not know (from a newer one, say): both mean the theme's wall. */

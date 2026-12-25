@@ -68,6 +68,8 @@ fun BookCover(
     ratio: Float? = 2f / 3f,
     /** In front of the painted wall: the page's colour, laid under the dashes of a cover that is away (see Away.kt). */
     backing: Color = Color.Unspecified,
+    /** How bright the room is that the bookcase stands in (see [roomLight]). */
+    room: Float = 1f,
 ) {
     val shape = coverShape(cornerRadius)
     Box(
@@ -93,6 +95,7 @@ fun BookCover(
                 .width(7.dp)
                 .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent))),
         )
+        if (room < 1f) Box(Modifier.fillMaxSize().background(Night.copy(alpha = 1f - room)))
     }
 }
 

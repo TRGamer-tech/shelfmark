@@ -76,6 +76,7 @@ object VaultMerge {
             faceOutReading = pick { it.faceOutReading },
             festive = pick { it.festive },
             wallpaper = pick { it.wallpaper },
+            wall = pick { it.wall },
         )
     }
 

@@ -106,6 +106,7 @@ class ContractSamplesTest {
             faceOutReading = true, festive = false,
             // The rose wall hangs, whatever the theme; the theme of her own would bring the midnight wall.
             wallpaper = "rose",
+            wall = "marble",
         ),
     )
 

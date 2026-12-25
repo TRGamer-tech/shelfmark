@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.ui.components
 
+import android.graphics.Matrix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,31 +29,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,26 +73,34 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
-import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import ch.schmidtbit.shelfmark.util.FestivePhase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 
 /** Anything that can stand on a shelf: one of my books or a friend's. */
 data class ShelfItem(
@@ -226,50 +247,124 @@ internal fun creaseBetween(left: ShelfThing?, right: ShelfThing): Float {
     return minOf(one, other)
 }
 
-/** Where two books touch, a crease line this wide and this dark. */
-internal const val CREASE_DP = 2f
-internal const val CREASE_ALPHA = 0.30f
+/** The gap between two things of a row in the spine view, and between two covers. */
+internal const val ROW_SPACING_DP = 2f
+private const val COVER_SPACING_DP = 12f
 
-/** From the edge of the screen to the first cover of a row in the covers view. */
-internal const val COVER_INSET_DP = CASE_INSIDE_DP + 10f
+/** Where two books touch, the gap between them is a crease this dark. */
+internal const val CREASE_ALPHA = 0.42f
 
-/** From the edge of the screen to the words of a heading: inside the compartment, with room for the label under them. */
-internal const val HEADING_START_DP = CASE_INSIDE_DP + 6f + PLATE_ACROSS_DP
-private const val HEADING_END_DP = CASE_INSIDE_DP + 4f
+/** How thick a book is, for one that shows its front: as wide as its spine. */
+private fun thickness(pageCount: Int): Float = spineWidth(pageCount)
 
 /**
- * A row of what stands in a compartment, on its board. [top]: the row is the first of its
- * compartment, below the underside of the board above.
+ * What stands in a row of the spine view, as light sees it: the same places the row itself gives
+ * them, down to the rounding to whole pixels at [density] pixels to the dp. The last one may
+ * [lean]. The bookcase is [width] wide.
  */
+internal fun litRow(things: List<ShelfThing>, lean: Lean?, width: Float, density: Float): LitRow {
+    fun whole(dp: Float) = (dp * density).roundToInt() / density
+    var x = whole(ROW_INSET_DP)
+    val items = things.mapIndexed { i, thing ->
+        if (i > 0) x += whole(ROW_SPACING_DP)
+        val leaning = lean.takeIf { i == things.lastIndex }
+        if (leaning != null) x += whole(leaning.offset)
+        val w = whole(thing.width)
+        val standing = when (thing) {
+            is ShelfThing.Spine -> Standing(
+                x, w, whole(thing.bookHeight()!!), spine = SpineFace(thing.item.title, thing.item.authors, spineStyleOf(thing.item.title)),
+                lean = leaning?.angle ?: 0f, away = thing.item.away != null,
+            )
+            is ShelfThing.Cover -> Standing(x, w, whole(thing.bookHeight()!!), away = thing.item.away != null, deep = thickness(thing.item.pageCount))
+            is ShelfThing.Deco -> Standing(x, w, whole(ornamentSize(thing.kind).second), kind = thing.kind)
+        }
+        x += w
+        standing
+    }
+    return LitRow(items, width)
+}
+
+/** The same for a row of the covers view: [items] in [columns] of the bookcase. */
+internal fun litCovers(items: List<ShelfItem>, columns: Int, width: Float): LitRow {
+    val cover = (width - 2 * COVER_INSET_DP - (columns - 1) * COVER_SPACING_DP) / columns
+    return LitRow(
+        items.mapIndexed { i, item -> Standing(COVER_INSET_DP + i * (cover + COVER_SPACING_DP), cover, cover * 1.5f, away = item.away != null, deep = thickness(item.pageCount)) },
+        width,
+    )
+}
+
+/** The same for [kinds] in the middle of a bookcase, [spacing] apart. */
+internal fun litStillLife(kinds: List<OrnamentKind>, spacing: Float, width: Float): LitRow {
+    var x = (width - kinds.sumOf { ornamentSize(it).first.toDouble() }.toFloat() - spacing * (kinds.size - 1)) / 2f
+    return LitRow(kinds.map { kind -> ornamentSize(kind).let { (w, h) -> Standing(x, w, h, kind = kind).also { x += w + spacing } } }, width)
+}
+
+/**
+ * How high a compartment is, in pixels at [density] to the dp, before it is measured: its heading,
+ * when it has one, with a button beside it when it can be [decorated], and its [row], or the words
+ * of an empty shelf.
+ */
+private fun roughHeight(titled: Boolean, decorated: Boolean, row: LitRow?, density: Float): Int {
+    fun whole(dp: Float) = (dp * density).roundToInt()
+    val heading = if (titled) whole(HEADING_TOP_DP) + whole(if (decorated) BUTTON_DP else HEADING_LINE_DP) + whole(HEADING_FOOT_DP) else 0
+    val free = if (row == null) (if (titled) HEADROOM_DP else UNDER_BOARD_DP + HEADROOM_DP) else roomAbove(titled, decorated)
+    return heading + whole(free) + whole(row?.items?.maxOfOrNull { it.h } ?: EMPTY_DP) + whole(STAND_DP)
+}
+
+/** From the edge of the screen to the first cover of a row in the covers view. */
+internal const val COVER_INSET_DP = 36f
+
+/** From the edge of the screen to the words of a heading, with room for the label under them, and from the board above. */
+internal const val HEADING_START_DP = ROW_INSET_DP + PLATE_ACROSS_DP
+private const val HEADING_END_DP = 30f
+private const val HEADING_TOP_DP = UNDER_BOARD_DP + 12f
+private const val HEADING_FOOT_DP = 2f
+
+/** The line of a heading is this high, and the button for ornaments beside it. */
+private const val HEADING_LINE_DP = 28f
+private const val BUTTON_DP = 48f
+
+/**
+ * From the label of a heading to the tallest book under it: seen from above the top of a book
+ * reaches higher than its front, and the label must not lie on its pages.
+ */
+internal const val UNDER_LABEL_DP = 40f
+
+/** How much is free above the tallest thing of a row: under a board, or under a heading, whose label ends a little above or below its own edge. */
+internal fun roomAbove(titled: Boolean, decorated: Boolean): Float {
+    if (!titled) return UNDER_BOARD_DP + HEADROOM_DP
+    val line = if (decorated) BUTTON_DP else HEADING_LINE_DP
+    return UNDER_LABEL_DP - ((line - HEADING_LINE_DP) / 2f - PLATE_UPDOWN_DP + HEADING_FOOT_DP)
+}
+
+/** The room an empty shelf has for its words. */
+private const val EMPTY_DP = 96f
+
+/** A row of what stands in a compartment, on its board, with [free] dp above the tallest. */
 @Composable
-private fun StandingRow(top: Boolean, inset: Float, spacing: Dp, content: @Composable RowScope.() -> Unit) {
+private fun StandingRow(free: Float, inset: Float, spacing: Dp, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = inset.dp, end = inset.dp, top = ((if (top) UNDERSIDE_DP else 0f) + HEADROOM_DP).dp, bottom = STAND_DP.dp),
+            .padding(start = inset.dp, end = inset.dp, top = free.dp, bottom = STAND_DP.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.Bottom,
         content = content,
     )
 }
 
-/**
- * A shelf with nothing on it yet: the board is there, and a few words say what it is waiting
- * for, on a label of paper, where they can be read.
- */
+/** What a shelf with nothing on it yet is waiting for, in a few words on a label of paper, where they can be read. */
 @Composable
-private fun EmptyShelf(hint: String, sectionKey: String, top: Boolean, belowCrown: Boolean = false) {
-    Compartment(seed = sectionKey.hashCode(), top = top, board = true, belowCrown = belowCrown) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = ROW_INSET_DP.dp, end = ROW_INSET_DP.dp, top = ((if (top) UNDERSIDE_DP else 0f) + HEADROOM_DP).dp, bottom = STAND_DP.dp)
-                .height(96.dp)
-                .testTag("emptyShelf_$sectionKey"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(hint, style = MaterialTheme.typography.bodyMedium, color = quietInk(), textAlign = TextAlign.Center, modifier = Modifier.paperLabel())
-        }
+private fun EmptyShelf(hint: String, sectionKey: String, first: Boolean) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = ROW_INSET_DP.dp, end = ROW_INSET_DP.dp, top = ((if (first) UNDER_BOARD_DP else 0f) + HEADROOM_DP).dp, bottom = STAND_DP.dp)
+            .height(EMPTY_DP.dp)
+            .testTag("emptyShelf_$sectionKey"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = quietInk(), textAlign = TextAlign.Center, modifier = Modifier.paperLabel())
     }
 }
 
@@ -279,38 +374,39 @@ private fun EmptyShelf(hint: String, sectionKey: String, top: Boolean, belowCrow
  * nothing follows it, so a board closes the compartment right below.
  */
 @Composable
-private fun ShelfHeading(section: ShelfSection, decorate: Boolean = false, closed: Boolean = false, belowCrown: Boolean = false) {
-    val title = section.title ?: return
-    Compartment(seed = section.key.hashCode() * 31 - 1, top = true, board = closed, belowCrown = belowCrown) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(if (section.onOpen != null) Modifier.clickable(onClick = section.onOpen) else Modifier)
-                .padding(start = HEADING_START_DP.dp, end = HEADING_END_DP.dp, top = (UNDERSIDE_DP + 12f).dp, bottom = if (closed) (BOARD_DP + 12f).dp else 2.dp)
-                .testTag("shelf_${section.key}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The name of the shelf, how many are on it and where it leads, on one label on the wall.
-            Row(Modifier.paperLabel(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    section.items.size.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 10.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .padding(horizontal = 9.dp, vertical = 2.dp),
-                )
-                if (section.onOpen != null) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = quietInk())
-                }
+private fun ShelfHeading(section: ShelfSection, title: String, decorate: Boolean = false, closed: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (section.onOpen != null) Modifier.clickable(onClick = section.onOpen) else Modifier)
+            .padding(start = HEADING_START_DP.dp, end = HEADING_END_DP.dp, top = HEADING_TOP_DP.dp, bottom = if (closed) (BOARD_FRONT_DP + 12f).dp else HEADING_FOOT_DP.dp)
+            .testTag("shelf_${section.key}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The name of the shelf, how many are on it and where it leads, on one label on the wall.
+        Row(Modifier.paperLabel(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                section.items.size.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 9.dp, vertical = 2.dp),
+            )
+            if (section.onOpen != null) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = quietInk())
             }
-            if (decorate && section.onDecorate != null) {
-                Spacer(Modifier.weight(1f))
+        }
+        if (decorate && section.onDecorate != null) {
+            Spacer(Modifier.weight(1f))
+            // The label lies under the button, not in it: a button cuts what is in it to a circle.
+            Box(contentAlignment = Alignment.Center) {
+                Box(Modifier.size(24.dp).paperLabel())
                 IconButton(onClick = section.onDecorate, modifier = Modifier.testTag("decorate_${section.key}")) {
-                    Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title), tint = quietInk(), modifier = Modifier.paperLabel())
+                    Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title), tint = quietInk())
                 }
             }
         }
@@ -319,6 +415,67 @@ private fun ShelfHeading(section: ShelfSection, decorate: Boolean = false, close
 
 /** A section that has something to show in the bookcase: a heading, books, or the words of an empty shelf. */
 private fun shows(section: ShelfSection, rows: Int): Boolean = section.title != null || rows > 0 || section.emptyHint != null
+
+/**
+ * A compartment of the bookcase as it is planned: of [section], the row of it with this [index],
+ * and with the heading of the section when it is its first. [number] counts it from the crown.
+ */
+private class Planned<R>(val section: ShelfSection, val index: Int, val number: Int, val row: R?, val lit: LitRow?) {
+    val heading: String? get() = section.title.takeIf { index == 0 }
+    val key: String get() = if (heading != null) "heading_${section.key}" else "${section.key}_row$index"
+}
+
+/** The compartments of a bookcase: [rows] of each section, one under the other, a heading together with the first row under it. */
+private fun <R> plan(sections: List<Pair<ShelfSection, List<Pair<R, LitRow>>>>): List<Planned<R>> {
+    var number = 0
+    return sections.filter { (section, rows) -> shows(section, rows.size) }.flatMap { (section, rows) ->
+        if (rows.isEmpty()) listOf(Planned<R>(section, 0, number++, null, null))
+        else rows.mapIndexed { i, (row, lit) -> Planned(section, i, number++, row, lit) }
+    }
+}
+
+/** A list with a bookcase in it, from its crown to its plinth, each of its compartments an item. [content] is a row of it. */
+@Composable
+private fun <R> Bookcase(
+    planned: List<Planned<R>>,
+    tag: String,
+    contentPadding: PaddingValues,
+    header: (@Composable () -> Unit)?,
+    decorate: Boolean,
+    content: @Composable (Planned<R>, R) -> Unit,
+) {
+    val density = LocalDensity.current.density
+    val perspective = LocalWallScroll.current?.perspective ?: remember { Perspective() }
+    val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, decorate && it.section.onDecorate != null, it.lit, density) }) }
+    CompositionLocalProvider(LocalPerspective provides perspective) {
+        LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag(tag)) {
+            if (header != null) item(key = "header") { header() }
+            if (planned.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
+            items(planned.size, key = { planned[it].key }) { at ->
+                val here = planned[at]
+                val section = here.section
+                val title = here.heading
+                val row = here.row
+                Compartment(
+                    here.number,
+                    stack = stack,
+                    row = here.lit,
+                    boardAbove = at > 0,
+                    heading = if (title == null && row != null) null else {
+                        {
+                            // Words hang above all light: the heading, and what an empty shelf is waiting for.
+                            Column {
+                                if (title != null) ShelfHeading(section, title, decorate, closed = row == null && section.emptyHint == null)
+                                if (row == null && section.emptyHint != null) EmptyShelf(section.emptyHint, section.key, first = title == null)
+                            }
+                        }
+                    },
+                ) { if (row != null) content(here, row) }
+            }
+            if (planned.isNotEmpty()) item(key = "plinth") { BookcasePlinth(stack, planned.size) }
+        }
+    }
+}
 
 /**
  * Books standing face out on the boards of a bookcase, one group of compartments per section,
@@ -334,51 +491,37 @@ fun CoverShelf(
 ) {
     // In front of the painted wall the dashes of a cover that is away lie on a strip of the page.
     val backing = if (LocalOnWall.current) MaterialTheme.colorScheme.background else Color.Unspecified
-    val perspective = remember { Perspective() }
+    val room = roomLight()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
-        val prepared = remember(sections, columns) { sections.map { it to it.items.chunked(columns) }.filter { (section, rows) -> shows(section, rows.size) } }
-        CompositionLocalProvider(LocalPerspective provides perspective) {
-            LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag("coverShelf")) {
-                if (header != null) item(key = "header") { header() }
-                if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
-                prepared.forEachIndexed { at, (section, rows) ->
-                    val titled = section.title != null
-                    // The first piece of the bookcase is under its crown.
-                    val first = at == 0
-                    if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, closed = rows.isEmpty() && section.emptyHint == null, belowCrown = first) }
-                    if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled, belowCrown = first && !titled) }
-                    items(rows.size, key = { "${section.key}_${rows[it].first().key}" }) { index ->
-                        val row = rows[index]
-                        val top = index > 0 || !titled
-                        Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true, belowCrown = first && index == 0 && !titled) {
-                            StandingRow(top, COVER_INSET_DP, 12.dp) {
-                                row.forEachIndexed { column, item ->
-                                    Box(Modifier.weight(1f).settleIn(index * 2 + column).topEdge()) {
-                                        BookCover(
-                                            title = item.title,
-                                            authors = item.authors,
-                                            model = item.cover,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .bookPress { onClick(item) }
-                                                .semantics {
-                                                    contentDescription = item.title
-                                                    // There is no room for the words next to a cover, so they are only heard.
-                                                    item.away?.let { stateDescription = it }
-                                                },
-                                            away = item.away != null,
-                                            backing = backing,
-                                        )
-                                        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
-                                    }
-                                }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+        val width = maxWidth.value
+        val planned = remember(sections, columns, width) { plan(sections.map { section -> section to section.items.chunked(columns).map { it to litCovers(it, columns, width) } }) }
+        Bookcase(planned, "coverShelf", contentPadding, header, decorate = false) { here, row ->
+            StandingRow(roomAbove(here.heading != null, decorated = false), COVER_INSET_DP, COVER_SPACING_DP.dp) {
+                row.forEachIndexed { column, item ->
+                    val standing = here.lit!!.items[column]
+                    Box(Modifier.weight(1f).nearer(standing).settleIn(here.index * 2 + column).block(standing, bookColor(item.title), leaves = true)) {
+                        BookCover(
+                            title = item.title,
+                            authors = item.authors,
+                            model = item.cover,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bookPress { onClick(item) }
+                                .semantics {
+                                    contentDescription = item.title
+                                    // There is no room for the words next to a cover, so they are only heard.
+                                    item.away?.let { stateDescription = it }
+                                },
+                            elevation = 0.dp,
+                            away = item.away != null,
+                            backing = backing,
+                            room = room,
+                        )
+                        item.ribbon?.let { Ribbon(it.inRoom(room), Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
                     }
                 }
-                if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -472,70 +615,105 @@ fun SpineShelf(
         return bookPress(onLongClick = { onTurn(item) }, onLongClickLabel = label) { onClick(item) }
             .semantics { customActions = listOf(CustomAccessibilityAction(label) { onTurn(item); true }) }
     }
-    val look = rememberBookcase()
-    val perspective = remember { Perspective() }
+    val density = LocalDensity.current.density
+    val reliefs = rememberSpineReliefs()
+    PrepareOrnaments(sections, density)
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val available = rowRoom(maxWidth.value)
-        val prepared = remember(sections, available) {
-            sections.map { section ->
-                val things = thingsOf(section)
-                Triple(section, things, packRows(things.map { it.width }, available, gap = 2f))
-            }.filter { (section, _, rows) -> shows(section, rows.size) }
+        val width = maxWidth.value
+        val available = rowRoom(width)
+        val planned = remember(sections, width, density) {
+            plan(
+                sections.map { section ->
+                    val things = thingsOf(section)
+                    section to packRows(things.map { it.width }, available, gap = ROW_SPACING_DP).mapIndexed { index, range ->
+                        val row = range.map { things[it] }
+                        val lean = leanOf(section.key, index, row, available)
+                        SpineRow(row, lean) to litRow(row, lean, width, density)
+                    }
+                },
+            )
         }
-        CompositionLocalProvider(LocalPerspective provides perspective) {
-            LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().eyeOf(perspective).testTag("spineShelf")) {
-                if (header != null) item(key = "header") { header() }
-                if (prepared.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
-                prepared.forEachIndexed { at, (section, things, rows) ->
-                    val titled = section.title != null
-                    // The first piece of the bookcase is under its crown.
-                    val first = at == 0
-                    if (titled) item(key = "heading_${section.key}") { ShelfHeading(section, decorate = true, closed = rows.isEmpty() && section.emptyHint == null, belowCrown = first) }
-                    if (rows.isEmpty() && section.emptyHint != null) item(key = "empty_${section.key}") { EmptyShelf(section.emptyHint, section.key, top = !titled, belowCrown = first && !titled) }
-                    items(rows.size, key = { "${section.key}_row$it" }) { index ->
-                        val row = rows[index]
-                        val lean = remember(section.key, index, things, available) { leanOf(section.key, index, row.map { things[it] }, available) }
-                        val top = index > 0 || !titled
-                        Compartment(seed = section.key.hashCode() * 31 + index, top = top, board = true, belowCrown = first && index == 0 && !titled) {
-                            StandingRow(top, ROW_INSET_DP, 2.dp) {
-                                for (i in row) {
-                                    val place = Modifier.settleIn(index * 3 + (i - row.first))
-                                    val leaning = lean != null && i == row.last
-                                    // The last book of a shelf that is not full leans on its neighbour and touches it only at its corner.
-                                    val crease = if (leaning) 0f else creaseBetween(if (i > row.first) things[i - 1] else null, things[i])
-                                    when (val thing = things[i]) {
-                                        is ShelfThing.Spine ->
-                                            if (leaning) {
-                                                Box(place.padding(start = lean!!.offset.dp)) {
-                                                    Spine(
-                                                        thing.item,
-                                                        look,
-                                                        Modifier
-                                                            .graphicsLayer {
-                                                                rotationZ = -lean.angle
-                                                                transformOrigin = TransformOrigin(0f, 1f)
-                                                            }
-                                                            .press(thing.item)
-                                                            .testTag("leaning"),
-                                                        lean = lean.angle,
-                                                    )
-                                                }
-                                            } else {
-                                                Spine(thing.item, look, place.press(thing.item), crease = crease)
+        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true) { here, row ->
+            StandingRow(roomAbove(here.heading != null, decorated = here.section.onDecorate != null), ROW_INSET_DP, ROW_SPACING_DP.dp) {
+                row.things.forEachIndexed { i, thing ->
+                    val standing = here.lit!!.items[i]
+                    val place = Modifier.nearer(standing).settleIn(here.index * 3 + i)
+                    val lean = row.lean.takeIf { i == row.things.lastIndex }
+                    // The last book of a shelf that is not full leans on its neighbour and touches it only at its corner.
+                    val crease = if (lean != null) 0f else creaseBetween(row.things.getOrNull(i - 1), thing)
+                    when (thing) {
+                        is ShelfThing.Spine ->
+                            if (lean != null) {
+                                Box(place.padding(start = lean.offset.dp)) {
+                                    Spine(
+                                        thing.item,
+                                        standing,
+                                        reliefs,
+                                        Modifier
+                                            .graphicsLayer {
+                                                rotationZ = -lean.angle
+                                                transformOrigin = TransformOrigin(0f, 1f)
                                             }
-                                        is ShelfThing.Cover -> FaceOut(thing.item, place, Modifier.press(thing.item), crease)
-                                        is ShelfThing.Deco -> {
-                                            val name = stringResource(thing.kind.labelRes())
-                                            OrnamentView(thing.kind, place.ornamentShadows(thing.kind).semantics { contentDescription = name })
-                                        }
-                                    }
+                                            .press(thing.item)
+                                            .testTag("leaning"),
+                                    )
                                 }
+                            } else {
+                                Spine(thing.item, standing, reliefs, place.press(thing.item), crease)
                             }
+                        is ShelfThing.Cover -> FaceOut(thing.item, standing, place, Modifier.press(thing.item), crease)
+                        is ShelfThing.Deco -> {
+                            val name = stringResource(thing.kind.labelRes())
+                            OrnamentView(thing.kind, place.semantics { contentDescription = name }, index = i)
                         }
                     }
                 }
-                if (prepared.isNotEmpty()) item(key = "plinth") { BookcasePlinth() }
             }
+        }
+    }
+}
+
+/** A row of the spine view: what stands in it, and how the last of it leans. */
+private class SpineRow(val things: List<ShelfThing>, val lean: Lean?)
+
+/** Decodes the pictures of the ornaments that stand on these shelves, and only of those, before they are scrolled to. */
+@Composable
+private fun PrepareOrnaments(sections: List<ShelfSection>, density: Float) {
+    val resources = LocalContext.current.resources
+    val night = isNight()
+    LaunchedEffect(sections, density, night) {
+        val decorated = sections.map { section -> section.ornaments.map { it.second } }
+        val kinds = decorated.flatten().toSet()
+        // Those that stand on a shelf with a light can be lit from their sides.
+        val beside = decorated.filter { shelf -> shelf.any { ornamentSpec(it).own != null } }.flatten().toSet()
+        if (kinds.isNotEmpty()) withContext(Dispatchers.Default) { OrnamentPictures.prepare(resources, kinds, beside, night, density) }
+    }
+}
+
+/** What stands nearer to the middle of the bookcase, where the eye is, covers what is further out. */
+@Composable
+private fun Modifier.nearer(standing: Standing): Modifier {
+    val width = LocalPlace.current?.row?.width ?: return this
+    return zIndex(-abs(standing.middle - width / 2f))
+}
+
+/**
+ * The side and the top of a book in [colour] behind its front, which this is drawn on: seen from
+ * where the reader stands, as far as they are seen at all. A book that is away has neither. With
+ * [leaves] its right side shows its pages, as that of a book does whose cover looks at the reader.
+ */
+@Composable
+private fun Modifier.block(standing: Standing, colour: Color, leaves: Boolean = false): Modifier {
+    val place = LocalPlace.current ?: return this
+    val room = roomLight()
+    if (standing.away) return this
+    return drawWithCache {
+        val block = BlockDrawing(colour, room, standing.w, standing.h, standing.deep, (place.row?.width ?: 0f) / 2f - standing.x, leaves)
+        onDrawBehind {
+            // From the floor up: how far it is lifted, and how high the book is.
+            val floor = place.floor(density)
+            val eye = place.sight.eye(floor, density)
+            inDp { block.draw(it, eye.y - (floor - place.lift(density) - standing.h)) }
         }
     }
 }
@@ -543,68 +721,20 @@ fun SpineShelf(
 /** The crease where a book touches the one left of it: [height] high from its foot, in the gap between the two. */
 private fun DrawScope.crease(height: Float) {
     if (height <= 0f) return
-    val wide = CREASE_DP.dp.toPx()
+    val wide = ROW_SPACING_DP.dp.toPx()
     val high = height.dp.toPx().coerceAtMost(size.height)
     drawRect(Color.Black.copy(alpha = CREASE_ALPHA), Offset(-wide, size.height - high), Size(wide, high))
 }
 
-/** The pages of a closed book, seen past its cover or from above: cream, a little dimmer on a dark shelf or wall. */
-internal val PagesLight = Color(0xFFEFE6D2)
-internal val PagesDark = Color(0xFFCFC4AC)
-
-/**
- * The top of a book standing on a board below the eye, seen from above, [depth] deep, over its
- * own top edge: the page edges in [pages] between the two boards of its cover in [cover], with
- * fine lines between the leaves, a little darker at the back. It reaches down behind the round
- * corners of a spine, so that no gap shows there.
- */
-private fun DrawScope.bookTop(depth: Float, cover: Color, pages: Color) {
-    if (depth <= 0f) return
-    val w = size.width
-    val board = 1.dp.toPx()
-    val under = 3.dp.toPx()
-    drawRect(cover, Offset(0f, -depth), Size(w, depth + under))
-    drawRect(pages, Offset(board, -depth), Size(w - 2 * board, depth + under))
-    val leaves = if (w >= 40.dp.toPx()) 3 else 2
-    val thin = 0.5.dp.toPx()
-    for (i in 1..leaves) {
-        drawRect(Leaves.copy(alpha = 0.22f), Offset(board + (w - 2 * board) * i / (leaves + 1), -depth), Size(thin, depth + under))
-    }
-    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent), startY = -depth, endY = 0f), Offset(0f, -depth), Size(w, depth))
-}
-
-/**
- * The top edge of a book that shows its cover, seen from above when its board is below the eye:
- * a strip of page cream as wide as the book, as deep as [bookTopDp] says. It needs [LocalTilt].
- */
-@Composable
-internal fun Modifier.topEdge(): Modifier {
-    val tilt = LocalTilt.current
-    val pages = if (LocalWall.current.dark) PagesDark else PagesLight
-    return drawBehind {
-        val depth = bookTopDp(tilt()).dp.toPx()
-        if (depth > 0f) {
-            drawRect(pages, Offset(0f, -depth), Size(size.width, depth + 1.dp.toPx()))
-            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent), startY = -depth, endY = 0f), Offset(0f, -depth), Size(size.width, depth))
-        }
-        shelfShadow(0f, size.width, size.height, tilt())
-    }
-}
-
-/** How much of the pages shows along the right and the bottom of a book face out, in dp. */
-internal const val PAGE_BLOCK_DP = 3f
-
 /**
  * A book that shows its cover between the spines: its picture or the drawn cover, as tall as
- * its spine would be, with the ribbon of its list, and away when it is away. It is a closed
- * book: its pages show along the right and the bottom, and it throws its shadow as the spines
- * do. [press] is how it is taken out and turned; [crease] is how high it touches the book left of it.
+ * its spine would be and as thick as its spine is wide, with the ribbon of its list, and away
+ * when it is away. [press] is how it is taken out and turned; [crease] is how high it touches the
+ * book left of it.
  */
 @Composable
-private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier, crease: Float = 0f) {
-    val pages = if (LocalShelfColors.current.dark) PagesDark else PagesLight
-    val tilt = LocalTilt.current
-    val wallPages = if (LocalWall.current.dark) PagesDark else PagesLight
+private fun FaceOut(item: ShelfItem, standing: Standing, place: Modifier, press: Modifier, crease: Float = 0f) {
+    val room = roomLight()
     val shape = coverShape()
     Box(place.size(faceOutWidth(item.title, item.format).dp, spineHeight(item.title, item.format).dp).testTag("faceOut_${item.key}")) {
         Box(
@@ -612,16 +742,8 @@ private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier, crease: F
                 .fillMaxSize()
                 .then(press)
                 .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
-                .drawBehind {
-                    val seen = tilt()
-                    crease(crease)
-                    castShadow(size.width, size.height, 3.dp.toPx())
-                    shelfShadow(0f, size.width, size.height, seen)
-                    // Its top edge, the pages from above, as wide as the cover and its page block.
-                    val depth = bookTopDp(seen).dp.toPx()
-                    if (depth > 0f) drawRect(wallPages, Offset(0f, -depth), Size(size.width, depth + 1.dp.toPx()))
-                    pageBlock(pages)
-                }
+                .drawBehind { crease(crease) }
+                .block(standing, bookColor(item.title), leaves = true)
                 .drawWithContent {
                     drawContent()
                     coverLight(shape)
@@ -631,131 +753,128 @@ private fun FaceOut(item: ShelfItem, place: Modifier, press: Modifier, crease: F
                     item.away?.let { stateDescription = it }
                 },
         ) {
-            BookCover(
-                title = item.title,
-                authors = item.authors,
-                model = item.cover,
-                modifier = Modifier.padding(end = PAGE_BLOCK_DP.dp, bottom = PAGE_BLOCK_DP.dp).fillMaxSize(),
-                elevation = 0.dp,
-                ratio = null,
-            )
+            BookCover(title = item.title, authors = item.authors, model = item.cover, modifier = Modifier.fillMaxSize(), elevation = 0.dp, ratio = null, room = room)
         }
-        item.ribbon?.let { Ribbon(it, Modifier.align(Alignment.TopEnd).padding(end = (8 + PAGE_BLOCK_DP).dp)) }
+        item.ribbon?.let { Ribbon(it.inRoom(room), Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) }
     }
 }
 
-/** The fine lines between the leaves of a page block: a dark brown, as the edges of paper are. */
-private val Leaves = Color(0xFF463219)
-
-/**
- * The pages of a closed book face out: as large as the book, behind its cover and
- * [PAGE_BLOCK_DP] further right and down, so that they show along the right and at the foot,
- * rounded where the cover is. Two fine lines run along each, between the leaves.
- */
-private fun DrawScope.pageBlock(pages: Color) {
-    val block = PAGE_BLOCK_DP.dp.toPx()
-    val w = size.width
-    val h = size.height
-    val round = CornerRadius(2.dp.toPx())
-    val outline = Path().apply { addRoundRect(RoundRect(block, block, w, h, topRightCornerRadius = round, bottomRightCornerRadius = round)) }
-    drawPath(outline, pages)
-    val thin = 0.5.dp.toPx()
-    clipPath(outline) {
-        // Two and a half and one and a quarter dp in from the edge, the outer one fainter.
-        listOf(2.5f to 0.30f, 1.25f to 0.22f).forEach { (from, alpha) ->
-            val colour = Leaves.copy(alpha = alpha)
-            drawRect(colour, Offset(w - from.dp.toPx(), block), Size(thin, h - block))
-            drawRect(colour, Offset(block, h - from.dp.toPx()), Size(w - block, thin))
-        }
-    }
-}
-
-/**
- * The light on the cover of a book face out, which takes all but the last [PAGE_BLOCK_DP] at
- * the right and the bottom: a faint gloss where the lamp catches its upper left, and the
- * board of the cover a dp thicker at the spine, where it is hinged.
- */
+/** The light on the cover of a book face out: a faint gloss where the room catches its upper left, and the board of the cover a dp thicker at the spine, where it is hinged. */
 private fun DrawScope.coverLight(shape: Shape) {
-    val block = PAGE_BLOCK_DP.dp.toPx()
-    val cover = Size(size.width - block, size.height - block)
-    clipPath(Path().apply { addOutline(shape.createOutline(cover, layoutDirection, this@coverLight)) }) {
+    clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@coverLight)) }) {
         // Across the cover at 45 degrees, from its upper left corner to its lower right one.
-        val half = (cover.width + cover.height) / 4f
-        val centre = Offset(cover.width / 2f, cover.height / 2f)
+        val half = (size.width + size.height) / 4f
         drawRect(
             Brush.linearGradient(
                 0f to Color.White.copy(alpha = 0.06f), 0.3f to Color.White.copy(alpha = 0.06f), 0.5f to Color.Transparent,
-                start = centre - Offset(half, half), end = centre + Offset(half, half),
+                start = center - Offset(half, half), end = center + Offset(half, half),
             ),
-            size = cover,
         )
-        drawRect(Color.Black.copy(alpha = 0.30f), size = Size(1.dp.toPx(), cover.height))
+        drawRect(Color.Black.copy(alpha = 0.30f), size = Size(1.dp.toPx(), size.height))
     }
 }
 
+/** The relief of the materials of a spine, lit from the upper left, to be multiplied with the colour of the book. A jacket is as smooth as paper. */
+@Composable
+private fun rememberSpineReliefs(): Map<SpineStyle, Brush> {
+    val resources = LocalContext.current.resources
+    val density = LocalDensity.current.density
+    return remember(resources, density) {
+        SpineStyle.entries.associateWith { style ->
+            val (picture, wide) = when (style) {
+                SpineStyle.CLOTH -> R.drawable.shelf_spine_cloth to 64f
+                SpineStyle.LEATHER -> R.drawable.shelf_spine_leather to 40f
+                SpineStyle.PAPERBACK, SpineStyle.JACKET -> R.drawable.shelf_spine_paper to 64f
+            }
+            val tile = ImageBitmap.imageResource(resources, picture)
+            val scale = wide * density / tile.width
+            ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(scale, scale) }) })
+        }
+    }
+}
+
+private val SpineShape = RoundedCornerShape(topStart = 2.2.dp, topEnd = 2.2.dp, bottomEnd = 0.8.dp, bottomStart = 0.8.dp)
+
 /**
  * A book standing spine out. Its material follows from its title (see [spineStyleOf]): cloth
- * with a fine weave and bands at head and tail, leather with raised ribs and a stamped gold
- * title, a flat paperback with a glossy strip and a publisher's block, or a glossy jacket with
- * printed bands. Every title stands right on its spine, never on a box of its own, and the
- * author's surname stands at the foot where there is room for it. Every spine is round, has a
- * darker cap at its head (a paperback is flat), is a little faded at the top where the sun
- * reaches it, and throws its shadows. A book that leans by [lean] degrees stands on its corner;
- * [crease] is how high it touches the book left of it.
+ * with its weave and gold rules at head and foot, leather with raised bands and gold lines around
+ * them, a creased paperback, or a glossy jacket with printed bands. The title is pressed into cloth
+ * and leather in gold foil where that can be read, else it is printed in ink; it stands right on the
+ * spine, never on a box of its own, and the author's surname stands at the foot where there is room
+ * for it. Every spine is round, with a cap at its head and shade at its foot, and behind it are the
+ * side and the top of the book, as far as they are seen. [crease] is how high it touches the book left of it.
  */
 @Composable
-private fun Spine(item: ShelfItem, look: BookcaseLook, modifier: Modifier = Modifier, lean: Float = 0f, crease: Float = 0f) {
+private fun Spine(item: ShelfItem, standing: Standing, reliefs: Map<SpineStyle, Brush>, modifier: Modifier = Modifier, crease: Float = 0f) {
+    SideEffect { ShelfStats.composed++ }
     val style = remember(item.title) { spineStyleOf(item.title) }
     val paint = remember(item.title, style) { spineLook(bookColor(item.title), style) }
     val width = spineWidth(item.pageCount)
     val height = spineHeight(item.title, item.format)
-    val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
-    // How its board is seen, asked while drawing: as the shelves scroll only this drawing follows.
-    val tilt = LocalTilt.current
-    val pages = if (LocalWall.current.dark) PagesDark else PagesLight
+    val room = roomLight()
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val words = remember(item.title, item.authors, style, paint, width, height, density) {
+        setWords(measurer, density, SpineFace(item.title, item.authors, style), paint, width, height)
+    }
     Box(
         modifier
-            .awayLook(item.away != null, shape, backing = MaterialTheme.colorScheme.background)
+            .awayLook(item.away != null, SpineShape, backing = MaterialTheme.colorScheme.background)
             .width(width.dp)
             .height(height.dp)
-            .drawBehind {
-                val seen = tilt()
-                crease(crease)
-                castShadow(size.width, size.height, 3.dp.toPx())
-                if (lean == 0f) {
-                    shelfShadow(0f, size.width, size.height, seen)
-                } else {
-                    // Back into the board's own direction: the book leans, the board does not.
-                    rotate(lean, pivot = Offset(0f, size.height)) { footShadow(Offset(0f, size.height), size.width * 0.45f, seen) }
-                }
-                // Below the eye its top shows, leaning with it where it leans.
-                bookTop(bookTopDp(seen).dp.toPx(), paint.colour, pages)
-            }
-            .clip(shape)
-            .background(paint.colour)
-            .drawBehind { spineSurface(style, paint, look.weave) }
+            .drawBehind { crease(crease) }
+            .block(standing, paint.colour)
             .semantics {
                 contentDescription = item.title
                 item.away?.let { stateDescription = it }
             },
     ) {
-        SpineWords(item, style, paint, width, height)
-        item.ribbon?.let {
-            Box(Modifier.align(Alignment.TopCenter).size(width = 8.dp, height = 16.dp).clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)).background(it))
+        // The spine itself never changes, so it is drawn once and kept as a picture: scrolling past
+        // forty books moves forty pictures. One that leans is drawn turned, so that its edges stay smooth.
+        val upright = standing.lean == 0f
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    shape = SpineShape
+                    clip = true
+                    compositingStrategy = if (upright) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }
+                .drawWithContent {
+                    spineSurface(style, paint, reliefs.getValue(style))
+                    drawContent()
+                    // The dark of the room lies over all of it.
+                    if (room < 1f) drawRect(Night.copy(alpha = 1f - room))
+                },
+        ) {
+            SpineText(item, words)
+            item.ribbon?.let {
+                Box(Modifier.align(Alignment.TopCenter).size(width = 8.dp, height = 16.dp).clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)).background(it))
+            }
         }
     }
 }
 
-/** The title of a spine keeps this far from its head and from its foot, and this far from the surname. */
-internal const val TITLE_INSET_DP = 20f
-private const val NAME_GAP_DP = 5f
+// ---- the words of a spine ----
 
-/** The size of a title on a spine, and of the surname: this much of it. */
-private const val TITLE_SP = 11f
-internal const val NAME_SIZE = 0.7f
+/** The largest and the smallest a title gets, in dp, and how much of the width of its spine at the most. */
+internal const val TITLE_MOST_DP = 13.5f
+internal const val TITLE_LEAST_DP = 9f
+private const val TITLE_OF_WIDTH = 0.42f
+private const val TITLE_STEP_DP = 0.5f
 
-/** A spine has to be this wide for the surname at its foot. */
+/** The same for the surname, which ends this far above the foot. A spine has to be this wide for it. */
+private const val NAME_MOST_DP = 8.5f
+private const val NAME_OF_WIDTH = 0.3f
+internal const val NAME_FOOT_DP = 20f
 internal const val NAME_MIN_WIDTH_DP = 18f
+
+/** The title keeps this far from the head, this much room is kept free along a spine, and more beside the surname. */
+private const val TITLE_HEAD_DP = 18f
+private const val FREE_DP = 34f + 20f
+
+/** On a spine this wide a title that is too long for one line gets two. */
+private const val TWO_LINES_DP = 44f
 
 /** The printed bands of a jacket: where each begins and how long it is, in parts of the spine's height. */
 internal const val JACKET_HEAD_FROM = 0.06f
@@ -763,219 +882,159 @@ internal const val JACKET_HEAD = 0.12f
 internal const val JACKET_TAIL_FROM = 0.85f
 internal const val JACKET_TAIL = 0.10f
 
-/** The cap at the head of a spine: this high in its middle, a shallow curve, and this dark. */
-internal const val HEAD_CAP_DP = 4f
-private const val HEAD_CAP_ALPHA = 0.28f
+/** Where the raised bands of a leather spine are, in parts of its height. */
+internal val RaisedBands = floatArrayOf(0.10f, 0.30f, 0.70f, 0.90f)
 
-/**
- * Where the surname ends, along a spine of [style] that is [height] dp tall: just above its
- * tail band, above the lower ribs, above the publisher's block, or above the printed band.
- */
-internal fun surnameFoot(style: SpineStyle, height: Float): Float = when (style) {
-    SpineStyle.CLOTH -> height - 12f - 3f
-    SpineStyle.LEATHER -> height - 14.5f - 3f
-    SpineStyle.PAPERBACK -> height - 17f - 3f
-    SpineStyle.JACKET -> height * JACKET_TAIL_FROM - 3f
+/** Gold foil: light runs over it along the title, darker at its ends and with two bright places. */
+internal val FoilStops = listOf(Color(0xFF8D6428), Color(0xFFF1D28A), Color(0xFFC8963F), Color(0xFFFBE6AB), Color(0xFFA87732))
+
+private object Foil : ShaderBrush() {
+    override fun createShader(size: Size): Shader = LinearGradientShader(from = Offset(0f, size.height * 0.2f), to = Offset(size.width, size.height * 0.8f), colors = FoilStops)
 }
 
 /**
- * Where the words go along a spine, in dp from its head: the title within [titleLength] from
- * [TITLE_INSET_DP], and the surname, [nameLength] long, from [nameAt], or nowhere.
+ * The words of a spine, set: the [title] and the surname, [name], when it has one, and where the
+ * middle of each is along the spine, in dp from its head. [gold]: they are pressed in, in foil.
  */
-internal data class SpineWordsPlace(val titleLength: Float, val nameAt: Float?, val nameLength: Float)
+internal class SpineWords(val title: TextLayoutResult, val titleMiddle: Float, val name: TextLayoutResult?, val nameMiddle: Float, val gold: Boolean)
 
-/** The title and the surname of a spine with ink [ink]: stamped into leather, sitting in everything else. */
-private fun spineTextStyles(ink: Color, style: SpineStyle, density: Density): Pair<TextStyle, TextStyle> {
-    // A shadow below the letters, as the title reads: one dp, dark and sharp on leather, soft elsewhere.
-    val shadow = with(density) {
-        if (style == SpineStyle.LEATHER) Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.dp.toPx()), 0f)
-        else Shadow(Color.Black.copy(alpha = 0.25f), Offset(0f, 1.dp.toPx()), 1.dp.toPx())
+/**
+ * Sets the words of a spine [width] by [height] dp: the title as large as it fits in one line
+ * above the surname. Where it does not fit even small, the surname goes if that is enough; else a
+ * wide spine gives it two lines and a narrow one cuts it short.
+ */
+internal fun setWords(measurer: TextMeasurer, density: Density, face: SpineFace, paint: SpineLook, width: Float, height: Float): SpineWords = with(density) {
+    val gold = paint.ink == LeatherGold
+    // The edge of a letter that is pressed in throws its shadow into it, from above as the title reads.
+    val shadow = if (gold) Shadow(Color.Black.copy(alpha = 0.6f), Offset(0.6.dp.toPx(), -0.8.dp.toPx()), 0f) else null
+    val base = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, shadow = shadow)
+    fun titleOf(size: Float) = base.copy(fontSize = size.dp.toSp(), lineHeight = (size * 1.2f).dp.toSp()).let { if (gold) it.merge(TextStyle(brush = Foil)) else it.copy(color = paint.ink) }
+    fun line(size: Float) = measurer.measure(face.title, titleOf(size), maxLines = 1, softWrap = false)
+
+    val surname = surnameOf(face.authors)?.takeIf { width >= NAME_MIN_WIDTH_DP }
+    val name = surname?.let {
+        val ink = if (gold) Color(226, 186, 110).copy(alpha = 0.92f) else paint.ink.copy(alpha = 0.88f)
+        measurer.measure(it, TextStyle(color = ink, fontFamily = Sans, fontSize = minOf(NAME_MOST_DP, width * NAME_OF_WIDTH).dp.toSp(), letterSpacing = 0.sp), maxLines = 1, softWrap = false)
     }
-    val title = TextStyle(color = ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = TITLE_SP.sp, lineHeight = 13.sp, shadow = shadow)
-    val name = TextStyle(
-        color = ink.copy(alpha = 0.85f), fontFamily = Sans, fontWeight = FontWeight.Bold,
-        fontSize = (TITLE_SP * NAME_SIZE).sp, lineHeight = (13f * NAME_SIZE).sp, letterSpacing = 0.2.sp, shadow = shadow,
+    val most = minOf(TITLE_MOST_DP, width * TITLE_OF_WIDTH)
+    fun roomFor(name: TextLayoutResult?) = height - FREE_DP - (name?.size?.width?.toDp()?.value ?: 0f)
+    fun fitting(room: Float): TextLayoutResult? {
+        var size = most
+        while (true) {
+            val laid = line(size)
+            if (laid.size.width.toDp().value <= room) return laid
+            if (size <= TITLE_LEAST_DP) return null
+            size = maxOf(TITLE_LEAST_DP, size - TITLE_STEP_DP)
+        }
+    }
+    fun put(title: TextLayoutResult, name: TextLayoutResult?) = SpineWords(
+        title, TITLE_HEAD_DP + roomFor(name) / 2f, name, height - NAME_FOOT_DP - (name?.size?.width?.toDp()?.value ?: 0f) / 2f, gold,
     )
-    return title to name
-}
-
-/**
- * Decides where the words of a spine go. The surname stands at the foot only where the spine
- * is wide enough and the title still fits above it in full; otherwise it is left out and the
- * title has the whole spine, as it always had.
- */
-internal fun placeWords(
-    measurer: TextMeasurer, density: Density, title: String, surname: String?, styles: Pair<TextStyle, TextStyle>,
-    lines: Int, style: SpineStyle, width: Float, height: Float,
-): SpineWordsPlace {
-    val plain = SpineWordsPlace(height - 2 * TITLE_INSET_DP, null, 0f)
-    if (surname == null || width < NAME_MIN_WIDTH_DP) return plain
-    with(density) {
-        val name = measurer.measure(surname, styles.second, maxLines = 1, softWrap = false)
-        val nameLength = name.size.width.toDp().value + 1f
-        val nameAt = surnameFoot(style, height) - nameLength
-        val titleLength = nameAt - NAME_GAP_DP - TITLE_INSET_DP
-        if (titleLength <= 0f || name.size.height > width.dp.toPx()) return plain
-        val laid = measurer.measure(
-            title, styles.first, overflow = TextOverflow.Ellipsis, maxLines = lines,
-            constraints = Constraints(maxWidth = titleLength.dp.roundToPx().coerceAtLeast(0), maxHeight = width.dp.roundToPx()),
-        )
-        val cut = laid.hasVisualOverflow || (laid.lineCount > 0 && laid.isLineEllipsized(laid.lineCount - 1))
-        return if (cut) plain else SpineWordsPlace(titleLength, nameAt, nameLength)
-    }
+    name?.let { n -> fitting(roomFor(n))?.let { return put(it, n) } }
+    fitting(roomFor(null))?.let { return put(it, null) }
+    // Too long for one line: with the surname it is as small as it gets anyway.
+    val lines = if (width >= TWO_LINES_DP) 2 else 1
+    fun cut(room: Float) = measurer.measure(
+        face.title, titleOf(TITLE_LEAST_DP), overflow = TextOverflow.Ellipsis, maxLines = lines, softWrap = lines > 1,
+        constraints = Constraints(maxWidth = room.coerceAtLeast(0f).dp.roundToPx(), maxHeight = width.dp.roundToPx()),
+    )
+    val kept = name?.takeIf { roomFor(it) > TITLE_LEAST_DP * 3 }
+    put(cut(roomFor(kept)), kept)
 }
 
 /** The title down the spine, and the surname at its foot where it has room. Only the title is heard: it is the book's name. */
 @Composable
-private fun BoxScope.SpineWords(item: ShelfItem, style: SpineStyle, paint: SpineLook, width: Float, height: Float) {
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer(cacheSize = 2)
-    val styles = remember(paint.ink, style, density) { spineTextStyles(paint.ink, style, density) }
-    val lines = if (width >= 44f) 2 else 1
-    val surname = remember(item.authors) { surnameOf(item.authors) }
-    val place = remember(item.title, surname, styles, lines, width, height, density) {
-        placeWords(measurer, density, item.title, surname, styles, lines, style, width, height)
-    }
-    Box(
-        Modifier.align(Alignment.TopCenter).padding(top = TITLE_INSET_DP.dp).fillMaxWidth().height(place.titleLength.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(item.title, style = styles.first, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.vertical())
-    }
-    if (surname != null && place.nameAt != null) {
-        Box(
-            Modifier.align(Alignment.TopCenter).padding(top = place.nameAt.dp).fillMaxWidth().height(place.nameLength.dp).testTag("surname"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(surname, style = styles.second, maxLines = 1, softWrap = false, modifier = Modifier.vertical().clearAndSetSemantics { })
-        }
-    }
+private fun BoxScope.SpineText(item: ShelfItem, words: SpineWords) {
+    Words(item.title, words.title, words.titleMiddle, Modifier)
+    if (words.name != null) Words(words.name.layoutInput.text.text, words.name, words.nameMiddle, Modifier.testTag("surname").clearAndSetSemantics { })
 }
 
-/** How a spine is round: dark at its left edge, a highlight at 30 % of its width, darker still at its right edge. */
-private val RoundStops = arrayOf(
-    0f to Color.Black.copy(alpha = 0.30f),
-    0.14f to Color.Black.copy(alpha = 0f),
-    0.15f to Color.White.copy(alpha = 0f),
-    0.30f to Color.White.copy(alpha = SPINE_HIGHLIGHT),
-    0.50f to Color.White.copy(alpha = 0f),
-    0.51f to Color.Black.copy(alpha = 0f),
-    1f to Color.Black.copy(alpha = 0.35f),
-)
+/** One line of a spine, or two: [text] as it was [laid], turned to run down the spine, its middle [middle] dp from the head. */
+@Composable
+private fun BoxScope.Words(text: String, laid: TextLayoutResult, middle: Float, modifier: Modifier) {
+    Spacer(
+        modifier
+            .align(Alignment.TopCenter)
+            .layout { measurable, constraints ->
+                val turned = measurable.measure(Constraints.fixed(laid.size.height, laid.size.width))
+                layout(constraints.maxWidth, constraints.maxHeight.takeIf { constraints.hasBoundedHeight } ?: laid.size.width) {
+                    turned.place((constraints.maxWidth - laid.size.height) / 2, (middle.dp.toPx() - laid.size.width / 2f).roundToInt())
+                }
+            }
+            .semantics { this.text = AnnotatedString(text) }
+            .drawBehind {
+                rotate(90f, Offset.Zero) { translate(0f, -size.width) { drawText(laid) } }
+            },
+    )
+}
 
-/** What a spine is made of, drawn over its colour and under its title: its material, its roundness, its gloss and its head. */
-private fun DrawScope.spineSurface(style: SpineStyle, paint: SpineLook, weave: Brush) {
-    val w = size.width
-    val h = size.height
-    fun band(top: Float, height: Float, alpha: Float) = drawRect(paint.ink.copy(alpha = alpha), Offset(0f, top.dp.toPx()), Size(w, height.dp.toPx()))
-    when (style) {
-        SpineStyle.CLOTH -> {
-            drawRect(weave)
-            band(9f, 2f, 0.45f)
-            band(13f, 1f, 0.30f)
-            band(h.toDp().value - 12f, 2f, 0.45f)
-        }
-        SpineStyle.LEATHER -> {
-            // Raised ribs: the light catches their upper side, the lower one is in shade.
-            val one = 1.dp.toPx()
-            listOf(6.5.dp.toPx(), 12.5.dp.toPx(), h - 14.5.dp.toPx(), h - 8.5.dp.toPx()).forEach { y ->
-                drawRect(Color.White.copy(alpha = 0.26f), Offset(0f, y), Size(w, one))
-                drawRect(Color.Black.copy(alpha = 0.32f), Offset(0f, y + one), Size(w, one))
+// ---- what a spine is made of, drawn ----
+
+/** How a spine is round: how bright it is across its width, 1 as its colour is. Light from the upper left, a highlight at 30 %. */
+private val RoundStops = arrayOf(0f to 0.42f, 0.05f to 0.70f, 0.16f to 0.97f, 0.30f to 1.08f, 0.50f to 1.0f, 0.72f to 0.80f, 0.90f to 0.54f, 1f to 0.32f)
+    .map { (at, bright) -> at to if (bright < 1f) Color.Black.copy(alpha = 1f - bright) else Color(255, 248, 235).copy(alpha = (bright - 1f) * 1.2f) }.toTypedArray()
+
+/** How strongly a material shines along its highlight, and how wide that is to either side, in parts of the width of the spine. */
+private fun glossOf(style: SpineStyle): Pair<Float, Float> = when (style) {
+    SpineStyle.CLOTH -> 0.04f to 0.30f
+    SpineStyle.LEATHER -> 0.17f to 0.14f
+    SpineStyle.PAPERBACK -> 0.14f to 0.10f
+    SpineStyle.JACKET -> 0.30f to 0.06f
+}
+
+private val RuleGold = Color(218, 178, 98).copy(alpha = 0.85f)
+private val LineGold = Color(214, 168, 86).copy(alpha = 0.85f)
+
+/** What a spine is made of, drawn once under its title: its material in its colour, what is pressed or printed on it, its roundness, its gloss, its cap and its foot. */
+private fun DrawScope.spineSurface(style: SpineStyle, paint: SpineLook, relief: Brush) {
+    drawRect(relief, colorFilter = ColorFilter.tint(paint.colour, BlendMode.Multiply))
+    val w = size.width / density
+    val h = size.height / density
+    scaledToDp {
+        fun rule(y: Float, high: Float, colour: Color) = drawRect(colour, Offset(0f, y), Size(w, high))
+        when (style) {
+            SpineStyle.CLOTH -> {
+                rule(6f, 1.4f, RuleGold)
+                rule(9f, 0.6f, RuleGold)
+                rule(h - 9f, 1.4f, RuleGold)
+            }
+            SpineStyle.LEATHER -> RaisedBands.forEach { at ->
+                // A band is a small cylinder of its own: lit above, in shade below, a gold line on either side.
+                val y = h * at
+                val bright = Color(255, 235, 205)
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to bright.copy(alpha = 0f), 0.25f to bright.copy(alpha = 0.30f), 0.5f to Color.Black.copy(alpha = 0.05f),
+                        0.75f to Color.Black.copy(alpha = 0.50f), 1f to Color.Black.copy(alpha = 0f), startY = y - 2.8f, endY = y + 4.6f,
+                    ),
+                    Offset(0f, y - 2.8f), Size(w, 7.4f),
+                )
+                rule(y - 4.4f, 0.7f, LineGold)
+                rule(y + 5.2f, 0.7f, LineGold)
+            }
+            // A paperback has two creases down its spine.
+            SpineStyle.PAPERBACK -> for (u in floatArrayOf(0.28f, 0.62f)) drawRect(Color.White.copy(alpha = 0.14f), Offset(w * u, 0f), Size(0.5f, h))
+            SpineStyle.JACKET -> {
+                // The printed bands of the jacket, at its head and its foot.
+                val printed = Color.Black.copy(alpha = JACKET_BAND_DEPTH)
+                drawRect(printed, Offset(0f, h * JACKET_HEAD_FROM), Size(w, h * JACKET_HEAD))
+                drawRect(printed, Offset(0f, h * JACKET_TAIL_FROM), Size(w, h * JACKET_TAIL))
             }
         }
-        SpineStyle.PAPERBACK -> {
-            // Where the publisher's sign would be: a small printed outline below the surname, not a
-            // filled patch, so it never reads as a light box on the spine.
-            val blockWidth = maxOf(w * 0.5f, 10.dp.toPx()).coerceAtMost(w - 6.dp.toPx())
-            val blockHeight = 7.dp.toPx()
-            val stroke = 1.dp.toPx()
-            drawRoundRect(
-                paint.ink.copy(alpha = 0.5f),
-                Offset((w - blockWidth) / 2f + stroke / 2f, h - 8.dp.toPx() - blockHeight + stroke / 2f),
-                Size(blockWidth - stroke, blockHeight - stroke),
-                CornerRadius(2.dp.toPx()),
-                style = Stroke(stroke),
-            )
-        }
-        SpineStyle.JACKET -> {
-            // The printed bands of the jacket, at its head and its foot.
-            val printed = paint.band ?: paint.colour
-            drawRect(printed, Offset(0f, h * JACKET_HEAD_FROM), Size(w, h * JACKET_HEAD))
-            drawRect(printed, Offset(0f, h * JACKET_TAIL_FROM), Size(w, h * JACKET_TAIL))
-        }
-    }
-    // Round: shaded towards both edges, with a fine lighter line at the very left one.
-    drawRect(Brush.horizontalGradient(*RoundStops, startX = 0f, endX = w))
-    drawRect(Color.White.copy(alpha = 0.20f), size = Size(1.dp.toPx(), h))
-    when (style) {
-        SpineStyle.PAPERBACK -> {
-            val left = 2.dp.toPx()
-            val strip = 4.dp.toPx()
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent), startX = left, endX = left + strip),
-                Offset(left, 0f),
-                Size(strip, h),
-            )
-        }
-        SpineStyle.JACKET -> {
-            // A jacket is glossy: a soft strip of light at a quarter of its width.
-            val strip = w * 0.22f
-            val left = w * 0.25f - strip / 2f
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0f)), startX = left, endX = left + strip),
-                Offset(left, 0f),
-                Size(strip, h),
-            )
-        }
-        else -> Unit
-    }
-    // The head, a darker cap with a shallow curve, and on cloth and leather the head band under it. A paperback is flat.
-    if (style != SpineStyle.PAPERBACK) head(band = style == SpineStyle.CLOTH || style == SpineStyle.LEATHER)
-    // The top of a spine fades in the sun: a little lighter over the top part.
-    val faded = h * 0.08f
-    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent), endY = faded), size = Size(w, faded))
-}
-
-/** The cap at the head of a spine, [HEAD_CAP_DP] deep in its middle; with [band], the light line of the head band under it. */
-private fun DrawScope.head(band: Boolean) {
-    val w = size.width
-    val cap = HEAD_CAP_DP.dp.toPx()
-    val edge = cap * 0.55f
-    // A quadratic curve through the middle at its control point's height halfway: there it is [cap] deep.
-    val dip = 2f * cap - edge
-    val outline = Path().apply {
-        moveTo(0f, 0f)
-        lineTo(w, 0f)
-        lineTo(w, edge)
-        quadraticTo(w / 2f, dip, 0f, edge)
-        close()
-    }
-    drawPath(outline, Color.Black.copy(alpha = HEAD_CAP_ALPHA))
-    if (band) {
-        val line = 1.dp.toPx()
-        val under = Path().apply {
-            moveTo(0f, edge + line / 2f)
-            quadraticTo(w / 2f, dip + line / 2f, w, edge + line / 2f)
-        }
-        drawPath(under, Color.White.copy(alpha = 0.22f), style = Stroke(line))
-    }
-}
-
-/** Lays the content out rotated by 90 degrees so text runs down the spine. */
-private fun Modifier.vertical(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        Constraints(
-            minWidth = constraints.minHeight,
-            maxWidth = constraints.maxHeight,
-            minHeight = constraints.minWidth,
-            maxHeight = constraints.maxWidth,
-        ),
-    )
-    layout(placeable.height, placeable.width) {
-        placeable.placeWithLayer(
-            x = -(placeable.width / 2 - placeable.height / 2),
-            y = -(placeable.height / 2 - placeable.width / 2),
-        ) { rotationZ = 90f }
+        // The round back, and the gloss along its highlight.
+        drawRect(Brush.horizontalGradient(*RoundStops, startX = 0f, endX = w), Offset.Zero, Size(w, h))
+        val (shine, wide) = glossOf(style)
+        val from = w * (0.29f - wide)
+        drawRect(
+            Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = shine), Color.White.copy(alpha = 0f)), startX = from, endX = w * (0.29f + wide)),
+            Offset(from, 0f), Size(2 * w * wide, h),
+        )
+        // The cap at its head, turned over, and the shade at its foot.
+        drawRect(
+            Brush.verticalGradient(0f to Color(255, 245, 225).copy(alpha = 0.35f), 0.25f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0f), startY = 0f, endY = 5f),
+            Offset.Zero, Size(w, 5f),
+        )
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.40f)), startY = h - 14f, endY = h), Offset(0f, h - 14f), Size(w, 14f))
     }
 }
 

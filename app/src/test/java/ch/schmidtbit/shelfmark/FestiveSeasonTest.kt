@@ -1,31 +1,25 @@
 package ch.schmidtbit.shelfmark
 
 import androidx.compose.ui.graphics.Color
-import ch.schmidtbit.shelfmark.ui.components.BLOOM_S
-import ch.schmidtbit.shelfmark.ui.components.BOARD_TOP_DP
-import ch.schmidtbit.shelfmark.ui.components.BURST_MARGIN_DP
-import ch.schmidtbit.shelfmark.ui.components.BURST_MAX_DP
-import ch.schmidtbit.shelfmark.ui.components.BURST_MIN_DP
-import ch.schmidtbit.shelfmark.ui.components.BURST_S
-import ch.schmidtbit.shelfmark.ui.components.CONFETTI_OVERHANG_DP
-import ch.schmidtbit.shelfmark.ui.components.FADE_S
-import ch.schmidtbit.shelfmark.ui.components.FireworkTimes
-import ch.schmidtbit.shelfmark.ui.components.HOLD_S
-import ch.schmidtbit.shelfmark.ui.components.MAX_BURSTS
-import ch.schmidtbit.shelfmark.ui.components.RAYS
-import ch.schmidtbit.shelfmark.ui.components.StillBursts
-import ch.schmidtbit.shelfmark.ui.components.WAIT_MAX_S
-import ch.schmidtbit.shelfmark.ui.components.WAIT_MIN_S
-import ch.schmidtbit.shelfmark.ui.components.burstLook
-import ch.schmidtbit.shelfmark.ui.components.burstPeak
-import ch.schmidtbit.shelfmark.ui.components.burstState
-import ch.schmidtbit.shelfmark.ui.components.burstWait
-import ch.schmidtbit.shelfmark.ui.components.burstWithin
+import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.ui.components.ANNOUNCED_S
+import ch.schmidtbit.shelfmark.ui.components.BULB_GROUPS
+import ch.schmidtbit.shelfmark.ui.components.bulbGroup
+import ch.schmidtbit.shelfmark.ui.components.bulbLights
+import ch.schmidtbit.shelfmark.ui.components.CONFETTI_DEEP_DP
 import ch.schmidtbit.shelfmark.ui.components.confettiCount
 import ch.schmidtbit.shelfmark.ui.components.confettiOf
-import ch.schmidtbit.shelfmark.ui.components.fireworkSlots
+import ch.schmidtbit.shelfmark.ui.components.FireworkPlan
+import ch.schmidtbit.shelfmark.ui.components.LitRow
+import ch.schmidtbit.shelfmark.ui.components.MAX_BURSTS
+import ch.schmidtbit.shelfmark.ui.components.MIN_GAP_S
 import ch.schmidtbit.shelfmark.ui.components.newYearColours
-import ch.schmidtbit.shelfmark.ui.components.stillBurstAlpha
+import ch.schmidtbit.shelfmark.ui.components.Shell
+import ch.schmidtbit.shelfmark.ui.components.Standing
+import ch.schmidtbit.shelfmark.ui.components.Stars
+import ch.schmidtbit.shelfmark.ui.components.twinkle
+import ch.schmidtbit.shelfmark.ui.components.TWINKLE_LEAST
+import ch.schmidtbit.shelfmark.ui.components.widestGap
 import ch.schmidtbit.shelfmark.util.FestiveGreeting
 import ch.schmidtbit.shelfmark.util.FestivePhase
 import ch.schmidtbit.shelfmark.util.FestiveSeason
@@ -42,8 +36,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
-import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * The festive season, against the table in supabase/samples/festive-season.json that the
@@ -139,139 +133,119 @@ class FestiveSeasonTest {
     @Test fun theNewYearHasItsColours() {
         assertEquals(listOf(Color(0xFFF2C14E), Color(0xFFF08AA0), Color(0xFF6FD3C8), Color(0xFFE6E8F2)), newYearColours(dark = true))
         assertEquals(listOf(Color(0xFFC9962A), Color(0xFFD0607A), Color(0xFF2F9C93), Color(0xFF7D86A0)), newYearColours(dark = false))
-        assertEquals(0.85f, burstPeak(dark = true))
-        assertEquals(0.75f, burstPeak(dark = false))
     }
 
-    @Test fun aPhoneHasThreeBurstsAtOnceAndAWideScreenFive() {
-        assertEquals(3, fireworkSlots(320f))
-        assertEquals(3, fireworkSlots(412f))
-        assertEquals(3, fireworkSlots(599.5f))
-        assertEquals(5, fireworkSlots(600f))
-        assertEquals(5, fireworkSlots(1280f))
-        assertEquals(5, MAX_BURSTS)
+    @Test fun neverMoreThanThreeBurstsAndNeverTwoStartsWithinASecond() {
+        for (seed in listOf(20818, 20819, 21183, 7)) {
+            val plan = FireworkPlan(seed)
+            val bursts = (0 until 400).map { plan[it] }
+            bursts.zipWithNext().forEach { (a, b) -> assertTrue("$a $b", b.start - a.start >= MIN_GAP_S - 0.001f) }
+            // Fewer than three flashes in any second, whatever comes together.
+            bursts.forEach { a -> assertTrue(bursts.count { it.start >= a.start && it.start < a.start + 1f } < 3) }
+            // A burst is announced before it begins, when the one that had its place before has long gone out.
+            bursts.windowed(MAX_BURSTS + 1).forEach { four -> assertTrue(four.last().start - ANNOUNCED_S >= four.first().start + four.first().shell.burn) }
+            bursts.forEach { a -> assertTrue(bursts.count { it.start <= a.start && a.start < it.start + it.shell.burn } <= MAX_BURSTS) }
+            // All three kinds come, and a willow is never far.
+            assertEquals(Shell.entries.toSet(), bursts.take(12).map { it.shell }.toSet())
+            // The same fireworks whenever they are asked for.
+            assertEquals(bursts, FireworkPlan(seed).let { again -> (0 until 400).map { again[it] } })
+        }
+        assertNotEquals(FireworkPlan(1)[5], FireworkPlan(2)[5])
     }
 
-    @Test fun aBurstBloomsHoldsAndFadesWhileItSinks() {
-        assertEquals(2.9f, BURST_S, 0.0001f)
-        assertNull(burstState(-0.01f))
-        assertNull(burstState(BURST_S))
-        // It begins at a quarter of its size and unseen, and grows as it lights up, easing out.
-        burstState(0f)!!.let {
-            assertEquals(0f, it.alpha, 0.001f)
-            assertEquals(0.25f, it.scale, 0.001f)
+    @Test fun theFireworksTakeFewLineCalls() {
+        // One call for every age of the trails and one for each that glows: whatever burns together, 36 at the most.
+        for (seed in listOf(20818, 20819, 7)) {
+            val plan = FireworkPlan(seed)
+            (0 until 400).windowed(MAX_BURSTS).forEach { three -> assertTrue(three.sumOf { plan[it].shell.calls } <= 36) }
         }
-        burstState(BLOOM_S / 2f)!!.let { assertTrue("$it", it.alpha > 0.5f && it.alpha < 1f && it.scale > 0.6f && it.scale < 1f && it.fall == 0f) }
-        // At its brightest it holds a moment, then fades over 1.6 seconds while it sinks.
-        listOf(BLOOM_S, BLOOM_S + HOLD_S / 2f, BLOOM_S + HOLD_S - 0.001f).forEach { t ->
-            burstState(t)!!.let { assertEquals(1f, it.alpha, 0.001f); assertEquals(1f, it.scale, 0.001f); assertEquals(0f, it.fall, 0.001f) }
-        }
-        burstState(BLOOM_S + HOLD_S + FADE_S / 2f)!!.let {
-            assertEquals(0.5f, it.alpha, 0.001f)
-            assertTrue("$it", it.fall > 0f && it.fall < 0.5f)
-        }
-        burstState(BURST_S - 0.001f)!!.let { assertTrue("$it", it.alpha < 0.01f && it.fall > 0.99f) }
-        // It takes longer than half a second to light up or go out.
-        assertTrue(burstState(0.5f)!!.alpha < 1f)
-        assertTrue(burstState(BLOOM_S + HOLD_S + 0.5f)!!.alpha > 0f)
+        assertEquals(listOf(16, 6, 10), Shell.entries.map { it.calls })
     }
 
-    @Test fun neverMoreThanFiveBurstsAndNothingFlashes() {
-        for (slots in listOf(3, 5)) {
-            val times = FireworkTimes()
-            val before = FloatArray(slots)
-            var most = 0
-            var t = 0f
-            while (t < 600f) {
-                var shown = 0
-                for (slot in 0 until slots) {
-                    val alpha = burstState(times.age(slot, t))?.alpha ?: 0f
-                    if (alpha > 0f) shown++
-                    // No burst changes faster than from dark to its brightest in half a second.
-                    assertTrue("slot $slot at $t", abs(alpha - before[slot]) <= 0.01f / 0.5f + 0.0001f)
-                    before[slot] = alpha
-                }
-                most = maxOf(most, shown)
-                t += 0.01f
+    @Test fun starsLeaveTheMiddleEvenlyAndGutterOut() {
+        Shell.entries.forEach { shell ->
+            val stars = Stars(shell, 5)
+            assertEquals(shell.stars, stars.count)
+            // Evenly to all sides: their mean is near the middle.
+            assertTrue(abs(stars.vx.average()) < shell.speed * 0.05f && abs(stars.vy.average()) < shell.speed * 0.05f)
+            (0 until stars.count).forEach { i ->
+                assertTrue(hypot(stars.vx[i], stars.vy[i]) <= shell.speed * 1.001f)
+                assertTrue(stars.burn[i] in shell.burn * 0.72f..shell.burn)
+                assertTrue(stars.shows(i, 0.1f) && !stars.shows(i, stars.burn[i] + 0.01f))
             }
-            assertTrue(most <= slots && most <= MAX_BURSTS)
-            // At some time all of them show together.
-            assertEquals(slots, most)
+            // Near the end they flicker, not all at once.
+            val late = (0 until stars.count).count { stars.shows(it, shell.burn * 0.6f) }
+            assertTrue("$shell $late", late > stars.count / 3)
         }
     }
 
-    @Test fun everySlotWaitsAWhileBetweenItsBursts() {
-        for (slot in 0 until MAX_BURSTS) {
-            val waits = (0 until 200).map { burstWait(slot, it) }
-            assertTrue(waits.all { it >= WAIT_MIN_S && it <= WAIT_MAX_S })
-            // Different waits, from short to long, and the slots each on their own.
-            assertTrue(waits.max() - waits.min() > 2.5f)
-            if (slot > 0) assertNotEquals(waits, (0 until 200).map { burstWait(0, it) })
-            // The first burst comes after its wait, not at once.
-            val age = FireworkTimes().age(slot, 0f)
-            assertTrue("$age", age <= -WAIT_MIN_S && age >= -WAIT_MAX_S)
+    @Test fun aBurstIsSeenWhereNothingStands() {
+        val width = 411f
+        val row = LitRow(listOf(Standing(32f, 34f, 150f), Standing(68f, 30f, 160f), Standing(240f, 40f, 150f), Standing(282f, 74f, 40f, kind = OrnamentKind.CAT)), width)
+        val gap = widestGap(row, width)
+        assertEquals(98f, gap.start, 0.01f)
+        assertEquals(240f, gap.endInclusive, 0.01f)
+        // Nothing but books: over the middle of them. Nothing at all: anywhere.
+        assertEquals(width * 0.25f, widestGap(LitRow(List(10) { Standing(30f + it * 35.2f, 35f, 150f) }, width), width).start, 0.01f)
+        assertEquals(28f, widestGap(null, width).start, 0.01f)
+    }
+
+    // ---- the fairy lights ----
+
+    @Test fun theBulbsTwinkleSlowlyInTwoGroups() {
+        for (group in 0 until BULB_GROUPS) {
+            var before = twinkle(group, 0f)
+            var least = 1f
+            var most = 0f
+            for (i in 1..6000) {
+                val now = twinkle(group, i / 100f)
+                // From dim to bright takes more than a second: nothing changes more than twice in one.
+                assertTrue(abs(now - before) < 0.01f)
+                least = minOf(least, now)
+                most = maxOf(most, now)
+                before = now
+            }
+            assertTrue(least >= TWINKLE_LEAST - 0.001f && most <= 1.001f && most - least > 0.5f)
         }
-        // A clock that is asked again for an earlier moment answers as a new one would.
-        val times = FireworkTimes()
-        val late = times.age(1, 100f)
-        assertEquals(FireworkTimes().age(1, 10f), times.age(1, 10f), 0.0001f)
-        assertEquals(late, times.age(1, 100f), 0.0001f)
+        // Never both at their brightest for long, and never both at their dimmest.
+        assertTrue((0..6000).count { twinkle(0, it / 100f) > 0.9f && twinkle(1, it / 100f) > 0.9f } < 1200)
+        // Every board has bulbs of both, mixed, and each board another way.
+        for (number in 0..8) {
+            val groups = (0 until 9).map { bulbGroup(number, it) }
+            assertTrue(groups.count { it == 0 } in 3..6)
+        }
+        assertNotEquals((0 until 9).map { bulbGroup(0, it) }, (0 until 9).map { bulbGroup(1, it) })
+        // Nine bulbs on a phone, 43 apart, and each gives light where it hangs.
+        val lights = (0 until BULB_GROUPS).flatMap { bulbLights(0, it, 411f, 200f) }.sortedBy { it.x }
+        assertEquals((0 until 9).map { 38f + it * 43f }, lights.map { it.x })
+        assertTrue(lights.all { it.y == 211f && it.z == 9f && it.far == 24f && it.k == 1f })
     }
 
-    @Test fun burstsComeInTheirColoursAndSizesAwayFromTheEdges() {
-        val looks = (0 until 5).flatMap { slot -> (0 until 400).map { burstLook(20818, slot, it) } }
-        assertTrue(looks.all { it.radius >= BURST_MIN_DP && it.radius <= BURST_MAX_DP })
-        assertTrue(looks.all { it.x >= 0f && it.x < 1f && it.y >= 0f && it.y < 1f })
-        assertTrue(looks.all { it.turn >= 0f && it.turn < 2f * PI.toFloat() / RAYS })
-        assertEquals(setOf(0, 1, 2, 3), looks.map { it.colour }.toSet())
-        // Somewhere else on the wall every time, and each day its own.
-        assertTrue(looks.map { it.x to it.y }.toSet().size > looks.size * 0.99)
-        assertNotEquals(burstLook(20818, 0, 0), burstLook(20819, 0, 0))
-        assertEquals(burstLook(20818, 2, 7), burstLook(20818, 2, 7))
-        // The middle of a burst keeps 40 dp from the edges of the wall.
-        assertEquals(BURST_MARGIN_DP, burstWithin(0f, 412f, BURST_MARGIN_DP), 0.001f)
-        assertEquals(412f - BURST_MARGIN_DP, burstWithin(1f, 412f, BURST_MARGIN_DP), 0.001f)
-        assertEquals(206f, burstWithin(0.5f, 412f, BURST_MARGIN_DP), 0.001f)
-        // A wall too small for that has it in the middle.
-        assertEquals(30f, burstWithin(0.9f, 60f, BURST_MARGIN_DP), 0.001f)
-    }
-
-    @Test fun withoutMovementFourBurstsStandStill() {
-        assertEquals(listOf(0.18f to 0.12f, 0.72f to 0.22f, 0.42f to 0.55f, 0.86f to 0.70f), StillBursts.map { it.x to it.y })
-        val colours = newYearColours(dark = true)
-        assertEquals(listOf(Color(0xFFF2C14E), Color(0xFF6FD3C8), Color(0xFFF08AA0), Color(0xFFE6E8F2)), StillBursts.map { colours[it.colour] })
-        assertTrue(StillBursts.all { it.radius == 36f && it.turn == 0f })
-        assertEquals(0.55f, stillBurstAlpha(dark = true))
-        assertEquals(0.45f, stillBurstAlpha(dark = false))
-    }
-
-    @Test fun confettiLiesOnTheTopOfEveryBoard() {
-        // About fourteen pieces for every 360 dp of board, never fewer than six.
-        assertEquals(14, confettiCount(360f))
-        assertEquals(15, confettiCount(380f))
-        assertEquals(28, confettiCount(720f))
+    @Test fun confettiLiesOnEveryBoard() {
+        // About twenty pieces for every 360 dp of board, never fewer than six.
+        assertEquals(20, confettiCount(360f))
+        assertEquals(40, confettiCount(720f))
         assertEquals(6, confettiCount(100f))
         assertEquals(6, confettiCount(0f))
-        val boards = (0 until 60).map { row -> confettiOf("Am Lesen".hashCode() * 31 + row, 412f) }
+        val boards = (0 until 60).map { number -> confettiOf(number, 371f) }
         boards.forEach { pieces ->
-            assertEquals(16, pieces.size)
+            assertEquals(21, pieces.size)
             // Six in ten are strips of paper, the others dots.
-            assertEquals(10, pieces.count { it.strip })
+            assertEquals(13, pieces.count { it.strip })
             pieces.forEach { piece ->
-                assertTrue("$piece", piece.along >= 0f && piece.along <= 412f)
-                // On the top face of the board, from just behind its back edge to at most 2 dp over its front edge.
-                assertTrue("$piece", piece.down - piece.reach >= -0.3f - 0.0001f)
-                assertTrue("$piece", piece.down + piece.reach <= BOARD_TOP_DP + CONFETTI_OVERHANG_DP + 0.0001f)
+                assertTrue("$piece", piece.along >= 0f && piece.along <= 371f)
+                // On the board, behind its front edge and never at its very back.
+                assertTrue("$piece", piece.deep >= 3f && piece.deep <= CONFETTI_DEEP_DP)
                 assertTrue("$piece", if (piece.strip) piece.angle >= -40f && piece.angle <= 40f else piece.angle == 0f)
                 assertTrue("$piece", piece.colour in 0..4)
             }
         }
         val all = boards.flatten()
-        // Some of it reaches over the front edge, and every colour and white is there.
-        assertTrue(all.any { it.down + it.reach > BOARD_TOP_DP + 1f })
+        // Most of it lies in front, where it is seen, and every colour and white is there.
+        assertTrue(all.count { it.deep < 30f } > all.size / 2)
         assertEquals((0..4).toSet(), all.map { it.colour }.toSet())
         // The same on every frame and every visit, and every board has its own.
-        assertEquals(confettiOf(12345, 412f), confettiOf(12345, 412f))
-        assertNotEquals(confettiOf(12345, 412f), confettiOf(12346, 412f))
+        assertEquals(confettiOf(12345, 371f), confettiOf(12345, 371f))
+        assertNotEquals(confettiOf(12345, 371f), confettiOf(12346, 371f))
     }
 }

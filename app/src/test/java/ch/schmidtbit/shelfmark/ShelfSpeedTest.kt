@@ -1,0 +1,251 @@
+package ch.schmidtbit.shelfmark
+
+import android.graphics.RenderNode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import ch.schmidtbit.shelfmark.data.db.AppDatabase
+import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.data.remote.BookLookup
+import ch.schmidtbit.shelfmark.data.remote.ImageProbe
+import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.ui.components.LightCabinet
+import ch.schmidtbit.shelfmark.ui.components.LightOrder
+import ch.schmidtbit.shelfmark.ui.components.LightRoom
+import ch.schmidtbit.shelfmark.ui.components.LightWorkshop
+import ch.schmidtbit.shelfmark.ui.components.Burst
+import ch.schmidtbit.shelfmark.ui.components.OrnamentPictures
+import ch.schmidtbit.shelfmark.ui.components.ShelfItem
+import ch.schmidtbit.shelfmark.ui.components.ShelfStats
+import ch.schmidtbit.shelfmark.ui.components.ShelfThing
+import ch.schmidtbit.shelfmark.ui.components.Shell
+import ch.schmidtbit.shelfmark.ui.components.litRow
+import ch.schmidtbit.shelfmark.ui.theme.Wall
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+/**
+ * The shelf may look like a photograph, but it must cost next to nothing: light is worked out once
+ * for a shelf and its lights, and a frame only puts finished pictures together. These tests count what
+ * is done again while a candle burns, while the shelves scroll and while fireworks burst.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "de-w411dp-h914dp-420dpi")
+class ShelfSpeedTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var app: ShelfmarkApp
+    private lateinit var container: AppContainer
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private var day = LocalDate.of(2026, 7, 1)
+
+    @Before fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        container = AppContainer(
+            context = app,
+            database = AppDatabase.inMemory(app),
+            lookupOverride = BookLookup(emptyList()),
+            settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "speed.preferences_pb") },
+            coverProbeOverride = ImageProbe { false },
+            serverConfig = null,
+            calendar = { day },
+        )
+        app.container = container
+        compose.mainClock.autoAdvance = false
+        LightCabinet.clear()
+        OrnamentPictures.forget()
+    }
+
+    @After fun tearDown() {
+        scenario?.close()
+        container.scope.cancel()
+        container.database.close()
+        scope.cancel()
+    }
+
+    private fun <T> appDoes(block: suspend () -> T): T {
+        val work = scope.async { block() }
+        while (!work.isCompleted) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(1)
+        }
+        return runBlocking { work.await() }
+    }
+
+    private val screen = RenderNode("screen")
+
+    /**
+     * Frames of sixteen milliseconds, for so many of them, each of them drawn the way a phone draws it:
+     * into the display lists of its layers, where only what has changed is drawn again.
+     */
+    private fun play(ms: Long) = repeat((ms / 16).toInt()) {
+        ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+        compose.mainClock.advanceTimeBy(16)
+        scenario?.onActivity { activity ->
+            val view = activity.window.decorView
+            if (view.width == 0) return@onActivity
+            screen.setPosition(0, 0, view.width, view.height)
+            val canvas = screen.beginRecording(view.width, view.height)
+            assertTrue(canvas.isHardwareAccelerated)
+            view.draw(canvas)
+            screen.endRecording()
+        }
+    }
+
+    private fun waitFor(condition: () -> Boolean) = compose.waitUntil(60_000) {
+        play(48)
+        condition()
+    }
+
+    private fun open(festive: Boolean = false) {
+        val vault = ShareCodec.decodeVault(Json.parseToJsonElement(File("../tools/render/reference/showcase-vault.json").readText()))!!
+        appDoes {
+            container.backup.restore(vault)
+            container.settings.applyPrefs(vault.prefs!!.copy(festive = festive))
+            container.settings.setOnboarded()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor { compose.onAllNodesWithTag("spineShelf").fetchSemanticsNodes().isNotEmpty() }
+        // Until the books stand, the lights are worked out and have come up.
+        play(2000)
+        waitFor { ShelfStats.working.get() == 0 }
+        play(800)
+        waitFor { ShelfStats.working.get() == 0 }
+    }
+
+    private class Counts {
+        private val composed = ShelfStats.composed
+        private val worked = ShelfStats.worked.get()
+        private val drawn = ShelfStats.lightsDrawn
+        private val set = ShelfStats.strengthsSet
+
+        val composedSince: Int get() = ShelfStats.composed - composed
+        val workedSince: Int get() = ShelfStats.worked.get() - worked
+        val drawnSince: Int get() = ShelfStats.lightsDrawn - drawn
+        val setSince: Int get() = ShelfStats.strengthsSet - set
+    }
+
+    @Test fun whileACandleBurnsNothingIsComposedWorkedOutOrDrawnAgain() {
+        open()
+        val before = Counts()
+        play(5000)
+        println("SPEED candle, 5 s: composed ${before.composedSince}, worked out ${before.workedSince}, light drawn ${before.drawnSince}, strength set ${before.setSince}")
+        assertEquals("composed", 0, before.composedSince)
+        assertEquals("worked out", 0, before.workedSince)
+        assertEquals("light drawn", 0, before.drawnSince)
+        // It does flicker: the strength of its light, and of what it does to the ornaments beside it, follows the flame.
+        assertTrue("${before.setSince}", before.setSince > 300)
+    }
+
+    @Test fun whileTheShelvesScrollNothingIsComposedOrWorkedOutAgain() {
+        open()
+        fun scroll(px: Float) {
+            compose.onNodeWithTag("spineShelf").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, px) }
+            play(640)
+        }
+        // The compartments that come in with it are composed and lit once.
+        scroll(400f)
+        scroll(60f)
+        waitFor { ShelfStats.working.get() == 0 }
+        play(400)
+        val before = Counts()
+        repeat(4) {
+            scroll(-60f)
+            scroll(60f)
+        }
+        println("SPEED scrolling, ${4 * 2 * 60} px: composed ${before.composedSince}, worked out ${before.workedSince}, light drawn ${before.drawnSince}, strength set ${before.setSince}")
+        assertEquals("worked out", 0, before.workedSince)
+        assertEquals("composed", 0, before.composedSince)
+        // It is seen from another place, so its pictures are put in perspective again.
+        assertTrue("light drawn ${before.drawnSince}", before.drawnSince > 10)
+        // What it takes to scroll back is still there, and there is never more of it than it may be.
+        assertTrue("${LightCabinet.bytes}", LightCabinet.bytes in 1..LightCabinet.KEEP_BYTES)
+    }
+
+    @Test fun aBurstIsWorkedOutOnceBeforeItBegins() {
+        day = LocalDate.of(2026, 12, 31)
+        ShelfStats.lineCalls = 0
+        val shelves = Counts()
+        open(festive = true)
+        val rooms = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().size
+        // The first burst has been announced by now, and its light is there before it is.
+        assertTrue(shelves.workedSince > 0)
+        val before = Counts()
+        play(9000)
+        waitFor { ShelfStats.working.get() == 0 }
+        println("SPEED fireworks, 9 s, $rooms compartments: composed ${before.composedSince}, worked out ${before.workedSince}, light drawn ${before.drawnSince}, strength set ${before.setSince}, line calls ${ShelfStats.lineCalls}")
+        assertEquals("composed", 0, before.composedSince)
+        // About five bursts, each worked out once for every compartment that is there and near enough, never again while it burns.
+        assertTrue("${before.workedSince}", before.workedSince in 3..(7 * rooms))
+        // Its light is drawn once on the compartment and once on each ornament there, not once a frame: nine seconds are more than five hundred.
+        assertTrue("${before.drawnSince} for ${before.workedSince}", before.drawnSince <= 7 * before.workedSince)
+        assertTrue("${ShelfStats.lineCalls}", ShelfStats.lineCalls in 6..36)
+    }
+
+    @Test fun onlyTheOrnamentsOnTheShelfAreDecoded() {
+        open()
+        val decoded = OrnamentPictures.decoded.map { it.first }.toSet()
+        val there = setOf(OrnamentKind.CANDLE, OrnamentKind.GLOBE, OrnamentKind.LAMP, OrnamentKind.CAT, OrnamentKind.CLOCK, OrnamentKind.COMPUTER, OrnamentKind.VASE, OrnamentKind.HOURGLASS, OrnamentKind.CRYSTAL, OrnamentKind.CRANE)
+        assertTrue("$decoded", there.containsAll(decoded))
+        // The pictures lit from behind are for the New Year.
+        assertTrue(OrnamentPictures.decoded.none { it.second == ch.schmidtbit.shelfmark.ui.components.Pass.BACK })
+    }
+
+    @Test fun theLightOfACompartmentIsWorkedOutQuickly() {
+        val titles = listOf("Middlemarch", "Emma", "Momo", "Babel", "Krabat", "Solaris", "Faust")
+        val things = titles.take(3).map { ShelfThing.Spine(ShelfItem(1, it, "Jane Austen", null, 300)) } +
+            ShelfThing.Deco(OrnamentKind.CANDLE) + titles.drop(3).map { ShelfThing.Spine(ShelfItem(1, it, "Michael Ende", null, 300)) }
+        val row = litRow(things, null, 411f, 2.625f)
+        val workshop = LightWorkshop(app.resources, createFontFamilyResolver(app))
+        fun order(floor: Float, burst: Boolean) = LightOrder(
+            row, 411f, floor, Wall.COCOA.face, 100f, 1,
+            if (burst) Burst(Shell.WILLOW, 300f, 200f, 5, 0f).lights(LightRoom(411f, floor, 100f)) else listOf(row.lamp(3, floor, 1f)), 2.625f,
+        )
+        fun measure(burst: Boolean): Long {
+            // Warm first, then the middle of nine.
+            repeat(4) { runBlocking(Dispatchers.Default) { workshop.make(order(230f, burst)) } }
+            return (0 until 9).map {
+                val start = System.nanoTime()
+                runBlocking(Dispatchers.Default) { workshop.make(order(230f + it * 0.01f, burst)) }
+                System.nanoTime() - start
+            }.sorted()[4] / 1_000_000
+        }
+        val candle = measure(burst = false)
+        val burst = measure(burst = true)
+        val bytes = runBlocking(Dispatchers.Default) { workshop.make(order(230f, false)) }.bytes
+        println("SPEED one compartment with seven books: a candle $candle ms, a burst $burst ms, ${bytes / 1024} kB")
+        // Away from the main thread; on this machine with room to spare, a phone takes a few times as long.
+        assertTrue("$candle ms", candle < 400)
+        assertTrue("$burst ms", burst < 800)
+        assertTrue("$bytes", bytes < 2 * 1024 * 1024)
+    }
+}

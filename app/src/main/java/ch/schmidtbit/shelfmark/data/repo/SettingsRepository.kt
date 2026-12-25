@@ -50,6 +50,8 @@ data class Settings(
      * with. Kept as it came: a key from a newer app is written back unchanged and means "".
      */
     val wallpaper: String = "",
+    /** The kind of wall behind the shelves, or "" for the wallpaper with the willow. */
+    val wall: String = "",
     /** What a friend types in to connect with me. Known once signed in. */
     val friendCode: String = "",
     /** The sign-in: a short-lived token for the server, and the one that gets a new one. Empty when signed out. */
@@ -88,7 +90,7 @@ data class Settings(
 
     /** The settings that belong to the person and travel with the account. */
     fun vaultPrefs(): VaultPrefs =
-        VaultPrefs(profileName, shareStatus, shareRatings, minutesPerPage, theme, customThemes, viewMode.name, sort.name, motion, faceOutReading, festive, wallpaper)
+        VaultPrefs(profileName, shareStatus, shareRatings, minutesPerPage, theme, customThemes, viewMode.name, sort.name, motion, faceOutReading, festive, wallpaper, wall)
 
     companion object {
         const val THEME_SYSTEM = "system"
@@ -161,6 +163,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             faceOutReading = p[FACE_OUT_READING] ?: false,
             festive = p[FESTIVE] ?: true,
             wallpaper = p[WALLPAPER].orEmpty(),
+            wall = p[WALL].orEmpty(),
             friendCode = p[FRIEND_CODE].orEmpty(),
             accessToken = p[ACCESS_TOKEN].orEmpty(),
             refreshToken = p[REFRESH_TOKEN].orEmpty(),
@@ -277,6 +280,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             p[FACE_OUT_READING] = prefs.faceOutReading
             p[FESTIVE] = prefs.festive
             p[WALLPAPER] = prefs.wallpaper
+            p[WALL] = prefs.wall
             applied = read(p).vaultPrefs()
         }
         return applied
@@ -361,6 +365,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val FACE_OUT_READING = booleanPreferencesKey("face_out_reading")
         val FESTIVE = booleanPreferencesKey("festive")
         val WALLPAPER = stringPreferencesKey("wallpaper")
+        val WALL = stringPreferencesKey("wall")
         val FRIEND_CODE = stringPreferencesKey("friend_code")
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")

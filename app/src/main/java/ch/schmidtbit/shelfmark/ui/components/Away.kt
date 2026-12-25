@@ -20,8 +20,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
-import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 
 // How a book looks that is not in the reader's hands: lent to somebody, or given back
 // before it was finished (the rule is Book.away). It is still on the shelf, because the
@@ -99,10 +97,8 @@ private fun Modifier.standsBack(amount: () -> Float): Modifier = graphicsLayer {
 fun Modifier.awayLook(away: Boolean, shape: Shape, backing: Color = Color.Unspecified): Modifier {
     val amount = awayAmount(away)
     val line = awayLine()
-    val wall = LocalWall.current
-    val pageDark = LocalShelfColors.current.dark
     // On every wall at least as much of the page under the dashes as it takes to see them there.
-    val solid = remember(backing, line, wall, pageDark) { if (backing.isSpecified) awayBacking(backing, line, wall, pageDark) else 0f }
+    val solid = remember(backing, line) { if (backing.isSpecified) awayBacking(backing, line) else 0f }
     return this
         .then(if (backing.isSpecified) Modifier.underTheDashes({ amount.value }, shape, backing.copy(alpha = solid)) else Modifier)
         .dashedOutline({ amount.value }, shape, line)

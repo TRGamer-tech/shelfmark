@@ -63,24 +63,44 @@ fun LivelyScope(content: @Composable () -> Unit) {
     val motion = LocalMotion.current
     val seconds = remember { mutableFloatStateOf(0f) }
     val settling = remember { mutableFloatStateOf(if (motion) 1f else 0f) }
+    val pace = remember { Pace() }
+    // The lights come up once the books are in place.
+    val up = remember { Animatable(if (motion) 0f else 1f) }
     if (motion) {
         LaunchedEffect(Unit) {
             val start = withFrameNanos { it }
-            while (true) withFrameNanos { seconds.floatValue = (it - start) / 1_000_000_000f }
+            while (true) withFrameNanos {
+                seconds.floatValue = frozen ?: ((it - start) / 1_000_000_000f)
+                pace.frame(it, seconds.floatValue)
+            }
         }
         LaunchedEffect(Unit) {
             delay(SETTLE_WINDOW_MS)
             settling.floatValue = 0f
         }
+        LaunchedEffect(Unit) { up.animateTo(1f, tween(LIGHT_UP_MS, delayMillis = LIGHT_UP_AFTER_MS, easing = FastOutSlowInEasing)) }
+    } else {
+        // Without movement they are on.
+        LaunchedEffect(Unit) { up.snapTo(1f) }
     }
+    // The same two functions all the time: a new one would compose everything that asks them again.
+    val time = remember { { seconds.floatValue } }
+    val lightUp = remember { { up.value } }
     CompositionLocalProvider(
-        LocalShelfTime provides { seconds.floatValue },
+        LocalShelfTime provides time,
+        LocalLightUp provides lightUp,
+        LocalPace provides pace,
         LocalSettling provides (settling.floatValue > 0f),
         content = content,
     )
 }
 
+/** The clock of the shelf stands at this moment. Only tests set it, for pictures that can be laid over each other. */
+@Volatile internal var frozen: Float? = null
+
 private const val SETTLE_WINDOW_MS = 700L
+private const val LIGHT_UP_AFTER_MS = 250
+private const val LIGHT_UP_MS = 600
 
 /**
  * A book taking its place: it comes down the last bit and fades in, each one a moment after

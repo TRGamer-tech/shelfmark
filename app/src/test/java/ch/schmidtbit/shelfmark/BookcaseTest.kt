@@ -1,76 +1,56 @@
 package ch.schmidtbit.shelfmark
 
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
-import ch.schmidtbit.shelfmark.ui.components.BOARD_DP
 import ch.schmidtbit.shelfmark.ui.components.BOARD_FRONT_DP
-import ch.schmidtbit.shelfmark.ui.components.BOARD_TOP_DP
-import ch.schmidtbit.shelfmark.ui.components.CASE_INSIDE_DP
+import ch.schmidtbit.shelfmark.ui.components.BOARD_INSET_DP
+import ch.schmidtbit.shelfmark.ui.components.bookColor
+import ch.schmidtbit.shelfmark.ui.components.BookColors
 import ch.schmidtbit.shelfmark.ui.components.CASE_MARGIN_DP
-import ch.schmidtbit.shelfmark.ui.components.COMPARTMENT_DARKEST
-import ch.schmidtbit.shelfmark.ui.components.COMPARTMENT_DIM
+import ch.schmidtbit.shelfmark.ui.components.contentColorOn
+import ch.schmidtbit.shelfmark.ui.components.contrast
 import ch.schmidtbit.shelfmark.ui.components.CREASE_ALPHA
-import ch.schmidtbit.shelfmark.ui.components.CREASE_DP
+import ch.schmidtbit.shelfmark.ui.components.creaseBetween
 import ch.schmidtbit.shelfmark.ui.components.CROWN_DP
 import ch.schmidtbit.shelfmark.ui.components.CROWN_OVERHANG_DP
-import ch.schmidtbit.shelfmark.ui.components.INNER_LIT
-import ch.schmidtbit.shelfmark.ui.components.INNER_SHADE
-import ch.schmidtbit.shelfmark.ui.components.INNER_SIDE_DP
-import ch.schmidtbit.shelfmark.ui.components.JACKET_BAND_DEPTH
+import ch.schmidtbit.shelfmark.ui.components.EYE_AT
+import ch.schmidtbit.shelfmark.ui.components.FoilStops
+import ch.schmidtbit.shelfmark.ui.components.GOLD_CONTRAST
+import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
 import ch.schmidtbit.shelfmark.ui.components.JACKET_HEAD
 import ch.schmidtbit.shelfmark.ui.components.JACKET_HEAD_FROM
 import ch.schmidtbit.shelfmark.ui.components.JACKET_TAIL
 import ch.schmidtbit.shelfmark.ui.components.JACKET_TAIL_FROM
+import ch.schmidtbit.shelfmark.ui.components.Lean
+import ch.schmidtbit.shelfmark.ui.components.LeatherGold
+import ch.schmidtbit.shelfmark.ui.components.lerpDark
+import ch.schmidtbit.shelfmark.ui.components.litCovers
+import ch.schmidtbit.shelfmark.ui.components.litRow
+import ch.schmidtbit.shelfmark.ui.components.NAME_FOOT_DP
 import ch.schmidtbit.shelfmark.ui.components.NAME_MIN_WIDTH_DP
-import ch.schmidtbit.shelfmark.ui.components.NAME_SIZE
+import ch.schmidtbit.shelfmark.ui.components.onWall
 import ch.schmidtbit.shelfmark.ui.components.PANEL_DP
 import ch.schmidtbit.shelfmark.ui.components.PLINTH_DARK
 import ch.schmidtbit.shelfmark.ui.components.PLINTH_DP
 import ch.schmidtbit.shelfmark.ui.components.PLINTH_SET_BACK_DP
-import ch.schmidtbit.shelfmark.ui.components.SHADE_BOTTOM
-import ch.schmidtbit.shelfmark.ui.components.SHADE_DP
-import ch.schmidtbit.shelfmark.ui.components.SHADE_SIDE
-import ch.schmidtbit.shelfmark.ui.components.SHADE_TOP
-import ch.schmidtbit.shelfmark.ui.components.STAND_DP
+import ch.schmidtbit.shelfmark.ui.components.RaisedBands
+import ch.schmidtbit.shelfmark.ui.components.ROW_INSET_DP
+import ch.schmidtbit.shelfmark.ui.components.ROW_SPACING_DP
+import ch.schmidtbit.shelfmark.ui.components.rowRoom
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfThing
-import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_DP
-import ch.schmidtbit.shelfmark.ui.components.FACE_NARROW_DP
-import ch.schmidtbit.shelfmark.ui.components.FRONT_LIGHT
-import ch.schmidtbit.shelfmark.ui.components.INNER_SIDE_BACK_DP
-import ch.schmidtbit.shelfmark.ui.components.SHELF_SHADOW_ALPHA
-import ch.schmidtbit.shelfmark.ui.components.SHELF_SHADOW_DP
-import ch.schmidtbit.shelfmark.ui.components.STILL_TILT
-import ch.schmidtbit.shelfmark.ui.components.TOP_FACE_MAX_DP
-import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_SHADE
-import ch.schmidtbit.shelfmark.ui.components.bookTopDp
-import ch.schmidtbit.shelfmark.ui.components.onWall
-import ch.schmidtbit.shelfmark.ui.components.tiltOf
-import ch.schmidtbit.shelfmark.ui.components.topFaceDp
-import ch.schmidtbit.shelfmark.ui.components.undersideDp
-import ch.schmidtbit.shelfmark.ui.components.wallFollow
-import ch.schmidtbit.shelfmark.ui.components.wrap
-import ch.schmidtbit.shelfmark.ui.components.creaseBetween
-import ch.schmidtbit.shelfmark.ui.components.lerpDark
-import ch.schmidtbit.shelfmark.ui.components.lerpLight
-import ch.schmidtbit.shelfmark.ui.components.rowRoom
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
-import ch.schmidtbit.shelfmark.ui.components.surnameFoot
-import ch.schmidtbit.shelfmark.ui.components.surnameOf
-import ch.schmidtbit.shelfmark.ui.components.woodTone
-import ch.schmidtbit.shelfmark.ui.components.BookColors
-import ch.schmidtbit.shelfmark.ui.components.CAST_ALPHA
-import ch.schmidtbit.shelfmark.ui.components.CAST_LAYER_ALPHA
-import ch.schmidtbit.shelfmark.ui.components.GOLD_CONTRAST
-import ch.schmidtbit.shelfmark.ui.components.LeatherGold
-import ch.schmidtbit.shelfmark.ui.components.SpineStyle
-import ch.schmidtbit.shelfmark.ui.components.bookColor
-import ch.schmidtbit.shelfmark.ui.components.contentColorOn
-import ch.schmidtbit.shelfmark.ui.components.contrast
 import ch.schmidtbit.shelfmark.ui.components.spineLook
 import ch.schmidtbit.shelfmark.ui.components.spineMiddle
+import ch.schmidtbit.shelfmark.ui.components.SpineStyle
 import ch.schmidtbit.shelfmark.ui.components.spineStyleOf
+import ch.schmidtbit.shelfmark.ui.components.spineWidth
+import ch.schmidtbit.shelfmark.ui.components.STAND_DP
+import ch.schmidtbit.shelfmark.ui.components.STILL_AT
+import ch.schmidtbit.shelfmark.ui.components.surnameOf
+import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
+import ch.schmidtbit.shelfmark.ui.components.wrap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -80,7 +60,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** The bookcase of the library: what its spines are made of, how readable they are, its measures, its wood and its shadows. */
 class BookcaseTest {
@@ -132,16 +112,19 @@ class BookcaseTest {
         }
     }
 
-    @Test fun leatherHasAGoldTitleWhereGoldIsEasyToRead() {
-        val gold = BookColors.map { spineLook(it, SpineStyle.LEATHER) }.filter { it.ink == LeatherGold }
-        // The darker half of the colours: green, wine, navy, plum, petrol and aubergine.
-        assertEquals(6, gold.size)
-        gold.forEach { assertTrue(contrast(LeatherGold, spineMiddle(it.colour)) >= GOLD_CONTRAST) }
-        // The others keep the light ink, on a darker spine than before, so it reads better than it did.
-        BookColors.map { it to spineLook(it, SpineStyle.LEATHER) }.filter { it.second.ink != LeatherGold }.forEach { (colour, look) ->
-            assertEquals(contentColorOn(colour), look.ink)
-            assertTrue(contrast(look.ink, spineMiddle(look.colour)) > contrast(contentColorOn(colour), spineMiddle(colour)))
+    @Test fun leatherAndClothHaveAGoldTitleWhereGoldIsEasyToRead() {
+        // The darker half of the colours on leather, which is darker anyway; a few less on cloth.
+        listOf(SpineStyle.LEATHER to 6, SpineStyle.CLOTH to BookColors.count { contrast(LeatherGold, spineMiddle(it)) >= GOLD_CONTRAST }).forEach { (style, expected) ->
+            val gold = BookColors.map { spineLook(it, style) }.filter { it.ink == LeatherGold }
+            assertEquals("$style", expected, gold.size)
+            gold.forEach { assertTrue(contrast(LeatherGold, spineMiddle(it.colour)) >= GOLD_CONTRAST) }
+            // The others keep the light ink.
+            BookColors.map { it to spineLook(it, style) }.filter { it.second.ink != LeatherGold }.forEach { (colour, look) -> assertEquals(contentColorOn(colour), look.ink) }
         }
+        // The foil is as light as that gold on average.
+        assertEquals(LeatherGold.luminance(), FoilStops.map { it.luminance() }.average().toFloat(), 0.05f)
+        // A leather spine is darker than before, so light ink reads better on it than it did.
+        BookColors.forEach { colour -> assertTrue(contrast(contentColorOn(colour), spineMiddle(spineLook(colour, SpineStyle.LEATHER).colour)) > contrast(contentColorOn(colour), spineMiddle(colour))) }
     }
 
     @Test fun aJacketHasNoLabelButPrintedBandsInItsOwnColour() {
@@ -150,12 +133,9 @@ class BookcaseTest {
             // The title stands on the spine itself, in the ink any spine of that colour has.
             assertEquals(colour, look.colour)
             assertEquals(contentColorOn(colour), look.ink)
-            // The bands are a deeper or a lighter shade of it, whichever reads better with that ink.
-            val band = look.band!!
-            val deeper = lerpDark(colour, JACKET_BAND_DEPTH)
-            val lighter = lerpLight(colour, JACKET_BAND_DEPTH)
-            assertTrue(band == deeper || band == lighter)
-            assertEquals(maxOf(contrast(look.ink, deeper), contrast(look.ink, lighter)), contrast(look.ink, band))
+            // The bands are a deeper shade of it, so its light ink reads better there than elsewhere.
+            assertEquals(lerpDark(colour, 0.26f), look.band)
+            assertTrue(contrast(look.ink, look.band!!) > contrast(look.ink, colour))
         }
         // No other material has bands of its own.
         BookColors.forEach { colour -> listOf(SpineStyle.CLOTH, SpineStyle.LEATHER, SpineStyle.PAPERBACK).forEach { assertNull(spineLook(colour, it).band) } }
@@ -172,88 +152,61 @@ class BookcaseTest {
         assertEquals("Homer", surnameOf("  Homer "))
         assertNull(surnameOf(""))
         assertNull(surnameOf("  , Neil Gaiman"))
-        // It stands above the tail band of each material, never on it, and 70 % of the title's size.
-        assertEquals(0.7f, NAME_SIZE)
+        // It ends 20 above the foot of a spine that is wide enough for it, clear of its bands.
+        assertEquals(20f, NAME_FOOT_DP)
         assertEquals(18f, NAME_MIN_WIDTH_DP)
-        val height = 160f
-        assertTrue(surnameFoot(SpineStyle.CLOTH, height) < height - 12f)
-        assertTrue(surnameFoot(SpineStyle.LEATHER, height) < height - 14.5f)
-        assertTrue(surnameFoot(SpineStyle.PAPERBACK, height) < height - 17f)
-        assertTrue(surnameFoot(SpineStyle.JACKET, height) < height * JACKET_TAIL_FROM)
     }
 
-    @Test fun theBookcaseHasTheMeasuresOfTheBrief() {
-        // A side panel 14 wide with an inner side of 6, 6 from the edge of the screen.
-        assertEquals(6f, CASE_MARGIN_DP)
-        assertEquals(14f, PANEL_DP)
-        assertEquals(6f, INNER_SIDE_DP)
-        assertEquals(26f, CASE_INSIDE_DP)
-        // A board takes the room of its front, 16; its top face or its underside take theirs from the
-        // compartments, which keep their height: 6 at the top of a compartment for the underside.
-        assertEquals(16f, BOARD_FRONT_DP)
-        assertEquals(16f, BOARD_DP)
-        assertEquals(6f, UNDERSIDE_DP)
-        assertEquals(12f, TOP_FACE_MAX_DP)
-        assertEquals(6f, BOARD_TOP_DP)
-        assertEquals(listOf(6f, 4f), listOf(INNER_SIDE_DP, INNER_SIDE_BACK_DP))
+    @Test fun theBookcaseHasTheMeasuresOfTheReference() {
+        // A side 14 wide, 6 from the edge of the screen; the opening and the boards between the two.
+        assertEquals(listOf(6f, 14f, 20f, 16f), listOf(CASE_MARGIN_DP, PANEL_DP, BOARD_INSET_DP, BOARD_FRONT_DP))
         // The crown 12, reaching 4 beyond the sides; the plinth 22, set back 4 and darker.
-        assertEquals(12f, CROWN_DP)
-        assertEquals(4f, CROWN_OVERHANG_DP)
-        assertEquals(22f, PLINTH_DP)
-        assertEquals(4f, PLINTH_SET_BACK_DP)
-        assertEquals(0.25f, PLINTH_DARK)
-        // Inside a compartment the wall is dimmer and darker towards the edges.
-        assertEquals(0.12f, COMPARTMENT_DIM)
-        assertEquals(24f, SHADE_DP)
-        assertEquals(listOf(0.38f, 0.30f, 0.20f), listOf(SHADE_TOP, SHADE_SIDE, SHADE_BOTTOM))
-        assertEquals(listOf(0.10f, 0.28f), listOf(INNER_LIT, INNER_SHADE))
-        assertEquals(1f - 0.88f * 0.62f * 0.70f, COMPARTMENT_DARKEST, 0.0001f)
-        // A row of books stands on the top line of its board's front and has the room between the panels.
-        assertEquals(16f, STAND_DP)
+        assertEquals(listOf(12f, 4f), listOf(CROWN_DP, CROWN_OVERHANG_DP))
+        assertEquals(listOf(22f, 4f, 0.25f), listOf(PLINTH_DP, PLINTH_SET_BACK_DP, PLINTH_DARK))
+        // A row begins 32 from the edge of the screen, its things 2 apart, 20 free above the tallest under a board.
+        assertEquals(32f, ROW_INSET_DP)
         assertEquals(412f - 64f, rowRoom(412f))
-        assertEquals(2f, CREASE_DP)
-        assertEquals(0.30f, CREASE_ALPHA)
+        assertEquals(20f, HEADROOM_DP + UNDER_BOARD_DP)
+        assertEquals(16f, STAND_DP)
+        assertEquals(2f, ROW_SPACING_DP)
+        assertEquals(0.42f, CREASE_ALPHA)
+        // The eye is 0.30 down the visible height; standing still every board is as if at 0.62 of it.
+        assertEquals(listOf(0.30f, 0.62f), listOf(EYE_AT, STILL_AT))
+        assertEquals(listOf(0.10f, 0.30f, 0.70f, 0.90f), RaisedBands.toList())
     }
 
-    @Test fun aBoardIsSeenAsTheEyeSeesIt() {
-        // d: how far the middle of a board's front is from the eye, in halves of the visible height.
-        val eye = 1200f
-        val half = 950f
-        assertEquals(0f, tiltOf(eye, eye, half))
-        assertEquals(0.5f, tiltOf(eye + half / 2f, eye, half), 0.0001f)
-        assertEquals(-0.25f, tiltOf(eye - half / 4f, eye, half), 0.0001f)
-        // Beyond the edges of what is seen it stays at its most.
-        assertEquals(1f, tiltOf(eye + 3 * half, eye, half))
-        assertEquals(-1f, tiltOf(eye - 3 * half, eye, half))
-        // Below the eye a top face, 2 and up to 12 deep, and no underside.
-        assertEquals(2f, topFaceDp(0f))
-        assertEquals(7f, topFaceDp(0.5f))
-        assertEquals(12f, topFaceDp(1f))
-        assertEquals(0f, undersideDp(0.5f))
-        // Above it an underside, 2 and up to 10 deep, and no top face.
-        assertEquals(0f, topFaceDp(-0.5f))
-        assertEquals(6f, undersideDp(-0.5f))
-        assertEquals(10f, undersideDp(-1f))
-        assertEquals(TOP_FACE_MAX_DP, (0..100).maxOf { topFaceDp(it / 100f) })
-        // The tops of the books below the eye, up to 5; none above it.
-        assertEquals(2.5f, bookTopDp(0.5f))
-        assertEquals(5f, bookTopDp(1f))
-        assertEquals(0f, bookTopDp(0f))
-        assertEquals(0f, bookTopDp(-0.7f))
-        // Without movement every board is seen as from a little above, and books show their tops at 2.5.
-        assertEquals(0.5f, STILL_TILT)
-        assertEquals(2.5f, bookTopDp(STILL_TILT))
-        assertEquals(7f, topFaceDp(STILL_TILT))
-        // The faces narrow by 4 at their back, the underside is in shade, and the light runs along the fronts.
-        assertEquals(4f, FACE_NARROW_DP)
-        assertEquals(0.35f, UNDERSIDE_SHADE)
-        assertEquals(0.10f, FRONT_LIGHT)
-        assertEquals(listOf(0.20f, 3f), listOf(SHELF_SHADOW_ALPHA, SHELF_SHADOW_DP))
+    @Test fun aRowOfThingsStandsWhereLightThinksItDoes() {
+        val books = listOf(
+            ShelfThing.Spine(ShelfItem(1, "Emma", "Jane Austen", null, pageCount = 474)),
+            ShelfThing.Deco(OrnamentKind.CANDLE),
+            ShelfThing.Cover(ShelfItem(2, "Dune", "Frank Herbert", null, pageCount = 688, faceOut = true)),
+            ShelfThing.Spine(ShelfItem(3, "Momo", "Michael Ende", null, away = "Verliehen an Bo")),
+            ShelfThing.Spine(ShelfItem(4, "Faust", "Goethe", null)),
+        )
+        val density = 2.625f
+        val row = litRow(books, Lean(6f, 15f), 411f, density)
+        // From the first at 32 on, each 2 further than the one before it ends, every place a whole pixel.
+        assertEquals(32f, row.items.first().x)
+        row.items.zipWithNext().dropLast(1).forEach { (a, b) -> assertEquals(a.right + 5 / density, b.x, 0.001f) }
+        row.items.forEach { assertEquals(0f, (it.x * density) - (it.x * density).roundToInt(), 0.001f) }
+        // The last leans, and its foot stands out.
+        assertEquals(listOf(0f, 0f, 0f, 0f, 6f), row.items.map { it.lean })
+        assertTrue(row.items[4].x > row.items[3].right + 15f)
+        assertEquals(listOf(1), row.lit)
+        assertTrue(row.flame(1))
+        assertEquals(listOf(false, false, false, true, false), row.items.map { it.away })
+        // A book is 97 deep, one that shows its cover as deep as it is thick.
+        assertEquals(97f, row.items[0].deep)
+        assertEquals(spineWidth(688), row.items[2].deep)
+        // Nothing else but a spine has words for the light to find.
+        assertEquals(listOf(true, false, false, true, true), row.items.map { it.spine != null })
+        // In the covers view they stand in columns 12 apart, 36 from the edge.
+        val covers = litCovers(listOf("Emma", "Heidi").map { ShelfItem(5, it, "", null) }, 3, 411f)
+        assertEquals(listOf(36f, 36f + 105f + 12f), covers.items.map { it.x })
+        assertEquals(157.5f, covers.items[0].h, 0.001f)
     }
 
-    @Test fun theWallFollowsTheShelvesALittleSlower() {
-        assertEquals(0.9f, wallFollow(motion = true))
-        assertEquals(1f, wallFollow(motion = false))
+    @Test fun theWallRepeatsAndSnowGoesRoundWithIt() {
         // The picture repeats, so a move is kept within one tile; something on the wall goes round.
         assertEquals(20f, wrap(-300f, 320f))
         assertEquals(5f, wrap(645f, 320f))
@@ -262,16 +215,6 @@ class BookcaseTest {
         // Past the bottom it goes on out of sight by its reach, then it comes back above the top.
         assertEquals(805f, onWall(795f, 10f, 800f, 10f), 0.001f)
         assertEquals(-5f, onWall(805f, 10f, 800f, 10f), 0.001f)
-    }
-
-    @Test fun theWoodKeepsTheBrightnessOfTheTheme() {
-        // The grain map is about 0.85 light on average, so the colour it is multiplied with is lifted by as much.
-        val wood = Color(0xFFBF9264)
-        val tone = woodTone(wood)
-        assertEquals(wood.red / 0.85f, tone.red, 0.002f)
-        assertEquals(wood.green / 0.85f, tone.green, 0.002f)
-        assertEquals(wood.blue / 0.85f, tone.blue, 0.002f)
-        assertEquals(1f, woodTone(Color(0xFFF8F0E0)).red)
     }
 
     @Test fun twoBooksThatTouchHaveACreaseAsHighAsTheLowerOne() {
@@ -286,9 +229,5 @@ class BookcaseTest {
         assertEquals(0f, creaseBetween(plant, short))
         assertEquals(0f, creaseBetween(short, plant))
         assertEquals(0f, creaseBetween(null, short))
-    }
-
-    @Test fun theLayersOfACastShadowAddUpToItsStrength() {
-        assertEquals(CAST_ALPHA, 1f - (1f - CAST_LAYER_ALPHA).pow(6), 0.0005f)
     }
 }

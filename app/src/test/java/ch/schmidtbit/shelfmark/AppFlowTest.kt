@@ -74,8 +74,6 @@ import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
-import ch.schmidtbit.shelfmark.ui.components.FireworkTimes
-import ch.schmidtbit.shelfmark.ui.components.burstState
 import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.util.Dates
@@ -3238,26 +3236,14 @@ class AppFlowTest {
     /** How many nodes carry [tag]. */
     private fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
-    /**
-     * Shows the spine view again after the list, so that the fireworks begin anew, one frame at a
-     * time to know their first frame. Then it moves the clock by hand to the first moment at which
-     * the times of the bursts say two of them are bright for a while, and takes the picture there,
-     * without settling first: a picture of the moving fireworks at a known moment.
-     */
-    private fun fireworksShot(name: String) {
+    /** Shows the spine view again after the list, so that the fireworks begin anew, and takes a picture of them [seconds] later. */
+    private fun fireworksShot(name: String, seconds: Float) {
         appDoes { container.settings.setViewMode(ViewMode.SPINES) }
-        compose.waitUntil(30_000) {
-            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(16)
-            hasTag("fireworks")
+        waitForTag("fireworks")
+        repeat((seconds * 10).toInt()) {
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            compose.mainClock.advanceTimeBy(100)
         }
-        fun bright(t: Float): Int {
-            val times = FireworkTimes()
-            return (0 until 3).count { slot -> (burstState(times.age(slot, t))?.alpha ?: 0f) > 0.7f }
-        }
-        var moment = 1f
-        while ((0..20).any { bright(moment - 0.1f + it * 0.01f) < 2 }) moment += 0.05f
-        compose.mainClock.advanceTimeBy((moment * 1000).toLong())
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
 
@@ -3310,13 +3296,13 @@ class AppFlowTest {
         waitForTag("bookList")
         waitFor { !hasTag("fireworks") }
         assertTrue(!hasTag("confetti") && !hasTag("wall") && hasTag("snow"))
-        fireworksShot("114_new_year_light")
+        fireworksShot("114_new_year_light", 3.2f)
         appDoes {
             container.settings.setTheme("ember")
             container.settings.setViewMode(ViewMode.LIST)
         }
         waitFor { !hasTag("fireworks") }
-        fireworksShot("115_new_year_dark")
+        fireworksShot("115_new_year_dark", 3.2f)
         // The covers stand on boards with confetti as well.
         appDoes {
             container.settings.setTheme(ch.schmidtbit.shelfmark.data.repo.Settings.THEME_SYSTEM)
@@ -3326,7 +3312,7 @@ class AppFlowTest {
         waitForTag("fireworks")
         assertEquals(count("wallShelf"), count("confetti"))
 
-        // Without movement four bursts stand still and no snow falls; the confetti lies where it lay.
+        // Without movement the bursts stand still and no snow falls; the confetti lies where it lay.
         appDoes {
             container.settings.setViewMode(ViewMode.SPINES)
             container.settings.setMotion(false)
@@ -3400,11 +3386,11 @@ class AppFlowTest {
         // The bookcase begins with its crown, below the greeting.
         assertTrue(boundsOf("bookcaseCrown").top >= boundsOf("greeting").bottom)
         // The words on the wall stand on labels of paper, in the colour of the page: the greeting
-        // 16 dp from the edge, the name of a shelf inside its compartment, 42 dp from the edge
-        // (6 of wall, a side of 14, its inner side of 6, then 6 more), the label reaching 10 dp beyond.
+        // 16 dp from the edge, the name of a shelf inside its compartment, 42 dp from the edge, the
+        // label reaching 10 dp beyond. A little of the wall shows through them, here a leaf.
         val px = 2.625f
         val paper = Color(245, 241, 234)
-        assertTrue(onScreen(11f * px, boundsOf("greeting").center.y).isNear(paper))
+        onScreen(11f * px, boundsOf("greeting").center.y).let { assertTrue("$it", it.isNear(paper, by = 0.1f)) }
         // Inside the compartment the wall is darker, and so a little of it shows through the label.
         assertTrue(onScreen(37f * px, boundsOf("shelf_READING").center.y).isNear(paper, by = 0.1f))
         assertTrue(!onScreen(3f * px, boundsOf("greeting").center.y).isNear(paper, by = 0.01f))
@@ -3421,18 +3407,23 @@ class AppFlowTest {
         waitForTag("faceOut_$dune")
         // The wall is one layer behind the list, whatever the shelves do: only its picture moves.
         assertEquals(wall, boundsOf("wall"))
-        // Each row is a compartment of one bookcase, closed by its board: the compartments touch.
-        // The second row has room for the underside of the board above it (6), 14 dp above its
-        // tallest book, and the front of its board (16), on whose top line the books stand.
+        // Each row is a compartment of one bookcase, closed by its board: the compartments touch. A
+        // heading and the first row under it are one. The second row has 20 dp above its tallest
+        // book, under the board over it, and the front of its board (16), on whose top line the books stand.
         val heading = boundsOf("shelf_NONE")
-        val shelves = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.top >= heading.bottom - 1f }.sortedBy { it.top }
+        val shelves = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.bottom >= heading.bottom }.sortedBy { it.top }
         val (first, second) = shelves
+        assertTrue(first.contains(heading.center))
         assertEquals(first.bottom, second.top, 1f)
         // Dune does not fit on the first row any more, between the sides of the bookcase.
         val tallest = maxOf(spineHeight("Dune", BookFormat.HARDCOVER), listOf("Middlemarch", "Heidi", "Tschick").maxOf { spineHeight(it, BookFormat.UNKNOWN) })
         assertEquals((6f + 14f + tallest + 16f) * px, second.height, 3f)
         assertEquals(wall.width, second.width, 1f)
         assertTrue(boundsOf("faceOut_$dune").top >= second.top)
+        // The label of the heading keeps 34 dp from the tallest book under it.
+        val label = heading.center.y - px + (14f + 4f) * px
+        val under = listOf("The Hobbit", "Babel", "Momo", "Emma").minOf { compose.onAllNodesWithContentDescription(it).onFirst().fetchSemanticsNode().boundsInRoot.top }
+        assertEquals("$under under $label", 34f * px, under - label, 16f * px)
         shot("110_bookcase_light")
 
         // A dark theme has the dark wall.
@@ -3554,7 +3545,8 @@ class AppFlowTest {
         shot("124_theme_editor_wallpaper")
         tap("themeSave")
         waitFor { settingsNow().customThemes.singleOrNull()?.wallpaper == "plum" }
-        assertEquals(settingsNow().customThemes.single().key, settingsNow().theme)
+        // It is chosen in a second step, once it is saved.
+        waitFor { settingsNow().theme == settingsNow().customThemes.single().key }
         assertEquals("", settingsNow().wallpaper)
         back()
         waitForTag("spineShelf")
@@ -3614,59 +3606,63 @@ class AppFlowTest {
     }
 
     /**
-     * The boards of the bookcase on the screen, by the middle of their fronts (16 dp at the bottom
-     * of each piece that carries one), and the eye: the middle of the visible list.
+     * The boards of the bookcase on the screen, by the top lines of their fronts (16 dp at the bottom
+     * of each compartment), and the eye: 0.30 down the visible list.
      */
     private fun boardsAndEye(): Pair<List<Float>, Float> {
         val px = 2.625f
         val list = boundsOf("spineShelf")
-        val boards = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot.bottom - 8f * px }.filter { it > list.top && it < list.bottom }.sorted()
-        return boards to (list.top + list.bottom) / 2f
+        val boards = compose.onAllNodesWithTag("wallShelf").fetchSemanticsNodes().map { it.boundsInRoot.bottom - 16f * px }.filter { it > list.top && it < list.bottom - 20f * px }.sorted()
+        return boards to list.top + (list.bottom - list.top) * 0.30f
     }
 
     /**
-     * Whether the bookcase is wood at [y], just inside its left side, between the side and the
-     * first book: much more red than blue there, on average over a few pixels, unlike the wall.
+     * Whether the bookcase is wood at [y], where the wall is seen when nothing is before it: much
+     * more red than blue there, on average over a few pixels in the free right half, unlike the light wall.
      */
     private fun androidx.compose.ui.graphics.PixelMap.woodAt(y: Float): Boolean {
-        val px = 2.625f
-        val colours = (0..6).map { this[(28f * px + it).toInt(), y.toInt()] }
+        val colours = (0..30).map { this[width * 6 / 10 + it, y.toInt()] }
         return colours.map { it.red - it.blue }.average() > 0.15
     }
 
     @Test fun theBookcaseIsSeenFromWhereTheEyeIs() {
-        fillTheBookcase()
+        // Few books in long rows: the right half of every compartment is free, so its floor and its ceiling show.
+        runBlocking {
+            listOf("Emma" to ReadingStatus.READING, "Momo" to ReadingStatus.NONE, "Heidi" to ReadingStatus.READ, "Krabat" to ReadingStatus.WISHLIST, "Faust" to ReadingStatus.ABANDONED)
+                .forEach { (title, status) -> container.library.addBook(Book(title = title, authors = "Anna Autorin", pageCount = 300, status = status)) }
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setTheme("paper")
+        }
         start()
         waitForTag("spineShelf")
-        // Scrolled by finger, so that the eye, the middle of the list, lies between two boards. The
-        // clock goes on by hand: with the lively shelf the screen is never still.
         val px = 2.625f
+        // Scrolled by finger, so that the eye lies between two boards. The clock goes on by hand: with
+        // the lively shelf the screen is never still.
         compose.onNodeWithTag("spineShelf").performTouchInput { swipe(Offset(centerX, bottom - 200f), Offset(centerX, bottom - 200f - 900f), durationMillis = 1500) }
         settle()
         val (boards, eye) = boardsAndEye()
         val above = boards.last { it < eye }
-        val below = boards.first { it > eye }
+        val below = boards.last { it > eye + 200f * px }
         val pixels = compose.onRoot().captureToImage().toPixelMap()
-        // Below the board above the eye its underside, dark wood; above the board below the eye its
-        // top face, light wood. The top face of the board above the eye does not show: there is the
-        // wall of its compartment.
-        assertTrue("underside", pixels.woodAt(above + 8f * px + 2f * px))
-        assertTrue("top face", pixels.woodAt(below - 8f * px - 1.5f * px))
-        assertTrue("no top face", !pixels.woodAt(above - 8f * px - 6f * px))
+        // Under a board above the eye its underside, over a board well below the eye its top.
+        assertTrue("underside", pixels.woodAt(above + 16f * px + (eye - above) * 0.06f))
+        assertTrue("top", pixels.woodAt(below - (below - eye) * 0.06f))
+        // The top of the board above the eye is not seen: there is the wall behind its compartment.
+        assertTrue("no top", !pixels.woodAt(above - 8f * px))
         shot("130_perspective_light")
         appDoes { container.settings.setTheme("ember") }
         settle()
         shot("131_perspective_dark")
-        // Without movement every board is seen from a little above, wherever it is: no undersides.
+        // Without movement every board is seen from above, wherever it is: no undersides.
         appDoes { container.settings.setMotion(false) }
+        settle()
+        appDoes { container.settings.setTheme("paper") }
         settle()
         val still = compose.onRoot().captureToImage().toPixelMap()
         val (stillBoards, stillEye) = boardsAndEye()
         val stillAbove = stillBoards.last { it < stillEye }
-        assertTrue("no underside", !still.woodAt(stillAbove + 8f * px + 2f * px))
-        assertTrue("a top face", still.woodAt(stillAbove - 8f * px - 1.5f * px))
-        appDoes { container.settings.setTheme("paper") }
-        settle()
+        assertTrue("no underside", !still.woodAt(stillAbove + 16f * px + 6f * px))
+        assertTrue("a top", still.woodAt(stillAbove - 8f * px))
         shot("132_perspective_still")
     }
 
@@ -3703,11 +3699,13 @@ class AppFlowTest {
         val after = compose.onRoot().captureToImage().toPixelMap()
         val list = boundsOf("spineShelf")
         // Where the wall was is looked for below: a shift up of [moved] shows there what was lower down before.
-        val shift = wallShift(before, after, (moved * 1.15f).toInt(), (moved * 0.75f).toInt(), (list.top + 10f).toInt(), (list.bottom + moved * 1.15f - 10f).toInt())
+        val shift = wallShift(before, after, (moved * 1.15f).toInt(), (moved * 0.70f).toInt(), (list.top + 10f).toInt(), (list.bottom + moved * 1.15f - 10f).toInt())
         assertEquals("the wall moved by $shift for $moved", follow * moved, shift.toFloat(), 4f)
     }
 
-    @Test fun theWallMovesWithTheShelvesATouchSlower() = wallMovesBy(0.9f)
+    // Seen from 1192 dp before the front of the bookcase, the wall is 186 behind it and the books,
+    // by which the way is measured, stand 18 back.
+    @Test fun theWallMovesWithTheShelvesATouchSlower() = wallMovesBy((1192f + 18f) / (1192f + 186f))
 
     @Test fun withoutMovementTheWallMovesWithTheShelvesExactly() {
         runBlocking { container.settings.setMotion(false) }

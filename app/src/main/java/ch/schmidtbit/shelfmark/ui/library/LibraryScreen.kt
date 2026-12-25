@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -77,6 +78,10 @@ import ch.schmidtbit.shelfmark.ui.components.Fireworks
 import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
+import ch.schmidtbit.shelfmark.ui.components.litStillLife
+import ch.schmidtbit.shelfmark.ui.components.rememberFireworks
+import ch.schmidtbit.shelfmark.ui.components.LocalFireworks
+import ch.schmidtbit.shelfmark.ui.components.LocalReadingSession
 import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
 import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
@@ -87,7 +92,7 @@ import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
 import ch.schmidtbit.shelfmark.ui.components.Compartment
 import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
 import ch.schmidtbit.shelfmark.ui.components.STAND_DP
-import ch.schmidtbit.shelfmark.ui.components.UNDERSIDE_DP
+import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
 import ch.schmidtbit.shelfmark.ui.components.festivePhase
 import ch.schmidtbit.shelfmark.ui.components.accentInk
 import ch.schmidtbit.shelfmark.ui.components.paperLabel
@@ -202,12 +207,18 @@ fun LibraryScreen(
             val onWall = state.settings.viewMode != ViewMode.LIST
             // The wall moves with the shelves as they scroll, a touch slower.
             val wallScroll = remember { WallScroll() }
-            CompositionLocalProvider(LocalWallScroll provides wallScroll) {
+            // At the New Year there are fireworks in the bookcase, and the room is dark so that their light shows.
+            val fireworks = if (onWall && festivePhase() == FestivePhase.NEW_YEAR) rememberFireworks(LocalFestive.current?.toEpochDay()?.toInt() ?: 0) else null
+            CompositionLocalProvider(
+                LocalWallScroll provides wallScroll,
+                LocalFireworks provides fireworks,
+                LocalReadingSession provides (state.settings.timer?.running == true),
+            ) {
                 Box(Modifier.fillMaxSize().padding(padding).nestedScroll(wallScroll.connection)) {
                     // The wall has a lamp of its own above it; the page has the lamplight it always had.
                     if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
-                    // At the New Year there are fireworks on the wall, behind the shelves, the books and their labels.
-                    if (onWall && festivePhase() == FestivePhase.NEW_YEAR) Fireworks(Modifier.matchParentSize())
+                    // The fireworks burn close to the wall, behind the shelves, the books and their labels.
+                    if (fireworks != null) Fireworks(fireworks, Modifier.matchParentSize())
                     // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
                     if (festive) Snow(Modifier.matchParentSize())
                     CompositionLocalProvider(LocalOnWall provides onWall) {
@@ -555,6 +566,9 @@ private fun ContinueCard(book: Book, cover: Any?, onOpen: () -> Unit) {
     }
 }
 
+/** How far apart the things on the shelf of an empty library stand. */
+private const val STILL_LIFE_SPACING_DP = 10f
+
 @Composable
 private fun EmptyLibrary(onAdd: () -> Unit) {
     val onWall = LocalOnWall.current
@@ -564,21 +578,24 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // A shelf that is ready and waiting: light on, tea poured, the cat already asleep.
+        val waiting = listOf(OrnamentKind.LAMP, OrnamentKind.BOOKSTACK, OrnamentKind.MUG, OrnamentKind.CAT)
         val stillLife: @Composable (Modifier) -> Unit = { modifier ->
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = modifier.testTag("emptyStillLife")) {
-                OrnamentView(OrnamentKind.LAMP)
-                OrnamentView(OrnamentKind.BOOKSTACK)
-                OrnamentView(OrnamentKind.MUG)
-                OrnamentView(OrnamentKind.CAT)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(STILL_LIFE_SPACING_DP.dp), modifier = modifier.testTag("emptyStillLife")) {
+                waiting.forEachIndexed { i, kind -> OrnamentView(kind, index = if (onWall) i else -1) }
             }
         }
         if (onWall) {
             // On the wall it is a small bookcase of one compartment, and the words below are on a label.
             BookcaseCrown()
-            Compartment(seed = 0, top = true, board = true) {
-                stillLife(Modifier.align(Alignment.BottomCenter).padding(top = (UNDERSIDE_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp))
+            BoxWithConstraints {
+                val width = maxWidth.value
+                Compartment(0, row = remember(width) { litStillLife(waiting, STILL_LIFE_SPACING_DP, width) }) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        stillLife(Modifier.padding(top = (UNDER_BOARD_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp))
+                    }
+                }
             }
-            BookcasePlinth()
+            BookcasePlinth(null, 1)
         } else {
             stillLife(Modifier)
             ShelfBoard(Modifier.padding(horizontal = 32.dp))

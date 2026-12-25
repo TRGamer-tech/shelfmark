@@ -53,7 +53,7 @@ Settled between both sides, where the reference leaves room:
    Leather is 25 % darker than the book's colour. No publisher's outline on paperbacks, their two
    creases always (0.28 and 0.62). Jacket bands: black at 26 %.
 8. First thing in a row 32 from the edge of the phone's screen (12 from the inner side), 2 apart, 20
-   free above the tallest, in a compartment with a heading 34 between the label and the front top of
+   free above the tallest, in a compartment with a heading 40 between the label and the front top of
    the tallest book, so that the label never lies on the pages of a book seen from above. See-through books show only their spine: no top, no side, no shadow.
 9. Glints are worked out for a fixed eye per compartment: the middle of the shelf area, 224 above
    the floor, so that light pictures do not depend on scrolling.
@@ -69,7 +69,10 @@ Settled between both sides, where the reference leaves room:
     book; there is none beside an ornament, a leaning or a see-through book.
 14. The stars of a burst are drawn over the light on the wall, not under it, or the dodge
     bleaches them.
-15. Fairy bulbs hang 12 below the top line of their board.
+15. Fairy bulbs hang 12 below the top line of their board; the weakest one in the twinkle still
+    glows at 0.45.
+16. The flower button on a shelf has the same kind of rounded label as the heading beside it, not a
+    circle.
 
 ## 1. Where you stand
 

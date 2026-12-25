@@ -113,6 +113,8 @@ data class VaultPrefs(
     val festive: Boolean = true,
     /** The wall behind the shelves (see "The wall"), or "" for the wall the theme comes with. */
     val wallpaper: String = "",
+    /** The kind of wall it is (see "The wall"), or "" for the wallpaper with the willow. */
+    val wall: String = "",
 )
 
 /**

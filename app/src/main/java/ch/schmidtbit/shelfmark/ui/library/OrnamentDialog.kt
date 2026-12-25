@@ -70,7 +70,7 @@ fun OrnamentDialog(shelfKey: String, shelfName: String, bookCount: Int, onDismis
                                 .testTag("addOrnament_${kind.name}"),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
-                            OrnamentView(kind, scale = 0.6f)
+                            OrnamentView(kind, scale = 0.6f, alive = false)
                         }
                     }
                 }
@@ -84,7 +84,7 @@ fun OrnamentDialog(shelfKey: String, shelfName: String, bookCount: Int, onDismis
                 }
                 mine.forEach { ornament ->
                     Row(Modifier.fillMaxWidth().testTag("ornamentRow"), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { OrnamentView(ornament.kind, scale = 0.45f) }
+                        Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { OrnamentView(ornament.kind, scale = 0.45f, alive = false) }
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(stringResource(ornament.kind.labelRes()), style = MaterialTheme.typography.bodyLarge)
                             Text(

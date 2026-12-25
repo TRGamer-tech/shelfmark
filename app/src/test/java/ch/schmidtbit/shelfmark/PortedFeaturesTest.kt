@@ -404,10 +404,10 @@ class ShelfBitsTest {
     @Test fun everyOrnamentHasASizeAndAName() {
         OrnamentKind.entries.forEach { kind ->
             val (width, height) = ornamentSize(kind)
-            assertTrue("$kind", width in 20f..80f && height in 30f..95f)
+            assertTrue("$kind", width in 20f..80f && height in 20f..95f)
             assertTrue("$kind", kind.labelRes() != 0)
         }
-        assertEquals(14, OrnamentKind.entries.size)
+        assertEquals(20, OrnamentKind.entries.size)
     }
 
     @Test fun coloursAreWrittenAndReadAsHex() {
