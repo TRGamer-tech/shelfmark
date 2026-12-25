@@ -75,21 +75,37 @@ see), `minutesPerPage`, `theme` (a theme key, `system`, or `custom:<id>`), `cust
 `motion` (the lively shelf on or off), `faceOutReading` (books being read stand with their
 cover to the front, see [Face out](#face-out); default `false`), `festive` (the festive
 decoration, see [The festive season](#the-festive-season); default `true`) and `wallpaper`
-(the colour of the wall behind the shelves, see [The wall](#the-wall); default `""`, which
-means the wall the theme comes with). A custom theme in `customThemes` may carry its own
+(the colour of the wallpaper behind the shelves, see [The wall](#the-wall); default `""`, which
+means the colour the theme comes with), `wall` (the kind of wall; default `""`, which means
+the willow wallpaper). A custom theme in `customThemes` may carry its own
 `wallpaper` as well. Ornaments and lists are part of the library itself.
 
 ## The wall
 
-Behind the shelves hangs a painted wallpaper of willow boughs (`tools/wallpaper/make_wall.py`
-paints every colourway from one seed). There are ten colourways, five light and five dark:
+`prefs.wall` says what hangs or stands behind the shelves:
+
+| Key | What it is | Colours |
+|---|---|---|
+| `""` or `willow` | wallpaper with willow boughs | the ten below |
+| `marble` | marbled endpaper | the ten below |
+| `stripes` | satin stripes | the ten below |
+| `forest_floor` | mushrooms, snails, moths | the ten below |
+| `panelling_oak`, `brick_white`, `pages` | oak boards, whitewashed brick, pages of old books | its own, light |
+| `panelling_walnut`, `brick`, `cubes`, `night_sky` | walnut boards, brick, pixel planks, no wall but the sky | its own, dark |
+
+An unknown key (from a newer version) is shown as the willow wallpaper and kept as it is. The
+pictures and their relief are painted by `tools/wallpaper/make_wall.py` and `make_walls.py`;
+`web/public/shelf/walls.json` lists them with their sizes. The night sky takes no light and no
+shadow, everything else does (see [Light on the shelf](#light-on-the-shelf)).
+
+A wallpaper comes in ten colours, five light and five dark:
 
 | Key | Light or dark |
 |---|---|
 | `sage`, `rose`, `sky`, `sand`, `lavender` | light |
 | `forest`, `midnight`, `plum`, `cocoa`, `charcoal` | dark |
 
-Which one hangs, the first that applies:
+Which colour a wallpaper has, the first that applies:
 
 1. `prefs.wallpaper`, when it is one of the keys above.
 2. With a custom theme as `prefs.theme`: that theme's own `wallpaper`, when it is one of the

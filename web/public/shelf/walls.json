@@ -1,0 +1,152 @@
+{
+ "colours": [
+  {
+   "key": "sage",
+   "light": true
+  },
+  {
+   "key": "rose",
+   "light": true
+  },
+  {
+   "key": "sky",
+   "light": true
+  },
+  {
+   "key": "sand",
+   "light": true
+  },
+  {
+   "key": "lavender",
+   "light": true
+  },
+  {
+   "key": "forest",
+   "light": false
+  },
+  {
+   "key": "midnight",
+   "light": false
+  },
+  {
+   "key": "plum",
+   "light": false
+  },
+  {
+   "key": "cocoa",
+   "light": false
+  },
+  {
+   "key": "charcoal",
+   "light": false
+  }
+ ],
+ "walls": [
+  {
+   "key": "willow",
+   "paper": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-{colour}.webp",
+   "normal": "wall-normal.webp",
+   "swatch": "swatch-willow-{colour}.webp"
+  },
+  {
+   "key": "marble",
+   "paper": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-marble-{colour}.webp",
+   "normal": "wall-marble-normal.webp",
+   "swatch": "swatch-marble-{colour}.webp"
+  },
+  {
+   "key": "stripes",
+   "paper": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-stripes-{colour}.webp",
+   "normal": "wall-stripes-normal.webp",
+   "swatch": "swatch-stripes-{colour}.webp"
+  },
+  {
+   "key": "forest_floor",
+   "paper": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-forest_floor-{colour}.webp",
+   "normal": "wall-forest_floor-normal.webp",
+   "swatch": "swatch-forest_floor-{colour}.webp"
+  },
+  {
+   "key": "panelling_oak",
+   "paper": false,
+   "light": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-panelling_oak.webp",
+   "normal": "wall-panelling_oak-normal.webp",
+   "swatch": "swatch-panelling_oak.webp"
+  },
+  {
+   "key": "panelling_walnut",
+   "paper": false,
+   "light": false,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-panelling_walnut.webp",
+   "normal": "wall-panelling_walnut-normal.webp",
+   "swatch": "swatch-panelling_walnut.webp"
+  },
+  {
+   "key": "brick",
+   "paper": false,
+   "light": false,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-brick.webp",
+   "normal": "wall-brick-normal.webp",
+   "swatch": "swatch-brick.webp"
+  },
+  {
+   "key": "brick_white",
+   "paper": false,
+   "light": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-brick_white.webp",
+   "normal": "wall-brick_white-normal.webp",
+   "swatch": "swatch-brick_white.webp"
+  },
+  {
+   "key": "cubes",
+   "paper": false,
+   "light": false,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-cubes.webp",
+   "normal": "wall-cubes-normal.webp",
+   "swatch": "swatch-cubes.webp"
+  },
+  {
+   "key": "pages",
+   "paper": false,
+   "light": true,
+   "tile": 320,
+   "open": false,
+   "picture": "wall-pages.webp",
+   "normal": "wall-pages-normal.webp",
+   "swatch": "swatch-pages.webp"
+  },
+  {
+   "key": "night_sky",
+   "paper": false,
+   "light": false,
+   "tile": 640,
+   "open": true,
+   "picture": "wall-night_sky.webp",
+   "normal": null,
+   "swatch": "swatch-night_sky.webp"
+  }
+ ]
+}
