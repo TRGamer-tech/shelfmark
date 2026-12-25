@@ -82,12 +82,17 @@ html:not([data-visitor="in"]) .splash-home {
   --firework-still: 0.55;
   --confetti-white: rgba(255, 255, 255, 0.9);
   --confetti-edge: transparent;
-  --wall: url("/shelf/wall-dark.webp");
+  --wall: url("/shelf/wall-cocoa.webp");
   --wall-veil: 35%;
   --wall-glow: 0.08;
   --pages: #cfc4ac;
   --plate-muted: #b5a89e;
-  --iron: #4a443e;
+  --book-top: #cfc4ac;
+  --grain-wood: #b57d55;
+  --grain-wood-light: #daa073;
+  --snow-page: 244, 247, 251;
+  --snow-page-alpha: 0.65;
+  --plate-alpha: 88%;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -143,12 +148,17 @@ html:not([data-visitor="in"]) .splash-home {
   --firework-still: 0.45;
   --confetti-white: #ffffff;
   --confetti-edge: #00000022;
-  --wall: url("/shelf/wall-light.webp");
+  --wall: url("/shelf/wall-sage.webp");
   --wall-veil: 45%;
   --wall-glow: 0.1;
   --pages: #efe6d2;
-  --plate-muted: #676563;
-  --iron: #34302c;
+  --plate-muted: #5f5e5c;
+  --book-top: #efe6d2;
+  --grain-wood: #e1ac76;
+  --grain-wood-light: #ffd4a2;
+  --snow-page: 143, 163, 184;
+  --snow-page-alpha: 0.5;
+  --plate-alpha: 88%;
 
   background: var(--bg);
   color: var(--text);
@@ -376,17 +386,17 @@ html:not([data-visitor="in"]) .splash-home {
 .hero-shelf {
   position: relative;
   isolation: isolate;
-  /* Below the board, room for its brackets on the wall. */
+  /* Below the bookcase, room for its shadow on the wall. */
   padding: 0 var(--gutter) calc(12px * var(--shelf-scale));
-  /* Room for one row of books before they are there, so that nothing below jumps. */
-  min-height: calc(220px * var(--shelf-scale));
+  /* Room for a bookcase of one row of books before they are there, so that nothing below jumps. */
+  min-height: calc(276px * var(--shelf-scale));
   --shelf-scale: 1.2;
 }
 
-/* The shelf hangs on the dark wall, which runs off both edges of the window: one picture as
-   wide as the room, behind the page's books (globals.css, "the cozy shelf"). Its tiles start
-   at the left edge of the window and keep their size; the lamp is over the middle and reaches
-   nine tenths of the window's width. Without scripts no shelf is drawn, and no wall either. */
+/* The bookcase stands in front of the dark wall, which runs off both edges of the window: one
+   picture as wide as the room (globals.css, "the wall"). Its tiles start at the left edge of
+   the window and keep their size; the lamp is over the middle and reaches nine tenths of the
+   window's width. Without scripts no bookcase is drawn, and no wall either. */
 .hero-shelf::before {
   --veil: color-mix(in srgb, var(--bg) var(--wall-veil), transparent);
   content: "";
@@ -414,31 +424,8 @@ html:not(.js) .hero-shelf::before {
   transform-origin: 0 0;
 }
 
-/* The board, its top and its shadow run off both edges of the window: the shelf is as wide
-   as the room. The books keep to the page, and so do the brackets. */
-.hero-shelf .shelf-row {
-  margin-inline: -100vw;
-  padding-inline: calc(100vw + 16px);
-}
-
-.hero-shelf .board,
-.hero-shelf .board-shadow {
-  margin-inline: -100vw;
-}
-
-.hero-shelf .board-wall {
-  --bracket-in: calc(100vw + 16px);
-}
-
 .hero-shelf .bookcase {
   font-weight: 700;
-}
-
-/* The confetti of the New Year lies where the books are, not on the parts of the board
-   that run off the edges of the window. */
-.hero-shelf .confetti {
-  left: 100vw;
-  right: 100vw;
 }
 
 /* On New Year's Eve and New Year's Day four bursts stand still on the wall behind the shelf
@@ -494,10 +481,6 @@ html:not(.js) .hero-shelf::before {
   text-align: center;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.spine-marked .spine-title {
-  inset: 20px 0 32px;
 }
 
 .shelf-plain {

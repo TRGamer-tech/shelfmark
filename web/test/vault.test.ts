@@ -88,6 +88,9 @@ test("a vault is read with every default filled in", () => {
   assert.equal(prefs.viewMode, "SPINES");
   assert.equal(prefs.sort, "TITLE");
   assert.equal(prefs.motion, false);
+  // A wallpaper of the reader's own, and one that the theme of their own comes with.
+  assert.equal(prefs.wallpaper, "rose");
+  assert.equal(prefs.customThemes[0].wallpaper, "midnight");
 });
 
 const sampleVault = (): Record<string, unknown> => JSON.parse(sample("vault.json"));
@@ -195,6 +198,25 @@ test("a book turned face out, the books being read face out and the festive seas
   const turned = setFaceOut(1, true, 9)(theirs);
   assert.deepEqual((writeVault(turned).books as unknown[])[0], { id: 1, title: "Momo", rating: 4, faceOut: true, updatedAt: 9 });
   assert.deepEqual(writeVault(setPrefs({ festive: false, faceOutReading: true })(theirs)).prefs, { motion: false, faceOutReading: true, festive: false });
+});
+
+test("the wallpaper travels in the vault, and is left out where it is the one the theme comes with", () => {
+  assert.equal(DEFAULT_PREFS.wallpaper, "");
+  const plain = readVault({ exportedAt: 1, books: [], shelves: [], links: [], quotes: [], prefs: { customThemes: [{ id: "a", name: "A", background: -1, card: -2, accent: -3, text: -4 }] } });
+  assert.equal(prefsOf(plain).wallpaper, "");
+  assert.equal(prefsOf(plain).customThemes[0].wallpaper, "");
+  assert.deepEqual(writeVault(plain).prefs, { customThemes: [{ id: "a", name: "A", background: -1, card: -2, accent: -3, text: -4 }] });
+  // Chosen, it is written and read back as it was, on its own and on a theme of one's own.
+  const chosen = setPrefs({ wallpaper: "plum", customThemes: [{ ...prefsOf(plain).customThemes[0], wallpaper: "sky" }] })(plain);
+  assert.deepEqual(writeVault(chosen).prefs, { customThemes: [{ id: "a", name: "A", background: -1, card: -2, accent: -3, text: -4, wallpaper: "sky" }], wallpaper: "plum" });
+  assert.deepEqual(writeVault(readVault(JSON.parse(JSON.stringify(writeVault(chosen))))), writeVault(chosen));
+  // "Like the theme" again is the default, and left out.
+  assert.equal("wallpaper" in (writeVault(setPrefs({ wallpaper: "" })(chosen)).prefs as Record<string, unknown>), false);
+  // A wall a newer version painted comes back the way it came; a value of another kind is not read as something else.
+  const newer = { exportedAt: 1, books: [], shelves: [], links: [], quotes: [], prefs: { wallpaper: "ocean-spray" } };
+  assert.deepEqual(writeVault(readVault(newer)), newer);
+  assert.equal(inspectVault({ ...newer, prefs: { wallpaper: 3 } }).ok, false);
+  assert.equal(inspectVault({ ...newer, prefs: { customThemes: [{ id: "a", name: "A", background: -1, card: -2, accent: -3, text: -4, wallpaper: false }] } }).ok, false);
 });
 
 test("the settings a shelf is drawn with travel in the vault", () => {

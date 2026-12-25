@@ -597,6 +597,9 @@ export const strings: Record<string, string> = {
   settings_theme: "Design",
   settings_theme_system: "System",
   settings_title: "Einstellungen",
+  settings_wallpaper: "Tapete",
+  settings_wallpaper_hint: "Die Farbe der Wand hinter den Regalen. Ohne eigene Wahl passt sie zum Theme.",
+  settings_wallpaper_theme: "Wie das Theme",
   share_chooser: "Senden mit",
   share_library_file: "Bibliothek %1$s",
   share_library_message: "Hier ist mein Bücherregal. Öffne die angehängte Datei mit Shelfmark, um es anzusehen. (%1$s)",
@@ -671,6 +674,16 @@ export const strings: Record<string, string> = {
   view_covers: "Cover",
   view_list: "Liste",
   view_spines: "Buchrücken",
+  wall_charcoal: "Kohle",
+  wall_cocoa: "Kakao",
+  wall_forest: "Wald",
+  wall_lavender: "Lavendel",
+  wall_midnight: "Mitternacht",
+  wall_plum: "Pflaume",
+  wall_rose: "Rosé",
+  wall_sage: "Salbei",
+  wall_sand: "Sand",
+  wall_sky: "Himmel",
 };
 
 export const plurals: Record<string, { one: string; other: string }> = {

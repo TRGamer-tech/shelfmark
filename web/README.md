@@ -45,7 +45,8 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   loans between friends (`loans.ts`), what is news and how the reader is told (`news.ts`,
   `notices.ts`, `browserNotices.ts`), the earlier versions the server keeps (`history.ts`),
   statistics (`stats.ts`, `insights.ts`), the shelf (`shelf.ts`), which books are away
-  (`away.ts`), the book cart (`cart.ts`), the festive season (`festive.ts`), themes (`theme.ts`),
+  (`away.ts`), the book cart (`cart.ts`), the festive season (`festive.ts`), themes and the
+  wall behind the shelves (`theme.ts`), the bookcase (`wood.ts`),
   the seven book catalogues (`catalogue/`), lists of books from other apps
   (`csvImport.ts`) and the reading timer (`timer.ts`). Most of it is a port of the Kotlin
   code of the app, file by file, and says so at the top.
@@ -154,11 +155,15 @@ damaged), books that stand face out (the rule, their size, that they never lean 
 leans on them), the festive season and its three phases against the table of the
 contract (`test/fixtures/samples/festive-season.json`), with its lights, snow and
 fireworks kept still where no movement is wanted, how many bursts there are and how slowly
-they bloom and fade, and the confetti of a board, the cozy shelf (the material of every spine against
-`test/fixtures/samples/spine-styles.json`, that no title is harder to read than before,
-the grain of the wood, the wall and the light on it, that only the wall of the theme in
-use is loaded, that the words on its labels and the outline of a book that is away can be
-read on every point of it), and the texts. The
+they bloom and fade, and the confetti of a board, the bookcase (the material of every spine against
+`test/fixtures/samples/spine-styles.json`, that no title is harder to read than before and
+none stands on a box, the surname at the foot, the measures of the bookcase and how the
+shelves are shared out between two bookcases, the grain of the wood, the ten walls and the
+wall of every theme against the table of the contract, `test/fixtures/theme-walls.json`,
+which wall hangs, that only that one is loaded, that the words on the labels and the
+outline of a book that is away can be read on every point of every wall in every theme,
+that snow, fireworks and confetti take their colours from the wall, and the depth of a
+board from the eye and the faces it shows), and the texts. The
 importer of lists from other apps is tested with the cases of
 the app's Kotlin test on the same two files (`test/fixtures/goodreads_export.csv` and
 `storygraph_export.csv`, copies of the app's test fixtures that are compared with the
@@ -302,19 +307,47 @@ The website does what the app does, with these exceptions:
   the books have settled: the lights until 26 December, and on 31 December and 1 January
   the four still bursts on the wall of the shelf and of each paper frame, and the confetti
   on the boards. The server draws none of it, the browser adds it on the days of the season.
-- The cozy shelf (`src/lib/shelf.ts`, `src/lib/wood.ts`, "the cozy shelf" in
-  `src/app/globals.css`). In the spine and the cover view the shelf page hangs its shelves on
-  one painted wall behind the whole main area, which stands still while the page scrolls,
-  under a veil of the page's colour and a lamp's warm glow. Every row is a wall shelf, a
-  board with grain on two small iron brackets, and every book and ornament throws a soft
-  shadow onto the wall to its right. Words on the wall (the greeting, the names of the
-  shelves, the count of books) stand on paper labels, so that they can be read over every
-  point of it. Each spine is cloth, leather, a paperback or in a jacket, from its title, the
-  same as in the app (`../supabase/samples/spine-styles.json`). The wall is a picture,
-  `public/shelf/wall-light.webp` and `wall-dark.webp`, painted by
-  `../tools/wallpaper/make_wall.py`, so anyone can paint it again; the browser loads only
-  the one of the theme in use. Nothing of it moves, and the list and the other pages keep
-  their plain look.
+- The bookcase (`src/lib/shelf.ts`, `src/lib/wood.ts`, `src/components/Shelves.tsx`, "the
+  bookcase" in `src/app/globals.css`). Wherever books stand on shelves (the spine and the
+  cover view, a friend's library, the front page and its two frames) they stand in a wooden
+  bookcase: every row of books is a compartment, with its heading on a paper label at the top
+  left and the button to decorate it at the top right, and the compartments of one column
+  touch and make one bookcase, with a crown on top, side panels down to the floor and a
+  plinth at the foot. In a window from 600 pixels on, the shelves of the library stand in
+  two bookcases 24 pixels apart, the shorter filled up with empty compartments so that both
+  end at the same floor; on a phone the bookcase is as wide as the screen but 6 pixels on
+  either side. The back is open: the wall is seen through every compartment, darker inside.
+  The wood is one grey grain picture, `public/shelf/wood-grain.webp`, multiplied with the
+  wood of the theme, its grain cut at a place of its own for every board. Every book and
+  ornament throws a soft shadow to its right, and where two books touch there is a crease.
+  Each spine is cloth, leather, a paperback or in a jacket, from its title, the same as in
+  the app (`../supabase/samples/spine-styles.json`): round, with a darker head (and a head
+  band on cloth and leather), its title printed on the spine and never on a label, and the
+  surname of its author at the foot where the title still fits beside it. A jacket is glossy
+  and has two printed bands, a paperback a faint printed publisher's mark. The bookcase is
+  seen from where the reader stands (`src/components/Depth.tsx`): the eye is at the middle of
+  the visible shelf area, and while the library scrolls every board gets its depth `--d` from
+  it, written once a frame on a lively shelf: boards below the eye show their top face and the
+  books on them their tops, boards above it their underside. Nothing is laid out anew for it,
+  only faces are drawn. With the lively shelf off or less movement asked for, and on the front
+  page, every board is seen a little from above and nothing changes while scrolling. The list
+  and the other pages keep their plain look.
+- The wall (`../supabase/README.md`, "The wall"; `src/lib/theme.ts`). Behind the bookcase of
+  the spine and the cover view, and of a friend's library, hangs a painted wallpaper of willow
+  boughs, one picture behind the whole main area, under a veil of the page's
+  colour and a lamp's warm glow. It comes in ten colourways, `public/shelf/wall-<key>.webp`,
+  painted by `../tools/wallpaper/make_wall.py`, so anyone can paint them again. Every theme
+  comes with one, and "Wallpaper" in the settings, in the card of the theme, chooses one of
+  its own (`prefs.wallpaper`, saved and synced like every other setting); a theme of one's
+  own can have its own in the theme editor. The browser loads only the wall that hangs. On a
+  lively shelf the wall moves with the bookcase at 0.9 of the scroll, as it hangs a little
+  deeper, and its snow and fireworks with it; otherwise it is the background of the page and
+  scrolls with it. The
+  settings show small squares cut from the walls (`public/shelf/swatch-<key>.webp`, cut by
+  `scripts/wall-swatches.py`, run it again when the walls are painted again), not the walls
+  themselves. Words on the wall (the greeting, the names of the shelves, the count of books)
+  stand on paper labels, so that they can be read over every point of every wall. Snow,
+  fireworks and confetti take their light or dark colours from the wall, not from the theme.
 - Lists from other apps are imported in the settings ("Import from other apps"): a
   Goodreads or StoryGraph export, or any CSV with a title column. The file is read in
   the browser. A preview says how many books were found, which are new, which are here

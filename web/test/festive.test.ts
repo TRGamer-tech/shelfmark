@@ -40,7 +40,7 @@ import {
   seeded,
 } from "../src/lib/festive.ts";
 import { STRINGS } from "../src/i18n/index.ts";
-import { THEME_PRESETS, contrast, mix, paletteOf, rgbOfCss } from "../src/lib/theme.ts";
+import { THEME_PRESETS, WALL_EXTREMES, WALL_KEYS, contrast, isDark, isDarkWall, mix, paletteOf, rgbOfCss, wallVeil } from "../src/lib/theme.ts";
 import { grainOffset } from "../src/lib/wood.ts";
 import { sample } from "./helpers.ts";
 
@@ -141,18 +141,37 @@ test("the bulbs of a board hang evenly, never two alike side by side, and twinkl
   }
 });
 
-test("the snow can be seen in every theme, white on a dark wall and a cool grey on a light one, and never as strong as the words", () => {
+test("the snow can be seen on every wall in every theme, white on a dark wall and a cool grey on a light one, and never as strong as the words", () => {
   for (const preset of THEME_PRESETS) {
+    const page = rgbOfCss(paletteOf(preset)["--bg"]);
+    for (const wall of WALL_KEYS) {
+      const palette = paletteOf(preset, wall);
+      // On the wall the wall decides, not the theme ("The wall" in the contract).
+      const onDark = isDarkWall(wall);
+      assert.equal(palette["--snow"], onDark ? "244, 247, 251" : "143, 163, 184", `${preset.key} on ${wall}`);
+      assert.equal(palette["--snow-alpha"], onDark ? "0.65" : "0.5", `${preset.key} on ${wall}`);
+      const snow = palette["--snow"].split(",").map(Number) as [number, number, number];
+      // What a flake looks like where the wall is most like it: a dark wall at its darkest, a light one at its lightest, under the veil.
+      const ground = mix(WALL_EXTREMES[wall][onDark ? 0 : 1], page, wallVeil(isDark(preset), wall));
+      const seen = contrast(mix(ground, snow, Number(palette["--snow-alpha"])), ground);
+      if (onDark) assert.ok(seen >= 3, `${preset.key} on ${wall}: a flake on the wall is ${seen.toFixed(2)}`);
+      // On a light wall white would be lost: a grey that is seen, softly, as the app draws it, also where a dark page veils the wall a little.
+      else assert.ok(seen >= 1.3, `${preset.key} on ${wall}: a flake on the wall is ${seen.toFixed(2)}`);
+      // In the list the snow falls on the page, and the page decides.
+      assert.equal(palette["--snow-page"], isDark(preset) ? "244, 247, 251" : "143, 163, 184", preset.key);
+      assert.equal(palette["--snow-page-alpha"], isDark(preset) ? "0.65" : "0.5", preset.key);
+    }
     const palette = paletteOf(preset);
-    const snow = palette["--snow"].split(",").map(Number) as [number, number, number];
-    const page = rgbOfCss(palette["--bg"]);
-    // What a flake looks like on the wall, see-through as it is drawn.
-    const seen = contrast(mix(page, snow, Number(palette["--snow-alpha"])), page);
-    if (palette["color-scheme"] === "dark") assert.ok(seen >= 3, `${preset.key}: a flake on the wall is ${seen.toFixed(2)}`);
-    // On a light wall white would be lost: a grey that is seen, softly, as the app draws it.
-    else assert.ok(seen >= 1.4 && seen < 3, `${preset.key}: a flake on the wall is ${seen.toFixed(2)}`);
+    const flake = palette["--snow-page"].split(",").map(Number) as [number, number, number];
+    const seen = contrast(mix(page, flake, Number(palette["--snow-page-alpha"])), page);
+    if (isDark(preset)) assert.ok(seen >= 3, `${preset.key}: a flake on the page is ${seen.toFixed(2)}`);
+    else assert.ok(seen >= 1.4 && seen < 3, `${preset.key}: a flake on the page is ${seen.toFixed(2)}`);
     assert.ok(seen < contrast(rgbOfCss(palette["--text"]), page), `${preset.key}: the snow is quieter than the words`);
   }
+  const css = readFileSync(fileURLToPath(new URL("../src/app/globals.css", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.snow \{\s*--flake: var\(--snow-page\);\s*--flake-alpha: var\(--snow-page-alpha\);/);
+  assert.match(css, /\.snow-wall \{\s*--flake: var\(--snow\);\s*--flake-alpha: var\(--snow-alpha\);/);
+  assert.match(css, /\.flake \{[^}]*background: rgba\(var\(--flake\), var\(--flake-alpha\)\);/);
 });
 
 test("the decoration keeps still where no movement is wanted, and stays out of the way", () => {
@@ -277,14 +296,18 @@ test("the still bursts stand where the contract has them, in the colours of the 
   assert.equal(STILL_RADIUS, 36);
   assert.deepEqual(FIREWORK_NAMES, ["gold", "rose", "teal", "silver"]);
   assert.deepEqual(FIREWORK_COLOURS, { dark: ["#F2C14E", "#F08AA0", "#6FD3C8", "#E6E8F2"], light: ["#C9962A", "#D0607A", "#2F9C93", "#7D86A0"] });
+  // The wall decides, not the theme: a light theme on a dark wall has the fireworks of a dark wall.
   for (const preset of THEME_PRESETS) {
-    const palette = paletteOf(preset);
-    const dark = palette["color-scheme"] === "dark";
-    FIREWORK_NAMES.forEach((name, i) => assert.equal(palette[`--firework-${name}`], FIREWORK_COLOURS[dark ? "dark" : "light"][i].toLowerCase(), `${preset.key} ${name}`));
-    assert.equal(palette["--firework-peak"], dark ? "0.85" : "0.75", preset.key);
-    assert.equal(palette["--firework-still"], dark ? "0.55" : "0.45", preset.key);
-    assert.equal(palette["--confetti-white"], dark ? "rgba(255, 255, 255, 0.9)" : "#ffffff", preset.key);
-    assert.equal(palette["--confetti-edge"], dark ? "transparent" : "#00000022", preset.key);
+    for (const wall of WALL_KEYS) {
+      const palette = paletteOf(preset, wall);
+      const dark = isDarkWall(wall);
+      const where = `${preset.key} on ${wall}`;
+      FIREWORK_NAMES.forEach((name, i) => assert.equal(palette[`--firework-${name}`], FIREWORK_COLOURS[dark ? "dark" : "light"][i].toLowerCase(), `${where} ${name}`));
+      assert.equal(palette["--firework-peak"], dark ? "0.85" : "0.75", where);
+      assert.equal(palette["--firework-still"], dark ? "0.55" : "0.45", where);
+      assert.equal(palette["--confetti-white"], dark ? "rgba(255, 255, 255, 0.9)" : "#ffffff", where);
+      assert.equal(palette["--confetti-edge"], dark ? "transparent" : "#00000022", where);
+    }
   }
 });
 

@@ -203,8 +203,8 @@ export const STILL_BURSTS: readonly { x: number; y: number; colour: number }[] =
 /** About so many pieces of confetti lie on every 360 pixels of a board, and never fewer than CONFETTI_LEAST. */
 export const CONFETTI_PER_360 = 14;
 export const CONFETTI_LEAST = 6;
-/** The top face of a board the confetti lies on, and how far a piece may reach over its front edge, in pixels. */
-export const BOARD_TOP = 4;
+/** The top face of a board the confetti lies on (lib/wood.ts, CASE.boardTop), and how far a piece may reach over its front edge, in pixels. */
+export const BOARD_TOP = 6;
 export const CONFETTI_OVERHANG = 2;
 
 /** A piece of confetti: a paper strip of 4 by 2.5 pixels turned by [angle] degrees, or a dot of radius 1.5. */

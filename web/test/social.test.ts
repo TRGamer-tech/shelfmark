@@ -112,12 +112,14 @@ test("changes can be applied again to a fresh document without doing harm", () =
 });
 
 test("themes of one's own are saved, replaced and removed", () => {
-  const moor = { id: "moor", name: "Moor", background: -15723248, card: -14932964, accent: -8665985, text: -1511192 };
+  const moor = { id: "moor", name: "Moor", background: -15723248, card: -14932964, accent: -8665985, text: -1511192, wallpaper: "" };
   let vault = saveCustomTheme(moor)(emptyVault());
   vault = setPrefs({ theme: "custom:moor" })(vault);
-  vault = saveCustomTheme({ ...moor, name: "Moor 2" })(vault);
+  vault = saveCustomTheme({ ...moor, name: "Moor 2", wallpaper: "midnight" })(vault);
   assert.equal(prefsOf(vault).customThemes.length, 1);
   assert.equal(prefsOf(vault).customThemes[0].name, "Moor 2");
+  // Its own wallpaper goes with it.
+  assert.equal(prefsOf(vault).customThemes[0].wallpaper, "midnight");
   vault = deleteCustomTheme("moor")(vault);
   assert.equal(prefsOf(vault).customThemes.length, 0);
   // A theme that is gone cannot stay selected.

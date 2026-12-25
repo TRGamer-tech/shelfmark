@@ -191,6 +191,8 @@ export interface CustomTheme {
   card: number;
   accent: number;
   text: number;
+  /** The wall this theme comes with (lib/theme.ts, WALL_KEYS), or "" for the one its colours call for. */
+  wallpaper: string;
   _extra?: Extra;
 }
 
@@ -210,6 +212,8 @@ export interface VaultPrefs {
   faceOutReading: boolean;
   /** The decoration of the festive season (lib/festive.ts), while it lasts. */
   festive: boolean;
+  /** The wallpaper behind the shelves (lib/theme.ts, WALL_KEYS), or "" for the one the theme comes with. */
+  wallpaper: string;
   _extra?: Extra;
 }
 
@@ -544,6 +548,7 @@ export const customThemeCodec = codec<CustomTheme>([
   req("card", "number"),
   req("accent", "number"),
   req("text", "number"),
+  opt("wallpaper", "string", ""),
 ]);
 
 export const prefsCodec = codec<VaultPrefs>([
@@ -558,6 +563,7 @@ export const prefsCodec = codec<VaultPrefs>([
   opt("motion", "boolean", true),
   opt("faceOutReading", "boolean", false),
   opt("festive", "boolean", true),
+  opt("wallpaper", "string", ""),
 ]);
 
 export const vaultCodec = codec<Vault>(

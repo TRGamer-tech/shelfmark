@@ -11,6 +11,8 @@ import { ImportCard, ImportFlow } from "@/components/ImportCard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { useLibrary } from "@/components/library";
 import { ThemeEditor } from "@/components/ThemeEditor";
+import { useSystemDark } from "@/components/theme";
+import { WallpaperPicker } from "@/components/WallpaperPicker";
 import { Button, Card, Chip, ConfirmDialog, Dialog, IconButton, PageHead, Switch } from "@/components/ui";
 import { LANGS } from "@/i18n/index";
 import type { ImportPlan } from "@/lib/csvImport";
@@ -24,7 +26,7 @@ import { removeAllCovers } from "@/lib/supabase/covers";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
-import { THEME_PRESETS, cssOf, presetOfCustom } from "@/lib/theme";
+import { THEME_PRESETS, cssOf, presetOfCustom, wallFor } from "@/lib/theme";
 
 function Swatch({ preset, selected, onPick, label, testId }: { preset: ThemePreset | null; selected: boolean; onPick: () => void; label: string; testId: string }) {
   return (
@@ -102,6 +104,12 @@ export default function SettingsPage() {
 
   const pickTheme = (key: string) => {
     if (key !== prefs.theme) void mutate(setPrefs({ theme: key }));
+  };
+  // The wall the theme comes with, for "Like the theme" (supabase/README.md, "The wall").
+  const systemDark = useSystemDark();
+  const themeWall = wallFor({ ...prefs, wallpaper: "" }, systemDark);
+  const pickWallpaper = (key: string) => {
+    if (key !== prefs.wallpaper) void mutate(setPrefs({ wallpaper: key }));
   };
 
   const download = () => {
@@ -222,6 +230,7 @@ export default function SettingsPage() {
             {t("theme_new")}
           </Button>
         </div>
+        <WallpaperPicker value={prefs.wallpaper} themeWall={themeWall} onPick={pickWallpaper} hint={t("settings_wallpaper_hint")} testId="wallpaper" />
       </Card>
 
       <Card title={t("settings_motion")}>
