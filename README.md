@@ -65,8 +65,9 @@ available in English and German.
   likes: turn one on its page or with a long press on the shelf, or let every book you are
   reading show its cover.
 - From the first Sunday of Advent to 6 January the shelf is festive: fairy lights along the
-  boards, a little snow, a greeting on the holidays. It can be switched off, and it packs
-  itself away on 7 January.
+  boards until 26 December, a little snow all season, fireworks on the wall and confetti on
+  the boards on New Year's Eve and New Year's Day, and a greeting on the holidays. It can be
+  switched off, and it packs itself away on 7 January.
 - It lives a little: lamplight falls on the shelf and dust drifts in it, books settle into
   place and rise under your finger, and the last book of a shelf that is not full leans on its
   neighbour.

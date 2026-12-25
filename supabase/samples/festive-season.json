@@ -32,7 +32,7 @@
     {
       "day": "2025-11-30",
       "festive": true,
-      "phase": "winter",
+      "phase": "christmas",
       "greeting": null
     },
     {
@@ -128,7 +128,7 @@
     {
       "day": "2026-11-29",
       "festive": true,
-      "phase": "winter",
+      "phase": "christmas",
       "greeting": null
     },
     {
@@ -224,7 +224,7 @@
     {
       "day": "2027-11-28",
       "festive": true,
-      "phase": "winter",
+      "phase": "christmas",
       "greeting": null
     },
     {
@@ -536,7 +536,7 @@
     {
       "day": "2031-11-30",
       "festive": true,
-      "phase": "winter",
+      "phase": "christmas",
       "greeting": null
     },
     {
@@ -614,7 +614,7 @@
     {
       "day": "2032-11-28",
       "festive": true,
-      "phase": "winter",
+      "phase": "christmas",
       "greeting": null
     },
     {
