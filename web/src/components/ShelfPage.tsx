@@ -4,24 +4,26 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { BookCover } from "@/components/BookCover";
+import type { DecorateTab } from "@/components/DecorateView";
+import { DecorateView, PANEL_FROM, SHEET_SHARE } from "@/components/DecorateView";
 import { Icon } from "@/components/icons";
 import { useI18n } from "@/components/i18n";
 import { sortKeyOf, statusKey, viewKey } from "@/components/labels";
 import { useCart } from "@/components/cart";
 import { useLibrary } from "@/components/library";
-import { OrnamentDialog } from "@/components/OrnamentDialog";
 import { RatingBar } from "@/components/Ratings";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
-import { CoverShelf, FestiveShelves, SmallCase, SpineShelf } from "@/components/Shelves";
+import { CoverShelf, FestiveShelves, SmallCase, SpineShelf, compartmentOf } from "@/components/Shelves";
 import { ShelfSpace, ShelfWall } from "@/components/Space";
 import { Fireworks } from "@/components/Fireworks";
 import { useSystemDark } from "@/components/theme";
 import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
-import type { Book, ReadingStatus, SortOrder, ViewMode } from "@/lib/model";
+import type { Book, ReadingStatus, SortOrder, Vault, ViewMode } from "@/lib/model";
 import { awayOf, awayWords } from "@/lib/away";
 import { today } from "@/lib/dates";
 import { festiveGreeting, festiveGreetingKey, festivePhase } from "@/lib/festive";
@@ -31,13 +33,12 @@ import { progressOf } from "@/lib/rules";
 import { coverAddressOf, facesOut } from "@/lib/shelf";
 import { wallLookFor } from "@/lib/theme";
 
-function filterOf(params: URLSearchParams): LibraryFilter {
-  const status = params.get("status");
+/** Which part of the library an address asks for. */
+function filterOf({ status, list, show }: Record<"status" | "list" | "show", string | null>): LibraryFilter {
   if (status && (READING_STATUSES as string[]).includes(status)) return { kind: "status", status: status as ReadingStatus };
-  const list = Number(params.get("list"));
-  if (params.get("list") && Number.isFinite(list)) return { kind: "shelf", shelfId: list };
-  if (params.get("show") === "lent") return { kind: "lent" };
-  if (params.get("show") === "borrowed") return { kind: "borrowed" };
+  if (list && Number.isFinite(Number(list))) return { kind: "shelf", shelfId: Number(list) };
+  if (show === "lent") return { kind: "lent" };
+  if (show === "borrowed") return { kind: "borrowed" };
   return { kind: "all" };
 }
 
@@ -55,6 +56,15 @@ function hrefOf(filter: LibraryFilter): string {
       return "/";
   }
 }
+
+/** With the view to decorate the shelf open or not: it is part of the address, so that Back closes it. */
+function addressOf(filter: LibraryFilter, decorating: boolean): string {
+  const href = hrefOf(filter);
+  return decorating ? `${href}${href.includes("?") ? "&" : "?"}decorate` : href;
+}
+
+/** The tab the view to decorate the shelf was at last, for as long as the page is open. It begins with the wall. */
+let lastTab: DecorateTab = "wall";
 
 const sameFilter = (a: LibraryFilter, b: LibraryFilter) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -155,13 +165,122 @@ function BookRow({ book }: { book: Book }) {
         </span>
         {progress !== null ? (
           <span style={{ display: "block", marginTop: 6 }}>
-            <ProgressBar value={progress} label={t("book_section_progress")} />
+            <ProgressBar value={progress} label={t("book_section_progress")} high={4} />
           </span>
         ) : null}
       </span>
     </Link>
   );
 }
+
+/** A book the setting for books being read turns is not turned back by itself: its page says why. */
+const forcedOut = (book: Book, faceOutReading: boolean) => faceOutReading && book.status === "READING";
+
+/** What the shelves can ask of the page. */
+interface Asks {
+  open: (filter: LibraryFilter) => void;
+  decorate: (key: string) => void;
+  turn: (shelved: ShelfItem) => void;
+}
+
+/**
+ * The books of the page, in the view that is chosen. A full library is much to draw, so it is
+ * drawn again only when something on the shelves has changed: another wall, another tab of the
+ * view to decorate them, a word in the menu or a library that has been saved changes none of it.
+ */
+const ShelvedBooks = memo(function ShelvedBooks({
+  visible,
+  shelves,
+  links,
+  ornaments,
+  filter,
+  searched,
+  viewMode,
+  faceOutReading,
+  lively,
+  asks,
+}: {
+  visible: Book[];
+  shelves: Vault["shelves"];
+  links: Vault["links"];
+  ornaments: Vault["ornaments"];
+  filter: LibraryFilter;
+  /** What a search finds stands on one shelf without a name. */
+  searched: boolean;
+  viewMode: ViewMode;
+  faceOutReading: boolean;
+  lively: boolean;
+  asks: RefObject<Asks>;
+}) {
+  const { t } = useI18n();
+  const awayText = useAwayWords();
+  const item = (book: Book): ShelfItem => ({
+    key: book.id,
+    away: awayText(book),
+    faceOut: facesOut(book, faceOutReading),
+    turnable: !forcedOut(book, faceOutReading),
+    title: book.title,
+    authors: book.authors,
+    cover: coverAddressOf(book),
+    pageCount: book.pageCount,
+    format: book.format,
+    ribbon: book.lentTo.trim() !== "" ? "var(--spice)" : book.status === "READING" ? "var(--secondary)" : null,
+    href: `/book?id=${book.id}`,
+  });
+
+  // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
+  const grouped = filter.kind === "all" && !searched;
+  const section = (key: string, title: string, books: Book[], emptyHint: string | null, onOpen: (() => void) | null): ShelfSection => ({
+    key,
+    items: books.map(item),
+    title,
+    onOpen,
+    ornaments: ornaments.filter((o) => o.shelfKey === key).map((o) => ({ position: o.position, kind: o.kind })),
+    onDecorate: () => asks.current.decorate(key),
+    emptyHint,
+  });
+  let sections: ShelfSection[];
+  if (grouped) {
+    sections = [];
+    for (const status of STATUS_ORDER) {
+      const books = visible.filter((b) => b.status === status);
+      if (books.length > 0) sections.push(section(status, t(statusKey(status)), books, null, () => asks.current.open({ kind: "status", status })));
+    }
+    // Lists of one's own are shelves of their own, below the built-in ones.
+    // A book that is on a list stands there as well as on the shelf of its state.
+    for (const shelf of shelves) {
+      const ids = new Set(links.filter((l) => l.shelfId === shelf.id).map((l) => l.bookId));
+      sections.push(
+        section(
+          `list_${shelf.id}`,
+          shelf.name,
+          visible.filter((b) => ids.has(b.id)),
+          t("list_empty_shelf"),
+          () => asks.current.open({ kind: "shelf", shelfId: shelf.id }),
+        ),
+      );
+    }
+  } else if (filter.kind === "status" && !searched) {
+    // A single list keeps its heading, so it can be decorated too.
+    sections = [section(filter.status, t(statusKey(filter.status)), visible, null, null)];
+  } else if (filter.kind === "shelf" && !searched) {
+    sections = [section(`list_${filter.shelfId}`, shelves.find((s) => s.id === filter.shelfId)?.name ?? "", visible, t("list_empty_shelf"), null)];
+  } else {
+    sections = [{ key: "all", items: visible.map(item) }];
+  }
+
+  if (viewMode === "SPINES") return <SpineShelf sections={sections} grouped={grouped} lively={lively} onTurn={(shelved) => asks.current.turn(shelved)} />;
+  if (viewMode === "COVERS") return <CoverShelf sections={sections} grouped={grouped} />;
+  return (
+    <ul className="book-list" data-testid="book-list">
+      {visible.map((book) => (
+        <li key={book.id}>
+          <BookRow book={book} />
+        </li>
+      ))}
+    </ul>
+  );
+});
 
 export function ShelfPage() {
   const { t, plural } = useI18n();
@@ -172,14 +291,21 @@ export function ShelfPage() {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [decorating, setDecorating] = useState<{ key: string; title: string; count: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const hour = useMemo(() => new Date().getHours(), []);
 
-  const requested = filterOf(new URLSearchParams(params.toString()));
-  // A list that was deleted while selected falls back to everything.
-  const filter: LibraryFilter = requested.kind === "shelf" && !vault.shelves.some((s) => s.id === requested.shelfId) ? { kind: "all" } : requested;
-  const setFilter = (next: LibraryFilter) => router.push(hrefOf(next), { scroll: false });
+  // The view to decorate the shelf stays open when another list is shown behind it.
+  const decorating = params.has("decorate");
+  const { status, list, show } = { status: params.get("status"), list: params.get("list"), show: params.get("show") };
+  const filter = useMemo<LibraryFilter>(() => {
+    const requested = filterOf({ status, list, show });
+    // A list that was deleted while selected falls back to everything.
+    return requested.kind === "shelf" && !vault.shelves.some((s) => s.id === requested.shelfId) ? { kind: "all" } : requested;
+  }, [status, list, show, vault.shelves]);
+  const setFilter = (next: LibraryFilter) => {
+    if (decorating) window.history.replaceState(null, "", addressOf(next, true));
+    else router.push(hrefOf(next), { scroll: false });
+  };
 
   const viewMode: ViewMode = (VIEW_MODES as string[]).includes(prefs.viewMode) ? prefs.viewMode : "COVERS";
   const sort: SortOrder = prefs.sort;
@@ -201,31 +327,74 @@ export function ShelfPage() {
     };
   }, [menuOpen]);
 
-  const awayText = useAwayWords();
-  // A book the setting for books being read turns is not turned back by itself: its page says why.
-  const forcedOut = (book: Book) => prefs.faceOutReading && book.status === "READING";
-  const item = (book: Book): ShelfItem => ({
-    key: book.id,
-    away: awayText(book),
-    faceOut: facesOut(book, prefs.faceOutReading),
-    turnable: !forcedOut(book),
-    title: book.title,
-    authors: book.authors,
-    cover: coverAddressOf(book),
-    pageCount: book.pageCount,
-    format: book.format,
-    ribbon: book.lentTo.trim() !== "" ? "var(--spice)" : book.status === "READING" ? "var(--secondary)" : null,
-    href: `/book?id=${book.id}`,
-  });
+  // ---- decorating the shelf ----
+  const [decor, setDecor] = useState<{ tab: DecorateTab; key: string | null }>({ tab: lastTab, key: null });
+  /** The place on the shelves that changes: it is scrolled to where it can be seen. */
+  const [looking, setLooking] = useState<{ key: string; books: number; at: number } | null>(null);
+  /** The address the view was opened over, if it was opened here. */
+  const opened = useRef<string | null>(null);
+  const lookAt = (key: string, books: number) => setLooking({ key, books, at: performance.now() });
+  const decorate = (tab: DecorateTab, key: string | null = null) => {
+    lastTab = tab;
+    setDecor({ tab, key: key ?? decor.key });
+    if (key !== null) lookAt(key, 0);
+    // A shelf that is not on the screen is only found among all of them.
+    const own = filter.kind === "status" ? filter.status : filter.kind === "shelf" ? `list_${filter.shelfId}` : null;
+    const hidden = key !== null && (query.trim() !== "" || (filter.kind !== "all" && own !== key));
+    if (hidden) {
+      setQuery("");
+      setSearching(false);
+    }
+    const next: LibraryFilter = hidden ? { kind: "all" } : filter;
+    if (!decorating) {
+      opened.current = hrefOf(next);
+      // The reader walks along the shelves while it is open: closing it must not take them back.
+      window.history.scrollRestoration = "manual";
+      window.history.pushState(null, "", addressOf(next, true));
+    } else if (hidden) window.history.replaceState(null, "", addressOf(next, true));
+  };
+  const closeDecorate = () => {
+    if (opened.current === hrefOf(filter)) window.history.back();
+    else window.history.replaceState(null, "", hrefOf(filter));
+  };
+  useEffect(() => {
+    if (!decorating) return;
+    return () => {
+      opened.current = null;
+      window.history.scrollRestoration = "auto";
+    };
+  }, [decorating]);
+  // The compartment that changes is scrolled to where nothing covers it, if it is not there already:
+  // once the page has it, and again when something new on the shelf has made another row.
+  useEffect(() => {
+    if (!looking || performance.now() - looking.at > 1000) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const box = compartmentOf(looking.key, looking.books)?.getBoundingClientRect();
+        if (!box) return;
+        const free = window.innerHeight * (window.matchMedia(PANEL_FROM).matches ? 1 : 1 - SHEET_SHARE);
+        if (box.top >= 0 && box.bottom <= free) return;
+        // The board above it stays in sight.
+        window.scrollTo({ top: window.scrollY + box.top - 24, behavior: prefs.motion ? "smooth" : "auto" });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [looking, vault.ornaments, prefs.motion]);
 
+  const awayText = useAwayWords();
   // A book turned from the shelf, by its context menu or a long press. It says what happened:
   // the change can be far from where the reader looks.
   const turn = (shelved: ShelfItem) => {
     const book = vault.books.find((b) => b.id === shelved.key);
-    if (!book || forcedOut(book)) return;
+    if (!book || forcedOut(book, prefs.faceOutReading)) return;
     void mutate(setFaceOut(book.id, !book.faceOut, Date.now()));
     notify(t(book.faceOut ? "book_face_out_off" : "book_face_out_on"));
   };
+
+  // Kept in one place that never changes, so that the shelves are not drawn again for it.
+  const latest: Asks = { open: setFilter, decorate: (key) => decorate("shelf", key), turn };
+  const asks = useRef(latest);
+  asks.current = latest;
 
   // The festive season, from the reader's own calendar day each time the shelf is drawn
   // (lib/festive.ts): snow in all of it, the fairy lights until 26 December, fireworks and
@@ -245,45 +414,6 @@ export function ShelfPage() {
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && query.trim() === "";
-  const section = (key: string, title: string, books: Book[], emptyHint: string | null, onOpen: (() => void) | null): ShelfSection => ({
-    key,
-    items: books.map(item),
-    title,
-    onOpen,
-    ornaments: vault.ornaments.filter((o) => o.shelfKey === key).map((o) => ({ position: o.position, kind: o.kind })),
-    onDecorate: () => setDecorating({ key, title, count: books.length }),
-    emptyHint,
-  });
-  let sections: ShelfSection[];
-  if (grouped) {
-    sections = [];
-    for (const status of STATUS_ORDER) {
-      const books = visible.filter((b) => b.status === status);
-      if (books.length > 0) sections.push(section(status, t(statusKey(status)), books, null, () => setFilter({ kind: "status", status })));
-    }
-    // Lists of one's own are shelves of their own, below the built-in ones.
-    // A book that is on a list stands there as well as on the shelf of its state.
-    for (const shelf of vault.shelves) {
-      const ids = new Set(vault.links.filter((l) => l.shelfId === shelf.id).map((l) => l.bookId));
-      sections.push(
-        section(
-          `list_${shelf.id}`,
-          shelf.name,
-          visible.filter((b) => ids.has(b.id)),
-          t("list_empty_shelf"),
-          () => setFilter({ kind: "shelf", shelfId: shelf.id }),
-        ),
-      );
-    }
-  } else if (filter.kind === "status" && query.trim() === "") {
-    // A single list keeps its heading, so it can be decorated too.
-    sections = [section(filter.status, t(statusKey(filter.status)), visible, null, null)];
-  } else if (filter.kind === "shelf" && query.trim() === "") {
-    sections = [section(`list_${filter.shelfId}`, vault.shelves.find((s) => s.id === filter.shelfId)?.name ?? "", visible, t("list_empty_shelf"), null)];
-  } else {
-    sections = [{ key: "all", items: visible.map(item) }];
-  }
-
   // The book that was last read in, to pick up where one left off.
   const current = vault.books.filter((b) => b.status === "READING").sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const currentAway = current ? awayText(current) : null;
@@ -326,9 +456,7 @@ export function ShelfPage() {
           <BookCover title={current.title} authors={current.authors} url={coverAddressOf(current)} tiny />
           <span className="grow">
             <span className="continue-label">{t("continue_reading")}</span>
-            <span className="continue-title" style={{ display: "block" }}>
-              {current.title}
-            </span>
+            <span className="continue-title">{current.title}</span>
             {currentAway ? (
               <span className="away-words" data-testid="away-words">
                 {currentAway}
@@ -336,10 +464,10 @@ export function ShelfPage() {
             ) : null}
             {progressOf(current) !== null ? (
               <>
-                <span style={{ display: "block", margin: "6px 0 4px" }}>
-                  <ProgressBar value={progressOf(current) ?? 0} label={t("book_section_progress")} />
+                <span className="continue-progress">
+                  <ProgressBar value={progressOf(current) ?? 0} label={t("book_section_progress")} high={6} />
                 </span>
-                {current.pageCount > 0 ? <span className="small muted">{t("continue_page", current.currentPage, current.pageCount)}</span> : null}
+                {current.pageCount > 0 ? <span className="continue-page">{t("continue_page", current.currentPage, current.pageCount)}</span> : null}
               </>
             ) : null}
           </span>
@@ -347,7 +475,7 @@ export function ShelfPage() {
       ) : null}
     </>
   ) : (
-    <p className="muted small strong" style={{ padding: "6px 16px" }} data-testid="book-count">
+    <p className="book-count" data-testid="book-count">
       <span className="plate muted">{plural("book_count", visible.length)}</span>
     </p>
   );
@@ -375,7 +503,7 @@ export function ShelfPage() {
                 </div>
               ) : (
                 // On a wide screen the name stands in the sidebar already. It stays the heading of the page for screen readers.
-                <h1 className="topbar-name plate">Shelfmark</h1>
+                <h1 className="topbar-name">Shelfmark</h1>
               )}
               <IconButton
                 icon={searching ? "close" : "search"}
@@ -407,20 +535,6 @@ export function ShelfPage() {
                         {t(viewKey(mode))}
                       </button>
                     ))}
-                    {/* Next to the view it changes: in the spine view, what is being read shows its cover. */}
-                    <button
-                      type="button"
-                      aria-pressed={prefs.faceOutReading}
-                      className="menu-item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void mutate(setPrefs({ faceOutReading: !prefs.faceOutReading }));
-                      }}
-                      data-testid="menu-face-out-reading"
-                    >
-                      <span className="menu-check">{prefs.faceOutReading ? <Icon name="check" size={22} /> : null}</span>
-                      {t("settings_face_out_reading")}
-                    </button>
                     <hr />
                     <div className="menu-heading">{t("library_sort")}</div>
                     {SORT_ORDERS.map((order) => (
@@ -439,6 +553,23 @@ export function ShelfPage() {
                         {t(sortKeyOf(order))}
                       </button>
                     ))}
+                    <hr />
+                    <button
+                      type="button"
+                      className="menu-item"
+                      onClick={() => {
+                        // The keyboard comes back to the button of the menu: this one goes with the menu.
+                        menuRef.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+                        setMenuOpen(false);
+                        decorate("wall");
+                      }}
+                      data-testid="menu-decorate"
+                    >
+                      <span className="menu-check">
+                        <Icon name="flower" size={22} />
+                      </span>
+                      {t("decorate_title")}
+                    </button>
                   </div>
                 ) : null}
               </div>
@@ -474,19 +605,18 @@ export function ShelfPage() {
             ) : (
               <>
                 {header}
-                {viewMode === "SPINES" ? (
-                  <SpineShelf sections={sections} grouped={grouped} lively={prefs.motion} onTurn={turn} />
-                ) : viewMode === "LIST" ? (
-                  <ul className="book-list" data-testid="book-list">
-                    {visible.map((book) => (
-                      <li key={book.id}>
-                        <BookRow book={book} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <CoverShelf sections={sections} grouped={grouped} />
-                )}
+                <ShelvedBooks
+                  visible={visible}
+                  shelves={vault.shelves}
+                  links={vault.links}
+                  ornaments={vault.ornaments}
+                  filter={filter}
+                  searched={query.trim() !== ""}
+                  viewMode={viewMode}
+                  faceOutReading={prefs.faceOutReading}
+                  lively={prefs.motion}
+                  asks={asks}
+                />
               </>
             )}
           </div>
@@ -494,6 +624,7 @@ export function ShelfPage() {
         {/* In front of the books, where dust is. */}
         {festive ? null : <DustMotes />}
       </ShelfSpace>
+      {/* Out of the way while the shelf is being decorated (globals.css). */}
       <Link href="/add" className="fab" data-testid="add-book">
         <Icon name="add" />
         <span>{t("add_book")}</span>
@@ -508,7 +639,18 @@ export function ShelfPage() {
           </>
         ) : null}
       </Link>
-      {decorating ? <OrnamentDialog shelfKey={decorating.key} shelfName={decorating.title} bookCount={decorating.count} onClose={() => setDecorating(null)} /> : null}
+      <DecorateView
+        open={decorating}
+        tab={decor.tab}
+        onTab={(tab) => {
+          lastTab = tab;
+          setDecor({ ...decor, tab });
+        }}
+        shelfKey={decor.key}
+        onShelf={(key) => decorate("shelf", key)}
+        onLook={lookAt}
+        onClose={closeDecorate}
+      />
     </div>
   );
 }

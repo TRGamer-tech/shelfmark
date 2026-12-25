@@ -709,8 +709,18 @@ export interface Pass {
 }
 
 /** The glow an ornament gives itself, on its own picture: the shade of the lamp, the wax of the candle, the screen. */
-const SELF: Record<string, Triple> = { LAMP: [0.62, 0.56, 0.46] };
+const SELF: Record<string, Triple> = { LAMP: [0.62, 0.56, 0.46], COMPUTER: [1, 1, 1] };
 const SELF_ELSE: Triple = [1, 0.92, 0.8];
+
+/** Keeps the relief of [wall] and of the wall before it in [maps], and lets go of every other wall's: a reader who looks through the walls does not fill the memory. */
+export function keepWalls(maps: Map<string, unknown>, wall: string): void {
+  const relief = maps.get(wall);
+  if (relief === undefined) return;
+  maps.delete(wall);
+  maps.set(wall, relief);
+  const walls = [...maps.keys()].filter((address) => address.startsWith("/shelf/wall-"));
+  walls.slice(0, -2).forEach((address) => maps.delete(address));
+}
 
 /** Which pictures of ornament [at] the lights add, and how strongly (reference scene.js, "ornaments"). In [daylight] what shines itself is half as strong. */
 export function passesOn(room: Room, at: number, lights: readonly RoomLight[], daylight: boolean): Pass[] {
@@ -721,7 +731,7 @@ export function passesOn(room: Room, at: number, lights: readonly RoomLight[], d
     if (k > 0.01) out.push({ pass, colour: colour.map((c) => c * k) as Triple });
   };
   for (const light of lights) {
-    if (light.own === at) add("self", SELF[thing.ornament ?? ""] ?? SELF_ELSE, daylight ? 0.5 : 1);
+    if (light.own === at) add("self", SELF[thing.ornament ?? ""] ?? SELF_ELSE, daylight && thing.ornament !== "COMPUTER" ? 0.5 : 1);
     else if (light.kind === "fire") {
       const k = Math.min(1, light.k * 0.75) * falloff(Math.max(0, Math.hypot(middle - light.x, room.high - thing.h / 2 - light.y) - 30), 170);
       add("back", light.colour, k);

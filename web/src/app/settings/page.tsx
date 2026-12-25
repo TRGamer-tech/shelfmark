@@ -1,24 +1,24 @@
 "use client";
 
-// Settings: language, theme, the lively shelf, reading speed, backup and the account.
+// Settings: language, theme, reading speed, backup and the account. How the shelf looks is chosen at
+// the shelf (DecorateView.tsx).
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth";
 import { AutoSaveField } from "@/components/AutoSave";
 import { HistoryCard } from "@/components/HistoryCard";
 import { useI18n } from "@/components/i18n";
+import { Icon } from "@/components/icons";
 import { ImportCard, ImportFlow } from "@/components/ImportCard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { useLibrary } from "@/components/library";
 import { ThemeEditor } from "@/components/ThemeEditor";
-import { useSystemDark } from "@/components/theme";
-import { WallpaperPicker } from "@/components/WallpaperPicker";
-import { Button, Card, Chip, ConfirmDialog, Dialog, IconButton, PageHead, Switch } from "@/components/ui";
+import { Button, Card, Chip, ConfirmDialog, Dialog, IconButton, PageHead } from "@/components/ui";
 import { LANGS } from "@/i18n/index";
 import type { ImportPlan } from "@/lib/csvImport";
 import { decodeText, isZip, parseImport } from "@/lib/csvImport";
 import { toIsoDate, today } from "@/lib/dates";
-import { isFestiveDay } from "@/lib/festive";
 import type { CustomTheme, Vault } from "@/lib/model";
 import { CUSTOM_THEME_PREFIX, ENVELOPE_VERSION, THEME_SYSTEM, inspectVault, isOldRequestFile, looksLikeVault, makeEnvelope, writeEnvelope } from "@/lib/model";
 import { deleteCustomTheme, restoreBackup, saveCustomTheme, setPrefs } from "@/lib/mutations";
@@ -26,7 +26,7 @@ import { removeAllCovers } from "@/lib/supabase/covers";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
-import { THEME_PRESETS, cssOf, presetOfCustom, wallFor } from "@/lib/theme";
+import { THEME_PRESETS, cssOf, presetOfCustom } from "@/lib/theme";
 
 function Swatch({ preset, selected, onPick, label, testId }: { preset: ThemePreset | null; selected: boolean; onPick: () => void; label: string; testId: string }) {
   return (
@@ -104,12 +104,6 @@ export default function SettingsPage() {
 
   const pickTheme = (key: string) => {
     if (key !== prefs.theme) void mutate(setPrefs({ theme: key }));
-  };
-  // The wall the theme comes with, for "Like the theme" (supabase/README.md, "The wall").
-  const systemDark = useSystemDark();
-  const themeWall = wallFor({ ...prefs, wallpaper: "" }, systemDark);
-  const pickWallpaper = (key: string) => {
-    if (key !== prefs.wallpaper) void mutate(setPrefs({ wallpaper: key }));
   };
 
   const download = () => {
@@ -230,23 +224,16 @@ export default function SettingsPage() {
             {t("theme_new")}
           </Button>
         </div>
-        <WallpaperPicker value={prefs.wallpaper} themeWall={themeWall} onPick={pickWallpaper} hint={t("settings_wallpaper_hint")} testId="wallpaper" />
       </Card>
 
-      <Card title={t("settings_motion")}>
-        <Switch label={t("settings_motion_switch")} hint={t("settings_motion_hint")} checked={prefs.motion} onChange={(value) => void mutate(setPrefs({ motion: value }))} testId="motion" />
-        {/* Only while there is a season to switch off: the rest of the year it would be a switch for nothing. */}
-        {isFestiveDay(today()) ? (
-          <Switch label={t("settings_festive")} hint={t("settings_festive_hint")} checked={prefs.festive} onChange={(value) => void mutate(setPrefs({ festive: value }))} testId="festive" />
-        ) : null}
-        <Switch
-          label={t("settings_face_out_reading")}
-          hint={t("settings_face_out_reading_hint")}
-          checked={prefs.faceOutReading}
-          onChange={(value) => void mutate(setPrefs({ faceOutReading: value }))}
-          testId="face-out-reading"
-        />
-      </Card>
+      {/* Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view. */}
+      <Link href="/?decorate" className="card card-link" data-testid="open-decorate">
+        <span>
+          {t("decorate_title")}
+          <span className="card-link-hint">{t("decorate_hint")}</span>
+        </span>
+        <Icon name="right" className="muted" />
+      </Link>
 
       <Card title={t("settings_speed")}>
         <div className="field">

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CustomTheme } from "@/lib/model";
 import { THEME_SYSTEM, customThemeCodec } from "@/lib/model";
-import { paletteOf, presetFor, wallFor } from "@/lib/theme";
+import { paletteOf, presetFor, wallLookFor } from "@/lib/theme";
 
 const PALETTE_KEY = "shelfmark.palette";
 const CHOICE_KEY = "shelfmark.theme";
@@ -26,51 +26,77 @@ function apply(palette: Record<string, string>): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette["--bg"]);
 }
 
+/** Waits for the picture of another wall than the one that hangs, though never long: until it is there the page would show no wall at all. */
+async function arrival(picture: string): Promise<void> {
+  const hangs = document.documentElement.style.getPropertyValue("--wall");
+  if (hangs === "" || hangs.includes(picture)) return;
+  const image = new Image();
+  image.src = picture;
+  await Promise.race([image.decode().catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 400))]);
+}
+
+/** What of the settings decides how the page and its wall look. */
 interface Choice {
   theme: string;
   customThemes: CustomTheme[];
+  /** The colour of a wallpaper, and the kind of wall. */
   wallpaper: string;
+  wall: string;
 }
 
 function rememberedChoice(): Choice {
   try {
     const raw = JSON.parse(window.localStorage.getItem(CHOICE_KEY) ?? "null");
     if (raw && typeof raw.theme === "string" && Array.isArray(raw.customThemes)) {
-      return { theme: raw.theme, customThemes: raw.customThemes.map((t: unknown) => customThemeCodec.read(t)), wallpaper: typeof raw.wallpaper === "string" ? raw.wallpaper : "" };
+      return { theme: raw.theme, customThemes: raw.customThemes.map((t: unknown) => customThemeCodec.read(t)), wallpaper: typeof raw.wallpaper === "string" ? raw.wallpaper : "", wall: typeof raw.wall === "string" ? raw.wall : "" };
     }
   } catch {
     // Nothing remembered that can be read: the default will do.
   }
-  return { theme: THEME_SYSTEM, customThemes: [], wallpaper: "" };
+  return { theme: THEME_SYSTEM, customThemes: [], wallpaper: "", wall: "" };
 }
 
 /**
- * Paints the page in a theme, with the wallpaper that hangs behind its shelves
- * (supabase/README.md, "The wall"). Both live in the library, so they are the same on
+ * Paints the page in a theme, with the wall behind its shelves (supabase/README.md, "The
+ * wall"). Both live in the library, so they are the same on
  * every device. This browser only remembers the last ones, so that the sign-in page and
  * the first moment of the next visit do not flash in other colours. While the library is
  * [waiting] to be read it has no theme yet, and the remembered colours stay: otherwise the
  * page would flash in the default theme, and fetch the painted wall of the wrong one.
+ * Says whether the page wears its theme: until then no shelf may be shown, for the same reason.
  */
-export function useAppliedTheme(theme: string, customThemes: CustomTheme[], wallpaper: string, remember: boolean, waiting = false): void {
+export function useAppliedTheme({ theme, customThemes, wallpaper, wall }: Choice, remember: boolean, waiting = false): boolean {
   const systemDark = useSystemDark();
+  const applied = useRef(false);
+  const [worn, setWorn] = useState(false);
   useEffect(() => {
     if (waiting) return;
-    const palette = paletteOf(presetFor(theme, systemDark, customThemes), wallFor({ theme, customThemes, wallpaper }, systemDark));
-    apply(palette);
+    const look = wallLookFor({ theme, customThemes, wallpaper, wall }, systemDark);
+    const palette = paletteOf(presetFor(theme, systemDark, customThemes), look);
+    // Another choice may follow while the picture of this one is on its way. What hangs before the
+    // first one is not the reader's: that one waits for nothing.
+    let wanted = true;
+    if (applied.current) void arrival(look.picture).then(() => wanted && apply(palette));
+    else apply(palette);
+    applied.current = true;
+    setWorn(true);
     try {
       window.localStorage.setItem(PALETTE_KEY, JSON.stringify(palette));
-      if (remember) window.localStorage.setItem(CHOICE_KEY, JSON.stringify({ theme, customThemes, wallpaper }));
+      if (remember) window.localStorage.setItem(CHOICE_KEY, JSON.stringify({ theme, customThemes, wallpaper, wall }));
     } catch {
       // Without storage the theme simply arrives a moment later next time.
     }
-  }, [theme, customThemes, wallpaper, systemDark, remember, waiting]);
+    return () => {
+      wanted = false;
+    };
+  }, [theme, customThemes, wallpaper, wall, systemDark, remember, waiting]);
+  return worn;
 }
 
 /** For the pages outside the library: the theme this browser saw last. */
 export function RememberedTheme() {
   const [choice] = useState(rememberedChoice);
-  useAppliedTheme(choice.theme, choice.customThemes, choice.wallpaper, false);
+  useAppliedTheme(choice, false);
   return null;
 }
 

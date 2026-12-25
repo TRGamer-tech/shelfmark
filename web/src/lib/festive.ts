@@ -60,30 +60,27 @@ export function festiveGreetingKey(greeting: FestiveGreeting, withName: boolean)
 }
 
 /**
- * The fairy lights of one shelf board: where each bulb hangs (from 0 to 1 along the
- * board) and its colour. The same width always gives the same lights, so a board does not
- * change its bulbs from one drawing to the next, and no two neighbours share a colour. How
- * they twinkle is in lib/roomlights.ts.
+ * The fairy lights of one shelf board, as in the app: where each bulb hangs (from 0 to 1 along
+ * the board), its colour, and in which of the two groups it twinkles (lib/roomlights.ts). The same
+ * board always gets the same lights.
  */
 export interface Bulb {
   at: number;
   colour: number;
+  group: number;
 }
 
-/** So many colours the bulbs come in, as in the app: warm white, amber, a soft red and a soft green. */
+/** So many colours the bulbs come in, one after the other: warm white, a soft red, a soft green and amber. */
 export const BULB_COLOURS = 4;
-/** About this far apart the bulbs hang, in pixels. */
-export const BULB_SPACING = 34;
+/** The first bulb hangs this far from the left end of the board, the others this far apart, in pixels. */
+export const BULB_FIRST = 18;
+export const BULB_STEP = 43;
 
-export function bulbsFor(width: number): Bulb[] {
-  const count = Math.max(2, Math.round(width / BULB_SPACING));
+/** The bulbs of the board [number] in its bookcase, [width] pixels long. The groups are mixed, and on every board another way, so that no pattern shows. */
+export function bulbsFor(width: number, number = 0): Bulb[] {
   const bulbs: Bulb[] = [];
-  for (let i = 0; i < count; i++) {
-    bulbs.push({
-      at: (i + 0.5) / count,
-      // Every colour in turn, starting further along on every fourth bulb, so that neighbours differ.
-      colour: (i * 2 + (i >> 2)) % BULB_COLOURS,
-    });
+  for (let i = 0, x = BULB_FIRST; x < width - 4; i++, x += BULB_STEP) {
+    bulbs.push({ at: x / width, colour: i % BULB_COLOURS, group: (0b10010110 >> (i + 3 * number) % 8) & 1 });
   }
   return bulbs;
 }

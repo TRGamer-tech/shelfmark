@@ -260,6 +260,15 @@ export function plateAlpha(p: ThemePreset, wall: WallKey | WallLook): number {
   return 1;
 }
 
+/** [quiet], moved towards [text] as far as it takes to be read on [ground]. */
+export function countInk(quiet: Rgb, text: Rgb, ground: Rgb): Rgb {
+  for (let amount = 0; amount < 1; amount += 0.05) {
+    const ink = mix(quiet, text, amount);
+    if (contrast(ink, ground) >= 4.55) return ink;
+  }
+  return text;
+}
+
 /** The wood of the bookcase, the same in every dark and in every light theme, as the reference has it. */
 export const WOOD: Record<"light" | "dark", Rgb> = { light: [222, 170, 116], dark: [168, 108, 72] };
 /** The timber pictures (public/shelf/timber-*.webp) average about this much of white. */
@@ -304,6 +313,9 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
   // all of them, as a line and not as print: softer than the text, and three to one at the least.
   const inCompartment = [WALL_SHADES.dim, WALL_SHADES.bottom].flatMap((shade) => wallGrounds(wall, shade)).map((ground) => mix(ground, p.background, AWAY_STRIP));
   const away = [p.background, p.card, surfaceLow, shelfBack, mix(shelfBack, BLACK, 0.16), ...inCompartment].reduce((line, ground) => readable(line, ground, 3), mix(p.text, p.background, 0.3));
+  // Quieter words on a paper label on the wall: as the muted ink, nudged where a label over
+  // the darkest leaves would leave it a shade short of easy reading.
+  const plateInk = plateGrounds(p.background, wall, plate).reduce((ink, ground) => readable(ink, ground), mutedInk);
   const primaryContainer = mix(p.card, p.accent, dark ? 0.3 : 0.22);
   const secondaryContainer = mix(p.card, p.accent, dark ? 0.18 : 0.14);
   const colors: Record<string, Rgb> = {
@@ -343,9 +355,9 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
     "--spice": spice,
     "--good": good,
     "--good-text": readable(readable(good, p.card), p.background),
-    // Quieter words on a paper label on the wall: as the muted ink, nudged where a label over
-    // the darkest leaves would leave it a shade short of easy reading.
-    "--plate-muted": plateGrounds(p.background, wall, plate).reduce((ink, ground) => readable(ink, ground), mutedInk),
+    "--plate-muted": plateInk,
+    // The number beside the name of a shelf, on its own small ground: as quiet, and a little stronger only where it would be hard to read.
+    "--count": countInk(plateInk, p.text, tile),
     // The wood of the bookcase, lifted for the timber pictures it is multiplied with (globals.css, "the bookcase").
     "--timber": timberBase(wood.mid),
   };

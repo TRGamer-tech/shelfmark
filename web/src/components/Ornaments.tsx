@@ -114,9 +114,9 @@ export function OrnamentView({ kind, scale = 1, lively = true, decorative = fals
             {standing ? <span className="ornament-dim" style={{ maskImage: `url("${ornamentPicture(kind, "room")}")` }} /> : null}
           </span>
           {spec.dial && scale === 1 ? <Hands spec={spec} live={lively} /> : null}
-          {/* On a shelf the flame belongs to the compartment. A candle that stands anywhere else burns by itself, still. */}
-          {!standing && kind === "CANDLE" && spec.light ? (
-            <span className="flame" style={{ left: px(spec.light[0]) - 34, top: px(spec.light[1]) - 41, transform: `scale(${scale})`, transformOrigin: "34px 41px" }}>
+          {/* On a shelf the flame belongs to the compartment. A candle that stands anywhere else burns by itself, still; a small one to choose from does not. */}
+          {!standing && scale === 1 && kind === "CANDLE" && spec.light ? (
+            <span className="flame" style={{ left: spec.light[0] - 34, top: spec.light[1] - 41 }}>
               <span className="flame-frame">
                 <span className="flame-sheet" style={{ transform: frameAt(STILL_FRAME) }} />
               </span>

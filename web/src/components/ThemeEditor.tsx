@@ -8,7 +8,7 @@ import type { CustomTheme } from "@/lib/model";
 import { argbOfRgb, coloursWall, hexOf, hsvOfRgb, parseHex, rgbOfArgb, rgbOfHsv } from "@/lib/theme";
 import { useI18n } from "./i18n";
 import { Button, Dialog, Field } from "./ui";
-import { WallpaperPicker } from "./WallpaperPicker";
+import { WallpaperPicker } from "./WallSwatches";
 
 /** Hue, saturation and brightness sliders, plus a field for those who know their hex codes. */
 function ColourPicker({ initial, onPick, onClose }: { initial: number; onPick: (argb: number) => void; onClose: () => void }) {
@@ -147,7 +147,9 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
           </button>
         ))}
       </div>
-      <WallpaperPicker value={wallpaper} fallback={coloursWall(rgbOfArgb(colours.background), rgbOfArgb(colours.text))} onPick={setWallpaper} testId="theme-wallpaper" />
+      {/* The wall it comes with: its own choice, or the one for a light or a dark theme. */}
+      <p className="strong wallpaper-name">{t("settings_wallpaper")}</p>
+      <WallpaperPicker wrap label={t("settings_wallpaper")} value={wallpaper} fallback={coloursWall(rgbOfArgb(colours.background), rgbOfArgb(colours.text))} onPick={setWallpaper} testId="theme-wallpaper" />
       {picking ? (
         <ColourPicker
           initial={colours[picking]}

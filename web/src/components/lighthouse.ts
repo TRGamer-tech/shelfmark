@@ -6,7 +6,7 @@
 // page without a lamp never loads it, and no page does before it has been painted.
 
 import type { Letters, LightOrder, LightPicture, LitRoom, Relief, ReliefName, Reliefs } from "@/lib/lightwork";
-import { RoomSurfaces, lightSteps } from "@/lib/lightwork";
+import { RoomSurfaces, keepWalls, lightSteps } from "@/lib/lightwork";
 import type { Standing } from "@/lib/room";
 import { SPINE_TITLE } from "@/lib/shelf";
 import type { LightAnswer, LightMap, LightRequest, Prints } from "./light.worker";
@@ -132,6 +132,7 @@ async function work(asked: Asked): Promise<LitRoom | null> {
       if (relief) reliefs[name as ReliefName] = relief;
     }),
   );
+  if (asked.wall) keepWalls(here, asked.wall);
   const steps = lightSteps(order, reliefs, new RoomSurfaces(order, reliefs));
   return new Promise((resolve) => {
     const step = () => {

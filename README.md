@@ -12,10 +12,10 @@ available in English and German.
 - `supabase/`: the server both of them talk to, a Supabase project.
 
 <p>
-  <img src="docs/screenshots/48_lively_shelf.png" width="23%" alt="Shelf with book spines, ornaments and a leaning book">
-  <img src="docs/screenshots/46_own_lists_as_shelves.png" width="23%" alt="Lists of one's own as shelves">
+  <img src="docs/screenshots/48_lively_shelf.webp" width="23%" alt="Shelf with book spines, ornaments and a leaning book">
+  <img src="docs/screenshots/46_own_lists_as_shelves.webp" width="23%" alt="Lists of one's own as shelves">
   <img src="docs/screenshots/12_book_rated.png" width="23%" alt="Book page with rating and spice level">
-  <img src="docs/screenshots/95_shelf_ember_theme.png" width="23%" alt="Dark theme">
+  <img src="docs/screenshots/95_shelf_ember_theme.webp" width="23%" alt="Dark theme">
 </p>
 <p>
   <img src="docs/screenshots/04_onboarding_account.png" width="23%" alt="First start: sign in or create an account">
@@ -261,11 +261,11 @@ name and postal address where the law of your country asks for them), and read t
 against your own setup, for example if mails go through a mail service of your own.
 
 <p>
-  <img src="docs/screenshots/web_landing.png" width="84%" alt="The front page of the website: a shelf whose books are what Shelfmark does">
+  <img src="docs/screenshots/web_landing.webp" width="84%" alt="The front page of the website: a shelf whose books are what Shelfmark does">
 </p>
 <p>
-  <img src="docs/screenshots/web_shelf.png" width="62%" alt="The shelf on the website, with the spines, the candle and the cat">
-  <img src="docs/screenshots/web_shelf_phone_width.png" width="20%" alt="The same shelf of the same account in a narrow window, dark theme">
+  <img src="docs/screenshots/web_shelf.webp" width="62%" alt="The shelf on the website, with the spines, the candle and the cat">
+  <img src="docs/screenshots/web_shelf_phone_width.webp" width="20%" alt="The same shelf of the same account in a narrow window, dark theme">
 </p>
 
 **Putting it on Vercel**

@@ -88,6 +88,7 @@ html:not([data-visitor="in"]) .splash-home {
   --dim-night: 0.52;
   --pages: #cfc4ac;
   --plate-muted: #b5a89e;
+  --count: #b5a89e;
   --snow-page: 244, 247, 251;
   --snow-page-alpha: 0.65;
   --plate-alpha: 88%;
@@ -153,6 +154,7 @@ html:not([data-visitor="in"]) .splash-home {
   --dim-night: 0.52;
   --pages: #efe6d2;
   --plate-muted: #5d5b59;
+  --count: #5d5b59;
   --snow-page: 143, 163, 184;
   --snow-page-alpha: 0.5;
   --plate-alpha: 88%;

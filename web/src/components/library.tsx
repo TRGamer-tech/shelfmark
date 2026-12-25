@@ -416,7 +416,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (state.problem === "signed_out") void signOut();
   }, [state.problem, signOut]);
 
-  useAppliedTheme(prefs.theme, prefs.customThemes, prefs.wallpaper, state.status !== "loading" && state.status !== "failed", state.status === "loading");
+  const worn = useAppliedTheme(prefs, state.status !== "loading" && state.status !== "failed", state.status === "loading");
   useEffect(() => {
     // "Off" means no decorative animation at all, whatever the browser would allow.
     document.documentElement.dataset.motion = prefs.motion ? "on" : "off";
@@ -523,7 +523,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       vault: state.vault,
       prefs,
       mutate,
-      status: state.status,
+      // The shelf is shown in its own theme from the first moment.
+      status: worn ? state.status : "loading",
       revision: state.revision,
       problem: state.problem,
       pending: state.pending,
@@ -549,7 +550,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       allowNotifications: telling.allowNotifications,
       putNotifyOfferAway: telling.putOfferAway,
     }),
-    [state, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, addFriend, removeFriend, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
+    [state, worn, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, addFriend, removeFriend, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
   );
 
   return (

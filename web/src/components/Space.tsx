@@ -18,7 +18,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef 
 import type { ReactNode } from "react";
 import { confettiFor } from "@/lib/festive";
 import type { ShellName, Triple } from "@/lib/light";
-import { BURST_DIRECT, EYE_HEIGHT, G, SHELLS, glow, lampShare, scaleAt } from "@/lib/light";
+import { BURST_DIRECT, EYE_HEIGHT, EYE_TOP, G, SHELLS, glow, lampShare, scaleAt } from "@/lib/light";
 import type { Letters, LightOrder, LightPicture, RoomLight } from "@/lib/lightwork";
 import type { Pass } from "@/lib/lightwork";
 import { SHARP, passesOn } from "@/lib/lightwork";
@@ -46,13 +46,19 @@ export interface Setting {
   height?: number;
 }
 
-/** So much light may be kept, in bytes. What is far from the screen goes first. */
-export const LIGHT_BUDGET = 24 * 1024 * 1024;
+/** So much light may lie on the shelf, in bytes. What is far from the screen goes first. */
+const LIGHT_BUDGET = 18 * 1024 * 1024;
+/** Up to here light is worked out before the reader comes to it. */
+const AHEAD_BUDGET = 14 * 1024 * 1024;
+/** And so much that was taken away is kept: about what a screen full of lamps needs. */
+const KEPT_BUDGET = 6 * 1024 * 1024;
 
 /** The light of one group on one compartment, as it lies on its faces. */
 export interface Laid {
   group: LightGroup;
   signature: string;
+  /** The things it falls on, in one word (Entry.key). */
+  things: string;
   elements: HTMLElement[];
   bytes: number;
   lit: Lit | null;
@@ -71,7 +77,12 @@ export interface Laid {
   read?: Partial<Record<"front" | "board", HTMLImageElement>>;
   /** Where its elements go when a burst is out. */
   spare?: Entry["spare"];
+  /** The light it takes the place of. It is seen until this one is laid. */
+  before?: Laid;
 }
+
+/** The bytes of all pictures of a light. */
+const bytesOf = (lit: Lit) => [...Object.values(lit.pictures), ...lit.books.flatMap((book) => (book ? [book.picture] : []))].reduce((sum, picture) => sum + picture.data.length, 0);
 
 /** A compartment on the page. */
 export interface Entry {
@@ -278,6 +289,8 @@ export class Space {
   private still = 0;
   private columns: Entry[][] = [];
   private readonly arrivals: (() => void)[] = [];
+  /** The light that was taken away last, by its signature: who goes back to the wall of before, or closes the panel beside the shelf, has it at once. */
+  private readonly kept = new Map<string, Lit>();
   /** Where the compartments are, in one word, now and when it was last told. */
   private placing = "";
   private placed = "";
@@ -530,7 +543,7 @@ export class Space {
 
   /** How far below the eye that stands still a floor is. */
   private get stillBelow(): number {
-    return frozenEye(this.setting.height ?? this.seen.high);
+    return frozenEye(this.setting.height ?? this.seen.high - EYE_TOP);
   }
 
   /** The stylesheet's wall, seen by the eye that stands still. */
@@ -625,7 +638,7 @@ export class Space {
     const depth = scaleAt(BURST_DIRECT.z);
     const stills = this.stills.map(({ shell, t, x, y, seed }): SceneBurst => ({ shell, seed, t, ...this.project(x, y, depth), still: true, half: false }));
     scene.draw(view, rooms, stills.length > 0 ? [...this.bursts, ...stills] : this.bursts, rise, clock / 1000);
-    if (this.busy || fades || rise < 1) this.schedule();
+    if (this.busy || fades || rise < 1 || scene.turning) this.schedule();
     else if (flames && this.timer === 0) {
       this.timer = window.setTimeout(() => {
         this.timer = 0;
@@ -636,7 +649,7 @@ export class Space {
 
   /** Where the eye is now, from the top of the shelf area. */
   private get eyeY(): number {
-    return this.seen.from + EYE_HEIGHT * this.seen.high;
+    return this.seen.from + EYE_TOP + EYE_HEIGHT * (this.seen.high - EYE_TOP);
   }
 
   private get clock(): number {
@@ -857,7 +870,7 @@ export class Space {
       lit.later.shift()!();
       return this.rest();
     }
-    if (this.bytes > 0.6 * LIGHT_BUDGET) return;
+    if (this.bytes > AHEAD_BUDGET) return;
     const dark = nearest((entry) => !entry.near && !entry.ahead && entry.laid.size === 0 && this.groupsOf(entry).length > 0);
     if (!dark) return;
     dark.ahead = true;
@@ -919,18 +932,26 @@ export class Space {
 
   /** Has the light of a group worked out for a compartment. Null when nobody wants it any more. */
   async ask(entry: Entry, group: LightGroup, signature: string, sharp: number, before?: Laid): Promise<Laid | null> {
-    const laid: Laid = { group, signature, elements: [], bytes: 0, lit: null, addresses: [], since: 0, scene: null, mean: group.change === "flame" ? 1 / FLICKER_MAX : 1, strength: null, wanted: true };
+    const laid: Laid = { group, signature, things: entry.key, elements: [], bytes: 0, lit: null, addresses: [], since: 0, scene: null, mean: group.change === "flame" ? 1 / FLICKER_MAX : 1, strength: null, wanted: true, before };
     entry.laid.set(group.key, laid);
-    const lit = await askForLight({
-      order: () => this.order(entry, group, sharp),
-      wall: this.setting.look.normal,
-      rank: () => this.distance(entry) + (group.change === "burst" ? 400 : 0),
-      wanted: () => laid.wanted && (entry.near || entry.ahead),
-    });
-    if (before) this.lift(before);
+    // Nobody waits for a light any more that was still on its way.
+    if (before && !before.lit) before.wanted = false;
+    const known = group.change === "burst" ? undefined : this.kept.get(signature);
+    this.kept.delete(signature);
+    const lit =
+      known ??
+      (await askForLight({
+        order: () => this.order(entry, group, sharp),
+        wall: this.setting.look.normal,
+        rank: () => this.distance(entry) + (group.change === "burst" ? 400 : 0),
+        wanted: () => laid.wanted && (entry.near || entry.ahead),
+      }));
     if (!lit) {
       // It was scrolled away before its turn came. It is asked for again when it comes back.
-      if (entry.laid.get(group.key) === laid) entry.laid.delete(group.key);
+      if (entry.laid.get(group.key) === laid) {
+        entry.laid.delete(group.key);
+        this.lift(laid);
+      }
       return null;
     }
     laid.lit = lit;
@@ -957,8 +978,14 @@ export class Space {
   show(entry: Entry, laid: Laid): HTMLElement[] {
     const { lit, group } = laid;
     if (!lit || !laid.wanted) return [];
+    // The light it takes the place of goes in the same moment. Where it is the same light on the
+    // same things, on another wall, it takes over as it is: fading in it would dip.
+    let same = false;
+    for (let old = laid.before; old; old = old.before) if (old.elements.length > 0) same ||= old.things === laid.things;
+    if (laid.before) this.lift(laid.before);
+    laid.before = undefined;
     // Only what the reader sees fades in: every fade is a layer of its own for as long as it lasts.
-    const seen = this.setting.moving && this.isSeen(entry);
+    const seen = this.setting.moving && this.isSeen(entry) && !same;
     laid.since = seen ? this.clock : 0;
     const { scene } = this;
     if (this.live && scene) {
@@ -1063,6 +1090,9 @@ export class Space {
   /** Takes a light away. */
   lift(laid: Laid): void {
     laid.wanted = false;
+    if (laid.before) this.lift(laid.before);
+    laid.before = undefined;
+    if (laid.lit && laid.group.change !== "burst") this.keep(laid.signature, laid.lit);
     for (const element of laid.elements) {
       const face = element.dataset.spare as "front" | "board" | undefined;
       if (face && laid.spare && element.isConnected) {
@@ -1077,6 +1107,17 @@ export class Space {
     laid.addresses = [];
     laid.elements = [];
     laid.bytes = 0;
+  }
+
+  /** Keeps a light that is taken away, and lets go of the oldest where there are too many. */
+  private keep(signature: string, lit: Lit): void {
+    this.kept.delete(signature);
+    this.kept.set(signature, lit);
+    let sum = 0;
+    for (const [key, one] of [...this.kept].reverse()) {
+      sum += bytesOf(one);
+      if (sum > KEPT_BUDGET) this.kept.delete(key);
+    }
   }
 
   /** Takes all light of a compartment away. */

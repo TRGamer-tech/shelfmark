@@ -65,7 +65,7 @@
   --wood-dark: #a47446;
   --timber: #ffc687;
   --shelf-back: #e7e3dc;
-  --away: #68645f;
+  --away: #605c58;
   /* How much of a book that is away can still be seen: it is about 45 percent see-through. */
   --away-opacity: 0.45;
   --star: #be8c14;
@@ -89,7 +89,8 @@
   --dim: 0;
   --dim-night: 0.52;
   --pages: #efe6d2;
-  --plate-muted: #5f5e5c;
+  --plate-muted: #5d5b59;
+  --count: #5d5b59;
   --snow-page: 143, 163, 184;
   --snow-page-alpha: 0.5;
   --plate-alpha: 88%;
@@ -97,7 +98,7 @@
 
   --serif: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --sans: "Lato", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --nav-height: 72px;
+  --nav-height: 80px;
   --timer-line-height: 40px;
   --sidebar-width: 228px;
 }
@@ -132,7 +133,7 @@
     --wood-dark: #6b4630;
     --timber: #c37e54;
     --shelf-back: #171411;
-    --away: #b1aca7;
+    --away: #b5b0ab;
     --star: #e8ba4a;
     --star-text: #e8ba4a;
     --spice: #ff6b5e;
@@ -155,6 +156,7 @@
     --dim-night: 0.52;
     --pages: #cfc4ac;
     --plate-muted: #aaa49f;
+    --count: #aaa49f;
     --snow-page: 244, 247, 251;
     --snow-page-alpha: 0.65;
     --plate-alpha: 88%;
@@ -331,7 +333,6 @@ img {
   padding-bottom: env(safe-area-inset-bottom);
   display: flex;
   background: var(--card);
-  border-top: 1px solid var(--outline-variant);
 }
 
 .nav-link {
@@ -889,7 +890,7 @@ img {
 .chips-scroll {
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding: 4px 16px 8px;
+  padding: 8px 16px;
   scrollbar-width: none;
 }
 
@@ -897,20 +898,35 @@ img {
   display: none;
 }
 
+/* 32px high as the app's. A finger may miss it by half the way to the next one, and by more where
+   there is only one row of them. */
 .chip {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 5px 14px;
-  border: 1px solid var(--outline);
+  gap: 6px;
+  height: 32px;
+  padding: 0 15px;
+  border: 1px solid var(--outline-variant);
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.1px;
   white-space: nowrap;
+}
+
+.chip::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.chips-scroll .chip::after,
+.decorate-shelves .chip::after {
+  inset: -8px -5px;
 }
 
 .chip-on {
@@ -932,12 +948,14 @@ img {
   align-items: center;
   gap: 12px;
   min-height: 56px;
-  padding: 0 22px 0 18px;
+  padding: 0 20px 0 16px;
   border: 0;
   border-radius: 16px;
   background: var(--primary-container);
   color: var(--on-primary-container);
   font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.1px;
   text-decoration: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
@@ -977,6 +995,14 @@ img {
   text-decoration: none;
   font-weight: 700;
   font-size: 1.05rem;
+}
+
+.card-link-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
 }
 
 .empty-hint {
@@ -1182,21 +1208,50 @@ img {
   border-bottom-color: var(--accent-text);
 }
 
+/* As the app draws it: what is done, 4px of nothing, what is left, with a dot at its end. */
 .progress {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--primary-container);
-  overflow: hidden;
+  position: relative;
+  height: var(--high, 8px);
+  --at: calc(var(--part, 0) * 100%);
+  --round: calc(var(--high, 8px) / 2);
+  --ink: var(--primary);
+}
+
+.progress-fill,
+.progress-rest {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
 }
 
 .progress-fill {
-  height: 100%;
-  border-radius: 4px;
-  background: var(--accent-text);
+  left: 0;
+  width: clamp(var(--high, 8px), calc(var(--at) + var(--round)), 100%);
+  background: var(--ink);
 }
 
-.progress-good .progress-fill {
-  background: var(--good);
+.progress-rest {
+  left: max(0px, calc(var(--at) + min(var(--at), 4px + var(--high, 8px)) - var(--round)));
+  right: 0;
+  overflow: hidden;
+  background: var(--secondary-container);
+}
+
+.progress-rest::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc((var(--high, 8px) - 4px) / 2);
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.progress-good {
+  --ink: var(--good);
 }
 
 .toasts {
@@ -1327,17 +1382,26 @@ img {
   position: relative;
 }
 
+/* The bar of the shelf, as the app has it: 64px of the page's colour above the wall. It is part of
+   the page and scrolls with it. */
 .topbar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 64px;
-  padding: 6px 8px 6px 16px;
+  height: 64px;
+  padding: 0 4px 0 16px;
+  background: var(--bg);
 }
 
 .topbar h1 {
   flex: 1;
-  font-size: 1.75rem;
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+.topbar .icon-btn {
+  width: 48px;
+  height: 48px;
+  color: var(--plate-muted);
 }
 
 .topbar .field {
@@ -1392,6 +1456,489 @@ img {
   border: 0;
   border-top: 1px solid var(--outline-variant);
   margin: 6px 0;
+}
+
+/* ---- decorating the shelf (DecorateView.tsx) ----
+   On a phone a sheet over the lower 46 % of the screen, pulled up 88 %; from 900px on a panel of
+   380px at the right edge, beside which the bookcase makes room. Everything in it is as large as
+   in the app. It lies over the bar at the bottom, and the add button is away while it is open. */
+.decorate {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  height: 46vh;
+  height: 46svh;
+  display: flex;
+  flex-direction: column;
+  contain: layout paint;
+  border-radius: 24px 24px 0 0;
+  background: var(--surface-low);
+  color: var(--text);
+  box-shadow: 0 -2px 24px rgba(0, 0, 0, 0.28);
+}
+
+.decorate[data-high] {
+  height: 88vh;
+  height: 88svh;
+}
+
+/* The head is what pulls the sheet. */
+.decorate-head {
+  position: relative;
+  flex: none;
+  padding-top: 14px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.decorate-handle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 96px;
+  height: 24px;
+  margin-left: -48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: inherit;
+}
+
+.decorate-handle span {
+  position: absolute;
+  left: 32px;
+  top: 10px;
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--outline);
+}
+
+.decorate-title {
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 20px;
+}
+
+.decorate-title h2 {
+  flex: 1;
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+
+.decorate-title .icon-btn {
+  width: 48px;
+  height: 48px;
+}
+
+.decorate-tabs {
+  flex: none;
+  display: flex;
+  height: 48px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.decorate-tabs button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+
+.decorate-tabs button:focus-visible {
+  outline-offset: -4px;
+}
+
+.decorate-tabs span {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  height: 48px;
+}
+
+.decorate-tabs [aria-selected="true"] {
+  color: var(--accent-text);
+}
+
+.decorate-tabs [aria-selected="true"] span::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+}
+
+.decorate-contents {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+}
+
+.decorate-heading {
+  padding: 16px 0 6px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  letter-spacing: 0.1px;
+}
+
+.decorate-empty {
+  padding-top: 20px;
+}
+
+.decorate-nothing {
+  padding-top: 12px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  letter-spacing: 0.25px;
+}
+
+/* A row to choose from scrolls sideways under a finger. A mouse cannot push it: it gets a thin bar,
+   and in the panel, where there is room, all of the row. */
+.decorate-row,
+.wall-colours {
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+@media (pointer: coarse) {
+  .decorate-row,
+  .wall-colours {
+    scrollbar-width: none;
+  }
+
+  .decorate-row::-webkit-scrollbar,
+  .wall-colours::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) and (pointer: fine) {
+  .decorate-row,
+  .wall-colours {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
+.decorate-shelves {
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.decorate-shelves .chip {
+  cursor: pointer;
+}
+
+/* The radio button of a chip, a swatch or a theme lies over it, unseen. */
+.decorate-shelves input,
+.wall-swatch input,
+.mood-theme input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.decorate-shelves .chip:has(input:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.decorate-thing {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.decorate-thing-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+}
+
+.decorate-thing-words {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  letter-spacing: 0.5px;
+  line-height: 1.5rem;
+}
+
+.decorate-thing-words .muted {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.4px;
+}
+
+.decorate-thing .icon-btn {
+  width: 48px;
+  height: 48px;
+}
+
+.decorate-things {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.decorate-things button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 78px;
+  padding: 0 0 6px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+}
+
+.decorate-things button:hover {
+  background: var(--surface-variant);
+}
+
+/* The walls: rounded squares of 76, the colours of 48, their names below, over two lines where they
+   are long. The chosen one has a ring and a check in the accent colour. */
+.wall-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wall-colours {
+  gap: 0 8px;
+}
+
+.wall-colours-wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+@media (min-width: 900px) and (pointer: fine) {
+  .decorate .wall-colours {
+    gap: 0 6px;
+  }
+}
+
+.wall-colours .wall-swatch {
+  flex: none;
+  width: 64px;
+}
+
+.wall-swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.wall-swatch-picture {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  border-radius: 12px;
+  background: center / cover no-repeat;
+}
+
+.wall-swatch-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--outline-variant);
+  border-radius: inherit;
+}
+
+.wall-swatch input:checked + .wall-swatch-picture::after {
+  border: 2px solid var(--primary);
+}
+
+.wall-swatch input:focus-visible + .wall-swatch-picture {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.wall-swatch-check {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.wall-swatch-name {
+  max-width: 100%;
+  padding: 4px 1px 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1rem;
+  letter-spacing: 0.2px;
+  text-align: center;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.wallpaper-name {
+  margin: 12px 0 4px;
+}
+
+.mood-themes {
+  gap: 4px;
+}
+
+.mood-theme {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+.mood-theme > span {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 50%;
+}
+
+.mood-theme > span > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.mood-theme > span > span::after {
+  content: "";
+  width: 48%;
+  height: 48%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mood-theme input:checked + span {
+  padding: 2px;
+  border: 3px solid var(--primary);
+}
+
+.mood-theme input:focus-visible + span {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.mood-name {
+  padding: 4px 0 8px;
+  letter-spacing: 0.5px;
+}
+
+.decorate .switch-row {
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.decorate .switch-text {
+  flex: 1;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  letter-spacing: 0.5px;
+}
+
+.decorate .switch-hint {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.4px;
+}
+
+:root[data-decorating] .fab {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  /* Below the last shelf there is room, so that every shelf can be scrolled free of the sheet. */
+  :root[data-decorating] .shelf-page {
+    padding-bottom: calc(46vh - var(--nav-height));
+    padding-bottom: calc(46svh - var(--nav-height));
+  }
+
+  :root[data-decorating] .save-float,
+  :root[data-decorating] .toasts {
+    bottom: calc(46vh + 12px);
+    bottom: calc(46svh + 12px);
+  }
+}
+
+@media (min-width: 900px) {
+  .decorate,
+  .decorate[data-high] {
+    left: auto;
+    top: 0;
+    width: 380px;
+    height: auto;
+    border-radius: 0;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.28);
+  }
+
+  .decorate-head {
+    padding-top: 8px;
+    touch-action: auto;
+    cursor: auto;
+  }
+
+  .decorate-handle {
+    display: none;
+  }
+
+  :root[data-decorating] .content {
+    margin-right: 380px;
+  }
+
+  :root[data-decorating] .toasts {
+    left: calc(50% - 190px);
+    width: min(440px, calc(100vw - 404px));
+  }
+}
+
+/* Where there is no room for three, the menu at the left steps aside. */
+@media (min-width: 900px) and (max-width: 1139px) {
+  :root[data-decorating] .sidebar {
+    display: none;
+  }
+
+  :root[data-decorating] .topbar-name {
+    opacity: 1;
+  }
 }
 
 .lamp {
@@ -1556,21 +2103,37 @@ img {
 }
 
 .greeting {
-  padding: 10px 16px 4px;
+  padding: 14px 16px 4px;
 }
 
 .greeting h2 {
   font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+.greeting p {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  letter-spacing: 0.25px;
+}
+
+/* How many books there are, where one list or a search is shown. */
+.book-count {
+  padding: 10px 16px 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  letter-spacing: 0.1px;
 }
 
 .continue-card {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 11px 16px 8px;
+  margin: 8px 16px;
   padding: 12px;
-  line-height: 1.25;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--card);
   color: var(--text);
   text-decoration: none;
@@ -1582,34 +2145,58 @@ img {
 }
 
 .continue-label {
-  font-size: 0.8rem;
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.5px;
   font-weight: 700;
   color: var(--accent-text);
 }
 
 .continue-title {
+  display: block;
   font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: 0.15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.continue-progress {
+  display: block;
+  margin: 6px 0 4px;
+}
+
+.continue-page {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.4px;
+}
+
 /* The heading of a compartment on its label, above all light: 23px below the board above, 12 from
    the inner side of the bookcase, 38 high, and 40 above the front of the tallest book, so that it
    never lies on the pages of a book seen from above. The button to decorate it has a label of the
-   same kind, 13 from the other side. */
+   same kind, 44 by 32 and 12 from the other side; to a finger it is as high as the heading. */
 .shelf-heading {
   position: relative;
   z-index: 3;
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  height: 81px;
-  padding: 21px 13px 0 22px;
+  height: 80px;
+  padding: 22px 12px 0 22px;
+}
+
+.shelf-heading-plain {
+  height: 70px;
+  padding-top: 12px;
 }
 
 .shelf-heading h2 {
-  font-size: 1.4rem;
+  font-size: 1.375rem;
   line-height: 1;
 }
 
@@ -1617,8 +2204,7 @@ img {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 30px;
+  height: 28px;
   padding: 0;
   border: 0;
   background: none;
@@ -1633,22 +2219,37 @@ button.shelf-open::after {
   inset: -7px -10px;
 }
 
-.shelf-heading .icon-btn {
-  width: 40px;
-  height: 38px;
-  margin-top: -4px;
-  border-radius: 10px;
+.shelf-open .icon {
+  color: var(--plate-muted);
 }
 
+.shelf-heading .icon-btn {
+  position: relative;
+  width: 44px;
+  height: 32px;
+  margin-top: -2px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.shelf-heading .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+/* The number beside a name, in a round shape. */
 .shelf-count {
   margin-left: 10px;
-  padding: 1px 10px;
+  padding: 0 9px;
   border-radius: 999px;
   background: var(--tile);
-  color: var(--muted);
+  color: var(--count);
   font-family: var(--sans);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 700;
+  line-height: 26px;
+  letter-spacing: 0.1px;
 }
 
 /* A row of books in its compartment: 20px free above the tallest thing, with the 6 under the
@@ -1746,6 +2347,12 @@ button.shelf-open::after {
   transform: scale(0.865);
   will-change: transform;
   background: var(--wall) 0 0 / var(--wall-tile) var(--wall-tile) repeat;
+}
+
+/* A new wall fades in, in the browsers that can fade pictures. The scene has its own way. */
+.space[data-moving]:not([data-live]) .shelf-wall-picture,
+.space[data-moving]:not([data-live]) .face-wall {
+  transition: background-image 0.2s;
 }
 
 /* The scene (scene.ts): the wall, the wood and the depth of the books on one canvas, where the eye
@@ -2150,6 +2757,14 @@ button.shelf-open::after {
     linear-gradient(0deg, rgb(140, 126, 98), rgb(222, 209, 178) 20%, rgb(168, 153, 122));
 }
 
+/* The pages of a book that shows its cover lie the other way, too close together to be told apart. */
+.cover-top::before {
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(rgba(90, 74, 50, 0.0475), rgba(90, 74, 50, 0.0475)),
+    linear-gradient(0deg, rgb(140, 126, 98), rgb(222, 209, 178) 20%, rgb(168, 153, 122));
+}
+
 /* The side of a book that faces the eye. */
 .plane-side {
   width: 95.6px;
@@ -2266,31 +2881,28 @@ button.shelf-open::after {
   background: color-mix(in srgb, var(--bg) var(--plate-alpha), transparent);
 }
 
+.on-wall .shelf-heading .plate {
+  padding-block: 5px;
+  margin-block: -5px;
+}
+
 .on-wall span.plate {
   display: inline-block;
 }
 
-/* The name at the top of a phone's shelf keeps its label to its own width; the buttons stay at the right. */
-.on-wall .topbar-name.plate {
-  flex: 0 1 auto;
-  margin-right: auto;
-}
-
-/* The buttons on the wall stand on round labels, the chips are filled and the search field too. */
-.on-wall .topbar .icon-btn,
+/* The button on a shelf stands on a label like the name beside it, and the chips are filled. */
 .on-wall .shelf-heading .icon-btn {
   --muted: var(--plate-muted);
   background: color-mix(in srgb, var(--bg) var(--plate-alpha), transparent);
 }
 
-.on-wall .topbar .icon-btn:not(:disabled):hover,
 .on-wall .shelf-heading .icon-btn:not(:disabled):hover {
   background: var(--surface-variant);
 }
 
-.on-wall .chip:not(.chip-on),
-.on-wall .topbar input {
-  background: var(--card);
+.on-wall .chip:not(.chip-on) {
+  background: var(--bg);
+  color: var(--plate-muted);
 }
 
 /* A friend's library on the wall: its heading and the words of an empty shelf on labels, the
@@ -2510,7 +3122,7 @@ button.shelf-open::after {
     linear-gradient(90deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 0 0 / min(7px, 12%) 100% no-repeat;
 }
 
-.face-out .ribbon {
+.face-out > .ribbon {
   left: auto;
   right: 8px;
   width: 10px;
@@ -2575,8 +3187,19 @@ button.shelf-open::after {
   border-radius: 0 0 4px 4px;
 }
 
-/* A ribbon is in the dark of the room as its book is. */
-.room .ribbon::after {
+/* The ribbon of a book is part of it, in the dark of the room and in the light of the lamps as the
+   book is. One that lies on a cover that is see-through keeps its colour, and is darkened by itself. */
+.cover > .ribbon {
+  left: auto;
+  right: 8px;
+  width: 10px;
+  height: 22px;
+  margin-left: 0;
+  border-radius: 0 0 5px 5px;
+}
+
+.room .face-out > .ribbon::after,
+.room .cover-slot > .ribbon::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2588,7 +3211,7 @@ button.shelf-open::after {
   position: relative;
 }
 
-.cover-slot .ribbon {
+.cover-slot > .ribbon {
   left: auto;
   right: 8px;
   width: 10px;
@@ -2632,6 +3255,11 @@ button.shelf-open::after {
   align-items: center;
   padding: 11% 9% 9% 13%;
   text-align: center;
+}
+
+/* Below the ribbon, where one hangs over the cover. */
+:is(.face-out, .cover-slot):has(.ribbon) .cover-drawn {
+  padding-top: 26px;
 }
 
 .cover-drawn::before {
@@ -3396,8 +4024,21 @@ button.shelf-open::after {
 
 /* In the bar at the foot of a phone it sits on the corner of the icon, as the count of
    loans does. In the sidebar it stands at the end of the line. */
+/* As the app's bar: the icon 12px below its upper edge in a pill of 56 by 32, its name 4 below that. */
 .bottombar .nav-link {
   position: relative;
+  justify-content: flex-start;
+  gap: 4px;
+  padding-top: 12px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.5px;
+}
+
+.bottombar .nav-icon {
+  width: 56px;
+  height: 32px;
+  border-radius: 16px;
 }
 
 .bottombar .nav-cart {
@@ -3922,94 +4563,6 @@ button.shelf-open::after {
 
 .theme-system {
   background: linear-gradient(115deg, #f5f1ea 50%, #1f1a17 50%);
-}
-
-/* The wallpaper (WallpaperPicker.tsx): a row of squares of 48px, each a piece of one wall,
-   rounded; the one chosen has a ring of the accent 2px wide, 2px off it, and a check. Each is
-   a radio button under its square. "Like the theme" stands first, apart from the ten walls. */
-.wallpaper {
-  margin-top: 18px;
-}
-
-.wallpaper-name {
-  font-weight: 700;
-}
-
-.wall-swatches {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px -6px 0;
-  padding: 8px 6px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.wall-swatch {
-  position: relative;
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.wall-swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.wall-swatch-picture {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: center / cover no-repeat;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
-  pointer-events: none;
-}
-
-.wall-swatch:has(input:checked) {
-  box-shadow:
-    0 0 0 2px var(--swatch-ground, var(--card)),
-    0 0 0 4px var(--accent-text);
-}
-
-/* In a dialog the ring and the check stand off its own colour. */
-.dialog .wallpaper {
-  --swatch-ground: var(--surface-high);
-}
-
-.wall-swatch:has(input:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 5px;
-}
-
-.wall-swatch-check {
-  position: absolute;
-  right: -4px;
-  top: -4px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--on-primary);
-  box-shadow: 0 0 0 2px var(--swatch-ground, var(--card));
-  pointer-events: none;
-}
-
-.wall-swatches-rule {
-  flex: none;
-  align-self: stretch;
-  width: 1px;
-  margin: 4px 0;
-  background: var(--outline-variant);
 }
 
 .colour-row {

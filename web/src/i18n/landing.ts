@@ -177,14 +177,14 @@ const en: LandingTexts = {
       title: "Ornaments",
       pages: 420,
       hardcover: true,
-      text: "%2$d things to stand between the books: a candle, a mug of tea, a clock that tells the time, a sleeping cat, a plant, a globe and more. The last book of a shelf that is not full leans on its neighbour.",
+      text: "%2$d things to stand between the books: a candle, a mug of tea, a clock that tells the time, a sleeping cat, a plant, a globe and more. “Decorate the shelf” puts them up with the shelf in view. The last book of a shelf that is not full leans on its neighbour.",
       where: "Phone and browser.",
     },
     {
       mark: "B 4",
       title: "Themes",
       pages: 150,
-      text: "%3$d themes, %4$d of them dark and %5$d light, or one of your own built from four colours. If you would rather have nothing move, one switch turns all movement off.",
+      text: "%3$d themes, %4$d of them dark and %5$d light, or one of your own built from four colours. Behind the shelves hangs wallpaper in ten colours, or stands a wall of brick, wood or old book pages, or there is only the night sky. If you would rather have nothing move, one switch turns all movement off.",
       where: "Phone and browser.",
     },
     {
@@ -392,14 +392,14 @@ const de: LandingTexts = {
       title: "Dekoration",
       pages: 420,
       hardcover: true,
-      text: "%2$d Dinge, die zwischen den Büchern stehen können: eine Kerze, eine Tasse Tee, eine Uhr, die die Zeit zeigt, eine schlafende Katze, eine Pflanze, ein Globus und mehr. Das letzte Buch eines Regals, das nicht voll ist, lehnt sich an seinen Nachbarn.",
+      text: "%2$d Dinge, die zwischen den Büchern stehen können: eine Kerze, eine Tasse Tee, eine Uhr, die die Zeit zeigt, eine schlafende Katze, eine Pflanze, ein Globus und mehr. Unter „Regal einrichten“ stellst du sie auf und siehst das Regal dabei. Das letzte Buch eines Regals, das nicht voll ist, lehnt sich an seinen Nachbarn.",
       where: "Handy und Browser.",
     },
     {
       mark: "B 4",
       title: "Designs",
       pages: 150,
-      text: "%3$d Designs, %4$d davon dunkel und %5$d hell, oder ein eigenes aus vier Farben. Wer lieber nichts in Bewegung sieht, stellt mit einem Schalter alle Bewegung ab.",
+      text: "%3$d Designs, %4$d davon dunkel und %5$d hell, oder ein eigenes aus vier Farben. Hinter den Regalen hängt Tapete in zehn Farben, oder dort steht eine Wand aus Backstein, Holz oder alten Buchseiten, oder da ist nur der Nachthimmel. Wer lieber nichts in Bewegung sieht, stellt mit einem Schalter alle Bewegung ab.",
       where: "Handy und Browser.",
     },
     {

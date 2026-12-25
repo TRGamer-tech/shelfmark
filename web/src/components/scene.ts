@@ -15,7 +15,7 @@ import { GLOWING, mixed, starsOf } from "@/lib/fireworks";
 import type { FaceName, LightPicture } from "@/lib/lightwork";
 import { fill, soften } from "@/lib/lightwork";
 import type { Room, Standing } from "@/lib/room";
-import { BOOK_FACE_DEPTH, footprint, isBook, showsRight, sideFaces, topPlanes } from "@/lib/room";
+import { TUCKED, depthOf, footprint, isBook, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
 import { channels } from "@/lib/shelf";
 import { TIMBER, TIMBER_LENGTH, cutsOf } from "@/lib/wood";
 
@@ -82,6 +82,10 @@ export interface View {
 
 /** So many lights are added on one face: the steady ones, two flames and three bursts. */
 export const LIGHTS = 6;
+/** So long a new wall fades in, in milliseconds. */
+const WALL_FADE = 200;
+/** How much of the night of New Year lies on a wall. The sky has its own. */
+const nightOn = (look: SceneLook): number => (look.night && !look.open ? WALL_NIGHT[look.dark ? "dark" : "light"] : 0);
 const NIGHT = "vec3(6.0, 7.0, 16.0) / 255.0";
 
 const PLACE = `
@@ -119,6 +123,7 @@ uniform vec2 uSize;
 uniform float uDim;
 uniform float uNight;
 uniform float uShade;
+uniform float uFade;
 uniform sampler2D uShadow;
 uniform int uLights;
 uniform sampler2D uLight[${LIGHTS}];
@@ -145,7 +150,8 @@ void main() {
   if (uKind == 0) {
     c = mix(texture(uPicture, at).rgb, ${NIGHT}, uNight);
     float dark = 0.88 * (1.0 - 0.5 * fade(vFace.y, 53.2)) * (1.0 - 0.32 * fade(vFace.x, 37.0)) * (1.0 - 0.44 * fade(uSize.x - vFace.x, 41.6)) * (1.0 - 0.42 * fade(uSize.y - vFace.y, 20.8));
-    dark *= 1.0 - texture(uShadow, vFace / uSize).r;
+    // In the dark of the room the shadows of its own light are weaker.
+    dark *= 1.0 - texture(uShadow, vFace / uSize).r * (1.0 - uDim);
     c *= mix(1.0, dark, uShade);
   } else {
     if (uKind < 3) at.y = clamp(at.y, uStrip.x, uStrip.y);
@@ -163,7 +169,7 @@ void main() {
   }
   vec3 light = vec3(0.0);
   ${Array.from({ length: LIGHTS }, (_, i) => `if (uLights > ${i}) light += lamp(uLight[${i}], uRect[${i}], uStrength[${i}]);`).join("\n  ")}
-  colour = vec4(c * (1.0 + min(light, vec3(2.846))), 1.0);
+  colour = vec4(min(c * (1.0 + min(light, vec3(2.846))), 1.0), 1.0) * uFade;
 }`;
 
 const DEPTH_VERTEX = `#version 300 es
@@ -188,6 +194,8 @@ void main() {
 }`;
 
 // The top of a book is its cover with the pages between, the side is its cover running into the dark.
+// Into the depth both are counted from 0 to 1. The pages of a book by its spine are seen as fine
+// lines; those of one that shows its cover lie the other way, too close together to be told apart.
 const DEPTH_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vFace;
@@ -197,18 +205,22 @@ flat in vec3 vLit;
 out vec4 colour;
 uniform float uDim;
 uniform float uRise;
+uniform float uPixel;
 void main() {
   vec3 c = vColour;
-  float into = vFace.y / ${BOOK_FACE_DEPTH.toFixed(3)};
+  float into = vFace.y;
   if (vKind.x < 0.5) {
     c *= 0.7;
     vec2 fine = fwidth(vFace);
     float edge = min(vFace.x, vKind.y - vFace.x) - 1.6;
-    float pages = clamp(edge / max(fine.x, 0.001) + 0.5, 0.0, 1.0) * clamp((vFace.y - 0.9 * fine.y) / max(fine.y, 0.001) + 0.5, 0.0, 1.0);
+    // Its cover shows around the pages: in front of them 0.9 pixels of the page wide, behind them 0.6.
+    float before = vFace.y / max(fine.y, 0.0001) - 0.9 / uPixel;
+    float behind = (1.0 - vFace.y) / max(fine.y, 0.0001) - 0.6 / uPixel;
+    float pages = clamp(edge / max(fine.x, 0.001) + 0.5, 0.0, 1.0) * clamp(min(before, behind) + 0.5, 0.0, 1.0);
     vec3 paper = into < 0.2 ? mix(vec3(140.0, 126.0, 98.0), vec3(222.0, 209.0, 178.0), into / 0.2) : mix(vec3(222.0, 209.0, 178.0), vec3(168.0, 153.0, 122.0), (into - 0.2) / 0.8);
     float beside = abs(mod(vFace.x - 1.6, 2.2) - 1.1);
     float line = clamp((0.175 - beside) / max(fine.x, 0.001) + 0.5, 0.0, 1.0) * min(1.0, 0.35 / max(fine.x, 0.35));
-    paper = mix(paper / 255.0, vec3(90.0, 74.0, 50.0) / 255.0, 0.30 * line);
+    paper = mix(paper / 255.0, vec3(90.0, 74.0, 50.0) / 255.0, vKind.x < 0.1 ? 0.30 * line : 0.0475);
     c = mix(c, paper, pages);
   } else if (vKind.x < 1.5) c *= mix(0.62, 0.26, into);
   // Confetti is bright paper: the dark of the room takes less of it.
@@ -358,6 +370,9 @@ export class Scene {
   private readonly blank: WebGLTexture;
   private hazeShape: WebGLVertexArrayObject;
   private look: SceneLook | null = null;
+  /** The look before this one, while the new wall fades in over the old one, and when it began to. */
+  private leaving: SceneLook | null = null;
+  private turned = 0;
   /** How often a texture was sent to the graphics processor, for the tests: scrolling sends none. */
   sent = 0;
 
@@ -373,8 +388,8 @@ export class Scene {
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
     this.gl = gl;
-    this.faces = this.program(FACE_VERTEX, FACE_FRAGMENT, ["uView", "uEye", "uRoom", "uKind", "uPicture", "uPiece", "uStrip", "uTimber", "uSize", "uDim", "uNight", "uShade", "uShadow", "uLights", "uLight[0]", "uRect[0]", "uStrength[0]"]);
-    this.depth = this.program(DEPTH_VERTEX, DEPTH_FRAGMENT, ["uView", "uEye", "uRoom", "uLift", "uDim", "uRise"]);
+    this.faces = this.program(FACE_VERTEX, FACE_FRAGMENT, ["uView", "uEye", "uRoom", "uKind", "uPicture", "uPiece", "uStrip", "uTimber", "uSize", "uDim", "uNight", "uShade", "uFade", "uShadow", "uLights", "uLight[0]", "uRect[0]", "uStrength[0]"]);
+    this.depth = this.program(DEPTH_VERTEX, DEPTH_FRAGMENT, ["uView", "uEye", "uRoom", "uLift", "uDim", "uRise", "uPixel"]);
     this.sparks = this.program(SPARK_VERTEX, SPARK_FRAGMENT, ["uView", "uCentre", "uT", "uShell", "uTrail", "uHot", "uTo", "uPixel"]);
     this.haze = this.program(HAZE_VERTEX, HAZE_FRAGMENT, ["uView", "uDisc", "uInner", "uMiddle", "uOuter", "uSecond"]);
     this.flame = this.program(FLAME_VERTEX, FLAME_FRAGMENT, ["uView", "uBox", "uPicture", "uFrames", "uComing"]);
@@ -445,8 +460,7 @@ export class Scene {
     return texture;
   }
 
-  /** Loads a picture that repeats, with its smaller copies, so that it is calm where it is seen small. */
-  /** A picture is fetched once: whoever asks for it while it is on its way waits with the first. */
+  /** Loads a picture that repeats, with its smaller copies, so that it is calm where it is seen small. It is fetched once: whoever asks for it while it is on its way waits with the first. */
   private load(address: string): Promise<void> {
     let coming = this.coming.get(address);
     if (!coming) {
@@ -458,9 +472,11 @@ export class Scene {
   }
 
   private async fetch(address: string): Promise<void> {
-    const image = new Image();
-    image.src = address;
-    await image.decode();
+    // Decoded beside the page: an element would be decoded on the spot when the graphics processor gets
+    // it. The stylesheet asks for the same pictures first, so they are taken as they have just come.
+    const answer = await fetch(address, { cache: "force-cache" });
+    if (!answer.ok) throw new Error(address);
+    const image = await createImageBitmap(await answer.blob());
     const { gl } = this;
     const texture = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
@@ -470,7 +486,8 @@ export class Scene {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     const fine = gl.getExtension("EXT_texture_filter_anisotropic");
     if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    this.pictures.set(address, { texture, width: image.naturalWidth, height: image.naturalHeight });
+    this.pictures.set(address, { texture, width: image.width, height: image.height });
+    image.close();
   }
 
   /** Takes on a look. Resolves when its pictures are there; until then the scene goes on with the look it had. */
@@ -479,14 +496,29 @@ export class Scene {
     await Promise.all([look.wall, FACES, PANELS, FLAME].map((address) => this.load(address)));
     if (this.lost) return;
     // Another look may have been asked for while its pictures were on their way.
-    if (this.wanted === look) this.look = look;
-    // A wall that hangs no more is let go.
+    if (this.wanted === look) {
+      if (this.look && this.look.wall !== look.wall) {
+        this.leaving = this.look;
+        this.turned = performance.now();
+      }
+      this.look = look;
+    }
+    this.clear();
+  }
+
+  /** Lets go of every wall that hangs no more. */
+  private clear(): void {
     for (const [address, picture] of this.pictures) {
-      if ([FACES, PANELS, FLAME, this.look?.wall, this.wanted.wall].includes(address)) continue;
+      if ([FACES, PANELS, FLAME, this.look?.wall, this.leaving?.wall, this.wanted?.wall].includes(address)) continue;
       this.gl.deleteTexture(picture.texture);
       this.pictures.delete(address);
       this.coming.delete(address);
     }
+  }
+
+  /** Whether a new wall is still fading in. */
+  get turning(): boolean {
+    return this.leaving !== null;
   }
 
   get ready(): boolean {
@@ -528,7 +560,6 @@ export class Scene {
     }
 
     const depth: SceneRoom["depth"] = { from: points.length / 10, count: 0, of: [] };
-    const back = -BOOK_FACE_DEPTH;
     /** Turns a point of a leaning book on its lower left corner. */
     const turned = (thing: Standing, x: number, y: number): [number, number] => {
       if (thing.lean === 0) return [x, y];
@@ -536,25 +567,30 @@ export class Scene {
       const [c, s] = [Math.cos(thing.lean), Math.sin(thing.lean)];
       return [thing.x + dx * c + dy * s, high - dx * s + dy * c];
     };
-    const side = (book: number, right: boolean, shows: number) => {
+    // The corners of a top and of a side go round one way as long as the eye sees them from
+    // outside, and the other way from inside: those are left out (stand, below).
+    const side = (book: number, right: boolean) => {
       const thing = room.things[book];
-      const x = right ? thing.x + thing.w : thing.x;
-      const [top, foot] = [high - thing.h, high - thing.h + shows];
-      const [a, b] = [turned(thing, x, top), turned(thing, x, foot)];
-      quad([[...a, 0], [...a, back], [...b, 0], [...b, back]], [[0, 0], [0, BOOK_FACE_DEPTH], [0, 0], [0, BOOK_FACE_DEPTH]], rgb(thing.colour ?? "#000000"), 1);
+      const back = -depthOf(thing);
+      const x = right ? thing.x + thing.w - TUCKED : thing.x + TUCKED;
+      const [a, b] = [turned(thing, x, high - thing.h), turned(thing, x, high)];
+      const corners: [number, number, number][] = right ? [[...b, 0], [...b, back], [...a, 0], [...a, back]] : [[...a, 0], [...a, back], [...b, 0], [...b, back]];
+      quad(corners, [[0, 0], [0, 1], [0, 0], [0, 1]], rgb(sideColour(thing, right)), 1);
       depth.of.push({ book, top: false });
     };
     const top = (book: number) => {
       const thing = room.things[book];
-      const [a, b] = [turned(thing, thing.x, high - thing.h), turned(thing, thing.x + thing.w, high - thing.h)];
-      quad([[...a, 0], [...b, 0], [...a, back], [...b, back]], [[0, 0], [thing.w, 0], [0, BOOK_FACE_DEPTH], [thing.w, BOOK_FACE_DEPTH]], rgb(thing.colour ?? "#000000"), 0, thing.w);
+      const back = -depthOf(thing);
+      const w = thing.w - 2 * TUCKED;
+      const [a, b] = [turned(thing, thing.x + TUCKED, high - thing.h), turned(thing, thing.x + TUCKED + w, high - thing.h)];
+      quad([[...a, 0], [...b, 0], [...a, back], [...b, back]], [[0, 0], [w, 0], [0, 1], [w, 1]], rgb(thing.colour ?? "#000000"), thing.kind === "cover" ? 0.2 : 0, w);
       depth.of.push({ book, top: true });
     };
-    for (const face of sideFaces(room)) side(face.book, face.right, face.shows);
+    for (const face of sideFaces(room)) side(face.book, face.right);
     for (const plane of topPlanes(room)) plane.books.forEach(top);
     room.things.forEach((thing, i) => {
       if (thing.lean === 0 || thing.away) return;
-      side(i, showsRight(room, thing), thing.h);
+      side(i, showsRight(room, thing));
       top(i);
     });
     depth.count = depth.of.length;
@@ -608,7 +644,7 @@ export class Scene {
       for (let i = 0; i < out.length; i++) out[i] = 255 * most * values[i] + 0.5;
       return out;
     };
-    return { wall: this.texture(across, down, bytes(wall, 0.5 * (1 - (this.look?.dim ?? 0))), false), floor: this.texture(across, deep, bytes(floor, 0.6), false) };
+    return { wall: this.texture(across, down, bytes(wall, 0.5), false), floor: this.texture(across, deep, bytes(floor, 0.6), false) };
   }
 
   /** Forgets a compartment. */
@@ -660,11 +696,22 @@ export class Scene {
     set();
     gl.uniform3f(at.uTimber, ...look.timber);
     gl.uniform1f(at.uDim, look.dim);
-    const night = look.night && !look.open ? WALL_NIGHT[look.dark ? "dark" : "light"] : 0;
-    gl.uniform1f(at.uNight, night);
+    gl.uniform1f(at.uFade, 1);
+    // A new wall comes over the old one in 200 milliseconds: both hang, the old one below.
+    const share = this.leaving ? Math.min(1, (performance.now() - this.turned) / WALL_FADE) : 1;
+    const before = this.leaving && this.pictures.get(this.leaving.wall);
+    if (this.leaving && (share === 1 || !before)) {
+      this.leaving = null;
+      this.clear();
+    }
+    const walls = [...(this.leaving && before ? [{ look: this.leaving, picture: before, fade: 1 }] : []), { look, picture: wall, fade: this.leaving ? share : 1 }];
 
     // The wall behind everything, as large as what is seen of it.
-    this.behind(view, wall, look);
+    for (const { look: hung, picture, fade } of walls) {
+      this.fade(fade);
+      this.behind(view, picture, hung);
+    }
+    this.fade(1);
 
     gl.enable(gl.SCISSOR_TEST);
     for (const { made, left, top, wall: piece, lift, lights, flames } of rooms) {
@@ -681,16 +728,51 @@ export class Scene {
       gl.uniform2f(at.uRoom, left, top);
       const cuts = cutsOf(room.number);
       const strengths = lights.map((light) => light.strength());
+      /** Tells the shader which lights fall on a face. The sky takes none. */
+      const shine = (name: FaceName, open = false) => {
+        let n = 0;
+        if (!open) {
+          lights.forEach((light, i) => {
+            const picture = light.pictures[name];
+            if (!picture || strengths[i] <= 0.003 || n >= LIGHTS) return;
+            gl.activeTexture(gl.TEXTURE2 + n);
+            gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+            RECTS.set(picture.rect, n * 4);
+            STRENGTHS[n++] = strengths[i];
+          });
+        }
+        gl.uniform1i(at.uLights, n);
+        if (n > 0) {
+          gl.uniform4fv(at["uRect[0]"], RECTS);
+          gl.uniform1fv(at["uStrength[0]"], STRENGTHS);
+        }
+      };
       for (const face of made.faces) {
         const { name, from } = face;
+        const paint = () => gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, (from / 4) * 12);
         gl.activeTexture(gl.TEXTURE0);
         if (name === "wall") {
-          gl.bindTexture(gl.TEXTURE_2D, wall.texture);
           gl.uniform1i(at.uKind, 0);
-          gl.uniform4f(at.uPiece, piece.x, piece.y, 1 / look.tile, 1 / look.tile);
           gl.uniform2f(at.uSize, room.wide, room.high);
-          gl.uniform1f(at.uShade, look.open ? 0 : 1);
           this.shadow(made.shadows.wall);
+          for (const { look: hung, picture, fade } of walls) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+            gl.uniform4f(at.uPiece, piece.x, piece.y, 1 / hung.tile, 1 / hung.tile);
+            gl.uniform1f(at.uShade, hung.open ? 0 : 1);
+            gl.uniform1f(at.uNight, nightOn(hung));
+            shine("wall", hung.open);
+            this.fade(fade);
+            paint();
+          }
+          this.fade(1);
+          // The bursts burn between the wall and everything else.
+          if (bursts.length > 0) {
+            this.burn(view, bursts, sharp, top, room.high);
+            gl.bindVertexArray(made.shape);
+            set();
+          }
+          continue;
         } else if (name === "ceiling" || name === "floor") {
           // A face whose far edge is less than a pixel from its front one is not seen.
           const below = name === "floor" ? top + room.high - view.eyeY : view.eyeY - top;
@@ -713,35 +795,24 @@ export class Scene {
           gl.uniform2f(at.uSize, CASE_DEPTH, room.high);
           this.shadow(this.blank);
         }
-        let n = 0;
-        if (!look.open || name !== "wall") {
-          lights.forEach((light, i) => {
-            const picture = light.pictures[name];
-            if (!picture || strengths[i] <= 0.003 || n >= LIGHTS) return;
-            gl.activeTexture(gl.TEXTURE2 + n);
-            gl.bindTexture(gl.TEXTURE_2D, picture.texture);
-            RECTS.set(picture.rect, n * 4);
-            STRENGTHS[n++] = strengths[i];
-          });
-        }
-        gl.uniform1i(at.uLights, n);
-        if (n > 0) {
-          gl.uniform4fv(at["uRect[0]"], RECTS);
-          gl.uniform1fv(at["uStrength[0]"], STRENGTHS);
-        }
-        gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, (from / 4) * 12);
-        // The bursts burn between the wall and everything else.
-        if (name === "wall" && bursts.length > 0) {
-          this.burn(view, bursts, sharp, top, room.high);
-          gl.bindVertexArray(made.shape);
-          set();
-        }
+        shine(name);
+        paint();
       }
       if (made.depth.count + made.extra.count > 0) this.stand(view, made, left, top, lift, lights, strengths, rise);
       for (const { x, y } of flames) this.flicker(view, left + x, top + y - lift, seconds + x);
     }
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
+  }
+
+  /** What is drawn next covers what is there by so much. */
+  private fade(share: number): void {
+    const { gl } = this;
+    gl.uniform1f(this.faces.at.uFade, share);
+    if (share < 1) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    } else gl.disable(gl.BLEND);
   }
 
   private shadow(texture: WebGLTexture): void {
@@ -780,6 +851,7 @@ export class Scene {
     gl.uniform1i(at.uKind, 0);
     gl.uniform1i(at.uLights, 0);
     gl.uniform1f(at.uShade, 0);
+    gl.uniform1f(at.uNight, nightOn(look));
     gl.uniform4f(at.uPiece, 0, 0, 1 / look.tile, 1 / look.tile);
     gl.uniform2f(at.uSize, 1, 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -810,6 +882,7 @@ export class Scene {
     gl.uniform2f(at.uEye, view.eyeX, view.eyeY);
     gl.uniform2f(at.uRoom, left, top);
     gl.uniform1f(at.uDim, look!.dim);
+    gl.uniform1f(at.uPixel, view.width / gl.canvas.width);
     if (made.extra.count > 0) {
       gl.uniform1f(at.uLift, 0);
       gl.uniform1f(at.uRise, 1);
@@ -822,7 +895,10 @@ export class Scene {
       }
       gl.uniform1f(at.uLift, lift);
       gl.uniform1f(at.uRise, rise);
+      // The top of a book above the eye is not seen, and lies in front of its side.
+      gl.enable(gl.CULL_FACE);
       gl.drawElements(gl.TRIANGLES, made.depth.count * 6, gl.UNSIGNED_SHORT, (made.depth.from / 4) * 12);
+      gl.disable(gl.CULL_FACE);
       if (rise < 1) gl.disable(gl.BLEND);
     }
   }

@@ -167,8 +167,10 @@ seen, the walls against `public/shelf/walls.json` and the wall of every theme ag
 table of the contract, `test/fixtures/theme-walls.json`, which wall hangs, that only that
 one is loaded, that the words on the labels and the outline of a book that is away can be
 read on every point of every wall in every theme, also in the dark of New Year and in the
-light of a burst, and that snow and confetti take their colours from the wall), the
-ornaments against `public/shelf/orn/ornaments.json`, the light against the answers of the
+light of a burst, and that snow and confetti take their colours from the wall), decorating
+the shelf (which shelves there are to decorate, that every wall has its picture, its relief,
+its swatch and its names, the measures of the view, and that nothing it changes is anywhere
+else as well), the ornaments against `public/shelf/orn/ornaments.json`, the light against the answers of the
 reference (`test/fixtures/light-cases.json`, a copy of `../tools/render/reference`), what a
 lamp does to the books beside it, and the texts. The
 importer of lists from other apps is tested with the cases of
@@ -205,12 +207,15 @@ processor, which takes long, so the tests have it drawn coarsely and only the pi
 sharply. The page listens to four words on `window` for that, which nobody else sets:
 `__sceneSharpness` (points a pixel), `__keepUp` (the fireworks do not step down for a slow
 device), `__burst` (one burst, held at a moment) and `__bursts` (a list the page notes its
-bursts in). One test measures the frames of a full library while it scrolls and on New
-Year's Eve, with the processor slowed down four times, and leaves the numbers in
+bursts in). One test measures the frames of a full library while it scrolls, also in front of
+another wall and while it is decorated, and on New Year's Eve, with the processor slowed down
+four times, and leaves the numbers in
 `e2e/output/frame-times.json`: the work of the page itself, and apart from it the time it
 takes to hand over the picture the processor drew, which a graphics chip spares. The
-pictures `same-*` show the library of `../tools/render/reference/showcase-vault.json` in the
-frame of the app's own pictures of it, to be laid side by side.
+pictures `same-*` and `wall-*` show the library of
+`../tools/render/reference/showcase-vault.json` in the frame of the app's own pictures of it
+(`same-*`, `160_wall_*` and `161_new_year_night_sky` among those its tests leave in
+`app/build/outputs/roborazzi`), to be laid side by side.
 
 The run leaves pictures in `e2e/screenshots` and the library of its test account, as the
 server holds it, in `e2e/fixtures/vault-from-web.json`. A test of the Android app reads
@@ -304,9 +309,9 @@ The website does what the app does, with these exceptions:
   the shelf"), and on the shelf by its context menu: a right click, the context menu key or
   Shift+F10 on a book that has the focus (the focus stays on it), or a long press on a
   touch screen. A notice says which way it turned. "Show what I am reading with its
-  cover", in the settings and in the shelf's menu next to the view, turns every book that
-  is being read; such a book is not turned back by itself, and its page says why. The
-  cover view and the list do not change.
+  cover", under "Decorate the shelf", turns every book that is being read; such a book is
+  not turned back by itself, and its page says why. The cover view and the list do not
+  change.
 - The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
   From the first Sunday of Advent to 6 January, decided in the browser from the reader's
   own calendar day each time the shelf is drawn and stored nowhere, snow falls over the
@@ -327,8 +332,8 @@ The website does what the app does, with these exceptions:
   shelf as lamps do. On a device whose frames take longer than 20 milliseconds the
   fireworks step down: first two bursts with half their stars, then bursts that stand still,
   then light without glints, and never up again in the same visit. It is all decoration,
-  hidden from screen readers and from the pointer. "Festive decoration" in the settings
-  switches it off for the account and is only shown during the season. The front page's
+  hidden from screen readers and from the pointer. "Festive decoration" under "Decorate the
+  shelf" switches it off for the account and is only there during the season. The front page's
   shelves are festive too, without movement, as everything there stands still once the books
   have settled. The server draws none of it, the browser adds it on the days of the season.
 - The bookcase (`src/lib/shelf.ts`, `src/lib/wood.ts`, `src/components/Shelves.tsx`, "the
@@ -350,8 +355,8 @@ The website does what the app does, with these exceptions:
 - The space of the bookcase (`src/lib/room.ts`, `src/components/Space.tsx`, `scene.ts`). Every
   number of it is from `../tools/render/reference/README.md`, which the app follows as well.
   A compartment is an open box 186 pixels deep, seen from an eye 1192 in front of it, in the
-  middle of the shelf area and at 0.30 of its visible height, as a grown-up stands before a
-  shelf. The wall, the wood behind the front edges, the tops and the sides of the books and
+  middle of the shelf area and 112 pixels below the top of the window plus 0.30 of the height
+  that is left above the navigation, as a grown-up stands before a shelf. The wall, the wood behind the front edges, the tops and the sides of the books and
   their shadows are drawn on one canvas with WebGL, behind the page; the fronts of the
   boards, the books, the ornaments and the labels are ordinary elements in front of it, so
   that they can be read, clicked and heard as before. While the page scrolls the canvas is
@@ -369,7 +374,8 @@ The website does what the app does, with these exceptions:
   and the shadows of what stands in between. The light of a compartment is worked out once,
   in a worker, one picture for every face and every book, and laid over it as a gain
   (`color-dodge`); it is worked out again only when the shelf, the theme, the wall or a lamp
-  changes. A flame flickers and a burst fades by the opacity of its pictures alone. The
+  changes, and not for the wall or the width it had just before: the light that was taken away
+  last is kept for a while. A flame flickers and a burst fades by the opacity of its pictures alone. The
   compartments near the screen come first, those further away while the page rests, and there
   are never more than 24 MB of it. The relief is fetched after the first paint and only where
   something shines. Where there is no worker the page does the work in its idle moments.
@@ -385,17 +391,32 @@ The website does what the app does, with these exceptions:
   kinds, all described in one place with their picture, their relief, the size of a tile and
   whether they are light or dark: four wallpapers in ten colours each, and seven walls with a
   look of their own. They are painted by `../tools/wallpaper` (`public/shelf/walls.json`).
-  Every theme comes with the willow wallpaper in one of the colours, and "Wallpaper" in the
-  settings, in the card of the theme, chooses one of its own (`prefs.wallpaper`, saved and
-  synced like every other setting); a theme of one's own can have its own in the theme
-  editor. The kind is `prefs.wall`. The browser loads only the wall that hangs. It is as far
-  behind the front of the bookcase as the bookcase is deep, so it is seen smaller, and moves
-  slower while a lively shelf scrolls. The
-  settings show small squares cut from the walls (`public/shelf/swatch-<key>.webp`, cut by
-  `scripts/wall-swatches.py`, run it again when the walls are painted again), not the walls
-  themselves. Words on the wall (the greeting, the names of the shelves, the count of books)
-  stand on paper labels, so that they can be read over every point of every wall. Snow and
-  confetti take their light or dark colours from the wall, not from the theme.
+  Without a choice it is willow in the colour of the theme. The kind the reader chooses is
+  `prefs.wall`, the colour of a wallpaper `prefs.wallpaper`, both saved and synced like every
+  other setting; a theme of one's own can come with a colour of its own (the theme editor). A
+  kind from a newer version is shown as willow and written back as it was. The browser loads
+  only the wall that hangs, and its relief only where a lamp shines on it; a new one fades in
+  over 200 milliseconds, after which the old one is let go. The wall is as far behind the front
+  of the bookcase as the bookcase is deep, so it is seen smaller, and moves slower while a
+  lively shelf scrolls. The night sky is no wall: no light falls on it, no shadow and no veil,
+  and the fireworks of New Year burn in it at full strength. Words on the wall (the greeting,
+  the names of the shelves, the count of books) stand on paper labels, so that they can be read
+  over every point of every wall. Snow and confetti take their light or dark colours from the
+  wall, not from the theme.
+- Decorating the shelf (`src/components/DecorateView.tsx`, `WallSwatches.tsx`;
+  `../tools/render/reference/DECORATE.md`, which the app follows as well). Everything that
+  changes how the shelf looks is in one view, with the shelf in sight, and each tap changes it at
+  once. It has three tabs: what stands on a shelf, the wall, and the mood (the theme, whether
+  anything moves, whether books being read show their cover, the festive season). The flower on
+  every shelf opens it for that shelf, the last entry of the shelf's menu at the wall, and a row
+  in the settings at the tab used last. On a phone it is a sheet over the lower 46 percent of the
+  screen, which gets larger or goes when it is pulled at its head; from 900 pixels on a panel of
+  380 at the right edge, beside which the bookcase makes room. Nothing is darkened or locked: the
+  shelf scrolls, and a shelf that is decorated is scrolled to where it can be seen. It is part of
+  the address (`/?decorate`), so Back closes it, as Escape does. The walls are chosen by small
+  squares (`public/shelf/swatch-*.webp`), never by the walls themselves. Opening it works out no
+  light on a phone, and the shelves are not drawn again for anything that does not change them
+  (`ShelvedBooks` in `ShelfPage.tsx`).
 - Lists from other apps are imported in the settings ("Import from other apps"): a
   Goodreads or StoryGraph export, or any CSV with a title column. The file is read in
   the browser. A preview says how many books were found, which are new, which are here

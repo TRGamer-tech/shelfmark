@@ -1,6 +1,6 @@
 // Which slice of the library is on screen, and in which order (ui/library/LibraryLogic.kt).
 
-import type { Book, BookShelf, ReadingStatus, SortOrder } from "./model.ts";
+import type { Book, BookShelf, ReadingStatus, SortOrder, Vault } from "./model.ts";
 
 export type LibraryFilter =
   | { kind: "all" }
@@ -99,4 +99,20 @@ export function formatRating(rating: number, locale = "en"): string {
 export function formatPrice(price: number, currency: string, locale = "en"): string {
   const number = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(price);
   return (number + " " + currency.trim()).trim();
+}
+
+/** A shelf that can be decorated, as its ornaments know it, and how many books stand on it. */
+export interface DecoratedShelf {
+  key: string;
+  name: string;
+  books: number;
+}
+
+/** All shelves that can be decorated, from the top of the bookcase to its foot: the built-in ones with books on them, then the lists of one's own. */
+export function shelvesToDecorate(vault: Vault, nameOf: (status: ReadingStatus) => string): DecoratedShelf[] {
+  const here = new Set(vault.books.map((book) => book.id));
+  return [
+    ...STATUS_ORDER.map((status) => ({ key: status as string, name: nameOf(status), books: vault.books.filter((book) => book.status === status).length })).filter((shelf) => shelf.books > 0),
+    ...vault.shelves.map((shelf) => ({ key: `list_${shelf.id}`, name: shelf.name, books: vault.links.filter((link) => link.shelfId === shelf.id && here.has(link.bookId)).length })),
+  ];
 }

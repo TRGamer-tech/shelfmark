@@ -13,13 +13,15 @@ interface Props {
   className?: string;
   /** Its place on the board of a compartment: the light of the shelf is painted onto it (Space.tsx). */
   at?: number;
+  /** The colour of the ribbon that hangs over it. */
+  ribbon?: string | null;
 }
 
 /**
  * A book's front. Shows the cover picture when there is one and it loads, otherwise a
  * drawn cloth cover with title and author, so every book looks like a book.
  */
-export function BookCover({ title, authors, url, tiny = false, className, at }: Props) {
+export function BookCover({ title, authors, url, tiny = false, className, at, ribbon }: Props) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
   const ink = inkOn(bookColor(title));
@@ -37,6 +39,7 @@ export function BookCover({ title, authors, url, tiny = false, className, at }: 
         </span>
       )}
       {url && !failed ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} data-testid="cover-image" /> : null}
+      {ribbon ? <span className="ribbon" style={{ background: ribbon }} /> : null}
     </span>
   );
 }

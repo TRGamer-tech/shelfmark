@@ -29,8 +29,9 @@ export const CASE = {
   /** The wall between two bookcases side by side, and around a bookcase on a phone. */
   gap: 24,
   margin: 6,
-  /** The heading of a compartment (its label ends 40 above the front of the tallest book), and a row of books: at least so high, else 14 above its tallest thing; the books stand on the top line of the board's front face. */
-  heading: 81,
+  /** The heading of a compartment, with the button to decorate it beside it and without one (its label ends 40 above the front of the tallest book), and a row of books: at least so high, else 14 above its tallest thing; the books stand on the top line of the board's front face. */
+  heading: 80,
+  headingPlain: 70,
   rowLeast: 110,
   rowAbove: 14,
   rowBelow: 0,
@@ -60,9 +61,9 @@ export function rowHeight(tallest: number): number {
   return Math.max(CASE.rowLeast, CASE.rowAbove + tallest + CASE.rowBelow);
 }
 
-/** How high a compartment is with a row of [row] pixels, and with its heading or without. */
-export function compartmentHeight(row: number, heading: boolean): number {
-  return CASE.underside + (heading ? CASE.heading : 0) + row + CASE.boardFront;
+/** How high a compartment is with a row of [row] pixels, and a heading of [heading] pixels, or 0 for none. */
+export function compartmentHeight(row: number, heading: number): number {
+  return CASE.underside + heading + row + CASE.boardFront;
 }
 
 export interface CaseLayout {

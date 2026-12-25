@@ -57,6 +57,7 @@ export const strings: Record<string, string> = {
   web_cover_upload_failed: "The picture could not be uploaded.",
   web_cover_uploading: "Uploading ...",
   web_covers_none: "No missing cover was found.",
+  web_decorate_larger: "Larger view",
   web_delete_entry_title: "Delete this entry?",
   web_delete_goal_title: "Delete this goal?",
   web_delete_note_title: "Delete this note?",

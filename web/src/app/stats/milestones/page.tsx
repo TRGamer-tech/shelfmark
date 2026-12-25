@@ -63,7 +63,7 @@ export default function MilestonesPage() {
               {milestone.value}
             </span>
           </div>
-          <ProgressBar value={milestone.progress} label={t(LABELS[milestone.category])} />
+          <ProgressBar value={milestone.progress} label={t(LABELS[milestone.category])} high={6} />
           <p className="small muted" style={{ marginTop: 4 }}>
             {milestone.next !== null ? t("milestone_next", milestone.next) : t("milestone_all_done")}
           </p>

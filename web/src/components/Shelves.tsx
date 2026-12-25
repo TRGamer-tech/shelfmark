@@ -7,7 +7,7 @@
 // lib/room.ts): its depth is drawn from it, and its light is worked out from it (Space.tsx).
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { today } from "@/lib/dates";
 import type { FestivePhase } from "@/lib/festive";
@@ -15,7 +15,7 @@ import { BULB_COLOURS, CONFETTI_DEEP, FIREWORK_NAMES, bulbsFor, confettiFor, fes
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import { ornamentSpec } from "@/lib/ornaments";
 import type { Room, Standing } from "@/lib/room";
-import { BOOK_FACE_DEPTH, eyeAcross, footprint, isBook, showsRight, sideFaces, topPlanes } from "@/lib/room";
+import { BOOK_FACE_DEPTH, TUCKED, depthOf, eyeAcross, footprint, isBook, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
 import { TWINKLES, TWINKLE_PERIODS } from "@/lib/roomlights";
 import type { ShelfThing } from "@/lib/shelf";
 import { LEATHER_BANDS, arrange, bookColor, faceOutSize, leanOf, ornamentSize, packRows, spineHeight, spineLook, spineStyle, spineText, spineWidth, thingHeight, thingWidth } from "@/lib/shelf";
@@ -114,7 +114,7 @@ export function useFestivePhase(): FestivePhase | null {
  * it can be clicked. On a lively shelf the bulbs breathe slowly, in two groups that are never in
  * step, and the edge of the board with them (lib/roomlights.ts); everywhere else they glow.
  */
-function FairyLights() {
+function FairyLights({ number }: { number: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const space = useSpace();
   const moving = space?.setting.moving ?? false;
@@ -127,7 +127,7 @@ function FairyLights() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const bulbs = useMemo(() => (width > 0 ? bulbsFor(width) : []), [width]);
+  const bulbs = useMemo(() => (width > 0 ? bulbsFor(width, number) : []), [width, number]);
   const lit = bulbs.length > 0;
   useEffect(() => {
     if (!moving || !lit) return;
@@ -152,7 +152,7 @@ function FairyLights() {
       {Array.from({ length: TWINKLES }, (_, group) => (
         <span key={group} className="fairy-group">
           {bulbs.map((bulb, index) =>
-            index % TWINKLES === group ? <span key={index} className={`fairy-bulb fairy-bulb-${bulb.colour % BULB_COLOURS}`} style={{ left: `${(bulb.at * 100).toFixed(3)}%` }} /> : null,
+            bulb.group === group ? <span key={index} className={`fairy-bulb fairy-bulb-${bulb.colour % BULB_COLOURS}`} style={{ left: `${(bulb.at * 100).toFixed(3)}%` }} /> : null,
           )}
         </span>
       ))}
@@ -196,7 +196,8 @@ function Confetti({ seed, width }: { seed: number; width: number }) {
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T | null>(null);
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  // Before anything is painted: the bookcase is there in the first frame its page is.
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     setWidth(element.offsetWidth);
@@ -209,10 +210,10 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 
 /**
  * A board of the bookcase, seen from the front: the edge of the board the row above stands on.
- * Until 26 December the lights hang from it. [plain] is the small board of the sign-in page, which
- * stands in no bookcase.
+ * Until 26 December the lights hang from it. It is the one with this [number] in its bookcase.
+ * [plain] is the small board of the sign-in page, which stands in no bookcase.
  */
-export function ShelfBoard({ plain = false }: { plain?: boolean }) {
+export function ShelfBoard({ number = 0, plain = false }: { number?: number; plain?: boolean }) {
   const lights = useContext(Festive) === "christmas";
   if (plain) {
     return (
@@ -224,7 +225,7 @@ export function ShelfBoard({ plain = false }: { plain?: boolean }) {
   }
   return (
     <div className="board" aria-hidden="true">
-      {lights ? <FairyLights /> : null}
+      {lights ? <FairyLights number={number} /> : null}
     </div>
   );
 }
@@ -284,17 +285,20 @@ function FloorShadows({ room }: { room: Room }) {
 /** The top and the side of a book that can be seen, as far behind its front as it is deep. */
 function Depth({ room }: { room: Room }) {
   const { things } = room;
-  const colour = (thing: Standing) => ({ "--book": thing.colour }) as React.CSSProperties;
+  // The top of a book lies in the plane of its height, from the front edge of it on.
+  const top = (thing: Standing, left: number) => ({ left: left + TUCKED, width: thing.w - 2 * TUCKED, top: BOOK_FACE_DEPTH - depthOf(thing), "--book": thing.colour }) as React.CSSProperties;
+  const side = (thing: Standing, right: boolean) => ({ width: depthOf(thing), "--book": sideColour(thing, right) }) as React.CSSProperties;
+  const topClass = (thing: Standing) => `book-top${thing.kind === "cover" ? " cover-top" : ""}`;
   return (
     <>
-      {sideFaces(room).map(({ book, right, shows }) => {
+      {sideFaces(room).map(({ book, right }) => {
         const thing = things[book];
-        return <span key={`s${book}`} className={`plane plane-side ${right ? "plane-right" : "plane-left"}`} data-side={book} style={{ left: right ? thing.x + thing.w : thing.x - BOOK_FACE_DEPTH, bottom: thing.h - shows, height: shows, ...colour(thing) }} />;
+        return <span key={`s${book}`} className={`plane plane-side ${right ? "plane-right" : "plane-left"}`} data-side={book} style={{ left: right ? thing.x + thing.w - TUCKED : thing.x + TUCKED - depthOf(thing), bottom: 0, height: thing.h, ...side(thing, right) }} />;
       })}
       {topPlanes(room).map(({ high, books }) => (
         <span key={`t${high}`} className="plane plane-top" style={{ bottom: high }}>
           {books.map((book) => (
-            <i key={book} className="book-top" data-top={book} style={{ left: things[book].x, width: things[book].w, ...colour(things[book]) }} />
+            <i key={book} className={topClass(things[book])} data-top={book} style={top(things[book], things[book].x)} />
           ))}
         </span>
       ))}
@@ -305,9 +309,9 @@ function Depth({ room }: { room: Room }) {
         const right = showsRight(room, thing);
         return (
           <span key={`l${i}`} style={{ display: "contents" }}>
-            <span className={`plane plane-side ${right ? "plane-right" : "plane-left"} plane-leaning`} data-side={i} style={{ left: right ? thing.x : thing.x - BOOK_FACE_DEPTH, height: thing.h, transform: `${turn} ${right ? `translateX(${px(thing.w)}) rotateY(90deg)` : "rotateY(-90deg)"}`, ...colour(thing) }} />
+            <span className={`plane plane-side ${right ? "plane-right" : "plane-left"} plane-leaning`} data-side={i} style={{ left: right ? thing.x : thing.x - depthOf(thing), height: thing.h, transform: `${turn} ${right ? `translateX(${px(thing.w - TUCKED)}) rotateY(90deg)` : `translateX(${px(TUCKED)}) rotateY(-90deg)`}`, ...side(thing, right) }} />
             <span className="plane plane-top plane-leaning" style={{ left: thing.x, width: thing.w, transform: `${turn} translateY(${px(-thing.h)}) rotateX(90deg)` }}>
-              <i className="book-top" data-top={i} style={{ left: 0, width: thing.w, ...colour(thing) }} />
+              <i className={topClass(thing)} data-top={i} style={top(thing, 0)} />
             </span>
           </span>
         );
@@ -361,7 +365,7 @@ function Compartment({ room, seed, heading, rowClass, rowTestId, children }: { r
           return <Flame key={i} x={thing.x + x} y={room.high - thing.h + y} />;
         })}
       </div>
-      <ShelfBoard />
+      <ShelfBoard number={room.number} />
     </div>
   );
 }
@@ -397,7 +401,7 @@ export function SmallCase({ kinds, lively, rowClass = "", rowTestId }: { kinds: 
     x += w + gap;
     return thing;
   });
-  const high = compartmentHeight(CASE.rowLeast, false) - CASE.boardFront;
+  const high = compartmentHeight(CASE.rowLeast, 0) - CASE.boardFront;
   const room: Room = { number: 0, wide, high, below: 0, eye: wide / 2, things };
   return (
     <div ref={ref} className="bookcase bookcase-small">
@@ -414,6 +418,18 @@ export function SmallCase({ kinds, lively, rowClass = "", rowTestId }: { kinds: 
   );
 }
 
+/** The compartment of the shelf [key] that holds the place behind so many [books], as far as it is on the page. An ornament that stands first in a compartment belongs behind the last book of the one before. */
+export function compartmentOf(key: string, books: number): HTMLElement | null {
+  let before = 0;
+  let found: HTMLElement | null = null;
+  for (const compartment of document.querySelectorAll<HTMLElement>(`[data-shelf="${CSS.escape(key)}"] .compartment`)) {
+    const row = compartment.querySelector(".shelf-row");
+    if (!found || before < books || (before === books && row?.firstElementChild?.matches("[data-ornament]"))) found = compartment;
+    before += row?.querySelectorAll(".spine, .face-out, .cover-slot").length ?? 0;
+  }
+  return found;
+}
+
 function DecorateButton({ section }: { section: ShelfSection }) {
   const { t } = useI18n();
   return <IconButton icon="flower" label={`${t("ornament_title")}: ${section.title}`} onClick={section.onDecorate ?? undefined} className="muted" data-testid={`decorate-${section.key}`} />;
@@ -428,7 +444,7 @@ function Heading({ section, decorate }: { section: ShelfSection; decorate: boole
     </>
   );
   return (
-    <div className="shelf-heading" data-testid={`shelf-${section.key}`}>
+    <div className={decorate && section.onDecorate ? "shelf-heading" : "shelf-heading shelf-heading-plain"} data-testid={`shelf-${section.key}`}>
       <h2 className="plate">
         {section.onOpen ? (
           <button type="button" className="shelf-open" onClick={section.onOpen}>
@@ -620,8 +636,8 @@ function Spine({ item, thing, at, onClick, onTurn, order, offset, crease }: { it
             {item.label}
           </span>
         ) : null}
+        {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
       </span>
-      {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
 }
@@ -634,8 +650,9 @@ function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, 
   const style = { width: thing.w, height: thing.h, "--i": Math.min(order, 14), ...creaseStyle(crease) } as React.CSSProperties;
   return (
     <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
-      <BookCover title={item.title} authors={item.authors} url={item.cover} at={at} />
-      {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
+      {/* On a see-through book the ribbon can still be seen: it hangs over it, not on it. */}
+      <BookCover title={item.title} authors={item.authors} url={item.cover} at={at} ribbon={item.away ? null : item.ribbon} />
+      {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
 }
@@ -643,7 +660,8 @@ function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, 
 /** How a book stands on its board at [x]: its size, its colour, what it is made of and what is written on it. */
 function bookAt(item: ShelfItem, x: number, cover: { w: number; h: number } | null, lean: number): Standing {
   const away = !!item.away;
-  if (cover) return { kind: "cover", x, ...cover, lean: 0, away, colour: bookColor(item.title) };
+  // One that shows its cover is as deep as it is thick, and that is as wide as its spine.
+  if (cover) return { kind: "cover", x, ...cover, lean: 0, away, deep: spineWidth(item.pageCount), colour: bookColor(item.title) };
   const [w, h] = [spineWidth(item.pageCount), spineHeight(item.title, item.format)];
   const style = spineStyle(item.title);
   const look = spineLook(item.title, style);
@@ -705,12 +723,15 @@ interface Laid {
   heights: number[];
 }
 
+/** How high the heading of a section is: a button to decorate it makes it a little higher. */
+const headingOf = (section: ShelfSection, decorate: boolean) => (!section.title ? 0 : decorate && section.onDecorate ? CASE.heading : CASE.headingPlain);
+
 function laySpines(section: ShelfSection, width: number): Laid {
   const things = thingsOf(section);
   const rows = packRows(things.map(thingWidth), rowRoom(width), 2);
-  const heights = rows.map(([first, last], index) => compartmentHeight(rowHeight(Math.max(...things.slice(first, last + 1).map(thingHeight))), index === 0 && !!section.title));
+  const heights = rows.map(([first, last], index) => compartmentHeight(rowHeight(Math.max(...things.slice(first, last + 1).map(thingHeight))), index === 0 ? headingOf(section, true) : 0));
   // A shelf with nothing on it is one compartment with its heading and, where it has them, the words of an empty shelf.
-  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, !!section.title));
+  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, headingOf(section, true)));
   return { section, width, things, rows, heights };
 }
 
@@ -729,8 +750,8 @@ function layCovers(section: ShelfSection, width: number): Laid {
   const columns = coverColumns(width);
   const rows: [number, number][] = [];
   for (let i = 0; i < section.items.length; i += columns) rows.push([i, Math.min(section.items.length, i + columns) - 1]);
-  const heights = rows.map((_, index) => compartmentHeight(coverRow(width), index === 0 && !!section.title));
-  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, !!section.title));
+  const heights = rows.map((_, index) => compartmentHeight(coverRow(width), index === 0 ? headingOf(section, false) : 0));
+  if (rows.length === 0) heights.push(compartmentHeight(CASE.rowLeast, headingOf(section, false)));
   return { section, width, things: [], rows, heights };
 }
 
@@ -746,7 +767,7 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
   const count = caseCount(width, grouped);
   const each = caseWidth(width, count);
   const laid = width > 0 ? sections.map((section) => lay(section, each)) : [];
-  const fillerHeight = compartmentHeight(filler(each), false);
+  const fillerHeight = compartmentHeight(filler(each), 0);
   const heightOf = (l: Laid) => l.heights.reduce((sum, h) => sum + h, 0);
   const layout: CaseLayout = casesFor(laid.map(heightOf), count, fillerHeight);
   const wide = each - 2 * CASE.side;
@@ -772,7 +793,7 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
                 {column.map((index) => {
                   const own = places.slice(next, (next += laid[index].heights.length));
                   return (
-                    <section key={laid[index].section.key} className="shelf-section">
+                    <section key={laid[index].section.key} className="shelf-section" data-shelf={laid[index].section.key}>
                       {draw(laid[index], own)}
                     </section>
                   );
@@ -846,9 +867,9 @@ function CoverCompartments({ laid, places, onClick }: { laid: Laid; places: Plac
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">
-                  <BookCover title={item.title} authors={item.authors} url={item.cover} at={column} />
+                  <BookCover title={item.title} authors={item.authors} url={item.cover} at={column} ribbon={item.away ? null : item.ribbon} />
                 </Clickable>
-                {item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
+                {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
               </div>
             ))}
             {Array.from({ length: columns - row.length }, (_, i) => (

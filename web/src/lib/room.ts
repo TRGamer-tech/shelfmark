@@ -18,6 +18,8 @@ export interface Standing {
   lean: number;
   /** A book that is away is only an outline of itself: it has no depth, throws no shadow and takes no light. */
   away: boolean;
+  /** How far a book reaches back, where that is not as far as a book by its spine does: one that shows its cover is as deep as it is thick. */
+  deep?: number;
   /** The colour of a book. */
   colour?: string;
   style?: SpineStyle;
@@ -64,8 +66,21 @@ export function liftOf(below: number): number {
   return below * (1 - scaleAt(-SET_BACK));
 }
 
-/** How deep a book looks behind its front: from its front the space goes on as if it began there. */
-export const BOOK_FACE_DEPTH = EYE_AWAY * (scaleAt(-SET_BACK) / scaleAt(-SET_BACK - BOOK_DEPTH) - 1);
+/** How deep something [deep] deep looks behind its front: from the front of a book the space goes on as if it began there. */
+const faceDepth = (deep: number): number => EYE_AWAY * (scaleAt(-SET_BACK) / scaleAt(-SET_BACK - deep) - 1);
+
+/** The same for a book by its spine. */
+export const BOOK_FACE_DEPTH = faceDepth(BOOK_DEPTH);
+
+/** The same for the book [thing]. */
+export const depthOf = (thing: Standing): number => faceDepth(thing.deep ?? BOOK_DEPTH);
+
+/** The top and the side of a book begin this much within its front, so that no gap shows between them. */
+export const TUCKED = 0.4;
+
+/** The paper of its pages. The right side of a book that shows its cover is its pages; one by its spine has a cover on either side. */
+export const PAPER = "#ded1b2";
+export const sideColour = (thing: Standing, right: boolean): string => (thing.kind === "cover" && right ? PAPER : (thing.colour ?? "#000000"));
 
 /** How large the wall is seen, next to the front of the bookcase. */
 export const WALL_SCALE = scaleAt(-CASE_DEPTH);
@@ -79,7 +94,7 @@ export function blockersOf(room: Room, light: number): Blocker[] {
 
 /** Where a thing stands on the floor, seen from above. */
 export function footprint(thing: Standing): Footprint {
-  if (isBook(thing)) return { x0: thing.x, x1: thing.x + thing.w, d0: SET_BACK, d1: SET_BACK + BOOK_DEPTH };
+  if (isBook(thing)) return { x0: thing.x, x1: thing.x + thing.w, d0: SET_BACK, d1: SET_BACK + (thing.deep ?? BOOK_DEPTH) };
   return { x0: thing.x + thing.w * 0.12, x1: thing.x + thing.w * 0.88, d0: SET_BACK + 6, d1: SET_BACK + 6 + Math.min(44, thing.w * 0.7) };
 }
 
@@ -105,15 +120,17 @@ export function topPlanes(room: Room): TopPlane[] {
   return planes.sort((a, b) => a.high - b.high);
 }
 
-/** The side of a book that can be seen: from its top down to where the book beside it hides it, or down to the board. */
+/** The side of a book that can be seen. */
 export interface SideFace {
   book: number;
   right: boolean;
-  /** How much of it shows, from the top. */
-  shows: number;
 }
 
-/** The sides of the upright books that show: next to a lower book, an ornament, a book that is away or leans, or nothing. */
+/**
+ * The sides of the upright books that show: next to a lower book, an ornament, a book that is away
+ * or leans, or nothing. A side is there down to the board: over the top of the lower book beside it
+ * the eye sees it farther down the farther back it looks.
+ */
 export function sideFaces(room: Room): SideFace[] {
   const faces: SideFace[] = [];
   room.things.forEach((thing, i) => {
@@ -121,7 +138,7 @@ export function sideFaces(room: Room): SideFace[] {
     const right = showsRight(room, thing);
     const beside = room.things[right ? i + 1 : i - 1];
     const hidden = beside && isBook(beside) && !beside.away && beside.lean === 0 ? beside.h : 0;
-    if (thing.h - hidden > 0.5) faces.push({ book: i, right, shows: thing.h - hidden });
+    if (thing.h - hidden > 0.5) faces.push({ book: i, right });
   });
   // From the outside towards the eye, so that nearer ones cover farther ones.
   const away = (face: SideFace) => Math.abs(room.things[face.book].x + room.things[face.book].w / 2 - room.eye);

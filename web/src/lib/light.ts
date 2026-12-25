@@ -26,6 +26,8 @@ export const BURST_LEVEL = 0.35;
 
 /** Where the eye is on the shelf area: in the middle of its width, and at this part of its visible height. An adult looks down on most shelves. */
 export const EYE_HEIGHT = 0.3;
+/** Above that height, in both clients the bar at the top and the row of chips below it. It counts whether the page is scrolled or not. */
+export const EYE_TOP = 112;
 /** Where nothing may move with the scroll, every row is seen as if it stood at this part of the visible height. */
 export const FROZEN_ROW = 0.62;
 /** Glints are worked out for an eye that stays where it is, so far above the floor of the compartment: light pictures do not depend on scrolling. */

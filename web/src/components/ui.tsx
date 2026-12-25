@@ -83,11 +83,13 @@ export function EmptyHint({ children }: { children: ReactNode }) {
   return <p className="empty-hint">{children}</p>;
 }
 
-export function ProgressBar({ value, label, good }: { value: number; label?: string; good?: boolean }) {
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+/** How far something is along: the part that is done, a gap, what is left, and a dot at the end, as the app has it. [high] is how thick it is, in pixels. */
+export function ProgressBar({ value, label, good, high = 8 }: { value: number; label?: string; good?: boolean; high?: number }) {
+  const part = Math.min(1, Math.max(0, value));
   return (
-    <div className={`progress ${good ? "progress-good" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={label}>
-      <div className="progress-fill" style={{ width: `${percent}%` }} />
+    <div className={`progress ${good ? "progress-good" : ""}`} style={{ "--part": part, "--high": `${high}px` } as React.CSSProperties} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} aria-label={label}>
+      <span className="progress-rest" />
+      {part > 0 ? <span className="progress-fill" /> : null}
     </div>
   );
 }

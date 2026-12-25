@@ -52,13 +52,13 @@ export function lampAt(room: Room, index: number, share: number): RoomLight | nu
   return { x: thing.x + x, y: room.high - thing.h + y - LIGHT_HIGHER, z: lamp.z, far: lamp.far, colour: [...lamp.colour], k: lamp.k * share, kind: kind === "LAMP" ? "shaded" : "bare", own: index };
 }
 
-/** The bulbs of a board, every other one in the same group: the two groups twinkle apart. */
+/** The bulbs of a board twinkle in two groups, each in its own time (lib/festive.ts, bulbsFor). */
 export const TWINKLES = 2;
 
-/** The bulbs of the fairy lights that shine into a room: those on its own board, and those on the board above it. */
-export function bulbLights(room: Room): RoomLight[] {
+/** The bulbs of the fairy lights that shine into a room: those on its own board, and those on the board above it. They do as much as a lamp does there: [share]. */
+export function bulbLights(room: Room, share = 1): RoomLight[] {
   const bulbs = bulbsFor(room.wide);
-  const string = (y: number): RoomLight[] => bulbs.map((bulb) => ({ x: bulb.at * room.wide, y, z: BULB.z, far: BULB.far, colour: BULB.colours[bulb.colour], k: BULB.k, kind: "bulb", own: -1 }));
+  const string = (y: number): RoomLight[] => bulbs.map((bulb) => ({ x: bulb.at * room.wide, y, z: BULB.z, far: BULB.far, colour: BULB.colours[bulb.colour], k: BULB.k * share, kind: "bulb", own: -1 }));
   return [...(room.number > 0 ? string(-5) : []), ...string(room.high + CASE.boardFront - 5)];
 }
 
@@ -84,7 +84,7 @@ export interface Lighting {
 export function lightGroups(room: Room, { share, moving, bulbs, more = [] }: Lighting): LightGroup[] {
   const lamps = room.things.map((_, i) => lampAt(room, i, share)).filter((light) => light !== null);
   const flames = moving ? lamps.filter((light) => room.things[light.own].ornament === "CANDLE") : [];
-  const strings = bulbs ? bulbLights(room) : [];
+  const strings = bulbs ? bulbLights(room, share) : [];
   const steady: RoomLight[] = [...lamps.filter((light) => !flames.includes(light)), ...more, ...(moving ? strings.map((light): RoomLight => ({ ...light, k: light.k * TWINKLE_MEAN, on: "rest" })) : strings)];
   const groups: LightGroup[] = [];
   // Two flames at most burn on their own: a third one flickers with the second.
@@ -95,7 +95,8 @@ export function lightGroups(room: Room, { share, moving, bulbs, more = [] }: Lig
   }
   if (moving && bulbs) {
     const own = strings.filter((light) => light.y > 0);
-    for (let n = 0; n < TWINKLES; n++) groups.push({ key: `twinkle${n}`, lights: own.filter((_, i) => i % TWINKLES === n).map((light) => ({ ...light, on: "board" })), ceiling: CEILING, change: "twinkle", seed: n });
+    const groupOf = bulbsFor(room.wide, room.number).map((bulb) => bulb.group);
+    for (let n = 0; n < TWINKLES; n++) groups.push({ key: `twinkle${n}`, lights: own.filter((_, i) => groupOf[i] === n).map((light) => ({ ...light, on: "board" })), ceiling: CEILING, change: "twinkle", seed: n });
   }
   return groups;
 }
@@ -103,7 +104,7 @@ export function lightGroups(room: Room, { share, moving, bulbs, more = [] }: Lig
 /** The bulbs of a board breathe between full light and TWINKLE_LEAST of it, slowly, each group in its own time: these many seconds there and back. */
 export const TWINKLE_LEAST = 0.45;
 export const TWINKLE_MEAN = 0.73;
-export const TWINKLE_PERIODS = [3.1, 4.3] as const;
+export const TWINKLE_PERIODS = [3.6, 4.9] as const;
 
 // ---- the light of a burst ----
 

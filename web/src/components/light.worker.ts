@@ -3,7 +3,7 @@
 // surfaces of the last few compartments, so that the next light in the same one is quick.
 
 import type { LightOrder, LightPicture, LitRoom, Relief, ReliefName, Reliefs } from "../lib/lightwork.ts";
-import { RoomSurfaces, lightRoom, surfaceKey } from "../lib/lightwork.ts";
+import { RoomSurfaces, keepWalls, lightRoom, surfaceKey } from "../lib/lightwork.ts";
 
 /** What the page asks: the light of a compartment, against these maps. */
 export interface LightRequest {
@@ -89,6 +89,7 @@ async function print(picture: LightPicture | null | undefined): Promise<Blob | n
 async function light({ id, order, maps: wanted }: LightRequest): Promise<void> {
   const names = Object.keys(wanted) as ReliefName[];
   const read = await Promise.all(names.map((name) => mapAt(wanted[name]!)));
+  if (wanted.wall) keepWalls(maps, wanted.wall);
   const reliefs: Reliefs = {};
   names.forEach((name, i) => {
     if (read[i]) reliefs[name] = read[i];

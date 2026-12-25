@@ -54,6 +54,7 @@ export const strings: Record<string, string> = {
   web_cover_upload_failed: "Das Bild konnte nicht hochgeladen werden.",
   web_cover_uploading: "Wird hochgeladen ...",
   web_covers_none: "Es wurde kein fehlendes Cover gefunden.",
+  web_decorate_larger: "Grössere Ansicht",
   web_delete_entry_title: "Diesen Eintrag löschen?",
   web_delete_goal_title: "Dieses Ziel löschen?",
   web_delete_note_title: "Diese Notiz löschen?",

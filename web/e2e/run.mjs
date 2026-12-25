@@ -202,6 +202,19 @@ async function sharply(page, body) {
 
 const shot = (page, name, options = {}) => sharply(page, () => page.screenshot({ path: `${SHOTS}${name}.png`, ...options }));
 
+/** Opens the view to decorate the shelf from the menu of the shelf, if it is not open, and turns it to one of its tabs. */
+const decorate = async (page, tab) => {
+  if ((await page.getByTestId("decorate-view").count()) === 0) {
+    await page.getByTestId("view-menu").click();
+    await page.getByTestId("menu-decorate").click();
+  }
+  await page.getByTestId(`decorate-tab-${tab}`).click();
+};
+const doneDecorating = async (page) => {
+  await page.getByTestId("decorate-close").click();
+  await page.getByTestId("decorate-view").waitFor({ state: "detached" });
+};
+
 /**
  * Where the wall of the shelf page is, and what it and the scene in front of it do as the page
  * scrolls: the canvas always covers what is seen, and the boards the books stand on stay with them.
@@ -1270,9 +1283,12 @@ async function main() {
     async () => {
       await page.goto(`${WEB}/`);
       await page.getByTestId("decorate-READ").click();
-      await page.getByTestId("ornament-dialog").waitFor();
+      await page.getByTestId("decorate-view").waitFor();
+      assert(await page.getByTestId("decorate-shelf-READ").isChecked(), "the view is about the shelf its button stands on");
+      await page.getByText("Nothing stands here yet. Tap something below.").waitFor();
+      equal(await page.locator(".decorate-things button").count(), 20, "things to choose from");
       for (const kind of ["CANDLE", "MUG", "CAT"]) await page.getByTestId(`add-ornament-${kind}`).click();
-      equal(await page.getByTestId("ornament-row").count(), 3, "ornaments in the dialog");
+      equal(await page.getByTestId("ornament-row").count(), 3, "ornaments in the list");
       let vault = await untilVault(anna, (v) => v.ornaments?.length === 3, "three ornaments");
       assert(
         vault.ornaments.every((o) => o.shelfKey === "READ" && o.position === 1),
@@ -1284,7 +1300,7 @@ async function main() {
       await page.getByTestId("ornament-row").filter({ hasText: "Mug" }).getByRole("button", { name: /Delete/ }).click();
       vault = await untilVault(anna, (v) => v.ornaments.length === 2, "two ornaments");
       assert(!("position" in vault.ornaments.find((o) => o.kind === "CANDLE")), "position zero is the default and is left out");
-      await page.getByTestId("ornament-done").click();
+      await doneDecorating(page);
       const shelf = page.locator("section", { has: page.getByTestId("shelf-READ") });
       const order = await shelf.locator(".shelf-row-spines > *").evaluateAll((things) => things.map((thing) => thing.getAttribute("data-ornament") ?? thing.getAttribute("aria-label")));
       equal(order.join(", "), "CANDLE, Der Vorleser, CAT", "what stands on the shelf, in order");
@@ -1304,7 +1320,7 @@ async function main() {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await lively(false, "the light of the candle stands still when the browser asks for reduced motion");
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await page.goto(`${WEB}/settings`);
+      await decorate(page, "mood");
       await page.getByTestId("motion").click();
       await untilVault(anna, (v) => v.prefs.motion === false, "motion switched off in the library");
       await page.goto(`${WEB}/`);
@@ -1316,7 +1332,7 @@ async function main() {
       const moving = await page.evaluate(() => Array.from(document.querySelectorAll("*")).filter((element) => getComputedStyle(element).animationName !== "none").length);
       equal(moving, 0, "things that still move with motion switched off");
       equal(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().iterations === Infinity).length), 0, "things that move without end with motion switched off");
-      await page.goto(`${WEB}/settings`);
+      await decorate(page, "mood");
       await page.getByTestId("motion").click();
       await untilVault(anna, (v) => !("motion" in v.prefs), "motion on again, which is the default and left out");
     },
@@ -1538,9 +1554,9 @@ async function main() {
         const near = measured[name].every((rgb, i) => rgb.every((c, k) => Math.abs(c - extremes[name][i][k]) <= 3));
         assert(near, `the ${name} wall's darkest and lightest point: measured ${JSON.stringify(measured[name])}, written ${JSON.stringify(extremes[name])}`);
       }
-      // The small squares of the wallpaper setting are pieces of their walls (scripts/wall-swatches.py),
+      // The small squares to choose a wall by are pieces of their walls (tools/wallpaper/pack_walls.py),
       // and the timber averages what the wood's colour is lifted for (TIMBER_MEAN).
-      const pieces = await page.evaluate(async (names) => {
+      const pieces = await page.evaluate(async ([names, willow]) => {
         const load = async (src) => {
           const picture = new Image();
           picture.src = src;
@@ -1558,8 +1574,9 @@ async function main() {
         };
         const apart = {};
         for (const name of names) {
-          const wall = pixels(await load(`/shelf/wall-${name}.webp`), 760, 520, 154, 24);
-          const swatch = pixels(await load(`/shelf/swatch-${name}.webp`), 0, 0, 96, 24);
+          const whole = await load(`/shelf/wall-${name}.webp`);
+          const wall = pixels(whole, 180, 200, whole.naturalWidth <= 1024 ? 520 : 900, 24);
+          const swatch = pixels(await load(`/shelf/swatch-${willow.includes(name) ? "willow-" : ""}${name}.webp`), 0, 0, 152, 24);
           let sum = 0;
           for (let i = 0; i < wall.length; i += 4) for (let k = 0; k < 3; k++) sum += Math.abs(wall[i + k] - swatch[i + k]);
           apart[name] = sum / ((wall.length / 4) * 3);
@@ -1578,8 +1595,8 @@ async function main() {
           timber[name] = sum / (data.length / 4) / 3 / 255;
         }
         return { apart, timber };
-      }, colours);
-      for (const name of colours) assert(pieces.apart[name] < 10, `the swatch of ${name} is a piece of its wall (${pieces.apart[name].toFixed(1)} apart)`);
+      }, [wallNames, colours]);
+      for (const name of wallNames) assert(pieces.apart[name] < 10, `the swatch of ${name} is a piece of its wall (${pieces.apart[name].toFixed(1)} apart)`);
       const timberMean = Number(readFileSync(new URL("../src/lib/theme.ts", import.meta.url), "utf8").match(/TIMBER_MEAN = ([\d.]+);/)[1]);
       for (const [name, mean] of Object.entries(pieces.timber)) assert(Math.abs(mean - timberMean) < 0.02, `the timber of the ${name} averages ${mean.toFixed(3)}, TIMBER_MEAN says about ${timberMean}`);
 
@@ -1634,6 +1651,8 @@ async function main() {
         p_payload: { exportedAt: 1, books, shelves: [], links: [], quotes: [], ornaments: [{ id: 1, shelfKey: "READ", kind: "CANDLE", position: 2 }], prefs: { profileName: "Ivy", theme: "paper", viewMode: "SPINES", festive: false } },
         p_expected: 0,
       });
+      const arrived = new Set();
+      ivyPage.on("response", (answer) => arrived.add(new URL(answer.url()).pathname));
       await signInOnPage(ivyPage, ivy);
       await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
       await ivyPage.waitForTimeout(900);
@@ -1676,7 +1695,7 @@ async function main() {
         assert(one.rooms >= 2 && one.touching && one.rowsAndBoards, `the compartments of bookcase ${i + 1}: ${JSON.stringify(one)}`);
       }
       assert(wide.timber, "the boards are the timber picture multiplied with the wood");
-      await until(() => ivyPage.evaluate(() => performance.getEntriesByType("resource").some((e) => e.name.endsWith("/shelf/timber-boards.webp"))), "the timber picture is loaded");
+      await until(() => arrived.has("/shelf/timber-boards.webp"), "the timber picture is loaded");
       // The heading of a compartment sits inside it, at the top left, on its paper label; the decorate button at the top right.
       const heading = await ivyPage.evaluate(() => {
         const room = document.querySelector('[data-testid="shelf-READ"]').closest(".compartment").getBoundingClientRect();
@@ -1738,7 +1757,7 @@ async function main() {
           const high = window.innerHeight - (getComputedStyle(bar).display === "none" ? 0 : bar.getBoundingClientRect().height);
           return Array.from(first.closest(".case").querySelectorAll(".room")).map((room) => {
             const stand = new DOMMatrix(getComputedStyle(room.querySelector(".stand")).transform);
-            const below = room.getBoundingClientRect().bottom - 0.3 * high;
+            const below = room.getBoundingClientRect().bottom - (112 + 0.3 * (high - 112));
             return { lift: -stand.f, wanted: below * (1 - 1192 / (1192 + 18)), below, seen: room.getBoundingClientRect().bottom > 0 && room.getBoundingClientRect().top < high, aside: stand.e };
           });
         });
@@ -1824,71 +1843,100 @@ async function main() {
   );
 
   await test(
-    "the wallpaper behind the bookcase is chosen in the settings without changing the theme: it hangs at once, only its picture is loaded, and it is kept in the library",
+    "the wall is chosen at the shelf without changing the theme: it hangs at once, only its picture is loaded, and it is kept in the library",
     async () => {
-      // Every picture the settings ask the network for.
+      // Every picture of a wall the page asks the network for.
       const asked = [];
-      const note = (request) => asked.push(request.url().replace(/^.*\/shelf\//, ""));
-      ivyPage.on("request", note);
-      await ivyPage.goto(`${WEB}/settings`);
-      const group = ivyPage.getByRole("radiogroup", { name: "Wallpaper" });
-      await group.waitFor();
-      // "Like the theme" first, showing the wall of the theme, then the ten walls, each named after its wall.
-      const radios = group.getByRole("radio");
-      equal(await radios.count(), 11, "the swatches of the wallpaper");
-      equal(
-        (await radios.evaluateAll((all) => all.map((radio) => radio.getAttribute("aria-label")))).join(", "),
-        "Like the theme, Sage, Rose, Sky, Sand, Lavender, Forest, Midnight, Plum, Cocoa, Charcoal",
-        "the names of the swatches",
+      ivyPage.on("request", (request) => asked.push(request.url().replace(/^.*\/shelf\//, "")));
+      const wallsAsked = () => [...new Set(asked.filter((name) => name.startsWith("wall-") && !name.includes("normal")))].sort().join(" ");
+      // This browser still remembers the dark theme of the pictures before: once it has seen Paper, it loads no other wall.
+      await ivyPage.goto(`${WEB}/`);
+      await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-sage.webp")', "Paper's wall");
+      asked.length = 0;
+      await ivyPage.reload();
+      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await decorate(ivyPage, "wall");
+      // Two headings, one choice: four wallpapers and seven other walls, each named after itself.
+      const walls = ivyPage.getByRole("radiogroup", { name: "Wall", exact: true });
+      const names = (group) => group.getByRole("radio").evaluateAll((all) => all.map((radio) => radio.getAttribute("aria-label")).join(", "));
+      equal(await names(walls), "Willow, Marbled endpaper, Satin stripes, Forest floor, Oak panelling, Walnut panelling, Brick, Whitewashed brick, Pixel planks, Book pages, Night sky", "the names of the walls");
+      equal((await walls.getByRole("heading").allInnerTexts()).join(", "), "Wallpaper, Other walls", "the headings of the walls");
+      assert(await walls.getByRole("radio", { name: "Willow" }).isChecked(), "without a choice of her own the wall is willow");
+      // The colours last, "Like the theme" first among them.
+      const colours = ivyPage.getByRole("radiogroup", { name: "Colour" });
+      equal(await names(colours), "Like the theme, Sage, Rose, Sky, Sand, Lavender, Forest, Midnight, Plum, Cocoa, Charcoal", "the names of the colours");
+      assert(await colours.getByRole("radio", { name: "Like the theme" }).isChecked(), "without a choice of her own the colour is the theme's");
+      const swatchOf = (id) => ivyPage.getByTestId(id).evaluate((radio) => radio.parentElement.querySelector(".wall-swatch-picture").style.backgroundImage.replace(/^.*\/shelf\//, "").replace(/"\)$/, ""));
+      equal(await swatchOf("wallpaper-theme"), "swatch-willow-sage.webp", "the swatch of the theme shows its colour");
+      equal(await swatchOf("wall-marble"), "swatch-marble-sage.webp", "a wallpaper is shown in the colour that hangs");
+      equal(await swatchOf("wall-cubes"), "swatch-cubes.webp", "a wall without colours");
+      // 76 and 48 pixels wide, the chosen one with its ring and its check, the names never cut off.
+      const looks = await ivyPage.locator(".wall-swatch").evaluateAll((all) =>
+        all.map((element) => {
+          const picture = element.querySelector(".wall-swatch-picture");
+          const name = element.querySelector(".wall-swatch-name");
+          return { on: element.querySelector("input").checked, side: picture.offsetWidth, ring: getComputedStyle(picture, "::after").borderTopWidth, check: !!element.querySelector(".wall-swatch-check"), cut: name.scrollWidth > name.clientWidth || name.offsetHeight > 36 };
+        }),
       );
-      assert(await group.getByRole("radio", { name: "Like the theme" }).isChecked(), "without a choice of her own the wall is the theme's");
-      equal(await ivyPage.getByTestId("wallpaper-theme").evaluate((radio) => radio.parentElement.querySelector(".wall-swatch-picture").style.backgroundImage), 'url("/shelf/swatch-sage.webp")', "the swatch of the theme shows its wall");
-      // A swatch is a square of 48 pixels, the chosen one has its ring and its check.
-      const swatch = await ivyPage.locator(".wall-swatch").first().evaluate((element) => ({ width: element.offsetWidth, height: element.offsetHeight, ring: getComputedStyle(element).boxShadow, check: !!element.querySelector(".wall-swatch-check") }));
-      equal(`${swatch.width} ${swatch.height} ${swatch.check}`, "48 48 true", "a swatch and its check");
-      assert(/2px/.test(swatch.ring) && /4px/.test(swatch.ring), `the ring of the chosen swatch: ${swatch.ring}`);
-      // The settings show small squares cut from the walls, never the ten walls themselves.
-      const pictures = await ivyPage.locator(".wall-swatch-picture").evaluateAll((all) => all.map((picture) => getComputedStyle(picture).backgroundImage.replace(/^.*\/shelf\//, "").replace(/"\)$/, "")));
-      equal(pictures.join(" "), ["sage", "sage", "rose", "sky", "sand", "lavender", "forest", "midnight", "plum", "cocoa", "charcoal"].map((key) => `swatch-${key}.webp`).join(" "), "the pictures of the swatches");
-      await ivyPage.waitForTimeout(500);
-      ivyPage.off("request", note);
-      equal(asked.filter((url) => url.startsWith("wall-")).length, 0, `walls the settings asked for: ${asked.filter((url) => url.startsWith("wall-")).join(" ")}`);
-      for (const key of ["sage", "charcoal"]) {
-        const swatch = await fetch(`${WEB}/shelf/swatch-${key}.webp`);
-        assert(swatch.ok && (await swatch.arrayBuffer()).byteLength < 4000, `the swatch of ${key} is a small picture`);
-      }
-      await ivyPage.getByTestId("wallpaper").scrollIntoViewIfNeeded();
-      await shot(ivyPage, "wallpaper-settings");
+      equal(looks.map((look) => look.side).join(" "), [...Array(11).fill(76), ...Array(11).fill(48)].join(" "), "the sides of the swatches");
+      assert(looks.every((look) => look.ring === (look.on ? "2px" : "1px") && look.check === look.on && !look.cut) && looks.filter((look) => look.on).length === 2, `the swatches: ${JSON.stringify(looks)}`);
+      await ivyPage.waitForTimeout(600);
+      equal(wallsAsked(), "wall-sage.webp", "the walls that are loaded while she looks at the swatches");
+      deepAudit(await audit(ivyPage), "the walls to choose from");
 
       // Midnight: the wall changes at once, and the library keeps it, the theme as it was.
-      await group.getByRole("radio", { name: "Midnight" }).check();
+      await colours.getByRole("radio", { name: "Midnight" }).check();
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-midnight.webp")', "the midnight wall at once");
-      let vault = await untilVault(ivy, (v) => v.prefs.wallpaper === "midnight", "the wallpaper in the library");
+      let vault = await untilVault(ivy, (v) => v.prefs.wallpaper === "midnight", "the colour in the library");
       equal(vault.prefs.theme, "paper", "the theme stays");
       // Snow, fireworks and confetti take their colours from the wall: those of a dark wall, in a light theme.
       const festive = await ivyPage.evaluate(() => ["--snow", "--firework-gold", "--confetti-white"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()).join(" | "));
       equal(festive, "244, 247, 251 | #f2c14e | rgba(255, 255, 255, 0.9)", "the festive colours of a dark wall");
-      // By keyboard: the arrows go from wall to wall and choose each.
-      await group.getByRole("radio", { name: "Midnight" }).focus();
+      // By keyboard: the arrows go from colour to colour and choose each.
+      await colours.getByRole("radio", { name: "Midnight" }).focus();
       await ivyPage.keyboard.press("ArrowRight");
-      vault = await untilVault(ivy, (v) => v.prefs.wallpaper === "plum", "the next wall, by keyboard");
-      await group.getByRole("radio", { name: "Midnight" }).check();
+      vault = await untilVault(ivy, (v) => v.prefs.wallpaper === "plum", "the next colour, by keyboard");
+      await colours.getByRole("radio", { name: "Midnight" }).check();
       await untilVault(ivy, (v) => v.prefs.wallpaper === "midnight", "midnight again");
+      // Another wall: the pixel planks have one look, so there is nothing more to choose.
+      await walls.getByRole("radio", { name: "Pixel planks" }).check();
+      await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-cubes.webp")', "the planks at once");
+      await untilVault(ivy, (v) => v.prefs.wall === "cubes" && v.prefs.wallpaper === "midnight", "the planks in the library, and the colour kept for later");
+      equal(await colours.count(), 0, "colours for a wall that has none");
+      equal(wallsAsked(), "wall-cubes.webp wall-midnight.webp wall-plum.webp wall-sage.webp", "only walls that hung were loaded");
+
       // On the shelf only that one wall is ever fetched, and it is still there after loading the page anew.
-      await ivyPage.goto(`${WEB}/`);
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
-      await until(async () => (await wallsOf(ivyPage)) !== "", "the wall is loaded");
-      equal(await wallsOf(ivyPage), "wall-midnight.webp", "the one wall the shelf loads");
+      await doneDecorating(ivyPage);
       await ivyPage.reload();
       await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
       await until(async () => (await wallsOf(ivyPage)) !== "", "the wall is loaded after a reload");
-      equal(await wallsOf(ivyPage), "wall-midnight.webp", "the wall after a reload");
-      equal(await ivyPage.evaluate(() => Object.keys(localStorage).filter((key) => /wallpaper/i.test(key)).length), 0, "nothing of the wallpaper kept apart from the library");
+      equal(await wallsOf(ivyPage), "wall-cubes.webp", "the one wall the shelf loads");
+      equal(await ivyPage.evaluate(() => Object.keys(localStorage).filter((key) => /wall/i.test(key)).length), 0, "nothing of the wall kept apart from the library");
+      // Marble, in the colour she chose before.
+      await decorate(ivyPage, "wall");
+      await walls.getByRole("radio", { name: "Marbled endpaper" }).check();
+      await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-marble-midnight.webp")', "marble in midnight");
+      assert(await colours.getByRole("radio", { name: "Midnight" }).isChecked(), "the colour is still hers");
+      equal(await swatchOf("wallpaper-rose"), "swatch-marble-rose.webp", "the colours are shown on the wallpaper that hangs");
+      await walls.getByRole("radio", { name: "Willow" }).check();
+      await untilVault(ivy, (v) => v.prefs.wall === "willow", "willow in the library");
+      await doneDecorating(ivyPage);
       await ivyPage.waitForTimeout(900);
       await shot(ivyPage, "wallpaper-light-theme-dark-wall");
 
+      // A wall of a newer version is shown as willow, and nothing this page saves changes the word.
+      await ivyPrefs({ wall: "hologram" });
+      await lookNow(ivyPage);
+      await ivyPage.waitForTimeout(600);
+      equal(await hanging(ivyPage), 'url("/shelf/wall-midnight.webp")', "a wall this website does not know");
+      await decorate(ivyPage, "wall");
+      assert(await walls.getByRole("radio", { name: "Willow" }).isChecked(), "shown as willow");
+      await colours.getByRole("radio", { name: "Rose" }).check();
+      await untilVault(ivy, (v) => v.prefs.wallpaper === "rose" && v.prefs.wall === "hologram", "the unknown wall is written back as it was");
+      await doneDecorating(ivyPage);
+
       // A dark theme with a light wall, chosen on another device: the page follows.
-      await ivyPrefs({ theme: "ember", wallpaper: "sage" });
+      await ivyPrefs({ theme: "ember", wallpaper: "sage", wall: "" });
       await lookNow(ivyPage);
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-sage.webp")', "the light wall in a dark theme");
       await until(async () => (await ivyPage.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim())) === "#1f1a17", "Ember");
@@ -1897,11 +1945,18 @@ async function main() {
       await shot(ivyPage, "wallpaper-dark-theme-light-wall");
 
       // "Like the theme" again: the theme's wall, and the setting is left out of the library.
-      await ivyPage.goto(`${WEB}/settings`);
+      await decorate(ivyPage, "wall");
       await ivyPage.getByRole("radio", { name: "Like the theme" }).check();
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-cocoa.webp")', "the wall of Ember again");
       await untilVault(ivy, (v) => !("wallpaper" in v.prefs), "no wallpaper of her own");
+      await doneDecorating(ivyPage);
 
+      // The settings have none of it any more, only the way to the shelf.
+      asked.length = 0;
+      await ivyPage.goto(`${WEB}/settings`);
+      await ivyPage.getByTestId("theme-card").waitFor();
+      equal(await ivyPage.locator('.wall-swatch, [data-testid="motion"], [data-testid="festive"], [data-testid="face-out-reading"]').count(), 0, "what has moved out of the settings");
+      assert((await ivyPage.getByTestId("open-decorate").innerText()).includes("Wall, things on the shelves, light and mood, with the shelf in view."), "the row that leads to the shelf");
       // A theme of her own has a wallpaper of its own: the dark one starts at forest, here plum is chosen.
       await ivyPage.getByTestId("new-theme").click();
       await ivyPage.getByTestId("theme-name").fill("Heath");
@@ -1911,17 +1966,261 @@ async function main() {
       assert(await own.getByRole("radio", { name: "Forest" }).isChecked(), "a dark theme of one's own starts at forest");
       await own.getByRole("radio", { name: "Plum" }).check();
       await editor.screenshot({ path: `${SHOTS}theme-editor-wallpaper.png` });
+      deepAudit(await audit(ivyPage), "the settings with the editor of a theme");
+      equal(wallsAsked(), "", "walls the settings asked for");
       await ivyPage.getByTestId("theme-save").click();
       vault = await untilVault(ivy, (v) => v.prefs.customThemes?.[0]?.wallpaper === "plum" && v.prefs.theme.startsWith("custom:"), "the theme of her own with its wallpaper");
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-plum.webp")', "the wall of the theme of her own");
-      // Her own choice comes first, the theme's after it.
+      // Her own choice comes first, the theme's after it. The row leads to the tab she was at last.
+      await ivyPage.getByTestId("open-decorate").click();
+      await ivyPage.getByTestId("decorate-view").waitFor();
+      equal(await ivyPage.getByTestId("decorate-tab-wall").getAttribute("aria-selected"), "true", "the tab used last");
       await ivyPage.getByRole("radio", { name: "Rose" }).check();
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-rose.webp")', "her own choice over the theme's");
       await ivyPage.getByRole("radio", { name: "Like the theme" }).check();
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-plum.webp")', "the theme's own again");
-      deepAudit(await audit(ivyPage), "the settings with the wallpaper");
+      await ivyPage.getByTestId("decorate-close").click();
+      await ivyPage.getByTestId("decorate-view").waitFor({ state: "detached" });
+      equal(ivyPage.url(), `${WEB}/`, "the address without the view");
     },
     ivyPage,
+  );
+
+  let decorated = ivyPage;
+  await test(
+    "everything about how the shelf looks is changed at the shelf: a sheet on a phone, a panel on a wide screen, three tabs, by finger, mouse and keyboard, and Back closes it",
+    async () => {
+      const { vault, revision } = await vaultOf(ivy);
+      const books = Array.from({ length: 12 }, (_, i) => ({ id: 7_200_000_000 + i, title: `Letter ${String.fromCharCode(65 + i)}`, authors: "A. Writer", pageCount: 200 + i * 40, status: "READ", addedAt: 1_790_000_100_000 + i }));
+      await rpc(ivy.session.token, "shelfmark_vault_push", { p_payload: { ...vault, books: [...vault.books, ...books], shelves: [{ id: 31, name: "Summer" }], links: [{ shelfId: 31, bookId: books[0].id }], ornaments: [], prefs: { ...vault.prefs, theme: "paper" } }, p_expected: revision });
+      const phoneContext = await newContext({ viewport: PHONE });
+      const phone = await phoneContext.newPage();
+      decorated = phone;
+      await signInOnPage(phone, ivy);
+      await phone.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      const view = phone.getByTestId("decorate-view");
+      const boxOf = (locator) => locator.evaluate((element) => { const { top, bottom, left, right, height } = element.getBoundingClientRect(); return { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left), right: Math.round(right), height: Math.round(height) }; });
+      const low = Math.round(PHONE.height * 0.46);
+      const high = Math.round(PHONE.height * 0.88);
+      const isAt = (height, what) => until(async () => Math.abs((await boxOf(view)).height - height) <= 1, what);
+
+      // From the menu of the shelf, at the wall. It covers the lower 46 percent, and the shelf is as bright as before.
+      await phone.getByTestId("view-menu").click();
+      equal((await phone.locator(".menu button").allInnerTexts()).at(-1).trim(), "Decorate the shelf", "the last entry of the menu");
+      await phone.getByTestId("menu-decorate").click();
+      await view.waitFor();
+      equal(phone.url(), `${WEB}/?decorate`, "the view is part of the address");
+      equal(await view.getAttribute("role"), "dialog", "what it is to a screen reader");
+      equal(await phone.getByRole("dialog", { name: "Decorate the shelf" }).count(), 1, "its name");
+      await isAt(low, "the sheet over the lower part of the screen");
+      await until(async () => (await boxOf(view)).bottom === PHONE.height, "it stands on the lower edge");
+      equal(await phone.getByTestId("decorate-tab-wall").getAttribute("aria-selected"), "true", "the wall first");
+      equal(await phone.evaluate(() => document.activeElement.dataset.testid), "decorate-tab-wall", "the keyboard goes on from its tab");
+      assert(!(await phone.getByTestId("add-book").isVisible()), "the add button is out of the way");
+      equal(await phone.evaluate(() => document.querySelectorAll("dialog[open]").length), 0, "the page beside it is not locked");
+      await phone.waitForTimeout(500);
+      deepAudit(await audit(phone), "the wall on a phone");
+      // The shelf can be used while it is open: it scrolls, and a list is chosen, and the view stays.
+      await phone.mouse.move(200, 200);
+      await phone.mouse.wheel(0, 300);
+      await until(() => phone.evaluate(() => window.scrollY > 200), "the shelf scrolls behind the sheet");
+      const scrolled = await phone.evaluate(() => window.scrollY);
+      // What is inside scrolls by itself: neither the sheet nor the page moves.
+      const inside = await boxOf(phone.getByTestId("decorate-contents"));
+      await phone.mouse.move(200, inside.top + 60);
+      await phone.mouse.wheel(0, 200);
+      await until(() => phone.getByTestId("decorate-contents").evaluate((element) => element.scrollTop > 100), "the walls scroll");
+      await phone.mouse.wheel(0, 5000);
+      await phone.waitForTimeout(400);
+      equal(`${(await boxOf(view)).height} ${await phone.evaluate(() => window.scrollY)}`, `${(await boxOf(view)).height} ${scrolled}`, "scrolling inside moves nothing else");
+
+      // Pulled at its head: up, down, and away.
+      const pull = async (by, ms) => {
+        const head = await boxOf(phone.getByTestId("decorate-head"));
+        const [x, y] = [150, head.top + 40];
+        await phone.mouse.move(x, y);
+        await phone.mouse.down();
+        // A quick hand lets go while it moves, a slow one comes to rest before.
+        const steps = ms === 0 ? 3 : 10;
+        for (let i = 1; i <= steps; i++) {
+          await phone.mouse.move(x, y + (by * i) / steps);
+          if (ms > 0) await phone.waitForTimeout(ms / steps);
+        }
+        if (ms > 0) await phone.waitForTimeout(150);
+        await phone.mouse.up();
+      };
+      await pull(-300, 600);
+      await isAt(high, "pulled up it covers 88 percent");
+      await pull(60, 600);
+      await isAt(high, "let go near the top it goes back up");
+      await pull(250, 0);
+      await isAt(low, "thrown down from the top it is a sheet again");
+      await pull(60, 600);
+      await isAt(low, "let go near where it was it stays");
+      // The handle does the same for whoever cannot pull.
+      await phone.getByTestId("decorate-handle").focus();
+      await phone.keyboard.press("Enter");
+      await isAt(high, "larger, by keyboard");
+      await phone.keyboard.press("Enter");
+      await isAt(low, "and back, by keyboard");
+      await pull(200, 600);
+      await view.waitFor({ state: "detached" });
+      equal(phone.url(), `${WEB}/`, "pulled down it is gone");
+
+      // Back closes it, and the reader stays where they are on the shelf.
+      await decorate(phone, "mood");
+      await phone.evaluate(() => window.scrollTo(0, 500));
+      await phone.waitForTimeout(300);
+      await phone.goBack();
+      await view.waitFor({ state: "detached" });
+      await until(async () => (await phone.evaluate(() => document.activeElement.dataset.testid)) === "view-menu", "the focus is back at the menu");
+      await phone.waitForTimeout(300);
+      equal(`${phone.url()} ${await phone.evaluate(() => window.scrollY)}`, `${WEB}/ 500`, "Back closes the view and leaves the shelf where it is");
+      assert(await phone.getByTestId("add-book").isVisible(), "the add button is back");
+      await phone.evaluate(() => window.scrollTo(0, 0));
+
+      // Escape too, and the focus goes back to the button it was opened with.
+      await phone.getByTestId("decorate-READING").click();
+      await view.waitFor();
+      await phone.keyboard.press("Escape");
+      await view.waitFor({ state: "detached" });
+      await until(async () => (await phone.evaluate(() => document.activeElement.dataset.testid)) === "decorate-READING", "the focus is back at the button of the shelf");
+
+      // The things on a shelf. The shelf that is chosen is scrolled to where it can be seen.
+      await phone.getByTestId("decorate-READING").click();
+      assert(await phone.getByTestId("decorate-shelf-READING").isChecked(), "the shelf its button stands on");
+      equal((await phone.locator(".decorate-shelves .chip").allInnerTexts()).join(", "), "Reading, Unread, Read, Wishlist, Abandoned, Summer", "the shelves that can be decorated");
+      const free = PHONE.height - low;
+      const inSight = (key, what) => until(async () => { const box = await boxOf(phone.getByTestId(`shelf-${key}`)); return box.top >= 0 && box.bottom <= free; }, what);
+      await phone.getByTestId("decorate-shelf-list_31").check();
+      await inSight("list_31", "the list of her own is scrolled into the free part");
+      await phone.getByTestId("decorate-shelf-READ").check();
+      await inSight("READ", "the shelf she chose is scrolled into the free part");
+      // A new thing goes to the end of the shelf, where it is seen to appear, though that is three rows further down.
+      await phone.getByTestId("add-ornament-CAT").click();
+      await untilVault(ivy, (v) => v.ornaments?.length === 1 && v.ornaments[0].kind === "CAT" && v.ornaments[0].shelfKey === "READ", "the cat in the library");
+      const cat = phone.locator('[data-shelf="READ"] [data-ornament="CAT"]');
+      await until(async () => { const box = await boxOf(cat); return box.top >= 0 && box.bottom <= free; }, "the cat is seen on its shelf");
+      equal(await phone.getByTestId("ornament-right").isDisabled(), true, "at the end it cannot go further");
+      const position = async () => (await vaultOf(ivy)).vault.ornaments[0].position ?? 0;
+      const last = await position();
+      await phone.getByTestId("ornament-row").getByRole("button", { name: "Sleeping cat: Move left" }).click();
+      await untilVault(ivy, (v) => v.ornaments[0].position === last - 1, "the cat one book to the left");
+      await phone.waitForTimeout(900);
+      deepAudit(await audit(phone), "the things on a shelf, on a phone");
+      await shot(phone, "decorate-shelf-phone");
+      await phone.getByRole("button", { name: "Sleeping cat: Delete" }).click();
+      await untilVault(ivy, (v) => (v.ornaments ?? []).length === 0, "the cat is gone");
+      await phone.getByText("Nothing stands here yet. Tap something below.").waitFor();
+
+      // The tabs, by keyboard: one stop, the arrows go round.
+      await phone.getByTestId("decorate-tab-shelf").focus();
+      await phone.keyboard.press("ArrowLeft");
+      equal(await phone.evaluate(() => `${document.activeElement.dataset.testid} ${document.activeElement.getAttribute("aria-selected")}`), "decorate-tab-mood true", "from the first tab to the last");
+      await phone.keyboard.press("ArrowLeft");
+      equal(await phone.getByTestId("decorate-tab-wall").getAttribute("aria-selected"), "true", "and on to the wall");
+      equal(await phone.locator('.decorate-tabs [tabindex="0"]').count(), 1, "one stop for the tabulator");
+      await phone.getByTestId("decorate-tab-mood").click();
+      // The mood: a theme, what moves, which books show their front.
+      const themes = phone.getByRole("radiogroup", { name: "Theme" });
+      equal(await themes.getByRole("radio").count(), 19 + ((await vaultOf(ivy)).vault.prefs.customThemes ?? []).length, "the system's, eighteen, and her own");
+      await themes.getByRole("radio", { name: "Forest" }).check();
+      equal(await phone.getByTestId("mood-theme").innerText(), "Forest", "the name of the theme that is chosen");
+      await untilVault(ivy, (v) => v.prefs.theme === "forest", "the theme in the library");
+      await phone.getByTestId("face-out-reading").check();
+      await until(async () => (await phone.locator('[data-shelf="READING"] .face-out').count()) > 0, "what is being read shows its cover at once");
+      await phone.waitForTimeout(900);
+      deepAudit(await audit(phone), "the mood, on a phone");
+      await shot(phone, "decorate-mood-phone");
+      await phone.getByTestId("face-out-reading").uncheck();
+      await phone.getByTestId("mood-paper").check();
+      await untilVault(ivy, (v) => v.prefs.theme === "paper" && !v.prefs.faceOutReading, "as it was");
+      await phone.getByTestId("decorate-tab-wall").click();
+      await phone.waitForTimeout(700);
+      await shot(phone, "decorate-wall-phone");
+      // Whoever decorates a shelf that a filter hides sees all of them again.
+      await phone.getByTestId("filter-WISHLIST").click();
+      await until(() => phone.url() === `${WEB}/?status=WISHLIST&decorate`, "the view stays open over another list");
+      await phone.getByTestId("decorate-tab-shelf").click();
+      await phone.getByTestId("decorate-shelf-READ").click();
+      await until(() => phone.url() === `${WEB}/?decorate`, "all shelves again");
+      await inSight("READ", "the shelf that was hidden");
+      // In the list there is no shelf to look at, and it works all the same.
+      await phone.keyboard.press("Escape");
+      await view.waitFor({ state: "detached" });
+      await phone.evaluate(() => window.scrollTo(0, 0));
+      await phone.getByTestId("view-menu").click();
+      await phone.getByTestId("view-LIST").click();
+      await decorate(phone, "shelf");
+      await phone.getByTestId("add-ornament-MUG").click();
+      await untilVault(ivy, (v) => v.ornaments?.[0]?.kind === "MUG", "a mug, from the list");
+      await phone.getByTestId("ornament-remove").click();
+      await untilVault(ivy, (v) => (v.ornaments ?? []).length === 0, "the mug is gone");
+      await doneDecorating(phone);
+      await phone.getByTestId("view-menu").click();
+      await phone.getByTestId("view-SPINES").click();
+      await untilVault(ivy, (v) => (v.prefs.viewMode ?? "SPINES") !== "LIST", "spines again");
+      await phoneContext.close();
+
+      // With less movement it is there at once, without sliding.
+      const calmContext = await newContext({ viewport: PHONE, reducedMotion: "reduce" });
+      const calm = await calmContext.newPage();
+      decorated = calm;
+      await signInOnPage(calm, ivy);
+      await calm.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await calm.getByTestId("view-menu").click();
+      const moving = await calm.evaluate(async () => {
+        document.querySelector('[data-testid="menu-decorate"]').click();
+        for (let i = 0; i < 60; i++) {
+          await new Promise(requestAnimationFrame);
+          const sheet = document.querySelector('[data-testid="decorate-view"]');
+          if (sheet) return { top: Math.round(sheet.getBoundingClientRect().top), animations: sheet.getAnimations().length };
+        }
+        return null;
+      });
+      equal(JSON.stringify(moving), JSON.stringify({ top: PHONE.height - low, animations: 0 }), "the sheet with less movement");
+      await calmContext.close();
+
+      // On a wide screen it is a panel of 380 at the right edge, and the bookcase makes room.
+      decorated = ivyPage;
+      await ivyPage.goto(`${WEB}/`);
+      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      const wide = ivyPage.getByTestId("decorate-view");
+      const before = await boxOf(ivyPage.locator(".bookcase"));
+      await ivyPage.getByTestId("decorate-READ").click();
+      await wide.waitFor();
+      await ivyPage.waitForTimeout(500);
+      equal(JSON.stringify(await boxOf(wide)), JSON.stringify({ top: 0, bottom: DESKTOP.height, left: DESKTOP.width - 380, right: DESKTOP.width, height: DESKTOP.height }), "the panel");
+      assert(!(await ivyPage.getByTestId("decorate-handle").isVisible()), "nothing to pull");
+      const beside = await boxOf(ivyPage.locator(".bookcase"));
+      assert(beside.right <= DESKTOP.width - 380 && beside.left === before.left, `the bookcase beside the panel: ${JSON.stringify(beside)}`);
+      deepAudit(await audit(ivyPage), "the things on a shelf, on a wide screen");
+      await ivyPage.getByTestId("add-ornament-LAMP").click();
+      await ivyPage.waitForTimeout(2500);
+      await shot(ivyPage, "decorate-shelf-wide");
+      await ivyPage.getByTestId("ornament-remove").click();
+      for (const tab of ["wall", "mood"]) {
+        await ivyPage.getByTestId(`decorate-tab-${tab}`).click();
+        await ivyPage.waitForTimeout(700);
+        deepAudit(await audit(ivyPage), `the ${tab} on a wide screen`);
+        await shot(ivyPage, `decorate-${tab}-wide`);
+      }
+      await doneDecorating(ivyPage);
+      const again = await boxOf(ivyPage.locator(".bookcase"));
+      equal(`${again.left} ${again.right} ${again.height}`, `${before.left} ${before.right} ${before.height}`, "the bookcase has its place back");
+      await untilVault(ivy, (v) => (v.ornaments ?? []).length === 0, "the lamp is gone");
+      // Where three do not fit beside each other, the menu at the left steps aside.
+      await ivyPage.setViewportSize({ width: 960, height: 800 });
+      await decorate(ivyPage, "wall");
+      assert(!(await ivyPage.locator(".sidebar").isVisible()), "the sidebar steps aside");
+      assert((await boxOf(ivyPage.locator(".bookcase"))).right <= 960 - 380 && (await boxOf(ivyPage.locator(".bookcase"))).left < 40, "the bookcase has all of the rest");
+      await ivyPage.waitForTimeout(700);
+      deepAudit(await audit(ivyPage), "the walls on a narrow wide screen");
+      await doneDecorating(ivyPage);
+      assert(await ivyPage.locator(".sidebar").isVisible(), "the sidebar is back");
+      await ivyPage.setViewportSize(DESKTOP);
+    },
+    () => decorated,
   );
   await ivyContext.close();
 
@@ -1965,6 +2264,22 @@ async function main() {
     await until(() => its.evaluate(() => document.querySelector(".space")?.hasAttribute("data-live") && document.querySelectorAll(".bookcase .spine-body > .light").length > 0), "the light of the shelf", 20);
     await its.waitForTimeout(1200);
   };
+  /** The colours of a picture at some [x, y] of it, counted in the pixels of the page, as the browser reads them on an empty page. */
+  const coloursAt = async (its, picture, points) => {
+    const empty = await its.context().newPage();
+    const wide = its.viewportSize().width;
+    const colours = await empty.evaluate(
+      async ({ data, points, wide }) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
+        pen.drawImage(image, 0, 0);
+        return points.map(([x, y]) => [...pen.getImageData(Math.round((x * image.width) / wide), Math.round((y * image.width) / wide), 1, 1).data].slice(0, 3));
+      },
+      { data: picture.toString("base64"), points, wide },
+    );
+    await empty.close();
+    return colours;
+  };
   const SAME = { viewport: { width: 411, height: 914 }, locale: "de-CH" };
   let lp0 = null;
 
@@ -1978,7 +2293,12 @@ async function main() {
         await shot(its, `same-${theme}-top`);
         await its.evaluate(() => window.scrollTo(0, 700));
         await litUp(its);
-        await shot(its, `same-${theme}-scrolled`);
+        const scrolled = await shot(its, `same-${theme}-scrolled`);
+        // The top of a book that stands above the eye is not seen: beside its spine there is only its side.
+        const hobbit = await its.locator(".page-wide .spine", { hasText: "The Hobbit" }).boundingBox();
+        assert(hobbit.y < 112 + 0.3 * (914 - 112 - 80), `the top of the book is above the eye: ${hobbit.y}`);
+        const [[red, , blue]] = await coloursAt(its, scrolled, [[hobbit.x + hobbit.width + 3, hobbit.y + 6]]);
+        assert(red > 2 * blue && red < 140, `the side of the red book is ${red} red and ${blue} blue`);
         await context.close();
       }
       // A golden willow, 0.75 seconds after it burst.
@@ -1988,6 +2308,155 @@ async function main() {
       await litUp(its);
       await shot(its, "same-newyear");
       await context.close();
+    },
+    () => lp0,
+  );
+
+  /** Counts on a page of [context] what is worked out and what is kept: orders to the worker of the light, and the walls the graphics processor holds. */
+  const counted = (context) =>
+    context.addInitScript(() => {
+      window.__asked = 0;
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (...what) {
+        window.__asked++;
+        return send.apply(this, what);
+      };
+      // Which wall a texture was made of: its picture is fetched, read and handed over.
+      window.__walls = new Map();
+      const from = new WeakMap();
+      const { blob } = Response.prototype;
+      Response.prototype.blob = async function () {
+        const read = await blob.call(this);
+        from.set(read, this.url);
+        return read;
+      };
+      const bitmap = window.createImageBitmap;
+      window.createImageBitmap = async (source, ...more) => {
+        const made = await bitmap(source, ...more);
+        if (from.has(source)) from.set(made, from.get(source));
+        return made;
+      };
+      const { texImage2D, bindTexture, deleteTexture } = WebGL2RenderingContext.prototype;
+      let bound = null;
+      WebGL2RenderingContext.prototype.bindTexture = function (target, texture) {
+        bound = texture;
+        return bindTexture.call(this, target, texture);
+      };
+      WebGL2RenderingContext.prototype.texImage2D = function (...what) {
+        const picture = what.at(-1) instanceof ImageBitmap ? (from.get(what.at(-1)) ?? "") : "";
+        if (picture.includes("/shelf/wall-")) window.__walls.set(bound, picture.replace(/^.*\/shelf\/wall-|\.webp$/g, ""));
+        return texImage2D.apply(this, what);
+      };
+      WebGL2RenderingContext.prototype.deleteTexture = function (texture) {
+        window.__walls.delete(texture);
+        return deleteTexture.call(this, texture);
+      };
+    });
+
+  await test(
+    "every wall hangs behind the shelf in the light of a candle and a lamp; only a new wall has light worked out, not the view that opens on a phone, nor the wall that hung before",
+    async () => {
+      const { context, page: its } = await settled("Walls", dressed({ theme: "ember", festive: false }), SAME);
+      lp0 = its;
+      await counted(context);
+      await its.reload();
+      await its.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await litUp(its);
+      const asked = (on = its) => on.evaluate(() => window.__asked);
+      /** Waits until all light is worked out, and says how often it was asked for. */
+      const calm = async (on = its) => {
+        let count = -1;
+        await until(async () => { const before = count; count = await asked(on); if (before === count) return true; await on.waitForTimeout(1500); return false; }, "all light is worked out", 30);
+        return count;
+      };
+      const held = () => its.evaluate(() => [...window.__walls.values()].join(" "));
+      const wallLight = () => its.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).filter((name) => /\/shelf\/wall-.*normal/.test(name)).map((name) => name.replace(/^.*\/shelf\//, "")).join(" "));
+      let known = await calm();
+      assert(known > 0, "light is worked out");
+      equal(await held(), "cocoa", "the wall that is kept");
+      const places = () => its.evaluate(() => Array.from(document.querySelectorAll(".room, .board, .spine, .face-out")).map((e) => { const b = e.getBoundingClientRect(); return `${b.left} ${b.top + scrollY} ${b.width}`; }).join());
+      const before = await places();
+      await decorate(its, "wall");
+      await its.waitForTimeout(1500);
+      equal(await asked(), known, "light worked out because the view opened");
+      equal(await places(), before, "nothing on the shelf moves because the view opened");
+      await shot(its, "same-decorate-wall");
+      const choose = async (kind) => {
+        await its.getByTestId(`wall-${kind}`).check();
+        await until(async () => (await held()) === { willow: "cocoa" }[kind] || (await held()) === kind, `only ${kind} is kept`);
+      };
+      await choose("cubes");
+      const more = await calm();
+      assert(more > known, "a new wall has its light worked out");
+      equal(await wallLight(), "", "the relief of the walls is read by the worker, not by the page");
+      await doneDecorating(its);
+      await its.waitForTimeout(300);
+      await waitSaved(its);
+      await its.waitForTimeout(3200);
+      await shot(its, "same-wall-cubes");
+      // There and back again.
+      await decorate(its, "wall");
+      for (const kind of ["willow", "cubes", "willow"]) {
+        await choose(kind);
+        await its.waitForTimeout(1200);
+        assert(await its.evaluate(() => document.querySelectorAll(".bookcase .spine-body > .light").length > 0), `light in front of ${kind}`);
+      }
+      equal(await asked(), more, "light worked out for a wall that hung before");
+      // Whoever taps through the walls gets the last one.
+      for (const kind of ["brick", "marble", "stripes", "pages"]) await its.getByTestId(`wall-${kind}`).check();
+      await until(async () => (await held()) === "pages", "the last wall that was tapped");
+      await calm();
+      equal(await its.evaluate(() => document.querySelectorAll(".bookcase .spine-body > .light").length === new Set(Array.from(document.querySelectorAll(".bookcase .spine-body > .light")).map((e) => e.style.backgroundImage)).size), true, "no light lies there twice");
+      await context.close();
+
+      // On a wide screen the bookcase makes room for the panel. That works out its light once: not
+      // again when the panel goes, nor when it comes back.
+      const { context: broad, page: desk } = await settled("Broad", dressed({ theme: "ember", festive: false }));
+      lp0 = desk;
+      await counted(broad);
+      await desk.reload();
+      await desk.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await litUp(desk);
+      known = await calm(desk);
+      await decorate(desk, "wall");
+      const narrower = await calm(desk);
+      assert(narrower > known, "a narrower bookcase has its light worked out");
+      for (const open of [false, true, false]) {
+        if (open) await decorate(desk, "wall");
+        else await doneDecorating(desk);
+        await desk.waitForTimeout(1500);
+        assert(await desk.evaluate(() => document.querySelectorAll(".bookcase .spine-body > .light").length > 0), `light with the panel ${open ? "open" : "closed"}`);
+      }
+      equal(await asked(desk), narrower, "light worked out for a width the bookcase had before");
+      await broad.close();
+
+      // Every wall as the app shows it, for laying the pictures side by side.
+      for (const [name, wall, theme, wallpaper = ""] of [
+        ["same-wall-pages", "pages", "paper"],
+        ["wall-panelling_oak", "panelling_oak", "paper"],
+        ["wall-panelling_walnut", "panelling_walnut", "ember"],
+        ["wall-brick", "brick", "ember"],
+        ["wall-brick_white", "brick_white", "paper"],
+        ["wall-night_sky", "night_sky", "ember"],
+        ["wall-marble", "marble", "paper", "sky"],
+        ["wall-stripes", "stripes", "paper", "rose"],
+        ["wall-forest_floor", "forest_floor", "ember", "forest"],
+      ]) {
+        const { context: one, page: hung } = await settled(`Hung${wall.replace("_", "")}`, dressed({ theme, wall, wallpaper, festive: false }), SAME);
+        lp0 = hung;
+        await litUp(hung);
+        const files = await wallsOf(hung);
+        equal(files, `wall-${wallpaper ? `${wall}-${wallpaper}` : wall}.webp`, `the one wall that is loaded for ${wall}`);
+        await shot(hung, name);
+        await one.close();
+      }
+      // New Year under the night sky: it takes no light and no veil, and the fireworks burn in it.
+      const { context: sky, page: under } = await settled("Skyfest", dressed({ theme: "ember", wall: "night_sky", festive: true }), SAME, "2026-12-31T10:08:30Z", { shell: "willow", x: 0.7, y: 0.45, t: 0.75, seed: 5 });
+      lp0 = under;
+      await until(() => under.evaluate(() => window.__bursts.length > 0), "the burst", 20);
+      await litUp(under);
+      await shot(under, "wall-night_sky-newyear");
+      await sky.close();
     },
     () => lp0,
   );
@@ -2158,6 +2627,21 @@ async function main() {
         equal(await old.evaluate(() => `${document.querySelectorAll("canvas.scene").length} ${getComputedStyle(document.querySelector(".face-wall")).display}`), "0 block", "the stylesheet's bookcase");
         await old.waitForTimeout(1200);
         await shot(old, `same-${theme}-top-without-webgl`);
+        if (theme === "ember") {
+          // Every wall is there as well, with the light on it. Only the sky takes none.
+          await decorate(old, "wall");
+          for (const kind of ["marble", "stripes", "forest_floor", "panelling_oak", "panelling_walnut", "brick", "brick_white", "cubes", "pages", "night_sky"]) {
+            await old.getByTestId(`wall-${kind}`).check();
+            const file = `wall-${["marble", "stripes", "forest_floor"].includes(kind) ? `${kind}-cocoa` : kind}.webp`;
+            await until(() => old.evaluate((name) => [".shelf-wall-picture", ".face-wall"].every((part) => getComputedStyle(document.querySelector(part)).backgroundImage.includes(name)), file), `${kind} without WebGL`);
+            await until(() => old.evaluate((open) => (document.querySelectorAll(".face-wall .light").length === 0) === open, kind === "night_sky"), `the light on ${kind} without WebGL`, 20);
+            equal(await old.evaluate(() => getComputedStyle(document.querySelector(".wall-shade")).opacity), kind === "night_sky" ? "0" : "1", `the shade on ${kind}`);
+          }
+          await old.getByTestId("wall-pages").check();
+          await doneDecorating(old);
+          await old.waitForTimeout(1500);
+          await shot(old, "wall-pages-without-webgl");
+        }
         await plain.close();
       }
     },
@@ -2211,22 +2695,27 @@ async function main() {
         return { ...from, id: 9_000 + i, title: i < 21 ? from.title : `${from.title} ${Math.floor(i / 21) + 1}`, status: statuses[i % 7], ownership: statuses[i % 7] === "WISHLIST" ? "NOT_OWNED" : "OWNED", faceOut: i % 23 === 5, pageCount: 120 + ((i * 137) % 900) };
       });
       const ornaments = [["READ", "CANDLE", 3], ["READ", "GLOBE", 9], ["READ", "CAT", 22], ["NONE", "LAMP", 2], ["NONE", "CLOCK", 8], ["READING", "COMPUTER", 3], ["READING", "PLANT", 6]].map(([shelfKey, kind, position], i) => ({ id: i + 1, shelfKey, kind, position }));
-      const full = (festive) => ({ ...showcase, books, ornaments, links: [], prefs: { ...showcase.prefs, theme: "ember", festive } });
-      for (const [name, festive, day, options, limit] of [
+      const full = (festive, wall = "") => ({ ...showcase, books, ornaments, links: [], prefs: { ...showcase.prefs, theme: "ember", wall, festive } });
+      for (const [name, festive, day, options, limit, wall, open] of [
         ["scrolling a full library, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7],
         ["scrolling a full library, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7],
+        ["scrolling in front of pixel planks, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7, "cubes"],
+        ["scrolling in front of pixel planks, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "cubes"],
+        ["scrolling while it is decorated, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7, "cubes", true],
+        ["scrolling while it is decorated, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "cubes", true],
         ["New Year's Eve, 1440 x 900", true, "2026-12-31T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 20],
         ["New Year's Eve, 411 x 914", true, "2026-12-31T10:08:30Z", { viewport: { width: 411, height: 914 } }, 20],
       ]) {
-        const { context, page: its } = await settled(`Full${name.replace(/[^a-z0-9]/gi, "")}`, full(festive), { ...options, sharpness: 0.12 }, day);
+        const { context, page: its } = await settled(`Full${name.replace(/[^a-z0-9]/gi, "")}`, full(festive, wall), { ...options, sharpness: 0.12 }, day);
         lp0 = its;
         await litUp(its);
+        if (open) await decorate(its, "wall");
         await its.waitForTimeout(3000);
         let best = null;
         for (let round = 0; round < 3 && !(best && best.share >= 95); round++) {
           const now = await framesOf(its, festive ? () => its.waitForTimeout(7000) : async (cdp) => {
             const { width, height } = options.viewport;
-            for (const by of [-2200, 1900]) await cdp.send("Input.synthesizeScrollGesture", { x: Math.min(100, width / 2), y: height / 2, yDistance: by, speed: 900, gestureSourceType: "mouse" });
+            for (const by of [-2200, 1900]) await cdp.send("Input.synthesizeScrollGesture", { x: open && width > 900 ? 500 : Math.min(100, width / 2), y: height / (open ? 3 : 2), yDistance: by, speed: 900, gestureSourceType: "mouse" });
           }, limit);
           if (!best || now.share > best.share) best = now;
         }
@@ -6440,8 +6929,8 @@ async function main() {
         await wp.getByTestId("view-SPINES").click();
         await wp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
 
-        // The books being read show their cover, by the setting in the settings.
-        await wp.goto(`${WEB}/settings`);
+        // The books being read show their cover, by a switch at the shelf.
+        await decorate(wp, "mood");
         const reading = wp.getByTestId("face-out-reading");
         equal(await reading.isChecked(), false, "the setting at first");
         assert((await wp.locator(".switch-row").filter({ has: reading }).innerText()).includes("Show what I am reading with its cover\nIn the spine view, books you are reading stand with their cover to the front."), "the setting and its hint");
@@ -6459,13 +6948,14 @@ async function main() {
         equal(await wp.getByTestId("face-out-switch").isChecked(), true, "the switch of a book the setting turns");
         equal(await wp.getByTestId("face-out-switch").isDisabled(), true, "and it cannot be changed there");
         assert((await wp.getByTestId("book-overview").innerText()).includes("In the spine view, books you are reading stand with their cover to the front."), "the page says why");
-        // Next to the view, in the shelf's menu, the same setting.
+        // Switched off again: at once, with the shelf in view.
         await wp.goto(`${WEB}/`);
-        await wp.getByTestId("view-menu").click();
-        equal(await wp.getByTestId("menu-face-out-reading").getAttribute("aria-pressed"), "true", "the setting in the menu of the shelf");
-        await wp.getByTestId("menu-face-out-reading").click();
+        await decorate(wp, "mood");
+        equal(await wp.getByTestId("face-out-reading").isChecked(), true, "the switch at the shelf");
+        await wp.getByTestId("face-out-reading").uncheck();
         await until(async () => (await shelfBook(wp, "Dune").getAttribute("data-testid")) !== "face-out", "Dune shows its spine again");
         await untilVault(wren, (v) => !("faceOutReading" in (v.prefs ?? {})), "the setting off on the server, left out");
+        await doneDecorating(wp);
 
         // Another device turns a book. The shelf shows it the next time it looks at the server.
         const { vault, revision } = await vaultOf(wren);
@@ -6636,8 +7126,8 @@ async function main() {
         deepAudit(await audit(np), "the festive shelf");
         await np.waitForTimeout(1200);
         await shot(np, "festive-light");
-        // The switch is in the settings during the season.
-        await np.goto(`${WEB}/settings`);
+        // The switch is at the shelf during the season.
+        await decorate(np, "mood");
         const festiveSwitch = np.getByTestId("festive");
         equal(await festiveSwitch.isChecked(), true, "the festive switch");
         assert((await np.locator(".switch-row").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves from the first Sunday of Advent until Christmas, then a little snow"), "the switch and its hint");
@@ -6671,7 +7161,7 @@ async function main() {
         equal(now.snow, null, "snow on 7 January");
         equal(now.bursts + now.stillBursts + now.confetti, 0, "fireworks and confetti on 7 January");
         equal(now.dust, 1, "the dust is back on 7 January");
-        await onDay("2026-01-07", "/settings");
+        await decorate(np, "mood");
         await np.getByTestId("motion").waitFor();
         equal(await np.getByTestId("festive").count(), 0, "the festive switch after the season");
         await onDay("2025-11-29");
@@ -6765,7 +7255,7 @@ async function main() {
         await waitSaved(np);
         // Other pages have no wall and no fireworks.
         await onDay("2025-12-31", "/settings");
-        await np.getByTestId("festive").waitFor();
+        await np.getByTestId("theme-card").waitFor();
         await np.waitForTimeout(1500);
         equal((await season(np)).bursts + (await np.locator(".sparks, .confetti, .scene").count()), 0, "fireworks on the settings page");
         // New Year's Day is the same.
@@ -6780,8 +7270,9 @@ async function main() {
     await test(
       "the festive decoration can be switched off, keeps still without movement, and the front page has its lights in the season only",
       async () => {
-        // Switched off in the settings: no lights, no snow, the greeting of every day. The account remembers it.
-        await onDay("2025-12-24", "/settings");
+        // Switched off: no lights, no snow, the greeting of every day. The account remembers it.
+        await onDay("2025-12-24");
+        await decorate(np, "mood");
         await np.getByTestId("festive").uncheck();
         await untilVault(noel, (v) => v.prefs?.festive === false, "the switch off on the server");
         await onDay("2025-12-24");
@@ -6794,7 +7285,8 @@ async function main() {
         equal(now.bulbs + now.lit + now.bursts + now.stillBursts + now.confetti, 0, "lights, fireworks and confetti on 31 December with the switch off");
         equal(now.snow, null, "snow on 31 December with the switch off");
         assert(!/Happy/.test(await greetingOf(np)), "the greeting on 31 December with the switch off");
-        await onDay("2025-12-24", "/settings");
+        await onDay("2025-12-24");
+        await decorate(np, "mood");
         await np.getByTestId("festive").check();
         await untilVault(noel, (v) => !("festive" in (v.prefs ?? {})), "the switch on again, the default left out");
         // The lively shelf switched off: the lights glow without twinkling, and no snow falls.
@@ -6814,7 +7306,8 @@ async function main() {
         equal(now.bursts, 0, "moving bursts on a still shelf");
         equal((await inTheAir(np)).lights.length, 0, "light that comes and goes on a still shelf");
         assert(now.boards > 0 && now.confetti === now.boards, `confetti on a still shelf: ${JSON.stringify(now)}`);
-        await onDay("2025-12-24", "/settings");
+        await onDay("2025-12-24");
+        await decorate(np, "mood");
         await np.getByTestId("motion").check();
         await waitSaved(np);
         await festiveContext.close();

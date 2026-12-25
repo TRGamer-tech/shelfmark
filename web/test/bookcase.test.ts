@@ -33,7 +33,7 @@ import {
   surnameOf,
 } from "../src/lib/shelf.ts";
 import { CASE, PANEL_FRONT, TIMBER, TIMBER_LENGTH, boardSeed, caseCount, caseWidth, casesFor, compartmentHeight, cutsOf, rowHeight, rowRoom } from "../src/lib/wood.ts";
-import { BOOK_FACE_DEPTH, WALL_SCALE, eyeAcross, footprint, frozenEye, liftOf, showsRight, sideFaces, topPlanes } from "../src/lib/room.ts";
+import { BOOK_FACE_DEPTH, PAPER, WALL_SCALE, depthOf, eyeAcross, footprint, frozenEye, liftOf, showsRight, sideColour, sideFaces, topPlanes } from "../src/lib/room.ts";
 import type { Room, Standing } from "../src/lib/room.ts";
 import { BOOK_DEPTH, CASE_DEPTH, EYE_AWAY, SET_BACK, project } from "../src/lib/light.ts";
 import type { ThemePreset } from "../src/lib/theme.ts";
@@ -278,8 +278,10 @@ test("the bookcase is built to the measures of the reference, in the stylesheet 
   assert.match(rule(css, ".board"), /height: 16px;/);
   assert.match(rule(css, ".case-plinth"), /height: 22px;/);
   // The heading: 40 between the lower edge of its label and the front of the tallest book.
-  assert.equal(compartmentHeight(rowHeight(170), true) - compartmentHeight(rowHeight(170), false), CASE.heading);
-  assert.equal(CASE.heading, 81);
+  assert.equal(compartmentHeight(rowHeight(170), CASE.heading) - compartmentHeight(rowHeight(170), 0), CASE.heading);
+  assert.deepEqual([CASE.heading, CASE.headingPlain], [80, 70]);
+  assert.match(rule(css, ".shelf-heading"), /height: 80px;\s*padding: 22px 12px 0 22px;/);
+  assert.match(rule(css, ".shelf-heading-plain"), /height: 70px;\s*padding-top: 12px;/);
   assert.equal(rowHeight(10), CASE.rowLeast);
   assert.equal(rowHeight(170), 184);
   assert.equal(rowRoom(399), 399 - 28 - 24);
@@ -322,6 +324,18 @@ test("the depth of a book begins where its front stands: its corners meet at eve
   assert.ok(Math.abs(EYE_AWAY / (EYE_AWAY + BOOK_FACE_DEPTH) - back / front) < 1e-9);
 });
 
+test("a book that shows its cover is as deep as it is thick, and its right side is its pages", () => {
+  const spine: Standing = { ...DRY, x: 12, w: 30, h: 160, colour: "#7a2020" };
+  const cover: Standing = { ...spine, kind: "cover", w: 110, deep: 26 };
+  assert.equal(depthOf(spine), BOOK_FACE_DEPTH);
+  assert.ok(Math.abs(depthOf(cover) - (26 * EYE_AWAY) / (EYE_AWAY + SET_BACK)) < 1e-9);
+  assert.deepEqual(footprint(cover), { x0: 12, x1: 122, d0: 18, d1: 44 });
+  assert.deepEqual([true, false].map((right) => sideColour(cover, right)), [PAPER, "#7a2020"]);
+  assert.deepEqual([true, false].map((right) => sideColour(spine, right)), ["#7a2020", "#7a2020"]);
+  // It is as thick as its spine is wide, in the spine view and in the covers view.
+  assert.match(read("../src/components/Shelves.tsx"), /kind: "cover", x, \.\.\.cover, lean: 0, away, deep: spineWidth\(item\.pageCount\)/);
+});
+
 test("the tops and the sides of the books that are seen: upright ones, and only what no neighbour hides", () => {
   const book = (x: number, h: number, more: Partial<Standing> = {}): Standing => ({ ...DRY, x, w: 30, h, ...more });
   const room = roomOf([book(12, 160), book(44, 170), book(76, 160), { ...DRY, kind: "deco", ornament: "GLOBE", x: 110, w: 40, h: 60 }, book(152, 150), book(300, 160, { lean: 0.08 }), book(260, 180, { away: true })]);
@@ -329,10 +343,8 @@ test("the tops and the sides of the books that are seen: upright ones, and only 
   assert.deepEqual(topPlanes(room), [{ high: 150, books: [4] }, { high: 160, books: [0, 2] }, { high: 170, books: [1] }]);
   // Left of the eye the right sides are seen.
   assert.ok(room.things.slice(0, 5).every((thing) => showsRight(room, thing)));
-  const faces = new Map(sideFaces(room).map((face) => [face.book, face]));
-  assert.deepEqual([...faces.keys()].sort((a, b) => a - b), [1, 2, 4]);
-  assert.equal(faces.get(1)!.shows, 10, "above the lower book beside it");
-  assert.equal(faces.get(2)!.shows, 160, "whole beside an ornament");
+  // Beside a lower book, an ornament and nothing. From the outside towards the eye: nearer ones cover farther ones.
+  assert.deepEqual(sideFaces(room), [1, 2, 4].map((book) => ({ book, right: true })));
   // A book stands 18 back and is 97 deep, an ornament stands on a smaller foot.
   assert.deepEqual(footprint(room.things[0]), { x0: 12, x1: 42, d0: 18, d1: 115 });
   assert.equal(footprint(room.things[3]).d0, 24);
@@ -491,15 +503,16 @@ test("words on the wall stand on paper labels and are easy to read over every po
   // The page's colour, at least 88 percent of it, rounded 10px, 4 by 10 around the words, taking no room.
   assert.equal(PLATE_ALPHA, 0.88);
   for (const part of [/background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/, /border-radius: 10px;/, /padding: 4px 10px;/, /margin: -4px -10px;/, /--muted: var\(--plate-muted\);/]) assert.match(plate, part);
-  assert.match(css, /\.on-wall \.topbar \.icon-btn,\s*\.on-wall \.shelf-heading \.icon-btn \{[^}]*background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/);
-  assert.match(rule(css, ".on-wall .chip:not(.chip-on)"), /background: var\(--card\);/);
+  assert.match(rule(css, ".on-wall .shelf-heading .icon-btn"), /background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/);
+  assert.match(rule(css, ".on-wall .chip:not(.chip-on)"), /background: var\(--bg\);\s*color: var\(--plate-muted\);/);
+  // The bar at the top is no wall at all.
+  assert.match(rule(css, ".topbar"), /background: var\(--bg\);/);
   // What stands on the wall has a label: the greeting, the count, the names of the shelves, the words of an empty shelf.
   const page = read("../src/components/ShelfPage.tsx");
   const shelves = read("../src/components/Shelves.tsx");
   assert.match(page, /<div className="greeting" data-testid="greeting">\s*<div className="plate">/);
   assert.match(page, /data-testid="book-count">\s*<span className="plate muted">/);
   assert.match(page, /data-testid="nothing-matches">\s*<span className="plate muted">/);
-  assert.match(page, /<h1 className="topbar-name plate">/);
   assert.match(shelves, /<h2 className="plate">/);
   assert.match(shelves, /<p className="plate muted" data-testid=\{`empty-shelf-\$\{section\.key\}`\}>/);
   assert.ok(Math.abs(WALL_SHADES.top - (1 - (1 - COMPARTMENT_SHADE.dim) * (1 - COMPARTMENT_SHADE.top) * (1 - COMPARTMENT_SHADE.right))) < 1e-9);
@@ -516,13 +529,15 @@ test("words on the wall stand on paper labels and are easy to read over every po
           assert.ok(ratio >= 4.5, `${preset.key} on ${look.id}: ${ink} on a label is ${ratio.toFixed(2)}`);
         }
       }
+      // The number beside a name has a ground of its own.
+      assert.ok(contrast(c("--count"), c("--tile")) >= 4.5, `${preset.key} on ${look.id}: the number beside a name`);
       // The quieter ink on a label is still quieter than the text.
       assert.ok(contrast(c("--plate-muted"), c("--bg")) <= contrast(c("--text"), c("--bg")), `${preset.key} on ${look.id}: quieter than the text`);
     }
     // The chips are filled, so the words on them are as easy to read as anywhere.
     const palette = paletteOf(preset);
     const c = (name: string) => rgbOfCss(palette[name]);
-    assert.ok(contrast(c("--muted"), c("--card")) >= 4.5, `${preset.key}: a chip`);
+    assert.ok(contrast(c("--plate-muted"), c("--bg")) >= 4.5, `${preset.key}: a chip`);
     if (!preset.key.startsWith("custom:")) assert.ok(contrast(c("--text"), c("--secondary-container")) >= 4.5, `${preset.key}: the chosen chip`);
   }
 });

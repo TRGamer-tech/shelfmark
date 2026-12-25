@@ -12,7 +12,8 @@ import { fromIsoDate, toIsoDate } from "../src/lib/dates.ts";
 import type { FestivePhase } from "../src/lib/festive.ts";
 import {
   BULB_COLOURS,
-  BULB_SPACING,
+  BULB_FIRST,
+  BULB_STEP,
   CONFETTI_DEEP,
   FIREWORK_COLOURS,
   FIREWORK_NAMES,
@@ -27,7 +28,7 @@ import {
 } from "../src/lib/festive.ts";
 import { FireworkPlan, FrameWatch, LEAST_GAP, MOST_BURSTS, MOST_CALLS, STILL_BURSTS, callsOf, gapsIn, placeFor, shows, slower, starsOf, strengthAt, strengthFrames, strengthOnThings, trail } from "../src/lib/fireworks.ts";
 import type { ShellName } from "../src/lib/light.ts";
-import { BULB, BURST_LEVEL, BURST_RISE, SHELLS, glow, star } from "../src/lib/light.ts";
+import { BULB, BURST_LEVEL, BURST_RISE, SHELLS, glow, lampShare, star } from "../src/lib/light.ts";
 import type { Room, Standing } from "../src/lib/room.ts";
 import { TWINKLE_LEAST, TWINKLE_PERIODS, bulbLights, burstGroup, flicker, lightGroups } from "../src/lib/roomlights.ts";
 import { STRINGS } from "../src/i18n/index.ts";
@@ -110,30 +111,34 @@ test("every greeting of the day has its words, with and without a name, in both 
   assert.equal(STRINGS.en.greeting_christmas_name, "Merry Christmas, %1$s");
 });
 
-test("the bulbs of a board hang evenly, never two alike side by side", () => {
-  for (const width of [120, 343, 800, 1500, 3200]) {
+test("the bulbs of a board hang where the app has them, one colour after the other, in two mixed groups", () => {
+  assert.deepEqual([BULB_FIRST, BULB_STEP], [18, 43]);
+  for (const width of [120, 343, 371, 800, 1500, 3200]) {
     const bulbs = bulbsFor(width);
-    // About one bulb every so many pixels, and at least two on the shortest board.
-    assert.ok(Math.abs(bulbs.length - width / BULB_SPACING) <= 1 || bulbs.length === 2, `${width}: ${bulbs.length} bulbs`);
     bulbs.forEach((bulb, i) => {
-      assert.ok(bulb.at > 0 && bulb.at < 1);
-      assert.ok(Number.isInteger(bulb.colour) && bulb.colour >= 0 && bulb.colour < BULB_COLOURS);
-      const next = bulbs[i + 1];
-      if (!next) return;
-      assert.ok(next.at > bulb.at);
-      assert.notEqual(next.colour, bulb.colour, `${width}: bulbs ${i} and ${i + 1}`);
+      assert.ok(Math.abs(bulb.at * width - (18 + 43 * i)) < 1e-9);
+      assert.equal(bulb.colour, i % BULB_COLOURS);
     });
-    // All colours are used once there are enough bulbs.
-    if (bulbs.length >= 10) assert.equal(new Set(bulbs.map((b) => b.colour)).size, BULB_COLOURS);
+    // None beyond the end of the board, and no room left for another one.
+    assert.ok(18 + 43 * (bulbs.length - 1) < width - 4 && 18 + 43 * bulbs.length >= width - 4, `${width}: ${bulbs.length} bulbs`);
     // The same board always gets the same lights.
     assert.deepEqual(bulbsFor(width), bulbs);
   }
+  // Nine on a phone. Every board has some of both groups, and each another way (FestiveSeasonTest.kt has the same).
+  assert.equal(bulbsFor(371).length, 9);
+  for (let number = 0; number <= 8; number++) {
+    const first = bulbsFor(371, number).filter((bulb) => bulb.group === 0).length;
+    assert.ok(first >= 3 && first <= 6, `board ${number}: ${first} of 9`);
+  }
+  const groups = (number: number) => bulbsFor(371, number).map((bulb) => bulb.group).join("");
+  assert.equal(groups(0), "011010010");
+  assert.notEqual(groups(0), groups(1));
 });
 
 test("the bulbs breathe slowly in two groups that are never in step, and light the board they hang on with them", () => {
-  assert.deepEqual([...TWINKLE_PERIODS], [3.1, 4.3]);
+  assert.deepEqual([...TWINKLE_PERIODS], [3.6, 4.9]);
   assert.equal(TWINKLE_LEAST, 0.45);
-  // There and back in 3.1 and 4.3 seconds: a bulb changes far less than twice a second.
+  // There and back in 3.6 and 4.9 seconds: a bulb changes far less than twice a second.
   for (const period of TWINKLE_PERIODS) assert.ok(period / 2 > 1);
   assert.equal(BULB.colours.length, BULB_COLOURS);
   const room = roomOf([]);
@@ -144,6 +149,9 @@ test("the bulbs breathe slowly in two groups that are never in step, and light t
   const groups = lightGroups(room, { share: 1, moving: true, bulbs: true });
   assert.deepEqual(groups.map((g) => g.change), ["steady", "twinkle", "twinkle"]);
   assert.equal(groups[1].lights.length + groups[2].lights.length, strings.length);
+  assert.ok(strings.every((light) => light.k === 1));
+  // In daylight they do as little as any lamp.
+  assert.ok(lightGroups(room, { share: lampShare(false, false), moving: true, bulbs: true })[1].lights.every((light) => light.k === 0.32));
   // Where nothing moves they are lights that stand still.
   assert.deepEqual(lightGroups(room, { share: 1, moving: false, bulbs: true }).map((g) => g.change), ["steady"]);
 });
