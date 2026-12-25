@@ -71,6 +71,8 @@ import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.ui.components.FireworkTimes
+import ch.schmidtbit.shelfmark.ui.components.burstState
 import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.util.Dates
@@ -3228,6 +3230,135 @@ class AppFlowTest {
         calendarDay = LocalDate.of(2027, 1, 2)
         comeBack()
         waitFor { !hasText("Frohes neues Jahr") }
+    }
+
+    /** How many nodes carry [tag]. */
+    private fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+
+    /**
+     * Shows the spine view again after the list, so that the fireworks begin anew, one frame at a
+     * time to know their first frame. Then it moves the clock by hand to the first moment at which
+     * the times of the bursts say two of them are bright for a while, and takes the picture there,
+     * without settling first: a picture of the moving fireworks at a known moment.
+     */
+    private fun fireworksShot(name: String) {
+        appDoes { container.settings.setViewMode(ViewMode.SPINES) }
+        compose.waitUntil(30_000) {
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            compose.mainClock.advanceTimeBy(16)
+            hasTag("fireworks")
+        }
+        fun bright(t: Float): Int {
+            val times = FireworkTimes()
+            return (0 until 3).count { slot -> (burstState(times.age(slot, t))?.alpha ?: 0f) > 0.7f }
+        }
+        var moment = 1f
+        while ((0..20).any { bright(moment - 0.1f + it * 0.01f) < 2 }) moment += 0.05f
+        compose.mainClock.advanceTimeBy((moment * 1000).toLong())
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun theLightsGoAfterChristmasAndTheNewYearHasFireworksAndConfetti() {
+        calendarDay = LocalDate.of(2026, 12, 26)
+        runBlocking {
+            SampleBooks.create(Dates.today()).forEach { container.library.addBook(it) }
+            container.settings.setViewMode(ViewMode.SPINES)
+        }
+        start()
+        waitForTag("spineShelf")
+        // On 26 December it is still Christmas: lights along the boards and snow.
+        waitForTag("fairyLights")
+        waitForTag("snow")
+        assertTrue(!hasTag("fireworks") && !hasTag("confetti"))
+        shot("112_festive_26_december")
+
+        // On 27 December the Christmas things are put away, and the snow stays.
+        calendarDay = LocalDate.of(2026, 12, 27)
+        comeBack()
+        waitFor { !hasTag("fairyLights") }
+        assertTrue(hasTag("snow"))
+        assertTrue(!hasTag("fireworks") && !hasTag("confetti"))
+        calendarDay = LocalDate.of(2026, 12, 28)
+        comeBack()
+        assertTrue(hasTag("snow") && !hasTag("fairyLights") && !hasTag("fireworks"))
+        shot("113_winter_snow_28_december")
+
+        // New Year's Eve: fireworks on the wall, confetti on every board, snow, and still no lights.
+        calendarDay = LocalDate.of(2026, 12, 31)
+        comeBack()
+        waitForTag("fireworks")
+        waitForTag("confetti")
+        assertEquals(1, count("fireworks"))
+        assertEquals(count("wallShelf"), count("confetti"))
+        assertTrue(hasTag("snow") && !hasTag("fairyLights"))
+        waitForText("Guten Rutsch")
+        // Decoration says nothing to a screen reader and takes no taps.
+        listOf("fireworks", "confetti").forEach { tag ->
+            val config = compose.onAllNodesWithTag(tag).onFirst().fetchSemanticsNode().config
+            assertTrue(tag, SemanticsProperties.ContentDescription !in config && SemanticsActions.OnClick !in config)
+        }
+        // The fireworks are behind the books: a tap on one still opens it.
+        openBook("Der Prozess")
+        waitForTag("bookOverview")
+        back()
+        waitForTag("spineShelf")
+        // The list has no wall: no fireworks there and no shelves for confetti, only the snow.
+        appDoes { container.settings.setViewMode(ViewMode.LIST) }
+        waitForTag("bookList")
+        waitFor { !hasTag("fireworks") }
+        assertTrue(!hasTag("confetti") && !hasTag("wall") && hasTag("snow"))
+        fireworksShot("114_new_year_light")
+        appDoes {
+            container.settings.setTheme("ember")
+            container.settings.setViewMode(ViewMode.LIST)
+        }
+        waitFor { !hasTag("fireworks") }
+        fireworksShot("115_new_year_dark")
+        // The covers stand on boards with confetti as well.
+        appDoes {
+            container.settings.setTheme(ch.schmidtbit.shelfmark.data.repo.Settings.THEME_SYSTEM)
+            container.settings.setViewMode(ViewMode.COVERS)
+        }
+        waitForTag("coverShelf")
+        waitForTag("fireworks")
+        assertEquals(count("wallShelf"), count("confetti"))
+
+        // Without movement four bursts stand still and no snow falls; the confetti lies where it lay.
+        appDoes {
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setMotion(false)
+        }
+        waitForTag("spineShelf")
+        waitFor { !hasTag("snow") }
+        assertTrue(hasTag("fireworks") && hasTag("confetti") && !hasTag("fairyLights"))
+        shot("116_new_year_still")
+
+        // 1 January is the New Year too, 2 January is winter again.
+        calendarDay = LocalDate.of(2027, 1, 1)
+        comeBack()
+        assertTrue(hasTag("fireworks") && hasTag("confetti"))
+        calendarDay = LocalDate.of(2027, 1, 2)
+        comeBack()
+        waitFor { !hasTag("fireworks") }
+        assertTrue(!hasTag("confetti") && !hasTag("fairyLights"))
+
+        // With the switch off there is none of it on New Year's Eve either.
+        calendarDay = LocalDate.of(2026, 12, 31)
+        appDoes { container.settings.setMotion(true) }
+        comeBack()
+        waitForTag("fireworks")
+        waitForTag("snow")
+        appDoes { container.settings.setFestive(false) }
+        waitFor { !hasTag("fireworks") }
+        assertTrue(!hasTag("confetti") && !hasTag("snow") && !hasTag("fairyLights"))
+        appDoes { container.settings.setFestive(true) }
+        waitForTag("fireworks")
+
+        // On 7 January all of it is gone by itself.
+        calendarDay = LocalDate.of(2027, 1, 7)
+        comeBack()
+        waitFor { !hasTag("fireworks") }
+        assertTrue(!hasTag("confetti") && !hasTag("snow") && !hasTag("fairyLights"))
     }
 
     @Test fun theSpineViewIsABookcaseWithAPaintedWall() {

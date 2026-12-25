@@ -56,6 +56,7 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.ui.theme.ShelfColors
+import ch.schmidtbit.shelfmark.util.FestivePhase
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.pow
@@ -359,13 +360,14 @@ internal const val BRACKET_HIGH_DP = 14f
 
 /**
  * One shelf on the wall: a board on two small iron brackets, and what stands on it, [content].
- * [seed] gives the board its own grain. The board throws a soft shadow on the wall below it; in
- * the festive season lights hang from its front edge, in front of everything.
+ * [seed] gives the board its own grain, and its confetti at the New Year, which lies on the board
+ * between what stands on it. The board throws a soft shadow on the wall below it; at Christmas
+ * lights hang from its front edge, in front of everything.
  */
 @Composable
 internal fun WallShelf(seed: Int, modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Composable RowScope.() -> Unit) {
     val wood = LocalShelfColors.current
-    val festive = LocalFestive.current != null
+    val phase = festivePhase()
     Box(
         modifier
             .fillMaxWidth()
@@ -375,18 +377,16 @@ internal fun WallShelf(seed: Int, modifier: Modifier = Modifier, spacing: Dp = 2
                 onDrawBehind { shelf.draw(this) }
             },
     ) {
+        // The board is drawn behind all of this: what comes before the row lies on it, below the books.
+        val onBoard = Modifier.align(Alignment.BottomStart).padding(bottom = BOARD_SHADOW_DP.dp).fillMaxWidth().height(BOARD_DP.dp)
+        if (phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = (BOARD_DP + BOARD_SHADOW_DP).dp),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.Bottom,
             content = content,
         )
-        if (festive) {
-            FairyLights(
-                top = BOARD_TOP_DP.dp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = BOARD_SHADOW_DP.dp).fillMaxWidth().height(BOARD_DP.dp),
-            )
-        }
+        if (phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
     }
 }
 
@@ -394,6 +394,7 @@ internal fun WallShelf(seed: Int, modifier: Modifier = Modifier, spacing: Dp = 2
 @Composable
 internal fun WallBoard(seed: Int, modifier: Modifier = Modifier) {
     val wood = LocalShelfColors.current
+    val phase = festivePhase()
     Box(
         modifier
             .fillMaxWidth()
@@ -404,7 +405,9 @@ internal fun WallBoard(seed: Int, modifier: Modifier = Modifier) {
                 onDrawBehind { shelf.draw(this) }
             },
     ) {
-        if (LocalFestive.current != null) FairyLights(top = BOARD_TOP_DP.dp, modifier = Modifier.fillMaxWidth().height(BOARD_DP.dp))
+        val onBoard = Modifier.fillMaxWidth().height(BOARD_DP.dp)
+        if (phase == FestivePhase.NEW_YEAR) Confetti(seed, onBoard)
+        if (phase == FestivePhase.CHRISTMAS) FairyLights(top = BOARD_TOP_DP.dp, modifier = onBoard)
     }
 }
 

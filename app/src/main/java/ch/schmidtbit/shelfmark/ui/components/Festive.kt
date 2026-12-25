@@ -1,36 +1,59 @@
 package ch.schmidtbit.shelfmark.ui.components
 
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.util.FestivePhase
+import ch.schmidtbit.shelfmark.util.FestiveSeason
 import java.time.LocalDate
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
-// The festive season on the shelf (see "The festive season" in supabase/README.md): fairy
-// lights along the front edge of the boards and a little snow where the dust drifts the rest
-// of the year. It is decoration and nothing else: no screen reader hears it, nothing in it
-// can be tapped, and it stays off the books and their words. The lights hang from the front
-// of a board and the snow falls behind the shelf, never in front of what stands on it.
+// The festive season on the shelf (see "The festive season" in supabase/README.md), in three
+// phases: until 26 December fairy lights along the front edge of the boards, on 31 December and
+// 1 January fireworks on the wall and confetti on the boards, and through all of it a little snow
+// where the dust drifts the rest of the year. It is decoration and nothing else: no screen reader
+// hears it, nothing in it can be tapped, and it stays off the books and their words. The lights
+// hang from the front of a board; the snow and the fireworks are behind the shelf, never in front
+// of what stands on it, and the confetti lies under the books.
 
 /**
  * The day, when the shelf is festive: in the season, and with the decoration switched on.
  * Null the rest of the year, and for a reader who switched it off.
  */
 val LocalFestive = staticCompositionLocalOf<LocalDate?> { null }
+
+/** The phase of the festive season the shelf is in, or null when it is not festive. */
+@Composable
+@ReadOnlyComposable
+fun festivePhase(): FestivePhase? = LocalFestive.current?.let(FestiveSeason::phase)
 
 /** A few soft, warm colours, as a string of lights has them. */
 private val Bulbs = listOf(Color(0xFFFFE7AE), Color(0xFFFFBE69), Color(0xFFF59A8C), Color(0xFFB5D99C))
@@ -131,3 +154,321 @@ fun Snow(modifier: Modifier = Modifier) {
 }
 
 private const val FLAKES = 18
+
+// ---- the New Year ----
+
+/**
+ * The colours of the New Year, of the fireworks and the confetti: gold, rose, teal, and silver on
+ * a dark wall or slate on a light one, in this order.
+ */
+internal fun newYearColours(dark: Boolean): List<Color> =
+    if (dark) listOf(Color(0xFFF2C14E), Color(0xFFF08AA0), Color(0xFF6FD3C8), Color(0xFFE6E8F2))
+    else listOf(Color(0xFFC9962A), Color(0xFFD0607A), Color(0xFF2F9C93), Color(0xFF7D86A0))
+
+private const val GOLD = 0
+private const val ROSE = 1
+private const val TEAL = 2
+private const val SILVER = 3
+
+/** The rays of a burst, and how far from its middle each begins, in parts of its radius. */
+internal const val RAYS = 14
+private const val RAY_FROM = 0.3f
+
+/** The smallest and the largest burst, by their radius in dp. */
+internal const val BURST_MIN_DP = 28f
+internal const val BURST_MAX_DP = 46f
+
+/** A burst keeps this far from the edges of the wall with its middle, in dp. */
+internal const val BURST_MARGIN_DP = 40f
+
+/** How long a slot waits before its next burst, at least and at most, in seconds. */
+internal const val WAIT_MIN_S = 0.8f
+internal const val WAIT_MAX_S = 4f
+
+/** A burst blooms, holds a moment and fades, in seconds: nothing of it changes faster than over half a second. */
+internal const val BLOOM_S = 0.9f
+internal const val HOLD_S = 0.4f
+internal const val FADE_S = 1.6f
+internal const val BURST_S = BLOOM_S + HOLD_S + FADE_S
+
+/** How far the ends of the rays and the dots sink while a burst fades, in dp: a little gravity. */
+private const val RAY_SINK_DP = 4f
+private const val DOT_SINK_DP = 6f
+
+/** Never more bursts than this at once. */
+internal const val MAX_BURSTS = 5
+
+/** How many bursts can show at once on a wall [widthDp] wide: three on a phone, five on a wider screen. */
+internal fun fireworkSlots(widthDp: Float): Int = if (widthDp < 600f) 3 else MAX_BURSTS
+
+/** How solid a burst is at its brightest, a little less on a light wall. */
+internal fun burstPeak(dark: Boolean): Float = if (dark) 0.85f else 0.75f
+
+/** How solid the bursts are that stand still. */
+internal fun stillBurstAlpha(dark: Boolean): Float = if (dark) 0.55f else 0.45f
+
+/**
+ * One burst: where its middle is ([x] and [y], fractions from 0 to 1), how large ([radius] in
+ * dp), its colour (an index into [newYearColours]) and how far its rays are turned, in radians.
+ */
+internal data class BurstLook(val x: Float, val y: Float, val radius: Float, val colour: Int, val turn: Float)
+
+/**
+ * The four bursts that stand still when nothing moves, at fractions of the whole wall: gold up
+ * on the left, teal on the right, rose in the middle and silver or slate low on the right.
+ */
+internal val StillBursts = listOf(
+    BurstLook(0.18f, 0.12f, 36f, GOLD, 0f),
+    BurstLook(0.72f, 0.22f, 36f, TEAL, 0f),
+    BurstLook(0.42f, 0.55f, 36f, ROSE, 0f),
+    BurstLook(0.86f, 0.70f, 36f, SILVER, 0f),
+)
+
+/** How a burst stands at a moment: how solid (a part of its brightest), how far grown, and how far it has sunk (0 to 1). */
+internal data class BurstState(val alpha: Float, val scale: Float, val fall: Float)
+
+/**
+ * A burst [age] seconds after it began: it grows from a quarter of its size and lights up over
+ * [BLOOM_S], easing out, holds for [HOLD_S], then fades over [FADE_S] while it sinks, slowly at
+ * first, as things fall. Null before it began and once it is gone.
+ */
+internal fun burstState(age: Float): BurstState? = when {
+    age < 0f || age >= BURST_S -> null
+    age < BLOOM_S -> EaseOut.transform(age / BLOOM_S).let { BurstState(it, 0.25f + 0.75f * it, 0f) }
+    age < BLOOM_S + HOLD_S -> BurstState(1f, 1f, 0f)
+    else -> ((age - BLOOM_S - HOLD_S) / FADE_S).let { BurstState(1f - it, 1f, it * it) }
+}
+
+/** Mixes a few numbers into one seed, so that neighbouring ones give quite different bursts. */
+private fun seedOf(a: Int, b: Int, c: Int): Int {
+    var h = a * -0x61c88647 + b * -0x7a143589 + c * -0x3d4d51c3
+    h = h xor (h ushr 15)
+    h *= 0x2c1b3c6d
+    return h xor (h ushr 13)
+}
+
+/** How long burst [n] of [slot] waits before it comes, in seconds. */
+internal fun burstWait(slot: Int, n: Int): Float = WAIT_MIN_S + (WAIT_MAX_S - WAIT_MIN_S) * Random(seedOf(slot, n, 1)).nextFloat()
+
+/** Where burst [n] of [slot] is, how large, in which colour and how far turned. [seed] makes each day's fireworks its own. */
+internal fun burstLook(seed: Int, slot: Int, n: Int): BurstLook {
+    val random = Random(seedOf(seed, slot, n + 2))
+    return BurstLook(
+        x = random.nextFloat(),
+        y = random.nextFloat(),
+        radius = BURST_MIN_DP + (BURST_MAX_DP - BURST_MIN_DP) * random.nextFloat(),
+        colour = random.nextInt(4),
+        turn = random.nextFloat() * 2f * PI.toFloat() / RAYS,
+    )
+}
+
+/**
+ * When the bursts come. Each slot waits, shows one burst and waits again, on its own, and
+ * which burst it shows when follows from the slot alone: the show is the same whenever it is
+ * asked for at the same moment. Asked from one frame to the next, it goes on from where it was
+ * instead of counting from the beginning.
+ */
+internal class FireworkTimes {
+    private val number = IntArray(MAX_BURSTS)
+    private val start = FloatArray(MAX_BURSTS)
+    private val wait = FloatArray(MAX_BURSTS) { burstWait(it, 0) }
+
+    /** How long the burst of [slot] has been going [t] seconds after the fireworks began, or less than zero while it waits. */
+    fun age(slot: Int, t: Float): Float {
+        if (t < start[slot]) {
+            number[slot] = 0
+            start[slot] = 0f
+            wait[slot] = burstWait(slot, 0)
+        }
+        while (t >= start[slot] + wait[slot] + BURST_S) {
+            start[slot] += wait[slot] + BURST_S
+            number[slot]++
+            wait[slot] = burstWait(slot, number[slot])
+        }
+        return t - start[slot] - wait[slot]
+    }
+
+    /** Which burst of [slot] it is, counted from 0, as of the last [age]. */
+    fun number(slot: Int): Int = number[slot]
+}
+
+/** A middle [fraction] of the way across [length], at least [margin] from either end where there is room for it. */
+internal fun burstWithin(fraction: Float, length: Float, margin: Float): Float =
+    if (length <= 2f * margin) length / 2f else margin + fraction * (length - 2f * margin)
+
+/**
+ * Fireworks on the wall behind the shelves, for the New Year: a few bursts at a time at changing
+ * places, each blooming slowly, holding a moment and fading while it sinks a little. Nothing
+ * flashes and never more than five show at once. Without movement four quiet bursts stand still.
+ * Like the snow it is behind everything on the shelves and only drawn: nothing in it is heard or
+ * can be tapped.
+ */
+@Composable
+fun Fireworks(modifier: Modifier = Modifier) {
+    val dark = LocalShelfColors.current.dark
+    val colours = newYearColours(dark)
+    if (!LocalMotion.current) {
+        Canvas(modifier.testTag("fireworks")) {
+            val alpha = stillBurstAlpha(dark)
+            StillBursts.forEach { b ->
+                burst(Offset(b.x * size.width, b.y * size.height), b.radius.dp.toPx(), colours[b.colour], b.turn, alpha, grow = 1f, fall = 0f)
+            }
+        }
+        return
+    }
+    val time = LocalShelfTime.current
+    // The fireworks count their time from when they appear, so every slot begins with a wait.
+    // Read without listening: the clock moves the drawing, it never composes anything again.
+    val origin = remember { Snapshot.withoutReadObservation { time() } }
+    val times = remember { FireworkTimes() }
+    val seed = LocalFestive.current?.toEpochDay()?.toInt() ?: 0
+    val peak = burstPeak(dark)
+    // A layer of its own, so that a burst repaints the fireworks and not the wall behind them.
+    Canvas(modifier.testTag("fireworks").graphicsLayer()) {
+        val t = time() - origin
+        val margin = BURST_MARGIN_DP.dp.toPx()
+        repeat(fireworkSlots(size.width / density)) { slot ->
+            val state = burstState(times.age(slot, t)) ?: return@repeat
+            val look = burstLook(seed, slot, times.number(slot))
+            val centre = Offset(burstWithin(look.x, size.width, margin), burstWithin(look.y, size.height, margin))
+            burst(centre, look.radius.dp.toPx(), colours[look.colour], look.turn, peak * state.alpha, state.scale, state.fall)
+        }
+    }
+}
+
+/**
+ * One burst around [centre]: [RAYS] rays from 0.3 of the way out to [radius], a dot at the end
+ * of each, and a soft glow in the middle. [grow] is how far it has grown, [fall] how far the ends
+ * of the rays and the dots have sunk, the dots a little further.
+ */
+private fun DrawScope.burst(centre: Offset, radius: Float, colour: Color, turn: Float, alpha: Float, grow: Float, fall: Float) {
+    if (alpha <= 0f) return
+    val raySink = RAY_SINK_DP.dp.toPx() * fall
+    val dotSink = DOT_SINK_DP.dp.toPx() * fall
+    val ink = colour.copy(alpha = alpha)
+    val stroke = 1.5.dp.toPx()
+    val dot = 2.dp.toPx()
+    scale(grow, centre) {
+        val glow = radius * 0.5f
+        drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = 0.35f * alpha), colour.copy(alpha = 0f)), center = centre, radius = glow), radius = glow, center = centre)
+        for (i in 0 until RAYS) {
+            val angle = turn + i * 2f * PI.toFloat() / RAYS
+            val dx = cos(angle)
+            val dy = sin(angle)
+            val end = Offset(centre.x + dx * radius, centre.y + dy * radius)
+            drawLine(ink, Offset(centre.x + dx * RAY_FROM * radius, centre.y + dy * RAY_FROM * radius), end.copy(y = end.y + raySink), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawCircle(ink, radius = dot, center = end.copy(y = end.y + dotSink))
+        }
+    }
+}
+
+/** A strip of confetti is this long and this wide, a dot this round, in dp. */
+private const val STRIP_LONG_DP = 4f
+private const val STRIP_WIDE_DP = 2.5f
+private const val DOT_DP = 1.5f
+
+/** How far a piece may reach over the front edge of the board, in dp. */
+internal const val CONFETTI_OVERHANG_DP = 2f
+
+/**
+ * One piece of confetti on a board, in dp: its middle [along] the board and [down] from the back
+ * of the board's top face, a strip turned by [angle] degrees or a dot, and its colour, an index
+ * into [newYearColours] or 4 for white.
+ */
+internal data class ConfettiPiece(val along: Float, val down: Float, val strip: Boolean, val angle: Float, val colour: Int) {
+    /** How far the piece reaches up and down from its middle. */
+    val reach: Float get() = if (strip) confettiReach(angle) else DOT_DP
+}
+
+/** How far a strip turned by [angle] degrees reaches up and down from its middle, in dp. */
+private fun confettiReach(angle: Float): Float {
+    val radians = Math.toRadians(angle.toDouble())
+    return (0.5 * (STRIP_LONG_DP * abs(sin(radians)) + STRIP_WIDE_DP * abs(cos(radians)))).toFloat()
+}
+
+/** How many pieces lie on a board [lengthDp] long: about fourteen for every 360 dp, never fewer than six. */
+internal fun confettiCount(lengthDp: Float): Int = maxOf(6, (14f * lengthDp / 360f).roundToInt())
+
+/**
+ * The confetti on a board [lengthDp] long: six in ten pieces are strips of paper, turned this way
+ * and that, the others dots, in the colours of the fireworks and white. They lie on the top face
+ * of the board, a few reaching a little over its front edge. It follows from [seed] alone, so a
+ * board has the same confetti on every frame and every visit.
+ */
+internal fun confettiOf(seed: Int, lengthDp: Float): List<ConfettiPiece> {
+    val random = Random(seedOf(seed, 0x0C0FFE77, 3))
+    val count = confettiCount(lengthDp)
+    val strips = (count * 0.6f).roundToInt()
+    return List(count) { it < strips }.shuffled(random).map { strip ->
+        val angle = if (strip) -40f + 80f * random.nextFloat() else 0f
+        val reach = if (strip) confettiReach(angle) else DOT_DP
+        // From just behind the back edge of the top face to a little over its front edge.
+        val highest = reach - 0.3f
+        val lowest = BOARD_TOP_DP + CONFETTI_OVERHANG_DP - reach
+        ConfettiPiece(
+            along = 3f + (lengthDp - 6f).coerceAtLeast(0f) * random.nextFloat(),
+            down = highest + (lowest - highest) * random.nextFloat(),
+            strip = strip,
+            angle = angle,
+            colour = random.nextInt(5),
+        )
+    }
+}
+
+/**
+ * Confetti on the top of a board for the New Year, left lying where it fell: drawn after the board
+ * and before what stands on it, so that it lies between the books and never over one. It never
+ * moves. This is as large as the board, from the back of its top face to the foot of its front;
+ * [seed] places the pieces.
+ */
+@Composable
+internal fun Confetti(seed: Int, modifier: Modifier = Modifier) {
+    val dark = LocalShelfColors.current.dark
+    Spacer(
+        modifier
+            .testTag("confetti")
+            .drawWithCache {
+                val px = density
+                val pieces = confettiOf(seed, size.width / px)
+                // White is half lost on light wood: there it has a faint dark edge.
+                val colours = newYearColours(dark) + Color.White.copy(alpha = if (dark) 0.9f else 1f)
+                val edge = if (dark) null else Color(0x22000000)
+                val shapes = pieces.map { piece ->
+                    val centre = Offset(piece.along * px, piece.down * px)
+                    if (!piece.strip) {
+                        null
+                    } else {
+                        val radians = Math.toRadians(piece.angle.toDouble())
+                        val c = cos(radians).toFloat()
+                        val s = sin(radians).toFloat()
+                        val hl = STRIP_LONG_DP / 2f * px
+                        val hw = STRIP_WIDE_DP / 2f * px
+                        Path().apply {
+                            listOf(-hl to -hw, hl to -hw, hl to hw, -hl to hw).forEachIndexed { i, (x, y) ->
+                                val ox = centre.x + x * c - y * s
+                                val oy = centre.y + x * s + y * c
+                                if (i == 0) moveTo(ox, oy) else lineTo(ox, oy)
+                            }
+                            close()
+                        }
+                    }
+                }
+                val line = Stroke(1f * px)
+                onDrawBehind {
+                    pieces.forEachIndexed { i, piece ->
+                        val colour = colours[piece.colour]
+                        val outline = edge.takeIf { piece.colour == 4 }
+                        val strip = shapes[i]
+                        if (strip != null) {
+                            drawPath(strip, colour)
+                            outline?.let { drawPath(strip, it, style = line) }
+                        } else {
+                            val centre = Offset(piece.along * px, piece.down * px)
+                            drawCircle(colour, radius = DOT_DP * px, center = centre)
+                            outline?.let { drawCircle(it, radius = DOT_DP * px, center = centre, style = line) }
+                        }
+                    }
+                }
+            },
+    )
+}

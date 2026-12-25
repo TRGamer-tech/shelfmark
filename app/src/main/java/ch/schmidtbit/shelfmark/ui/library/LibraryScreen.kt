@@ -72,6 +72,7 @@ import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
 import ch.schmidtbit.shelfmark.ui.components.DustMotes
 import ch.schmidtbit.shelfmark.ui.components.LampLight
 import ch.schmidtbit.shelfmark.ui.components.LivelyScope
+import ch.schmidtbit.shelfmark.ui.components.Fireworks
 import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
@@ -79,6 +80,7 @@ import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
 import ch.schmidtbit.shelfmark.ui.components.WallBoard
+import ch.schmidtbit.shelfmark.ui.components.festivePhase
 import ch.schmidtbit.shelfmark.ui.components.accentInk
 import ch.schmidtbit.shelfmark.ui.components.paperLabel
 import ch.schmidtbit.shelfmark.ui.components.quietInk
@@ -110,6 +112,7 @@ import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.FestiveGreeting
+import ch.schmidtbit.shelfmark.util.FestivePhase
 import ch.schmidtbit.shelfmark.util.FestiveSeason
 
 /** The order the built-in lists appear in, from what is on the nightstand to what was given up. */
@@ -192,6 +195,8 @@ fun LibraryScreen(
             Box(Modifier.fillMaxSize().padding(padding)) {
                 // The wall has a lamp of its own above it; the page has the lamplight it always had.
                 if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
+                // At the New Year there are fireworks on the wall, behind the shelves, the books and their labels.
+                if (onWall && festivePhase() == FestivePhase.NEW_YEAR) Fireworks(Modifier.matchParentSize())
                 // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
                 if (festive) Snow(Modifier.matchParentSize())
                 CompositionLocalProvider(LocalOnWall provides onWall) {

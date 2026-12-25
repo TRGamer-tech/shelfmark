@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.util.FestivePhase
 import kotlin.math.absoluteValue
 
 /** Anything that can stand on a shelf: one of my books or a friend's. */
@@ -94,13 +95,13 @@ private const val BOARD_TOP = 0.42f
 
 /**
  * The wooden board a row of books stands on, with the shadow it throws on the wall below.
- * In the festive season a string of lights hangs along its front edge.
+ * At Christmas a string of lights hangs along its front edge.
  */
 @Composable
 fun ShelfBoard(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth()) {
         Board()
-        if (LocalFestive.current != null) FairyLights(top = BoardHeight * BOARD_TOP, modifier = Modifier.matchParentSize())
+        if (festivePhase() == FestivePhase.CHRISTMAS) FairyLights(top = BoardHeight * BOARD_TOP, modifier = Modifier.matchParentSize())
     }
 }
 
