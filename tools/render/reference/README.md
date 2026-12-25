@@ -56,6 +56,15 @@ Settled between both sides, where the reference leaves room:
    free above the tallest. See-through books show only their spine: no top, no side, no shadow.
 9. Glints are worked out for a fixed eye per compartment: the middle of the shelf area, 224 above
    the floor, so that light pictures do not depend on scrolling.
+10. A burst has one light picture per face, worked out at its peak `glow(0.09)` with a ceiling of
+    0.86 instead of 0.74, and drawn with the opacity `glow(t) / glow(0.09)`. All other lights keep
+    0.74.
+11. Ornaments under a burst: their added pictures are made for full strength and drawn with the
+    opacity `min(1, 5.25 x glow(t))`.
+12. The crown stays 12 high and reaches 4 over the sides, the plinth 22 high and 4 set back, shaded
+    like the crown and the board edges in `scene.js`, the plinth with black at 0.25 on top.
+13. The crease between two books is black at 0.42, fills the 2 dp gap and is as high as the lower
+    book; there is none beside an ornament, a leaning or a see-through book.
 
 ## 1. Where you stand
 
