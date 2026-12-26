@@ -191,21 +191,21 @@ def year_panel(w, lands, k):
 THICK = (0.62, 0.85, 1.12, 1.45, 1.85, 2.40)
 
 
-@part("lying", 5.6, 3.2, 44.0, variants=12)
+@part("lying", 5.6, 3.7, 44.0, variants=12)
 def lying(w, lands, k):
     """A closed book on its back cover, spine to the reader: six in cloth, six in leather, thin to thick.
     White, so that the client can give it the colour of the book. The gold is a piece of its own."""
     return lying_book(w, lands, k, gold=False)
 
 
-@part("lying-gold", 5.6, 3.2, 44.0, variants=12)
+@part("lying-gold", 5.6, 3.7, 44.0, variants=12)
 def lying_gold(w, lands, k):
     return lying_book(w, lands, k, gold=True)
 
 
 def lying_book(w, lands, k, gold):
     kind, t = divmod(k, 6)
-    t, long, foot = THICK[t], 4.70, -2.90
+    t, long, foot = THICK[t], 4.70, -3.40
     raw = make_spines.leather_height()[0] if kind else make_spines.cloth_height()
     raw = picture("relief", (raw - raw.min()) / np.ptp(raw))
     white = (0.86, 0.86, 0.86)
