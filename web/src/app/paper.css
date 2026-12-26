@@ -1,0 +1,2325 @@
+/*
+ * What the pages are made of: paper and ink, brass, leather and a desk (components/paper). The rules
+ * and the approved pictures are in tools/render/reference/PAGES.md, and the app has the same parts under
+ * the same names (ui/paper). The pictures in public/library and lib/parts.ts, where their places are
+ * measured, come from tools/render/pack_library.py.
+ *
+ * It costs nothing to scroll them. A paper is a grey texture multiplied with a colour in its own
+ * background and has a plain shadow, white pieces get their colour once (components/paper/tint.ts), and
+ * no filter and no blending with what lies below is used on anything a page can have many of.
+ *
+ * Sizes are pixels, which is what dp are in the app. Type is in rem, so that the reader's letter size
+ * counts; on things of a fixed size it counts up to 1.3 (--letter).
+ */
+
+@font-face {
+  font-family: "Garamond";
+  src: url("/fonts/garamond_regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamond";
+  src: url("/fonts/garamond_medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamond";
+  src: url("/fonts/garamond_medium_italic.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamond";
+  src: url("/fonts/garamond_semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hand";
+  src: url("/fonts/hand_medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hand";
+  src: url("/fonts/hand_semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hand";
+  src: url("/fonts/hand_bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Typed";
+  src: url("/fonts/typed_regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Typed";
+  src: url("/fonts/typed_bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pencil";
+  src: url("/fonts/pencil_regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* ---- light and ink ----
+   By day the papers are white and cream, by night they lie under a lamp. A dark theme is the night
+   (components/theme.tsx, data-light). Each ink can be read on every paper it is used on (test/paper.test.ts). */
+
+:root {
+  --face-print: "Garamond", "EB Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --face-typed: "Typed", "Courier Prime", "Courier New", Courier, monospace;
+  --face-hand: "Hand", "Caveat", "Segoe Print", "Bradley Hand", cursive;
+  --face-pencil: "Pencil", "Reenie Beanie", "Segoe Print", "Bradley Hand", cursive;
+  /* The reader's letters on a thing that cannot grow with them. */
+  --letter: min(1rem, 20.8px);
+
+  --ink: #241c16;
+  --ink-soft: #54463a;
+  --ink-faint: #75604b;
+  --ink-card-head: #8a5a3c;
+  --ink-hand: #1f3566;
+  --ink-hand-old: #59657e;
+  --ink-red: #a5341f;
+  --ink-pencil: rgba(192, 53, 42, 0.85);
+  --ink-green: #1c5a4b;
+  --ink-stamp: #5a2d86;
+  --ink-stamp-red: #c0271d;
+  --ink-stamp-blue: #2f5d9a;
+  --ink-lead: #50505a;
+
+  /* The papers as they are seen, and the cards of the index: shelf, lists, statistics, quotes, friends. */
+  --paper-white: #f9f6ee;
+  --paper-book: #f5eedc;
+  --paper-card: #f3e8ce;
+  --paper-manila: #debe8a;
+  --paper-cream: #e8d2a2;
+  --paper-sage: #c1c691;
+  --paper-blue: #b0bdb2;
+  --paper-ochre: #e5bc6c;
+  --paper-rose: #dea784;
+
+  /* What their grey texture is multiplied with. It is a little darker than white itself, so these are that much
+     lighter (lib/paper.ts, dyeOf). */
+  --dye-white: #fffcf4;
+  --dye-book: #fff8e5;
+  --dye-card: #fef3d8;
+  --dye-manila: #e8c791;
+  --dye-cream: #f3dcaa;
+  --dye-sage: #cacf98;
+  --dye-blue: #b8c6ba;
+  --dye-ochre: #f0c571;
+  --dye-rose: #e8af8a;
+
+  /* Words on the wood itself, with a light edge below. */
+  --wood-ink: #5f3615;
+  --wood-edge: 0 0.8px 0 rgba(255, 240, 215, 0.75);
+
+  --binding: #7e1d19;
+
+  /* Lines on paper: ruled in blue, printed in brown, and the margin in red. */
+  --rule-blue: rgba(74, 110, 150, 0.32);
+  --rule-field: rgba(74, 110, 150, 0.5);
+  --rule-area: rgba(74, 110, 150, 0.28);
+  --rule-brown: rgba(90, 65, 40, 0.32);
+  --rule-red: rgba(190, 70, 58, 0.5);
+
+  /* Light from the upper left. Most of it lies on the paper, a little on what is written as well: together
+     they are the .28 of the pictures, and small print in that corner can still be read. */
+  --paper-light: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 26%, rgba(80, 50, 20, 0) 66%, rgba(80, 50, 20, 0.1));
+  --paper-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 26%);
+  --paper-shadow: 0 0.6px 1px rgba(30, 15, 5, 0.55), 1.5px 3px 6px rgba(30, 15, 5, 0.34), 4px 9px 22px rgba(30, 15, 5, 0.26);
+  --paper-shadow-pressed: 0 0.4px 0.8px rgba(30, 15, 5, 0.55), 0.8px 1.5px 3px rgba(30, 15, 5, 0.34), 2px 4.5px 11px rgba(30, 15, 5, 0.26);
+
+  --desk-veil: linear-gradient(rgba(159, 159, 159, 0.14), rgba(159, 159, 159, 0.14));
+  --room-lamp: radial-gradient(140% 100% at 18% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 40%, rgba(70, 40, 15, 0.14) 100%);
+  --index-edges: repeating-linear-gradient(180deg, #f7ecd2 0 1.1px, #c4ad83 1.1px 1.7px, #fff6e0 1.7px 2.6px, #b39a6e 2.6px 3px);
+
+  --lib-desk: url("/library/desk-day.webp");
+  --lib-tack: url("/library/tack-day.webp");
+  --lib-holder: url("/library/holder-day.webp");
+  --lib-knob: url("/library/knob-day.webp");
+  --lib-press: url("/library/press-day.webp");
+  --lib-marker: url("/library/marker-day.webp");
+  --lib-leather-gold: url("/library/leather_gold-day.webp");
+  --lib-rim: url("/library/rim-day.webp");
+  --lib-seal: url("/library/seal-day.webp");
+  --lib-blind: url("/library/blind-day.webp");
+}
+
+:root[data-light="night"] {
+  --ink-soft: #514438;
+  --ink-faint: #544333;
+  --ink-card-head: #623f29;
+  --ink-hand-old: #414655;
+  --ink-red: #7f2918;
+  --ink-pencil: rgba(163, 42, 32, 0.9);
+  --ink-green: #1b4f41;
+  --ink-stamp-red: #891e15;
+  --ink-stamp-blue: #284773;
+  --ink-lead: #48464e;
+
+  --paper-white: #d4c199;
+  --paper-book: #d0bb8d;
+  --paper-card: #cfb684;
+  --paper-manila: #bd9559;
+  --paper-cream: #dab980;
+  --paper-sage: #b6af73;
+  --paper-blue: #a6a78c;
+  --paper-ochre: #d7a656;
+  --paper-rose: #d19369;
+
+  --dye-white: #decaa0;
+  --dye-book: #dac494;
+  --dye-card: #d9bf8a;
+  --dye-manila: #c69c5d;
+  --dye-cream: #e4c286;
+  --dye-sage: #bfb778;
+  --dye-blue: #aeaf93;
+  --dye-ochre: #e1ae5a;
+  --dye-rose: #db9a6e;
+
+  --wood-ink: #efd0ad;
+  --wood-edge: 0 -0.7px 0 rgba(30, 12, 4, 0.75);
+
+  --desk-veil: linear-gradient(rgba(56, 56, 56, 0.246), rgba(56, 56, 56, 0.246));
+  --room-lamp: radial-gradient(130% 90% at 24% 6%, rgba(255, 196, 120, 0.1) 0%, rgba(20, 10, 4, 0) 38%, rgba(14, 8, 5, 0.17) 80%, rgba(10, 6, 4, 0.29) 100%);
+  --index-edges: repeating-linear-gradient(180deg, #cdb892 0 1.1px, #8d7650 1.1px 1.7px, #d9c6a2 1.7px 2.6px, #7c6542 2.6px 3px);
+
+  --lib-desk: url("/library/desk-night.webp");
+  --lib-tack: url("/library/tack-night.webp");
+  --lib-holder: url("/library/holder-night.webp");
+  --lib-knob: url("/library/knob-night.webp");
+  --lib-press: url("/library/press-night.webp");
+  --lib-marker: url("/library/marker-night.webp");
+  --lib-leather-gold: url("/library/leather_gold-night.webp");
+  --lib-rim: url("/library/rim-night.webp");
+  --lib-seal: url("/library/seal-night.webp");
+  --lib-blind: url("/library/blind-night.webp");
+}
+
+/* Everything that stands on paper is dark on light, whatever the theme is: with these the older parts of
+   the pages (globals.css) can be read on it at once. */
+.on-paper {
+  --paper: var(--paper-white);
+  --dye: var(--dye-white);
+  --bg: var(--paper);
+  --card: var(--paper);
+  --text: var(--ink);
+  --muted: var(--ink-soft);
+  --accent: var(--ink-red);
+  --accent-text: var(--ink-red);
+  --primary: var(--ink-red);
+  --on-primary: #fffaf0;
+  --primary-container: color-mix(in srgb, var(--ink-red) 16%, var(--paper));
+  --on-primary-container: var(--ink);
+  --secondary: var(--ink-card-head);
+  --secondary-container: color-mix(in srgb, var(--ink-card-head) 16%, var(--paper));
+  --danger: var(--ink-red);
+  --on-danger: #fffaf0;
+  --danger-text: var(--ink-red);
+  --danger-container: color-mix(in srgb, var(--ink-red) 18%, var(--paper));
+  --surface-variant: color-mix(in srgb, var(--ink) 9%, var(--paper));
+  --surface-low: color-mix(in srgb, var(--ink) 3%, var(--paper));
+  --surface-high: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  --surface-dim: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  --tile: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  --outline: color-mix(in srgb, var(--ink) 58%, var(--paper));
+  --outline-variant: color-mix(in srgb, var(--ink) 24%, var(--paper));
+  --plate-muted: var(--ink-soft);
+  --count: var(--ink-soft);
+  --away: var(--ink-soft);
+  --star-text: #8f6208;
+  --spice: var(--ink-stamp-red);
+  --good: var(--ink-green);
+  --good-text: var(--ink-green);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+/* ---- type ----
+   Garamond is print, Playfair stands on covers and plates, Typed is what the library fills in, Hand what
+   the reader writes, Pencil their notes beside a text. */
+
+.print,
+.on-cover,
+.typed,
+.by-hand,
+.in-pencil,
+.small-heading {
+  margin: 0;
+  font-size: calc(var(--size, 16) / 16 * 1rem);
+}
+
+:is(.print, .on-cover, .typed, .by-hand, .in-pencil, .small-heading)[data-label] {
+  font-size: calc(var(--size, 16) / 16 * var(--letter));
+}
+
+.print {
+  font-family: var(--face-print);
+  font-weight: 500;
+  line-height: 1.375;
+}
+
+.on-cover {
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.typed {
+  font-family: var(--face-typed);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+
+.by-hand {
+  color: var(--ink-hand);
+  font-family: var(--face-hand);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.in-pencil {
+  --size: 21;
+  color: var(--ink-lead);
+  font-family: var(--face-pencil);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.small-heading {
+  --size: 11.5;
+  color: var(--ink-faint);
+  font-family: var(--face-print);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* On a card of the index. */
+.small-heading-card {
+  --size: 11;
+  color: var(--ink-card-head);
+  line-height: 1.18;
+}
+
+/* The name of a page, printed at the head of its first slip. The ribbon hangs beside it, so it begins 62 from
+   the edge of the window: 14 and 18 are the edge of the page and of the slip. */
+.page-title {
+  margin: 0 0 16px;
+  padding-left: 30px;
+  color: var(--ink-green);
+  font-family: var(--serif);
+  /* Large as it is, it grows with the reader's letters as long as a long word still has a line. */
+  font-size: min(calc(27rem / 16), 40px);
+  font-weight: 700;
+  line-height: 1.12;
+  hyphens: auto;
+}
+
+/* One line on a thing of a fixed size (Fitted). Its words at their full size, unseen, say how much room it
+   would like; how much smaller they have to be is measured. */
+.fitted {
+  display: block;
+  min-width: 0;
+  /* Cut off at its ends, and not at the tails of its letters. */
+  margin-block: -0.3em;
+  padding-block: 0.3em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.fitted[data-full]::before {
+  content: attr(data-full);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.fitted > span {
+  display: inline-block;
+  font-size: calc(1em * var(--fit, 1));
+  vertical-align: middle;
+}
+
+.fitted[data-cut] {
+  text-overflow: ellipsis;
+}
+
+.fitted[data-cut] > span {
+  display: inline;
+  vertical-align: baseline;
+}
+
+/* An icon pressed into brass or silk: the edge of it catches the light. */
+.engraved {
+  position: relative;
+  flex: none;
+  display: block;
+}
+
+.engraved > .icon + .icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.engraved > .icon:first-child {
+  color: var(--edge, rgba(255, 236, 180, 0.6));
+  translate: 0 0.7px;
+}
+
+/* ---- pieces ---- */
+
+.piece {
+  flex: none;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.piece-stretched {
+  border: solid transparent;
+  border-width: 0;
+}
+
+.furniture-room {
+  position: relative;
+  width: 100%;
+}
+
+.furniture {
+  position: relative;
+  margin-inline: auto;
+}
+
+/* ---- papers ---- */
+
+.paper-slip {
+  position: relative;
+  padding: var(--inside, 18px);
+  border-radius: var(--corner, 2px);
+  background:
+    var(--paper-light),
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: normal, multiply;
+  box-shadow: var(--paper-shadow);
+}
+
+.paper-slip[data-turned] {
+  rotate: var(--tilt);
+}
+
+/* The shine on what is written. */
+.paper-slip::after,
+.slip-cut > .slip-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--paper-sheen);
+  pointer-events: none;
+}
+
+.slip-book {
+  --paper: var(--paper-book);
+  --dye: var(--dye-book);
+  background-image: var(--paper-light), url("/library/paper_book.webp");
+}
+
+.slip-card {
+  --paper: var(--paper-card);
+  --dye: var(--dye-card);
+  --corner: 9px;
+}
+
+.slip-manila {
+  --paper: var(--paper-manila);
+  --dye: var(--dye-manila);
+  background-image: var(--paper-light), url("/library/paper_rough.webp");
+}
+
+/* A slip with a menu open on it lies over those that come after it. */
+.paper-slip:has(.menu) {
+  z-index: 5;
+}
+
+.paper-slip > .small-heading:first-child {
+  margin-bottom: 10px;
+}
+
+/* Cut out of a page: the paper is cut to its outline, and what is left of its shadow comes from a sheet
+   that lies a little inside of it. */
+.slip-cut {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.slip-cut::after {
+  content: none;
+}
+
+.slip-cut::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  box-shadow: var(--paper-shadow);
+}
+
+.slip-cut > .slip-face {
+  position: relative;
+  padding: var(--inside, 18px);
+  background:
+    var(--paper-light),
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: normal, multiply;
+}
+
+.slip-book > .slip-face {
+  background-image: var(--paper-light), url("/library/paper_book.webp");
+}
+
+.slip-manila > .slip-face {
+  background-image: var(--paper-light), url("/library/paper_rough.webp");
+}
+
+/* A tack of brass: its head is 13 wide, the rest of the picture is its shadow. */
+.tack {
+  position: absolute;
+  left: calc(50% - 10.75px);
+  top: -6.8px;
+  z-index: 3;
+  width: 22.5px;
+  height: 22.5px;
+  background: var(--lib-tack) 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.tack-left {
+  left: 3.25px;
+  top: 3.2px;
+}
+
+.tack-right {
+  left: auto;
+  right: 3.25px;
+  top: 4.2px;
+}
+
+/* A mean page scrolls its slips one below the other, and beside each other in a wide window. */
+.slips {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---- marks ---- */
+
+.circled {
+  position: relative;
+}
+
+.circle {
+  position: absolute;
+  left: -0.53em;
+  top: 50%;
+  width: calc(100% + 1em);
+  height: 1.706em;
+  margin-top: -0.853em;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink-pencil);
+  stroke-width: 1.9px;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.tick-mark {
+  flex: none;
+  display: block;
+  width: 19px;
+  height: 19px;
+  overflow: visible;
+  fill: none;
+}
+
+.tick-mark rect {
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.1px;
+}
+
+.tick-mark path {
+  stroke: var(--ink-pencil);
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+
+.pencil-plus {
+  flex: none;
+  display: block;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink-pencil);
+  stroke-width: 1.8px;
+  stroke-linecap: round;
+}
+
+.pencil-plus path + path {
+  stroke-width: 2.2px;
+}
+
+.tally {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink-hand);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+}
+
+/* A line drawn below a word with the red pencil, on every line of it, 2 longer than the word at both ends. */
+.underlined {
+  margin-inline: -2px;
+  padding: 0 2px 3px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.5C17 2.3 35 3.1 53 2.4c16-.6 31-.2 46 .9' fill='none' stroke='%23c0352a' stroke-opacity='.85' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") 0 100% / 100% 6px no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:root[data-light="night"] .underlined {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.5C17 2.3 35 3.1 53 2.4c16-.6 31-.2 46 .9' fill='none' stroke='%23a32a20' stroke-opacity='.9' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* A passage marked with a highlighter: the strokes lie on the paper, below the words. */
+.marked {
+  position: relative;
+  display: block;
+}
+
+.marked > svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.marked > span {
+  position: relative;
+}
+
+/* A rubber stamp: pressed on the paper, thin in places, and nowhere so thin that a figure of a date is lost. The
+   ink lets the lines below it through. */
+.stamp {
+  display: inline-block;
+  color: var(--ink-stamp);
+  font: 700 calc(var(--size, 14) / 16 * 1rem) / 1.2 var(--face-typed);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  text-transform: uppercase;
+  rotate: var(--turn, 0deg);
+  mix-blend-mode: multiply;
+  -webkit-mask:
+    url("/library/ink.webp") var(--worn, 0 0) / 64px 64px,
+    linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
+  -webkit-mask-composite: source-over;
+  mask:
+    url("/library/ink.webp") var(--worn, 0 0) / 64px 64px,
+    linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
+  mask-composite: add;
+}
+
+.stamp-red {
+  color: var(--ink-stamp-red);
+}
+
+.stamp-blue {
+  color: var(--ink-stamp-blue);
+}
+
+.stamp-boxed {
+  --size: 14.5;
+  padding: 4px 7px 3px;
+  border: 2.2px solid currentColor;
+  border-radius: 4px;
+  font-family: var(--sans);
+  line-height: 1;
+  letter-spacing: 1.6px;
+}
+
+.stamp-oval {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 122px;
+  height: 64px;
+  padding: 0 14px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  letter-spacing: 0;
+}
+
+.stamp-oval > span:first-child {
+  font: 600 calc(9.5 / 16 * var(--letter)) / 1.26 var(--face-print);
+  letter-spacing: 2.4px;
+}
+
+.stamp-oval > .fitted {
+  max-width: 100%;
+  font: 700 calc(21 / 16 * var(--letter)) / 1.05 var(--serif);
+  text-transform: none;
+}
+
+/* The pages of a book, seen from their edge: what has been read is darker, a ribbon hangs out at the place. The
+   measures are those of a bar of 13 on a note and of 25 on the page of a book, and between them what lies between. */
+.page-bar {
+  --at: calc(var(--part, 0) * 100%);
+  --thick: calc(var(--high) * 0.0583 + 1.04px);
+  --over: calc(var(--high) * 0.0833 + 0.917px);
+  --below: calc(var(--high) * 0.9167 - 3.917px);
+  padding: var(--thick);
+}
+
+.page-bar-block {
+  position: relative;
+  height: var(--high, 13px);
+  border-radius: 1px;
+  background:
+    repeating-linear-gradient(90deg, rgba(95, 70, 40, 0.34) 0 0.5px, rgba(95, 70, 40, 0) 0.5px 1.9px, rgba(95, 70, 40, 0.18) 1.9px 2.3px, rgba(95, 70, 40, 0) 2.3px 3.4px),
+    linear-gradient(180deg, #f3e8ce, #e2d2ae);
+  box-shadow:
+    0 0 0 var(--thick) var(--cover, var(--binding)),
+    1px 3px 4px rgba(40, 20, 5, 0.35);
+}
+
+.page-bar-large .page-bar-block {
+  border-radius: 1px 2px 2px 1px;
+  box-shadow:
+    0 0 0 var(--thick) var(--cover, var(--binding)),
+    0 0 0 calc(var(--thick) + 0.5px) rgba(0, 0, 0, 0.35),
+    1px 4px 5px rgba(40, 20, 5, 0.38);
+}
+
+.page-bar-read {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--at);
+  background: linear-gradient(90deg, rgba(120, 80, 35, 0.28), rgba(120, 80, 35, 0.26));
+}
+
+.page-bar-large .page-bar-read {
+  background: linear-gradient(90deg, rgba(120, 80, 35, 0.28), rgba(120, 80, 35, 0.16));
+}
+
+.page-bar-ribbon {
+  --wide: calc(var(--high) * 0.1667 + 2.833px);
+  position: absolute;
+  left: clamp(0px, calc(var(--at) - var(--wide) * 0.42), calc(100% - var(--wide)));
+  top: calc(-1 * var(--over));
+  width: var(--wide);
+  height: calc(var(--high) + var(--over) + var(--below));
+  background: linear-gradient(90deg, #7f1418, #c22a2c 45%, #8d181b);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - var(--wide) * 0.77), 0 100%);
+}
+
+/* What is written below it stands clear of the ribbon, to its right or before it, wherever there is room, and below its
+   end where there is none (BarWords in marks.tsx measures it). */
+.page-bar-words {
+  display: grid;
+  justify-items: start;
+  margin-top: 5px;
+  color: var(--ink-soft);
+  font: 500 calc(13rem / 16) / 1.08 var(--face-print);
+}
+
+.page-bar-large .page-bar-words {
+  margin-top: 9px;
+  color: var(--ink);
+  font-size: calc(15rem / 16);
+  line-height: 1.2;
+}
+
+.page-bar-words > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.page-bar-words > .page-bar-end {
+  color: var(--ink-faint);
+}
+
+.page-bar-words[data-below] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+  padding-top: calc(var(--below) - 4px);
+}
+
+.page-bar-words[data-below] > span {
+  white-space: normal;
+}
+
+/* Stars of gold foil and chillies of red foil. Those not given are pressed into the paper without foil. */
+.foils {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.foils button {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* A finger has more room than the foil is large. */
+.foils button::after {
+  content: "";
+  position: absolute;
+  inset: -10px -1.5px;
+}
+
+.foil {
+  position: relative;
+  display: block;
+  width: calc(var(--foil) / 16 * 1rem);
+  height: calc(var(--foil) / 16 * 1rem);
+  background: var(--blind) 0 0 / 100% 100% no-repeat;
+}
+
+.foil[data-on]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--gilt) 0 0 / calc(var(--foil) / 16 * 1rem) 100% no-repeat;
+}
+
+.foil[data-on="all"] {
+  background: none;
+}
+
+.foil[data-on="half"]::before {
+  right: 50%;
+}
+
+.foil-star {
+  --blind: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke-width='.45'%3E%3Cdefs%3E%3Cpath id='p' d='M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z'/%3E%3C/defs%3E%3Cuse href='%23p' x='-.27' y='-.36' fill='none' stroke='%235a4123' stroke-opacity='.15'/%3E%3Cuse href='%23p' x='.36' y='.62' fill='none' stroke='%23fff' stroke-opacity='.6'/%3E%3Cuse href='%23p' fill='%23785c3a' fill-opacity='.1' stroke='%236e5232' stroke-opacity='.34'/%3E%3C/svg%3E");
+  --gilt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cpath id='p' d='M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z'/%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23f7dc8a'/%3E%3Cstop offset='.38' stop-color='%23d9a637'/%3E%3Cstop offset='.62' stop-color='%23b57d1c'/%3E%3Cstop offset='1' stop-color='%23edca6c'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x2='1' y2='.7'%3E%3Cstop offset='.3' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.44' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='.56' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cuse href='%23p' y='-.31' fill='%23462805' fill-opacity='.45'/%3E%3Cuse href='%23p' y='.44' fill='%23fff' fill-opacity='.85'/%3E%3Cuse href='%23p' fill='url(%23g)' stroke='%236e4008' stroke-opacity='.55' stroke-width='.35'/%3E%3Cuse href='%23p' fill='url(%23s)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+.foil-chilli {
+  --blind: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke-width='.55'%3E%3Cdefs%3E%3Cpath id='p' d='M5.2 13.8C7.8 17.6 12.6 20 19 19.6c.5 0 .7-.6.3-.9-3.4-2.2-5.7-5.3-7-9.1-.5-1.5-1.8-2.6-3.5-2.7-2.9-.1-5.2 3.8-3.6 6.9zM8.9 6.7C9 5.2 9.9 4 11.4 3.4l.6 1.2c-1 .4-1.6 1.2-1.7 2.2z'/%3E%3C/defs%3E%3Cuse href='%23p' x='-.38' y='-.5' fill='none' stroke='%235a4123' stroke-opacity='.15'/%3E%3Cuse href='%23p' x='.5' y='.88' fill='none' stroke='%23fff' stroke-opacity='.6'/%3E%3Cuse href='%23p' fill='%23785c3a' fill-opacity='.1' stroke='%236e5232' stroke-opacity='.34'/%3E%3C/svg%3E");
+  --gilt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cpath id='p' d='M5.2 13.8C7.8 17.6 12.6 20 19 19.6c.5 0 .7-.6.3-.9-3.4-2.2-5.7-5.3-7-9.1-.5-1.5-1.8-2.6-3.5-2.7-2.9-.1-5.2 3.8-3.6 6.9zM8.9 6.7C9 5.2 9.9 4 11.4 3.4l.6 1.2c-1 .4-1.6 1.2-1.7 2.2z'/%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23d9463a'/%3E%3Cstop offset='1' stop-color='%239c1d18'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x2='1' y2='.7'%3E%3Cstop offset='.3' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.44' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='.56' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cuse href='%23p' y='-.44' fill='%23462805' fill-opacity='.45'/%3E%3Cuse href='%23p' y='.63' fill='%23fff' fill-opacity='.85'/%3E%3Cuse href='%23p' fill='url(%23g)' stroke='%236e4008' stroke-opacity='.55' stroke-width='.35'/%3E%3Cuse href='%23p' fill='url(%23s)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+/* A milestone: a seal of gold foil once it is reached, before that pressed into the paper. */
+.seal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  background: var(--lib-blind) 0 0 / 100% 100% no-repeat;
+  color: rgba(110, 92, 70, 0.62);
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1;
+  text-shadow:
+    0 0.8px 0 rgba(255, 255, 255, 0.9),
+    0 -0.4px 0 rgba(70, 50, 30, 0.35);
+}
+
+.seal[data-reached] {
+  background-image: var(--lib-seal);
+  color: #5b3507;
+  text-shadow:
+    0 0.8px 0 rgba(255, 240, 190, 0.85),
+    0 -0.4px 0 rgba(60, 30, 0, 0.5);
+}
+
+.bar-code {
+  display: block;
+  fill: #1b1512;
+}
+
+/* ---- things to press ----
+   Each gives way under the finger. What is solid of its picture goes 1 down, onto its shadow, which stays where
+   it is and is seen half as long. For that there is the picture twice: whole, and pressed only what is solid of it. */
+
+.thing,
+.highlighter,
+.way-back,
+.word,
+.pick {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.thing {
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  text-decoration: none;
+}
+
+.thing:disabled,
+.word:disabled,
+.pick:disabled {
+  cursor: default;
+}
+
+.thing:disabled {
+  opacity: 0.5;
+}
+
+.thing-picture,
+.leather-gold {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.thing-picture::before,
+.thing-picture::after,
+.leather-gold {
+  border: solid transparent;
+  border-width: 0 var(--ends);
+  border-image: var(--picture) 0 var(--slices) fill / 0 var(--ends) stretch;
+}
+
+.thing-picture::before,
+.thing-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.thing-picture::after {
+  visibility: hidden;
+  clip-path: inset(var(--solid));
+}
+
+.thing:not(:disabled):active:is(button, a) > .thing-picture::before {
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--left) var(--top), var(--left) calc(100% - var(--bottom)), calc(100% - var(--right)) calc(100% - var(--bottom)), calc(100% - var(--right)) var(--top), var(--left) var(--top));
+}
+
+.thing:not(:disabled):active:is(button, a) > .thing-picture::after {
+  visibility: visible;
+}
+
+.thing {
+  --solid: var(--top) var(--right) var(--bottom) var(--left);
+}
+
+.thing:not(:disabled):active:is(button, a) > :not(.thing-picture),
+.thing:not(:disabled):active:is(button, a) > .thing-picture::after,
+.highlighter:active {
+  translate: 0 1px;
+}
+
+/* The title label of a spine: 210 by 66 with its shadow, longer in the middle. The leather itself is given its
+   colour in the browser (components/paper/tint.ts); until then it is a plain piece of the binding. */
+.leather {
+  --ends: 28px;
+  --slices: 84;
+  --top: 9.5px;
+  --right: 7px;
+  --bottom: 10px;
+  --left: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 210px;
+  height: 66px;
+  padding: 0 26px;
+  color: #f0cd7c;
+  font: 700 var(--letter) / 1.05 var(--serif);
+  letter-spacing: 0.3px;
+  text-align: center;
+  text-shadow:
+    0 -0.6px 0 rgba(50, 5, 0, 0.7),
+    0 0.5px 0 rgba(255, 240, 190, 0.35);
+}
+
+.leather-gold {
+  --picture: var(--lib-leather-gold);
+}
+
+.leather > .icon {
+  flex: none;
+  margin-left: -6px;
+}
+
+.leather:not([data-tinted]) > .thing-picture::before {
+  inset: 10.5px 8px;
+  border: 0;
+  border-radius: 7.5px;
+  background: var(--binding);
+  box-shadow: 1.5px 2px 3px rgba(20, 8, 2, 0.6);
+}
+
+.leather-wide {
+  width: 100%;
+}
+
+/* The highlighter, with a plus on its cap and the words on its barrel. */
+.highlighter {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  width: 224px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  background: var(--lib-marker) 0 0 / 100% 100% no-repeat;
+  color: #231a05;
+  font: 700 calc(14.5 / 16 * var(--letter)) / 1.2 var(--sans);
+  text-align: left;
+  text-decoration: none;
+}
+
+.highlighter > .icon {
+  position: absolute;
+  left: 27px;
+  top: 18px;
+  color: #f3efe6;
+}
+
+.highlighter > .fitted {
+  position: absolute;
+  left: 78px;
+  top: 30px;
+  width: 124px;
+  translate: 0 -50%;
+}
+
+/* A plate of brass to press. */
+.brass-plate {
+  --picture: var(--lib-press);
+  --ends: 16px;
+  --slices: 48;
+  --top: 6px;
+  --right: 5px;
+  --bottom: 6.4px;
+  --left: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 126px;
+  height: 36px;
+  padding: 0 18px;
+  color: #2b1c07;
+  font: 700 calc(13 / 16 * var(--letter)) / 1.3 var(--serif);
+  letter-spacing: 0.3px;
+  text-align: center;
+  text-shadow: 0 0.7px 0 rgba(255, 232, 170, 0.6);
+}
+
+/* To a finger it is as high as anything else. */
+.brass-plate::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.brass-plate > .engraved {
+  margin-left: -6px;
+}
+
+/* A label in a brass frame, 1.11 as large as its piece: typed for a shelf that is always there, by hand for one of
+   the reader's own. */
+.brass-label {
+  --picture: var(--lib-holder);
+  --ends: 26.6px;
+  --slices: 72;
+  --top: 6.7px;
+  --right: 1.1px;
+  --bottom: 7.1px;
+  --left: 1.1px;
+  display: inline-flex;
+  align-items: center;
+  min-width: 182px;
+  height: 64px;
+  padding: 0 20px 0 24px;
+  color: #241d18;
+  font: 700 calc(15 / 16 * var(--letter)) / 1.2 var(--face-typed);
+  letter-spacing: -0.4px;
+  text-align: left;
+}
+
+.brass-label > .fitted {
+  flex: 1 1 auto;
+}
+
+.brass-label > .icon {
+  margin-left: 3px;
+  color: #5a4a3c;
+}
+
+.brass-label-count {
+  flex: none;
+  margin-left: 14px;
+  color: #5a4a3c;
+  font-size: calc(13 / 16 * var(--letter));
+  font-weight: 400;
+  translate: 0 1px;
+}
+
+.brass-label-own > .fitted {
+  color: #1d2b4d;
+  font: 700 calc(21 / 16 * var(--letter)) / 1.15 var(--face-hand);
+  letter-spacing: 0;
+}
+
+/* A knob, 1.24 as large as its piece. */
+.knob {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  color: #2f1e06;
+}
+
+.knob > .thing-picture::before,
+.knob > .thing-picture::after {
+  border: 0;
+  background: var(--lib-knob) 0 0 / 100% 100% no-repeat;
+}
+
+.knob > .thing-picture::after {
+  clip-path: circle(26px at 50% 50%);
+}
+
+.knob:not(:disabled):active > .thing-picture::before {
+  clip-path: none;
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 25.5px, #000 26px);
+  mask: radial-gradient(circle at 50% 50%, transparent 25.5px, #000 26px);
+}
+
+/* A word to tap, underlined in red pencil. */
+.word {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  --tone: var(--ink-red);
+  color: var(--tone);
+  font: 600 1rem / 1.25 var(--face-print);
+  text-align: left;
+  text-decoration: none;
+}
+
+.word::after {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+
+/* One that does not go ahead, like the Cancel of a dialog. */
+.word-quiet {
+  --tone: var(--ink-soft);
+}
+
+/* On one line with the underlined ones beside it. */
+.word-quiet > span {
+  padding-bottom: 3px;
+}
+
+.word-wide {
+  width: 100%;
+  justify-content: center;
+}
+
+.word:disabled {
+  opacity: 0.5;
+}
+
+@media (hover: hover) {
+  .word:not(:disabled):hover {
+    color: color-mix(in srgb, var(--tone) 78%, #000);
+  }
+
+  .pick:not(:disabled):hover {
+    color: #000;
+  }
+}
+
+/* Words to choose from, 17 apart in lines 29 high, the chosen ones circled in red pencil. Behind the last one of a
+   line there is as much room, for its circle. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.pick {
+  display: inline-block;
+  max-width: calc(100% - 17px);
+  margin-right: 17px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 calc(17rem / 16) / calc(29 / 17) var(--face-print);
+  white-space: nowrap;
+}
+
+/* A finger may miss it by half the way to the next one. */
+.pick::after {
+  content: "";
+  position: absolute;
+  inset: 0 -8px;
+}
+
+.pick > .icon {
+  display: inline-block;
+  margin-right: 5px;
+  color: var(--ink-card-head);
+  vertical-align: -3px;
+}
+
+/* A name that is longer than the paper is cut off. */
+.pick > span:not(.pick-count) {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.pick-count {
+  color: var(--ink-faint);
+  font: 400 calc(11.5rem / 16) / 1 var(--face-typed);
+  letter-spacing: -0.3px;
+}
+
+.pick:disabled {
+  opacity: 0.5;
+}
+
+/* A box to tick: alone, with a word beside it, or before a line with its hint. The browser's own box lies over all
+   of it, unseen. */
+.tick-box,
+.tick-word,
+.tick-line {
+  position: relative;
+  color: var(--ink);
+  font: 500 calc(17rem / 16) / 1.25 var(--face-print);
+}
+
+:is(.tick-box, .tick-word, .tick-line) > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tick-box {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.tick-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.tick-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 0;
+}
+
+.tick-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tick-hint {
+  display: block;
+  color: var(--ink-soft);
+  font-size: calc(13.5rem / 16);
+  line-height: 1.26;
+}
+
+:is(.tick-box, .tick-word, .tick-line):has(> input:focus-visible) {
+  outline: 2px solid var(--ink-red);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+:is(.tick-box, .tick-word, .tick-line):has(> input:disabled) {
+  opacity: 0.5;
+}
+
+:is(.tick-box, .tick-word, .tick-line) > input:disabled {
+  cursor: default;
+}
+
+/* A ruled line to write on, with its label above it. */
+.ruled {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ruled > label {
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.26 var(--sans);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+.ruled input,
+.ruled select {
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--rule-field), var(--rule-field)) 0 100% / 100% 1.2px no-repeat;
+  color: var(--ink);
+  font: 400 calc(15rem / 16) / 1.45 var(--face-typed);
+  letter-spacing: -0.4px;
+}
+
+/* Several lines, each ruled. The last one is the line of a field. */
+.ruled textarea {
+  --line: calc(22rem / 16);
+  --ruling: var(--rule-area);
+  width: 100%;
+  margin: 3px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  /* It grows with what is written on it (RuledArea). */
+  resize: none;
+  background: repeating-linear-gradient(180deg, transparent 0 calc(var(--line) - 1px), var(--ruling) calc(var(--line) - 1px) var(--line)) local;
+  color: var(--ink);
+  font: 400 calc(15rem / 16) / var(--line) var(--face-typed);
+  letter-spacing: -0.4px;
+}
+
+.ruled-by-hand :is(input, textarea) {
+  color: var(--ink-hand);
+  font: 500 calc(21rem / 16) / 1.1 var(--face-hand);
+  letter-spacing: 0;
+}
+
+.ruled-by-hand textarea {
+  --line: calc(27rem / 16);
+  line-height: var(--line);
+}
+
+.ruled ::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+/* While it is written on, the line is drawn in red pencil. */
+.ruled :is(input, select):focus-visible,
+.ruled input[aria-invalid="true"] {
+  background-image: linear-gradient(var(--ink-pencil), var(--ink-pencil));
+  background-size: 100% 1.6px;
+  outline: none;
+}
+
+.ruled textarea:focus-visible {
+  --ruling: color-mix(in srgb, var(--ink-pencil) 60%, transparent);
+  outline: none;
+}
+
+.ruled :is(input, select, textarea):disabled {
+  opacity: 0.5;
+}
+
+.ruled-hint,
+.ruled-error {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font: 500 calc(13.5rem / 16) / 1.26 var(--face-print);
+}
+
+.ruled-error {
+  color: var(--ink-red);
+}
+
+/* A phone of Apple's makes the whole page larger when the letters of a field are smaller than this. */
+@supports (-webkit-touch-callout: none) {
+  .ruled :is(input, select, textarea) {
+    font-size: max(16px, 1rem);
+  }
+
+  .ruled-by-hand :is(input, textarea) {
+    font-size: calc(21rem / 16);
+  }
+}
+
+/* The silk ribbon of a book: the way back. */
+.way-back {
+  position: fixed;
+  left: 4px;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 16;
+  display: block;
+  width: 50px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  background: var(--silk, none) 0 0 / 100% 100% no-repeat;
+  color: #f3d491;
+}
+
+.way-back:not([data-tinted])::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 0;
+  width: 29px;
+  height: 61px;
+  background: var(--binding);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+}
+
+.way-back .tack {
+  left: 16.4px;
+  top: 2.1px;
+  width: 17.2px;
+  height: 17.2px;
+}
+
+.way-back .engraved {
+  --edge: rgba(60, 0, 0, 0.75);
+  position: absolute;
+  left: 13.5px;
+  top: 22.5px;
+}
+
+.way-back .engraved > .icon:first-child {
+  translate: 0 -0.7px;
+}
+
+.way-back:active {
+  translate: 0 1px;
+}
+
+/* In a wide window it hangs further in, and from 1100 on over the edge of the content, as on a phone. */
+@media (min-width: 840px) {
+  .way-back {
+    left: 24px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .way-back {
+    left: max(24px, calc(50% - var(--page-width) / 2 + 4px));
+  }
+}
+
+/* ---- slips that come and go ---- */
+
+.paper-dialog {
+  width: min(312px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+.paper-dialog-wide {
+  width: min(420px, calc(100vw - 24px));
+}
+
+.paper-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.paper-dialog-inside {
+  --inside: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+}
+
+.paper-dialog-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 10px 0 22px;
+}
+
+.paper-dialog-head h2 {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font: 700 calc(20rem / 16) / 1.2 var(--serif);
+}
+
+.paper-dialog-head .icon-btn {
+  margin: -9px 0 -9px;
+  color: var(--ink-soft);
+}
+
+.paper-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 22px 6px;
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+.paper-dialog-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 24px;
+  padding: 12px 22px 18px;
+}
+
+.paper-dialog-inside > :last-child {
+  padding-bottom: 20px;
+}
+
+/* A card pulled up from below, in the colour of the first one of the index. */
+.pulled-card {
+  --paper: var(--paper-cream);
+  --dye: var(--dye-cream);
+  width: min(460px, calc(100vw - 12px));
+  max-width: none;
+  max-height: calc(100dvh - 120px);
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  overflow: visible;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 1px 0 rgba(255, 252, 240, 0.8) inset,
+    0 -2px 5px rgba(20, 8, 2, 0.45),
+    0 -8px 22px rgba(20, 8, 2, 0.35);
+}
+
+/* The quieter inks are darker on a card in a colour, by how dark it is (lib/paper.ts, KEEP). */
+.pulled-card,
+.index-card {
+  --own-soft: var(--ink-soft);
+  --own-faint: var(--ink-faint);
+  --own-card-head: var(--ink-card-head);
+  --own-red: var(--ink-red);
+}
+
+.pulled-card-inside,
+.index-card-inside {
+  --ink-soft: color-mix(in srgb, var(--own-soft) var(--keep, 85%), var(--ink));
+  --ink-faint: color-mix(in srgb, var(--own-faint) var(--keep, 85%), var(--ink));
+  --ink-card-head: color-mix(in srgb, var(--own-card-head) var(--keep, 85%), var(--ink));
+  --ink-red: color-mix(in srgb, var(--own-red) var(--keep, 85%), var(--ink));
+}
+
+.pulled-card::backdrop {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.pulled-card-inside {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.pulled-card-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px 0 20px;
+  touch-action: none;
+  user-select: none;
+}
+
+.pulled-card-head h2 {
+  flex: 1;
+  min-width: 0;
+  color: #2a1c10;
+  font: 700 calc(20rem / 16) / 1.2 var(--serif);
+}
+
+.pulled-card-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 18px calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+/* A menu is a slip of card stock with a line for every entry. */
+.menu.paper-menu {
+  --corner: 3px;
+  right: 0;
+  top: calc(100% - 4px);
+  z-index: 30;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(300px, calc(100vw - 40px));
+  padding: 4px 0;
+}
+
+.menu.paper-menu.menu-up {
+  top: auto;
+  bottom: calc(100% - 4px);
+}
+
+.paper-menu .menu-item {
+  position: relative;
+  gap: 13px;
+  min-height: 48px;
+  padding: 6px 18px;
+  background: none;
+  color: var(--ink);
+  font: 500 calc(17rem / 16) / 1.25 var(--face-print);
+  text-decoration: none;
+}
+
+.paper-menu .menu-item .icon {
+  color: var(--ink-card-head);
+}
+
+.paper-menu .menu-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: auto 16px 0;
+  height: 1px;
+  background: var(--rule-blue);
+}
+
+.paper-menu .menu-item:hover,
+.paper-menu .menu-item:focus-visible {
+  background: rgba(120, 80, 35, 0.12);
+}
+
+/* What is said in passing: a white slip that slides up over the dock. */
+.passing {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock, 0px) + 12px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.passing-slip.toast {
+  --inside: 12px 16px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: var(--inside);
+  border-radius: 2px;
+  background:
+    var(--paper-light),
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: normal, multiply;
+  box-shadow: var(--paper-shadow);
+  color: var(--ink);
+  font: 400 calc(13rem / 16) / 1.35 var(--face-typed);
+  letter-spacing: -0.3px;
+  text-decoration: none;
+}
+
+.passing-slip .toast-detail {
+  color: var(--ink-soft);
+  font-size: calc(12rem / 16);
+  opacity: 1;
+}
+
+.passing-slip .word {
+  flex: none;
+  pointer-events: auto;
+}
+
+.passing-slip.toast-link:hover .toast-text,
+.passing-slip.toast-link:focus-visible .toast-text {
+  text-decoration: underline;
+}
+
+/* ---- the card index ---- */
+
+.index {
+  --rise: 0px;
+  --lift: 0px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  height: 0;
+}
+
+/* The page behind a card that is up is a little darker, and a tap on it puts the card back. */
+.index-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s;
+}
+
+.index-shade[data-up] {
+  opacity: 0.18;
+  pointer-events: auto;
+}
+
+.index-box {
+  position: absolute;
+  left: max(0px, calc(50% - 320px));
+  right: max(0px, calc(50% - 320px));
+  bottom: env(safe-area-inset-bottom, 0px);
+  height: 0;
+}
+
+@media (max-width: 839.98px) {
+  .index-box {
+    left: 0;
+    right: 0;
+  }
+}
+
+.index-tabs {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 0;
+}
+
+.index-tab {
+  position: relative;
+  flex: none;
+  width: calc((100% - 16px) * 50 / 318);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px 3px;
+  border: 0;
+  border-radius: 9px 9px 0 0;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 -1px 0 rgba(255, 252, 240, 0.65) inset,
+    0 1px 0 rgba(255, 252, 240, 0.7) inset,
+    0 -1.5px 3px rgba(20, 8, 2, 0.38),
+    2px -2px 6px rgba(20, 8, 2, 0.24);
+  color: #3a2c20;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.index-tab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 35%, rgba(60, 30, 8, 0.2));
+  pointer-events: none;
+}
+
+.index-tab[data-on] {
+  z-index: 3;
+  width: calc((100% - 16px) * 118 / 318);
+  height: 52px;
+  padding-bottom: 6px;
+  box-shadow:
+    0 1px 0 rgba(255, 252, 240, 0.8) inset,
+    0 -2px 4px rgba(20, 8, 2, 0.42),
+    0 -5px 12px rgba(20, 8, 2, 0.28);
+  color: #2a1c10;
+  translate: 0 calc(-1 * var(--lift));
+}
+
+button.index-tab {
+  touch-action: none;
+  user-select: none;
+}
+
+.index-name {
+  flex: 0 1 auto;
+  font: 700 calc(15.5 / 16 * var(--letter)) / 1.2 var(--serif);
+  letter-spacing: 0.1px;
+}
+
+/* The arrow points to where the card goes. */
+.index-tab > .index-arrow {
+  margin: 0 -5px 0 -1px;
+  opacity: 0.55;
+  rotate: 90deg;
+}
+
+.index[data-up] .index-arrow {
+  rotate: -90deg;
+}
+
+/* In a wide window all five have their names. */
+.index-tabs[data-named] .index-tab {
+  width: calc((100% - 16px) * 0.19);
+}
+
+.index-tabs[data-named] .index-tab[data-on] {
+  width: calc((100% - 16px) * 0.24);
+}
+
+/* The cross on the card for several books. */
+.index-end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -8px 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+
+.index-end::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.index-tab:focus-visible {
+  outline: 2px solid #2a1c10;
+  outline-offset: -5px;
+  border-radius: 9px 9px 0 0;
+}
+
+/* What waits is said on a small paper flag stuck to the corner of the card. */
+.index-flag {
+  position: absolute;
+  right: -3px;
+  top: -8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 40%), var(--ink-stamp-red);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.45),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.4);
+  color: #fff;
+  font: 700 11px / 16px var(--sans);
+  justify-content: center;
+  rotate: 2deg;
+}
+
+.index-edges {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 9px;
+  z-index: 4;
+  height: 9px;
+  background: var(--index-edges);
+  box-shadow: 0 -1px 2px rgba(20, 8, 2, 0.35);
+}
+
+/* The front of the box. It runs across the window, and on below where a phone has its bar for gestures. */
+.index-rim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  height: calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--lib-rim) 50% 0 / 682.67px 12px repeat;
+  box-shadow: 0 -1.5px 3px rgba(20, 8, 2, 0.5);
+}
+
+/* The card itself: 6 free at both sides on a phone, 460 wide above its tab where there is more room. It
+   goes on behind the edges of the others and the rim, 20 deep. */
+.index-card {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 120px);
+  border-radius: 8px 8px 0 0;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 1px 0 rgba(255, 252, 240, 0.8) inset,
+    0 -2px 5px rgba(20, 8, 2, 0.45),
+    0 -8px 22px rgba(20, 8, 2, 0.35);
+  visibility: hidden;
+  translate: 0 calc(var(--rise) - var(--lift));
+}
+
+.index[data-shown] .index-card {
+  visibility: visible;
+}
+
+@media (min-width: 480px) {
+  .index-card {
+    left: clamp(6px, calc(var(--tab-at, 50%) - 230px), calc(100% - 466px));
+    right: auto;
+    width: 460px;
+  }
+}
+
+.index-card,
+.index-tab[data-on] {
+  transition: translate 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.index[data-pulled] :is(.index-card, .index-tab[data-on]) {
+  transition: none;
+}
+
+/* Nothing on it scrolls: then a finger can push it down anywhere. */
+.index-card[data-fits] > .index-card-inside {
+  touch-action: none;
+}
+
+.index-card:focus {
+  outline: none;
+}
+
+.index-card-inside {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 18px calc(46px + env(safe-area-inset-bottom, 0px)) 20px;
+}
+
+/* Alone on the page: the library of a friend, and the card for several books at once. */
+.index-tabs-alone .index-tab[data-on] {
+  width: auto;
+  min-width: 118px;
+  max-width: 70%;
+  padding-inline: 16px;
+}
+
+/* What stands on a card: the search line, small headings, words to choose from, and lines to tap. */
+.card-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 7px;
+  border-bottom: 1.2px solid var(--rule-field);
+  color: var(--ink-faint);
+}
+
+.card-search input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 1px 0 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: 400 calc(14.5rem / 16) / 1.3 var(--face-typed);
+  letter-spacing: -0.4px;
+}
+
+.card-search input::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+.card-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.card-clear {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.card-clear::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.card-search:focus-within {
+  border-bottom: 1.6px solid var(--ink-pencil);
+  margin-bottom: -0.4px;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .card-search input {
+    font-size: max(16px, calc(14.5rem / 16));
+  }
+}
+
+.small-heading-card {
+  margin: 15px 0 3px;
+}
+
+.small-heading-card:first-child {
+  margin-top: 0;
+}
+
+.card-lines {
+  margin: 15px 0 0;
+  padding: 0;
+  border-top: 1.2px solid var(--rule-red);
+  list-style: none;
+}
+
+.card-lines:first-child {
+  margin-top: 4px;
+}
+
+.card-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule-blue);
+  background: none;
+  color: #2a211a;
+  font: 500 calc(17rem / 16) / 1.25 var(--face-print);
+  text-align: left;
+  text-decoration: none;
+}
+
+.card-line::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.card-line > .icon {
+  color: var(--ink-card-head);
+}
+
+.card-line-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-line-hint {
+  display: block;
+  color: var(--ink-soft);
+  font-size: calc(13.5rem / 16);
+}
+
+.card-line:disabled {
+  color: color-mix(in srgb, var(--ink) 48%, transparent);
+}
+
+/* Four things to do with several books, an icon over its word. */
+.card-deeds {
+  display: flex;
+  gap: 6px;
+}
+
+.card-deeds button {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: #2a211a;
+  font: 500 calc(15rem / 16) / 1.1 var(--face-print);
+}
+
+.card-deeds .icon {
+  color: var(--ink-card-head);
+}
+
+.card-deeds button:disabled {
+  opacity: 0.45;
+}
+
+/* A book is being timed: a strip of paper stands behind the tabs, and 34 of it look out above them. */
+.index-strip {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 16px;
+  height: 86px;
+}
+
+.timed-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 8px;
+  padding: 0 14px;
+  color: var(--ink);
+  font: 400 calc(13 / 16 * var(--letter)) / 1 var(--face-typed);
+  letter-spacing: -0.3px;
+  text-decoration: none;
+}
+
+.timed-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px;
+  z-index: -1;
+  border-radius: 2px;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 -1.5px 3px rgba(20, 8, 2, 0.38),
+    2px -2px 6px rgba(20, 8, 2, 0.24);
+}
+
+.timed-strip > .fitted {
+  flex: 1;
+}
+
+/* ---- the pages themselves ----
+   The scene fills the window and scrolls with what lies on it. Over it lies the light of the room, which
+   stays where it is, below the ribbon and the card index. */
+
+:root {
+  --dock: 0px;
+}
+
+:root:has(.index[data-dock]) {
+  --dock: 68px;
+}
+
+:root:has(.index[data-dock] .index-strip) {
+  --dock: 102px;
+}
+
+.scene-page {
+  --page-width: 460px;
+  position: relative;
+  min-height: 100dvh;
+  padding-bottom: calc(var(--dock) + 28px + env(safe-area-inset-bottom, 0px));
+}
+
+/* What hangs over the lower right corner covers nothing for good. */
+.scene-page:has(> .page-action) {
+  padding-bottom: calc(max(var(--dock) - 6px, 16px) + 80px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The wood is a little quieter than it was rendered: a flat grey over it takes from its colours what a filter
+   would, and costs nothing. Its joints are where the pictures have them. */
+.desk-top {
+  background:
+    var(--desk-veil),
+    var(--lib-desk) calc(50% + 145px) 0 / 720px 682.67px;
+}
+
+.wall-front {
+  background: var(--wall) 0 0 / var(--wall-tile) var(--wall-tile);
+}
+
+.page-lamp {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  background: var(--room-lamp);
+  pointer-events: none;
+}
+
+.scene-content {
+  max-width: var(--page-width);
+  margin-inline: auto;
+  padding: 14px 14px 0;
+}
+
+.page-action {
+  position: fixed;
+  right: 4px;
+  bottom: calc(max(var(--dock) - 6px, 16px) + env(safe-area-inset-bottom, 0px));
+  z-index: 15;
+  display: flex;
+  max-width: calc(100vw - 8px);
+  transition: opacity 0.15s;
+}
+
+/* A pen is longer than its picture says: its shadow counts as well. */
+.page-action:has(> .highlighter) {
+  right: 1px;
+  margin-bottom: -12px;
+}
+
+/* Out of the way of a card that is up, and of a menu that may lie below it. */
+:root:has(.index[data-shown], .menu) .page-action {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* What is said in passing stands above it. */
+@media (max-width: 839.98px) {
+  :root:has(.page-action) .passing {
+    bottom: calc(max(var(--dock) - 6px, 16px) + 72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 840px) {
+  .page-action {
+    right: 24px;
+    bottom: 24px;
+  }
+}
+
+/* ---- movement ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .paper-dialog[open] {
+    animation: laid-down 0.16s ease-out;
+  }
+
+  html:not([data-motion="off"]) .pulled-card[open]:not([data-pulled]) {
+    animation: pulled-up 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  html:not([data-motion="off"]) .passing-slip {
+    animation: slid-up 0.22s ease-out;
+  }
+}
+
+@keyframes laid-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) rotate(-1.2deg);
+  }
+}
+
+@keyframes pulled-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes slid-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .index-card,
+  .index-tab[data-on],
+  .index-shade,
+  .page-action {
+    transition: none;
+  }
+}
+
+html[data-motion="off"] :is(.index-card, .index-tab[data-on], .index-shade, .page-action) {
+  transition: none;
+}
