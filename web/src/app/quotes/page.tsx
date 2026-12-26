@@ -10,7 +10,7 @@ import { useI18n } from "@/components/i18n";
 import { useLibrary } from "@/components/library";
 import { useColumns } from "@/components/paper/columns";
 import { CardLine, CardLines, CardSearch, DeskPage, IndexCard, useIndexCard } from "@/components/paper/frame";
-import { Hand, Pencil, Print, Typed } from "@/components/paper/light";
+import { Fitted, Hand, Pencil, Print, Typed } from "@/components/paper/light";
 import { Marked } from "@/components/paper/marks";
 import { Slip } from "@/components/paper/papers";
 import { MarkerButton } from "@/components/paper/press";
@@ -73,7 +73,7 @@ function Cutting({ quote, book, onEdit, onDelete }: { quote: Quote; book: Book |
           <span className="sr-only">{`${t("quote_edit")}: `}</span>
           <span className="running-head" data-side={quote.page > 0 ? outerSide(quote.page) : undefined}>
             {quote.page > 0 ? <span className="running-head-page">{quote.page}</span> : null}
-            <span className="running-head-book">{source.join(" · ")}</span>
+            <Fitted className="running-head-book">{source.join(" · ")}</Fitted>
           </span>
           <Marked id={quote.id} colour={pen.marker} lang={languageOf(book?.language ?? "", lang)}>
             {quote.text}

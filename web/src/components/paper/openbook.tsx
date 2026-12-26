@@ -122,15 +122,18 @@ export function OnPages<T>({ things, height, children }: { things: T[]; height: 
 
 /** What stands at the head of the pages behind the first one: which book this is. On two pages the author stands over the left one and the title over the right one, as in every book. */
 export function RunningTitle({ title, authors }: { title: string; authors: string }) {
+  const both = useBothPages();
+  const book = [title, authors].filter((part) => part.trim() !== "").join(" · ");
   return (
-    <h1 className="running-title">
-      <span>{title}</span>
-      {authors.trim() !== "" ? (
+    <h1 className="running-title" aria-label={book}>
+      {both ? (
         <>
-          <span className="running-title-dot"> · </span>
-          <span className="running-title-authors">{authors}</span>
+          <Fitted>{authors}</Fitted>
+          <Fitted>{title}</Fitted>
         </>
-      ) : null}
+      ) : (
+        <Fitted>{book}</Fitted>
+      )}
     </h1>
   );
 }

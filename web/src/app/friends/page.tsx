@@ -191,7 +191,7 @@ export default function FriendsPage() {
         <div className="own-card-lower">
           <div className="own-card-code">
             <span className="card-label">{t("server_your_code")}</span>
-            <Typed as="div" size={21} weight={700} data-testid="friend-code">
+            <Typed as="div" size={21} weight={700} label data-testid="friend-code">
               {code !== "" ? code : " "}
             </Typed>
           </div>

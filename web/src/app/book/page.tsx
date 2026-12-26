@@ -150,7 +150,7 @@ function Progress({ book }: { book: Book }) {
     );
   }
   return (
-    <PageBar value={progress ?? 0} high={25} cover={spineLook(book.title).color} label={t("book_section_progress")} end={`${Math.floor((progress ?? 0) * 100)} %`}>
+    <PageBar value={progress ?? 0} high={25} cover={spineLook(book.title).color} label={t("book_section_progress")} end={`${Math.floor((progress ?? 0) * 100)}\u00a0%`}>
       <span data-testid="current-page">{isAudio(book) ? t("goal_done_of", book.currentPage, book.pageCount, unit) : t("continue_page", book.currentPage, book.pageCount)}</span>
     </PageBar>
   );
@@ -171,8 +171,8 @@ function CoverShown({ book }: { book: Book }) {
     return link ? [{ shelf, link }] : [];
   });
   return (
-    <PageSection title={t("book_cover_shown")} titleId={`${id}-title`} className="cover-shown">
-      <div className="ticks" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} data-testid={lists.length > 0 ? "face-out-shelves" : undefined}>
+    <PageSection title={t("book_cover_shown")} titleId={`${id}-title`} className="cover-shown" data-testid={lists.length > 0 ? "face-out-shelves" : undefined}>
+      <div className="ticks" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
         <TickWord checked={facesOut(book, prefs.faceOutReading)} disabled={forced} onChange={(out) => void mutate(setFaceOut(book.id, out, Date.now()))} testId="face-out-switch">
           {t(statusKey(book.status))}
         </TickWord>

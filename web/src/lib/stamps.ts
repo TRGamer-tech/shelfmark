@@ -25,8 +25,13 @@ export function stampMonth(millis: number, lang: Lang, zone: Zone): string {
   return `${MONTHS[lang][month - 1]} ${year}`;
 }
 
-/** A name on a stamp, where there is no room for a long one: then its first word has to do. */
+/** So many letters have room on a stamp. */
+const ON_A_STAMP = 14;
+
+/** A name on a stamp: a long one is there with its first word, and that one, if it is still too long, with what stands before its hyphen. */
 export function nameOnStamp(name: string): string {
   const whole = name.trim();
-  return whole.length <= 14 ? whole : whole.split(/\s+/)[0];
+  if (whole.length <= ON_A_STAMP) return whole;
+  const [first] = whole.split(/\s+/);
+  return first.length <= ON_A_STAMP ? first : first.split("-")[0];
 }

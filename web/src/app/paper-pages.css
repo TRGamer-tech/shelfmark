@@ -114,11 +114,7 @@
 
 .running-head-book {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .cutting .marked {
@@ -278,6 +274,20 @@
 
 .row-between > .word {
   flex: none;
+}
+
+/* A long name in large letters has the line to itself, and what is to be done with it goes below. */
+.papers-white .row-between {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.papers-white .row-between > .by-hand {
+  flex: 1 1 7rem;
+}
+
+.papers-white .row-between > .word {
+  margin-left: auto;
 }
 
 /* The smallest print of a form, above what is filled in. */
@@ -718,13 +728,24 @@
   margin: 0 0 6px;
 }
 
+/* With large letters there is no room for the words beside the cover, and they go on below it. */
 .loan-headed {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.loan-headed > .loan-words {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.loan-headed > .loan-actions {
+  margin-top: 2px;
 }
 
 .loan-headed > .cover {
+  flex: none;
   width: 52px;
   height: 78px;
   border-radius: 1px 2px 2px 1px;
@@ -734,13 +755,25 @@
 }
 
 .loan-headed > :not(.cover, .loan-words) {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
 }
 
 .loan-line {
   margin: -2px 0 4px;
   font: 600 calc(19rem / 16) / 1.2 var(--face-print);
+}
+
+/* Only words that would not fit on a line of their own are parted. */
+.loan-line,
+.blank-slip .by-hand,
+.stuck-in > button {
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
   overflow-wrap: anywhere;
+}
+
+.loan-line {
+  hyphenate-limit-chars: 14 5 5;
 }
 
 .loan .loan-aside {
@@ -957,7 +990,7 @@
   min-width: 0;
   height: 30px;
   margin-top: 5px;
-  padding: 0 4px;
+  padding: 0 2px;
   border: 0;
   border-radius: 5px 5px 0 0;
   background:
@@ -1007,7 +1040,7 @@
 
 .paper-tab-count {
   margin-left: 4px;
-  opacity: 0.8;
+  opacity: 0.87;
   font: 400 calc(11 / 16 * var(--letter)) / 1 var(--face-typed);
   letter-spacing: -0.3px;
 }
@@ -1026,6 +1059,15 @@
 
 .paper-tab:nth-child(4) {
   --tab: #e6b08c;
+}
+
+/* By night the paper is darker, and what is printed on it has to be as well. */
+:root[data-light="night"] .paper-tab {
+  color: #19120e;
+}
+
+:root[data-light="night"] .paper-tab-count {
+  opacity: 1;
 }
 
 :root[data-light="night"] .paper-tab:nth-child(1) {
@@ -1104,9 +1146,10 @@
 
 /* ---- the first page ---- */
 
+/* With large letters there is no room for the words beside the plate, and they go on below it. */
 .title-block {
-  display: grid;
-  grid-template-columns: 98px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   padding-top: 2px;
 }
@@ -1114,6 +1157,7 @@
 /* The cover as a plate: a photograph stands on the page as it is, without one it is drawn on cloth. */
 .plate {
   position: relative;
+  flex: none;
   width: 98px;
   height: 147px;
   border-radius: 1.5px 2.5px 2.5px 1.5px;
@@ -1191,6 +1235,7 @@
 
 .title-words {
   display: flex;
+  flex: 1 1 7.5rem;
   flex-direction: column;
   min-width: 0;
   min-height: 149px;
@@ -1199,6 +1244,7 @@
 
 .title-words > p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .book-title {
@@ -1344,6 +1390,17 @@
   justify-content: space-between;
   gap: 4px 8px;
   margin-top: 4px;
+}
+
+/* However large the letters are, five stars stay on one line. */
+.rating-line .foil-star {
+  --wide: min(27rem / 16, (100vw - 102px) / 5);
+  width: var(--wide);
+  height: var(--wide);
+}
+
+.rating-line .foil-star[data-on]::before {
+  background-size: var(--wide) 100%;
 }
 
 .review-section {
@@ -1554,35 +1611,24 @@
 
 /* The running head of a book. On two pages the author stands over the left one and the title over the right one. */
 .running-title {
+  display: flex;
+  gap: 88px;
   margin: 0;
-  overflow: hidden;
   padding: 3px 0 4px;
   color: var(--ink-soft);
   font: 500 calc(10.5rem / 16) / 1.24 var(--face-print);
   letter-spacing: 1.7px;
   text-align: center;
-  text-overflow: ellipsis;
   text-transform: uppercase;
-  white-space: nowrap;
+}
+
+.running-title > .fitted {
+  flex: 1 1 0;
 }
 
 @media (min-width: 1100px) {
   .running-title {
-    display: flex;
-    flex-direction: row-reverse;
-    gap: 88px;
     margin-bottom: 14px;
-  }
-
-  .running-title > span {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .running-title > .running-title-dot {
-    display: none;
   }
 }
 
@@ -1607,14 +1653,15 @@
 
 /* Sums of the library, typed. */
 .figures {
-  display: grid;
-  grid-template-columns: 0.8fr 1.2fr 1fr;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin: 6px 0 0;
 }
 
 .figures > div {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column-reverse;
   justify-content: flex-end;
 }
@@ -1636,6 +1683,7 @@
 
 /* Every sitting with the book in a ruled table: when, from where to where, how long. */
 .sittings {
+  container-type: inline-size;
   margin-top: 14px;
   border-top: 1px solid rgba(110, 80, 60, 0.36);
 }
@@ -1710,6 +1758,39 @@
   min-height: 0;
   padding: 0 0 5px 7px;
   border-left: 1px solid rgba(170, 60, 50, 0.45);
+}
+
+/* On a narrow page, or in large letters, there is no room for columns: then one stands below the other. */
+@container (max-width: 15.5em) {
+  .sittings-head {
+    display: none;
+  }
+
+  .sitting {
+    grid-template-columns: minmax(0, 1fr) 26px;
+    padding: 6px 0;
+  }
+
+  .sitting > :is(.sitting-when, .sitting-pages, .sitting-time) {
+    grid-column: 1;
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 0 8px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sitting > .icon-btn {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  .sitting > .sitting-note {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
 }
 
 /* A passage marked with a pen right on the page, a note in pencil below it, and a flag that looks out of the book. */
@@ -1829,7 +1910,6 @@
 
 .stuck-in-text {
   display: block;
-  background: repeating-linear-gradient(180deg, transparent 0 calc(27rem / 16 - 1px), var(--rule-area) calc(27rem / 16 - 1px) calc(27rem / 16));
   color: var(--ink-hand);
   font: 500 calc(21rem / 16) / calc(27 / 21) var(--face-hand);
   overflow-wrap: anywhere;

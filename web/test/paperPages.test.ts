@@ -11,7 +11,7 @@ import type { Loan } from "../src/lib/loans.ts";
 import { readLoan } from "../src/lib/loans.ts";
 import { HIGHLIGHTERS, highlighterOf, tiltOf } from "../src/lib/paper.ts";
 import { bookColor } from "../src/lib/shelf.ts";
-import { stampDay, stampMonth } from "../src/lib/stamps.ts";
+import { nameOnStamp, stampDay, stampMonth } from "../src/lib/stamps.ts";
 import { fixture } from "./helpers.ts";
 
 const cases = JSON.parse(fixture("paper-cases.json"));
@@ -80,6 +80,11 @@ test("a stamp has three letters for a month and says the year in full", () => {
     assert.equal(stampMonth(utcNoon(day), "de", utcZone), monthDe);
     assert.equal(stampMonth(utcNoon(day), "en", utcZone), monthEn);
   }
+});
+
+test("a name is on the stamp as a whole where it fits, and else its first word is", () => {
+  const cases = [["Ivy", "Ivy"], [" Anna B. ", "Anna B."], ["Maria Magdalen", "Maria Magdalen"], ["Annemarie Schwarzenbach", "Annemarie"], ["Jean-Luc von Hohenlohe", "Jean-Luc"], ["Annamarie-Charlotte von Hohenlohe", "Annamarie"], ["", ""]];
+  for (const [name, on] of cases) assert.equal(nameOnStamp(name), on, name);
 });
 
 test("a friend has the colour of one of the twelve cloths", () => {
