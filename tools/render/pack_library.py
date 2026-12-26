@@ -26,6 +26,15 @@ TS = ROOT / "web/src/lib/parts.ts"
 WIDE = ("cat2_top", "open2_")
 # Pictures that repeat downwards and are larger than they need to be: 2 pixels per dp are enough.
 SOFT = ("year_panel",)
+# Shadows run out before the edge of the picture at these sides (top, bottom, left, right), or one would see where it ends.
+FADING = {
+    **dict.fromkeys(("holder", "knob", "leather", "marker", "press", "tack", "ribbon", "seal", "blind", "lying_shadow"), "tblr"),
+    **dict.fromkeys(("open_top", "open2_top"), "tlr"), **dict.fromkeys(("open_body", "open2_body"), "lr"),
+}
+# The crown of the catalogue throws its shadow on the drawers below, not on the air beside them: half the width of the furniture, in dp.
+CROWNS = {"cat_top": 174, "cat2_top": 334}
+# Tiles have to be as bright at one end as at the other, or one sees where they begin anew: up and down, and across.
+LEVEL = {"desk": "yx", "year_panel": "y", "side_left": "y", "side_right": "y"}
 # White pieces that the clients multiply with a colour: they need to know how bright the piece is itself.
 TINTED = ("lying_", "leather", "ribbon")
 
@@ -43,6 +52,59 @@ def relief(im):
     out[..., :3] = (light > dark)[..., None]
     out[..., 3] = np.where(solid, np.maximum(dark, light) * 1.1, a[..., 3] * (1 - grey))
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def tidy(im, name, dp):
+    """Shadows end softly, and furniture that goes on in the next piece is solid up to its edge. [dp] is how many pixels one is."""
+    if im.mode != "RGBA":
+        return im
+    p = np.asarray(im).astype(float)
+    a = p[..., 3] / 255
+    h, w = a.shape
+    sides = FADING.get(name, "")
+    if sides:
+        x, y = np.arange(w)[None], np.arange(h)[:, None]
+        near = np.ones_like(a)
+        for side, away in (("l", x), ("r", w - 1 - x), ("t", y), ("b", h - 1 - y)):
+            if side in sides:
+                t = np.clip(away / (4 * dp), 0, 1)
+                near = near * t * t * (3 - 2 * t)
+        # Black pixels are shadow, everything else belongs to the thing itself.
+        dark = p[..., :3].max(-1) < 8
+        a = np.where(dark & (a < 0.98), np.clip(a - 0.02, 0, 1) / 0.98 * near, a)
+    crown = next((v for k, v in CROWNS.items() if name.startswith(k)), None)
+    if crown:
+        beside = np.abs(np.arange(w) - (w - 1) / 2)[None] > crown * dp
+        dark = p[..., :3].max(-1) < 8
+        a = np.where(dark & beside, 0, np.where(dark & (a < 0.98), np.clip(a - 0.02, 0, 1) / 0.98, a))
+    p[..., 3] = np.round(a * 255)
+    if not sides:
+        # The last line of pixels is often only half covered.
+        for edge, inner in ((np.s_[0, :], np.s_[1, :]), (np.s_[-1, :], np.s_[-2, :]), (np.s_[:, 0], np.s_[:, 1]), (np.s_[:, -1], np.s_[:, -2])):
+            line, next_to = p[edge], p[inner]
+            half = (line[..., 3] > 170) & (next_to[..., 3] > 250)
+            line[half] = next_to[half]
+    return Image.fromarray(p.astype(np.uint8), "RGBA")
+
+
+def level(im, axes):
+    p = np.asarray(im).astype(float)
+    for axis in axes:
+        c = np.moveaxis(p, 0 if axis == "y" else 1, 0)
+        n = len(c)
+        band = n // 16
+        solid = c[..., 3] > 250 if c.shape[-1] == 4 else np.ones(c.shape[:2], bool)
+        first, last = (c[part][..., :3][solid[part]].mean() for part in (np.s_[:band], np.s_[-band:]))
+        ramp = np.linspace((first + last) / 2 / first, (first + last) / 2 / last, n)
+        c[..., :3] *= ramp[:, None, None]
+    return Image.fromarray(np.clip(p, 0, 255).round().astype(np.uint8), im.mode)
+
+
+def from_above(im):
+    """The light in a compartment comes from above and gets less on its way down, also because a book stands in it."""
+    p = np.asarray(im.convert("RGB")).astype(float)
+    t = np.clip((np.linspace(0, 1, len(p)) - 0.12) / 0.80, 0, 1)
+    return Image.fromarray((p * (1 - 0.58 * t * t * (3 - 2 * t))[:, None, None]).round().astype(np.uint8), "RGB")
 
 
 def halved(im, scale):
@@ -87,11 +149,16 @@ def main():
         entry = dict(marks[raw])
         for theme in ("day", "night"):
             im = Image.open(source / f"{raw}-{theme}.png")
+            im = tidy(im, name, im.width / marks[raw]["w"])
+            if name in LEVEL:
+                im = level(im, LEVEL[name])
+            if name == "case_glow":
+                im = from_above(im)
             if name == "blind":
                 im = relief(im)
             if name in SOFT:
                 im = halved(im, 2 / 3)
-            if name.startswith(TINTED) and "gold" not in name:
+            if name.startswith(TINTED) and "gold" not in name and "shadow" not in name:
                 entry[f"mean_{theme}"] = mean(im)
             if im.mode == "RGBA" and np.asarray(im)[..., 3].min() == 255:
                 im = im.convert("RGB")

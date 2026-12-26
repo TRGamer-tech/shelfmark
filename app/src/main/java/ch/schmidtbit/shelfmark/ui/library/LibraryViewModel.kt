@@ -71,6 +71,27 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     fun setViewMode(value: ViewMode) { viewModelScope.launch { container.settings.setViewMode(value) } }
     fun setSort(value: SortOrder) { viewModelScope.launch { container.settings.setSort(value) } }
 
+    // ---- several books at once ----
+
+    private val picked = MutableStateFlow<Set<Long>?>(null)
+
+    /** The books that are chosen while several are being chosen, by their ids, or null. They stay chosen while others are shown. */
+    val chosen: StateFlow<Set<Long>?> = picked.asStateFlow()
+
+    /** Begins choosing, with [book] chosen if one is given. Decorating the shelf ends with it. */
+    fun beginChoosing(book: Long? = null) {
+        open.value = null
+        picked.value = setOfNotNull(book)
+    }
+
+    /** Chooses a book, or lets it go. */
+    fun choose(book: Long) = picked.update { chosen -> chosen?.let { if (book in it) it - book else it + book } }
+
+    /** Chooses everything that is [visible], and once all of that is chosen lets it go. What is out of sight stays as it is. */
+    fun chooseAll(visible: Collection<Long>) = picked.update { chosen -> chosen?.let { if (it.containsAll(visible)) it - visible.toSet() else it + visible } }
+
+    fun endChoosing() { picked.value = null }
+
     // ---- the view to decorate the shelf ----
 
     private val open = MutableStateFlow<Decorating?>(null)
@@ -85,6 +106,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     /** Opens the view, or turns it to another [tab]; without one it is at the tab it was last at. */
     fun decorate(tab: DecorateTab = lastTab) {
         lastTab = tab
+        endChoosing()
         open.update { it?.copy(tab = tab) ?: Decorating(tab) }
     }
 

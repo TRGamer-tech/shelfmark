@@ -200,6 +200,42 @@ class VaultMergeTest {
         assertEquals(false, VaultMerge.merge(vault(turned), vault(turned), vault(dune.copy(updatedAt = 30))).books.single().faceOut)
     }
 
+    @Test fun aBookTurnedOnAListIsStillTheSamePlaceOnTheList() {
+        val fantasy = Shelf(id = 7, name = "Fantasy", position = 0, createdAt = 1)
+        fun library(faceOut: Boolean?, dune: Book = book(1, "Dune")) = vault(dune, shelves = listOf(fantasy), links = listOf(BookShelf(1, 7, faceOut)))
+        fun merged(base: BackupPayload?, local: BackupPayload, remote: BackupPayload) = VaultMerge.merge(base, local, remote).links.map { it.faceOut }
+        for (before in listOf(null, false, true)) {
+            // Whoever turned it since they were the same decides, whichever side that is.
+            for (turned in listOf(false, true).filter { it != before }) {
+                assertEquals(listOf(turned), merged(library(before), library(turned), library(before)))
+                assertEquals(listOf(turned), merged(library(before), library(before), library(turned)))
+            }
+            assertEquals(listOf(before), merged(library(before), library(before), library(before)))
+        }
+        // Turned on both sides, each another way: the account's counts. So it does where the two were never the same.
+        assertEquals(listOf(true), merged(library(null), library(false), library(true)))
+        assertEquals(listOf(false), merged(null, library(true), library(false)))
+        // Turned on the list here and on the shelf of its status there: both stay, each on its own shelf.
+        val both = VaultMerge.merge(library(false), library(true), library(false, book(1, "Dune", updatedAt = 200).copy(faceOut = true)))
+        assertEquals(listOf(true), both.links.map { it.faceOut })
+        assertTrue(both.books.single().faceOut)
+    }
+
+    @Test fun turningABookIsNoWordOnWhetherItIsOnAList() {
+        val fantasy = Shelf(id = 7, name = "Fantasy", position = 0, createdAt = 1)
+        val base = vault(book(1, "Dune"), shelves = listOf(fantasy), links = listOf(BookShelf(1, 7)))
+        // One side takes it off the list, the other turns it on the shelf of its status, which writes to the list as well.
+        val taken = base.copy(links = emptyList())
+        val turned = base.copy(books = listOf(book(1, "Dune", updatedAt = 200).copy(faceOut = true)), links = listOf(BookShelf(1, 7, faceOut = false)))
+        for (merged in listOf(VaultMerge.merge(base, taken, turned), VaultMerge.merge(base, turned, taken))) {
+            assertTrue(merged.links.isEmpty())
+            assertTrue(merged.books.single().faceOut)
+        }
+        // Put on the list on both sides, it is on it once.
+        val here = taken.copy(links = listOf(BookShelf(1, 7, faceOut = false)))
+        assertEquals(listOf(BookShelf(1, 7, faceOut = false)), VaultMerge.merge(taken, here, here).links)
+    }
+
     @Test fun idsNeverRepeatAndFitTheWebsite() {
         val ids = (1..5000).map { Ids.next() }
         assertEquals(5000, ids.toSet().size)

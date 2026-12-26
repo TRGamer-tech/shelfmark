@@ -69,6 +69,7 @@ import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.friends.AccountForm
 import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
+import ch.schmidtbit.shelfmark.ui.friends.RulesLink
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
@@ -258,8 +259,9 @@ private fun AccountSection(settings: Settings) {
         // What is stored and who answers for it is written down on the website.
         if (container.website.isNotEmpty()) {
             val context = LocalContext.current
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { openWebsite(context, container.website, WebsitePage.PRIVACY) }, modifier = Modifier.testTag("openPrivacy")) { Text(stringResource(R.string.legal_privacy)) }
+                RulesLink(R.string.rules_title)
                 TextButton(onClick = { openWebsite(context, container.website, WebsitePage.IMPRINT) }, modifier = Modifier.testTag("openImprint")) { Text(stringResource(R.string.legal_imprint)) }
             }
         }

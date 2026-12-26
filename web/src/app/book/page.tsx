@@ -4,12 +4,12 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AutoSaveField } from "@/components/AutoSave";
 import { BookCover } from "@/components/BookCover";
 import { LogSessionDialog, NoteDialog, PurchaseDialog, QuoteDialog } from "@/components/BookDialogs";
 import { useDuration, useI18n } from "@/components/i18n";
-import { formatKey, ownershipKey, statusKey } from "@/components/labels";
+import { STATUS_CHIPS, formatKey, ownershipKey, statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
 import { LoanView } from "@/components/Loans";
 import { RatingBar, SpiceBar } from "@/components/Ratings";
@@ -19,14 +19,12 @@ import { newId } from "@/lib/ids";
 import { formatPrice, formatRating } from "@/lib/libraryLogic";
 import { awayOf, awayWords } from "@/lib/away";
 import { backByHand, isOut, lentByHand, loanOf, loansAbout, ownedByHand, tyingLoan } from "@/lib/loans";
-import type { Book, Note, Purchase, Quote, ReadingSession, ReadingStatus } from "@/lib/model";
+import type { Book, Note, Purchase, Quote, ReadingSession } from "@/lib/model";
 import { OWNERSHIPS } from "@/lib/model";
-import { createShelf, deleteBook, deleteSession, modifyBook, setFaceOut, setOnShelf, setStatus } from "@/lib/mutations";
+import { createShelf, deleteBook, deleteSession, modifyBook, setFaceOut, setFaceOutOnList, setOnShelf, setStatus } from "@/lib/mutations";
 import { minutesLeft, pace, sessionPages, totalMinutes, totalPages } from "@/lib/readingMath";
 import { isAudio, progressOf } from "@/lib/rules";
-import { coverAddressOf } from "@/lib/shelf";
-
-const STATUS_CHIPS: ReadingStatus[] = ["WISHLIST", "NONE", "READING", "READ", "ABANDONED"];
+import { coverAddressOf, facesOut, facesOutOnList, forcedOut } from "@/lib/shelf";
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   if (value.trim() === "") return null;
@@ -34,6 +32,46 @@ function DetailRow({ label, value }: { label: string; value: string }) {
     <div className="detail-row">
       <span className="detail-label">{label}</span>
       <span className="grow">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Whether the book shows its cover in the spine view: one switch, or for a book that is on lists
+ * of the reader's own one per shelf it stands on, because each of them has a say of its own. A book
+ * being read that the setting for it shows face out cannot be turned back on the shelf "Reading":
+ * the setting says why.
+ */
+function FaceOut({ book }: { book: Book }) {
+  const { t } = useI18n();
+  const { vault, prefs, mutate } = useLibrary();
+  const id = useId();
+  const forced = forcedOut(book, prefs.faceOutReading);
+  const reading = t("settings_face_out_reading_hint");
+  const onStatus = { checked: facesOut(book, prefs.faceOutReading), disabled: forced, onChange: (out: boolean) => void mutate(setFaceOut(book.id, out, Date.now())), testId: "face-out-switch" };
+  const lists = vault.shelves.flatMap((shelf) => {
+    const link = vault.links.find((l) => l.bookId === book.id && l.shelfId === shelf.id);
+    return link ? [{ shelf, link }] : [];
+  });
+  if (lists.length === 0) {
+    return (
+      <div className="face-out-shelves">
+        <Switch label={t("book_face_out")} hint={forced ? reading : t("book_face_out_hint")} {...onStatus} />
+      </div>
+    );
+  }
+  return (
+    <div className="face-out-shelves" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} data-testid="face-out-shelves">
+      <p className="switch-text">
+        <span id={`${id}-title`}>{t("book_face_out")}</span>
+        <span id={`${id}-hint`} className="switch-hint">
+          {t("book_face_out_hint")}
+        </span>
+      </p>
+      <Switch label={t(statusKey(book.status))} hint={forced ? reading : undefined} {...onStatus} />
+      {lists.map(({ shelf, link }) => (
+        <Switch key={shelf.id} label={shelf.name} checked={facesOutOnList(link, book, prefs.faceOutReading)} onChange={(out) => void mutate(setFaceOutOnList(book.id, shelf.id, out))} testId={`face-out-switch-${shelf.id}`} />
+      ))}
     </div>
   );
 }
@@ -56,7 +94,6 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
 
   const change = (edit: (b: Book) => Book) => void mutate(modifyBook(book.id, edit, Date.now()));
   const memberOf = new Set(vault.links.filter((l) => l.bookId === book.id).map((l) => l.shelfId));
-  const forcedOut = prefs.faceOutReading && book.status === "READING";
   const progress = progressOf(book);
   const left = minutesLeft(book, sessions, prefs.minutesPerPage);
   const unit = t(isAudio(book) ? "unit_minutes" : "unit_pages");
@@ -72,17 +109,7 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
           ))}
         </div>
         {book.readCount > 1 ? <p className="small muted" style={{ marginTop: 6 }}>{plural("times_read", book.readCount)}</p> : null}
-        <div style={{ marginTop: 10 }}>
-          {/* A book being read that the setting for it shows face out cannot be turned back here: the setting says why. */}
-          <Switch
-            label={t("book_face_out")}
-            hint={t(forcedOut ? "settings_face_out_reading_hint" : "book_face_out_hint")}
-            checked={book.faceOut || forcedOut}
-            disabled={forcedOut}
-            onChange={(on) => void mutate(setFaceOut(book.id, on, Date.now()))}
-            testId="face-out-switch"
-          />
-        </div>
+        <FaceOut book={book} />
       </Card>
 
       {book.status === "READING" ? (

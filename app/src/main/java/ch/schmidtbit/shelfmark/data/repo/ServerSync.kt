@@ -2,12 +2,14 @@ package ch.schmidtbit.shelfmark.data.repo
 
 import androidx.room.withTransaction
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendBook
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanNews
 import ch.schmidtbit.shelfmark.data.model.LoanRules
+import ch.schmidtbit.shelfmark.data.model.Report
 import ch.schmidtbit.shelfmark.data.server.AuthApi
 import ch.schmidtbit.shelfmark.data.server.AuthException
 import ch.schmidtbit.shelfmark.data.server.HttpPoster
@@ -43,16 +45,19 @@ sealed interface SyncResult {
      * [news] are the loans the other side changed since this device last looked. [due] are
      * the books that should be back by now and that this device has not yet reminded of.
      * [joined] are the friends who came by the reader's friend code since the last look:
-     * they typed it in and were connected at once, without the reader being asked.
+     * they typed it in and were connected at once, without the reader being asked. [reports] is
+     * for whoever runs the server: how many reports are waiting when there are more than before,
+     * 0 when what was said about them before is no longer so, and null when there is nothing to say.
      */
     data class Done(
         val news: List<LoanNews> = emptyList(),
         val due: List<Loan> = emptyList(),
         val libraries: Int = 0,
         val joined: List<RemoteFriend> = emptyList(),
+        val reports: Int? = null,
     ) : SyncResult {
         /** Whether there is anything the reader should be told. */
-        val tells: Boolean get() = news.isNotEmpty() || due.isNotEmpty() || joined.isNotEmpty()
+        val tells: Boolean get() = news.isNotEmpty() || due.isNotEmpty() || joined.isNotEmpty() || reports != null
     }
 
     /** [reason] is "network" or one of the reasons of [ServerException] and [AuthException]. */
@@ -175,6 +180,7 @@ class ServerSync(
             baseFile.delete()
             db.social().markAllOffline()
             db.social().clearLoans()
+            db.social().clearBlocked()
         }
         settings.setSession(session.accessToken, session.refreshToken, session.expiresAt, session.email, session.userId.takeIf { !sameAccount })
         status.value = SyncStatus()
@@ -237,6 +243,7 @@ class ServerSync(
         // Loans are read from the server by whoever is signed in. Signed out, a book that was
         // lent or borrowed through one is a book lent or borrowed by hand.
         db.social().clearLoans()
+        db.social().clearBlocked()
         status.value = SyncStatus()
     }
 
@@ -702,7 +709,22 @@ class ServerSync(
         // So they are told, once: from now on this device knows the friend. Whoever typed in a
         // code themselves needs no telling, and the first look at an account is quiet as with loans.
         val joined = if (first) emptyList() else answer.friends.filter { it.joined && it.id !in seen }
-        return SyncResult.Done(news, due, libraries, joined)
+
+        // Whom the reader blocked is what the server says as well.
+        if (answer.blocked.toSet() != db.social().blocked().toSet()) {
+            db.withTransaction {
+                db.social().clearBlocked()
+                db.social().upsertBlocked(answer.blocked)
+            }
+        }
+        // Reports wait for whoever runs the server, and nobody else hears of them. More of them than at
+        // the last look is news, also at the first look: that is how things stand. Those that were
+        // dealt with are forgotten, so that the next one is news again.
+        val waiting = answer.reports ?: 0
+        val known = settings.current().reports
+        if (waiting != known) settings.setReports(waiting)
+        val reports = if (waiting == known) null else waiting.takeIf { it > known } ?: 0
+        return SyncResult.Done(news, due, libraries, joined, reports)
     }
 
     /** Brings the books in line with the loans (see [LoanBooks]). True when a book had to change. */
@@ -793,6 +815,48 @@ class ServerSync(
         }
         db.social().deleteFriend(id)
         return true
+    }
+
+    /**
+     * Blocks somebody the reader has to do with: a friend, or the other side of a loan. The friendship
+     * ends for both, neither can come back by a code, and nothing the other one writes is shown any
+     * more. Their shelf goes from this device like that of a friend who is removed, and the reader gets
+     * a new friend code. Returns null when it is done, otherwise the reason it is not. What the loans
+     * with them say from now on comes with the next [sync], which nobody has to wait for.
+     */
+    suspend fun block(id: String, name: String): String? = withContext(work) { safely<String?>({ it }) { blockNow(id, name) } }
+
+    private suspend fun blockNow(id: String, name: String): String? {
+        val config = config ?: return NO_SERVER
+        val token = mutex.withLock { token() } ?: return "signed_out"
+        val code = ServerApi(config, poster, token).block(id)
+        if (code.isNotBlank()) settings.setFriendCode(code)
+        db.withTransaction {
+            db.social().deleteFriend(id)
+            db.social().upsertBlocked(listOf(Blocked(id, name, now())))
+        }
+        return null
+    }
+
+    /** Takes a block back. They are no friends again by that. Returns null when it is done, otherwise the reason it is not. */
+    suspend fun unblock(id: String): String? = withContext(work) { safely<String?>({ it }) { unblockNow(id) } }
+
+    private suspend fun unblockNow(id: String): String? {
+        val config = config ?: return NO_SERVER
+        val token = mutex.withLock { token() } ?: return "signed_out"
+        ServerApi(config, poster, token).unblock(id)
+        db.social().deleteBlocked(id)
+        return null
+    }
+
+    /** Hands a report to whoever runs the server. Returns null when it is with them, otherwise the reason it is not. */
+    suspend fun report(report: Report): String? = withContext(work) { safely<String?>({ it }) { reportNow(report) } }
+
+    private suspend fun reportNow(report: Report): String? {
+        val config = config ?: return NO_SERVER
+        val token = mutex.withLock { token() } ?: return "signed_out"
+        ServerApi(config, poster, token).report(report.copy(words = report.words.trim()))
+        return null
     }
 
     /** Replaces my friend code, so the old one stops working. Null when that failed. */

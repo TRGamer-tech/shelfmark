@@ -294,10 +294,11 @@ val LocalOnWall = staticCompositionLocalOf { false }
 
 /**
  * A compartment among the others: the [row] that stands in it, its [number] in the bookcase, counted
- * from the crown, how the bookcase is stacked and where the compartment is on the screen.
+ * from the crown, how the bookcase is stacked and where the compartment is on the screen. [pulled]
+ * says how far the things of the row are pulled out, where books can be chosen.
  */
 @Immutable
-internal data class Place(val row: LitRow?, val number: Int, val stack: Stack?, val sight: Sight) {
+internal data class Place(val row: LitRow?, val number: Int, val stack: Stack?, val sight: Sight, val pulled: Pulled? = null) {
     /** How far below the crown it begins, in dp. */
     fun below(density: Float): Float = (stack?.below(number) ?: 0) / density
 
@@ -339,11 +340,12 @@ internal fun BookcasePlinth(stack: Stack?, number: Int, modifier: Modifier = Mod
  * A compartment of the bookcase, as wide as the screen, with the board that closes it: an open box
  * in front of the wall. [content] stands on its board, [row] says what that is as light sees it,
  * and [heading] hangs at its top. It is the one with this [number] in the bookcase of [stack].
- * [boardAbove]: another board is over it, whose fairy lights shine in from the top.
+ * [boardAbove]: another board is over it, whose fairy lights shine in from the top. [pulled] is how
+ * far the things of the row are pulled out.
  *
  * From the back to the front it is the wall, which is drawn behind everything (see [ShelfWall]), the
  * wood, what stands on the board, the front edge of the board, the light on all of that, and the
- * words on their labels, which no light falls on.
+ * words on their labels and the marks of chosen books, which no light falls on.
  */
 @Composable
 internal fun Compartment(
@@ -352,6 +354,7 @@ internal fun Compartment(
     stack: Stack? = null,
     row: LitRow? = null,
     boardAbove: Boolean = false,
+    pulled: Pulled? = null,
     heading: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -361,7 +364,7 @@ internal fun Compartment(
     val sight = rememberSight()
     val density = LocalDensity.current.density
     val open = LocalWall.current.open
-    val place = remember(row, number, stack, sight) { Place(row, number, stack, sight) }
+    val place = remember(row, number, stack, sight, pulled) { Place(row, number, stack, sight, pulled) }
     CompositionLocalProvider(LocalPlace provides place) {
         Layout(
             contents = listOf(
@@ -400,9 +403,12 @@ internal fun Compartment(
                     }
                 },
                 { heading?.invoke() },
+                { Marks(place) },
             ),
             modifier = modifier.fillMaxWidth().testTag("wallShelf").watchedBy(sight, stack, number),
-        ) { (back, standing, front, shining, words), constraints ->
+        ) { groups, constraints ->
+            val (back, standing, front, shining, words) = groups
+            val marks = groups[5]
             val loose = constraints.copy(minHeight = 0)
             val above = words.map { it.measure(loose) }
             val below = standing.map { it.measure(loose) }
@@ -411,11 +417,13 @@ internal fun Compartment(
             val all = Constraints.fixed(constraints.maxWidth, height)
             val behind = back.map { it.measure(all) }
             val before = (front + shining).map { it.measure(all) }
+            val last = marks.map { it.measure(all) }
             layout(constraints.maxWidth, height) {
                 behind.forEach { it.place(0, 0) }
                 below.forEach { it.place(0, top) }
                 before.forEach { it.place(0, 0) }
                 above.forEach { it.place(0, 0) }
+                last.forEach { it.place(0, 0) }
             }
         }
     }

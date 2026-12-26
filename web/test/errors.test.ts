@@ -43,6 +43,11 @@ test("reasons of the friend functions have the app's words", () => {
   assert.equal(serverProblemKey("unknown_code"), "server_error_unknown_code");
   assert.equal(serverProblemKey("own_code"), "server_error_own_code");
   assert.equal(serverProblemKey("full"), "server_error_full");
+  // A code that belongs to somebody the reader has blocked, and somebody they have nothing to do with any more.
+  assert.equal(serverProblemKey(rpcReason({ code: "P0001", message: "shelfmark:blocked" }, 400)), "server_error_blocked");
+  assert.equal(serverProblemKey(rpcReason({ code: "P0001", message: "shelfmark:unknown_person" }, 400)), "server_error_unknown_person");
+  // A server from before blocking and reporting does not know the functions.
+  assert.equal(serverProblemKey(rpcReason({ code: "PGRST202", message: "Could not find the function public.shelfmark_block(p_person) in the schema cache" }, 404)), "server_error_setup");
   assert.equal(serverProblemKey("network"), "server_error_network");
   assert.equal(serverProblemKey("setup"), "server_error_setup");
   assert.equal(serverProblemKey("something_new"), "server_error_other");

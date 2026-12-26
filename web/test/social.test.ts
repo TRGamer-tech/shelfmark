@@ -65,6 +65,14 @@ test("the answer of the server is read whatever is missing", () => {
   // A server from before the loans has none, which is not an error.
   assert.deepEqual(readSyncAnswer({ id: ANNA, friends: [], libraries: [], messages: [] }).loans, []);
   assert.deepEqual(readSyncAnswer(null).friends, []);
+  // Whom the reader blocked, with the name from then. A server from before that says nothing, and nobody is blocked.
+  assert.deepEqual(readSyncAnswer({ blocked: [{ id: BEN, name: "Ben", at: 7 }, "nonsense"] }).blocked, [{ id: BEN, name: "Ben", at: 7 }]);
+  assert.deepEqual(readSyncAnswer({ friends: [] }).blocked, []);
+  // How many reports wait is said to whoever runs the server. None waiting is not the same as not being told.
+  assert.equal(readSyncAnswer({ reports: 3 }).reports, 3);
+  assert.equal(readSyncAnswer({ reports: 0 }).reports, 0);
+  assert.equal(readSyncAnswer({ friends: [] }).reports, null);
+  assert.equal(readSyncAnswer({ reports: "3" }).reports, null);
   assert.deepEqual(readSyncAnswer(null).loans, []);
   assert.equal(displayCode("ABCDEFGHJK"), "ABCDE-FGHJK");
   assert.equal(displayCode(""), "");
@@ -87,7 +95,7 @@ test("changes can be applied again to a fresh document without doing harm", () =
   const twice = changes.reduce((doc, change) => change(doc), once);
   assert.deepEqual(writeVault(twice), writeVault(once));
   assert.equal(once.shelves[0].name, "Holiday");
-  assert.deepEqual(once.links, [{ bookId: 77, shelfId: 5 }]);
+  assert.deepEqual(once.links, [{ bookId: 77, shelfId: 5, faceOut: false }]);
   assert.equal(once.books[0].addedAt, 20);
   assert.equal(once.books[0].status, "READING");
   assert.equal(once.books[0].startedOn, 100);

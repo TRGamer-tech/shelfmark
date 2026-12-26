@@ -69,9 +69,7 @@
     <string name="book_face_out">Cover im Regal zeigen</string>
     <string name="book_face_out_back">Rücken im Regal zeigen</string>
     <string name="book_face_out_hint">In der Rücken-Ansicht steht dieses Buch mit dem Cover nach vorne. Das gilt für jedes Regal einzeln.</string>
-    <string name="book_face_out_off">Wieder mit dem Rücken nach vorne</string>
     <string name="book_face_out_off_shelf">Zeigt in «%1$s» den Rücken</string>
-    <string name="book_face_out_on">Zeigt sein Cover</string>
     <string name="book_face_out_on_shelf">Zeigt in «%1$s» das Cover</string>
     <string name="book_favorite">Favorit</string>
     <string name="book_finished">Beendet</string>
@@ -379,7 +377,7 @@
     <string name="milestone_quotes">Gespeicherte Zitate</string>
     <string name="milestone_reviews">Geschriebene Rezensionen</string>
     <string name="milestone_sessions">Lesesitzungen</string>
-    <string name="milestone_streak">Längste Lesesträhne in Tagen</string>
+    <string name="milestone_streak">Längste Lesesträhne</string>
     <string name="milestones_journey">Dein Weg</string>
     <string name="milestones_title">Meilensteine</string>
     <string name="no_file_app">Auf diesem Handy gibt es keine App, um Dateien auszuwählen.</string>
@@ -537,7 +535,7 @@
     <string name="server_code_label">Freundescode</string>
     <string name="server_code_message">Füge mich in Shelfmark hinzu, hier ist %1$s. Mein Freundescode: %2$s</string>
     <string name="server_copy_code">Code kopieren</string>
-    <string name="server_error_full">Der Server ist voll.</string>
+    <string name="server_error_full">Der Server nimmt im Moment nichts mehr an. Bitte versuche es später nochmals.</string>
     <string name="server_error_key">Der Server akzeptiert den Schlüssel nicht.</string>
     <string name="server_error_network">Keine Verbindung zum Server.</string>
     <string name="server_error_none">Es ist kein Server eingerichtet.</string>
@@ -598,6 +596,7 @@
     <string name="decorate_tab_mood">Stimmung</string>
     <string name="decorate_which_shelf">Welches Regal</string>
     <string name="decorate_nothing_here">Hier steht noch nichts. Tippe unten etwas an.</string>
+    <string name="duration_h">%1$d h</string>
     <string name="ex_libris">Ex Libris</string>
     <string name="friends_block">Blockieren</string>
     <string name="friends_block_text">Eure Verbindung endet, und %1$s kann sich nicht wieder mit dir verbinden. Du bekommst dafür einen neuen Freundescode. Was %1$s schreibt, siehst du nicht mehr. %1$s erfährt davon nichts. Ein Buch, das gerade ausgeliehen ist, bleibt ausgeliehen.</string>
@@ -609,6 +608,7 @@
     <string name="friends_since">Seit %1$s</string>
     <string name="friends_unblock">Aufheben</string>
     <string name="friends_unblocked">%1$s ist nicht mehr blockiert. Befreundet seid ihr erst wieder mit einem Code.</string>
+    <string name="goal_line">Ziel: %1$s</string>
     <string name="library_show">Zeigen</string>
     <string name="library_show_all">Alle Bücher zeigen</string>
     <string name="milestone_open">%1$d, noch nicht</string>
@@ -840,8 +840,8 @@
         <item quantity="other">%1$d Bücher sind jetzt Favoriten.</item>
     </plurals>
     <plurals name="select_left_alone">
-        <item quantity="one">%1$d ist gerade ausgeliehen und blieb, wie es war.</item>
-        <item quantity="other">%1$d sind gerade ausgeliehen und blieben, wie sie waren.</item>
+        <item quantity="one">%1$d gehört zu einer Ausleihe und blieb, wie es war.</item>
+        <item quantity="other">%1$d gehören zu einer Ausleihe und blieben, wie sie waren.</item>
     </plurals>
     <plurals name="select_lists_changed">
         <item quantity="one">Listen von %1$d Buch geändert.</item>
@@ -864,8 +864,8 @@
         <item quantity="other">%1$d bei Freunden</item>
     </plurals>
     <plurals name="slip_here">
-        <item quantity="one">%1$d bei dir</item>
-        <item quantity="other">%1$d bei dir</item>
+        <item quantity="one">%1$d Buch bei dir</item>
+        <item quantity="other">%1$d Bücher bei dir</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">%d Mal gelesen</item>

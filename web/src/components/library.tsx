@@ -14,15 +14,17 @@ import { prefsOf, writeEnvelope } from "@/lib/model";
 import type { Change } from "@/lib/mutations";
 import { setPrefs } from "@/lib/mutations";
 import { aboutDue, aboutLoan, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "@/lib/news";
+import type { Report } from "@/lib/report";
 import { libraryEnvelope, libraryFingerprint } from "@/lib/share";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
-import type { FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
+import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
 import { acceptLibraries, readSyncAnswer } from "@/lib/social";
 import type { Profile } from "@/lib/supabase/api";
 import type { SaveStatus } from "@/lib/sync";
 import { ServerError, VaultStore, reasonOf } from "@/lib/sync";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
+import type { Telling } from "./telling";
 import { Notices, useTelling } from "./telling";
 import { useAppliedTheme } from "./theme";
 
@@ -53,6 +55,16 @@ interface Library {
   syncFriends: () => Promise<void>;
   addFriend: (code: string) => Promise<string>;
   removeFriend: (id: string) => Promise<void>;
+  /** Whom the reader has blocked. Only the reader sees that, the server tells nobody else. */
+  blocked: BlockedPerson[];
+  /** Ends the friendship with somebody for good. Their shelf goes, and the reader has a new friend code. Throws when the server says no. */
+  blockPerson: (person: { id: string; name: string }) => Promise<void>;
+  /** Takes a block back. It takes a code to be friends again. */
+  unblockPerson: (id: string) => Promise<void>;
+  /** Hands something to whoever runs the server (lib/report.ts). Throws when the server says no, with the reason. */
+  sendReport: (report: Report) => Promise<void>;
+  /** How many reports are waiting, for whoever runs the server. Null for everybody else. */
+  reports: number | null;
   /** Every loan the reader is part of and has not put away, as the server last said, the newest question first. */
   loans: Loan[];
   /** Asks a friend for a book of theirs. Throws when the server says no, with the reason. */
@@ -68,8 +80,8 @@ interface Library {
    * with "unsaved" when that cannot be saved now: then nothing is brought back.
    */
   restoreVersion: (revision: number) => Promise<void>;
-  /** Says something in a line that passes. */
-  notify: (text: string) => void;
+  /** Says something in a line that passes, with a second line or a button to take it back where there is one. */
+  notify: Telling["notify"];
   /** What the friends and loans pages show about notifications of the browser: a card that asks, a line that says where to allow them, or nothing. */
   notifyOffer: Offer;
   /** Asks the browser whether it may show notifications. Only from a click. */
@@ -116,6 +128,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [friendsProblem, setFriendsProblem] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState(0);
   const [loans, setLoans] = useState<Loan[]>([]);
+  const [blocked, setBlocked] = useState<BlockedPerson[]>([]);
+  const [reports, setReports] = useState<number | null>(null);
 
   const profileRef = useRef<Profile | null>(null);
   const librariesRef = useRef<Map<string, FriendLibrary>>(new Map());
@@ -123,6 +137,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const loansRef = useRef<Loan[] | null>(null);
   // Counts the steps the reader took in loans. A look at the server that started before the last one is out of date.
   const steps = useRef(0);
+  // Counts how often somebody was blocked, or let go again. A look that started before the last time still has the people as they were.
+  const people = useRef(0);
   // The server's time of the loans this page shows. An answer from before that came in late, and is not shown over them.
   const loansAsOf = useRef(0);
   const syncing = useRef<Promise<void> | null>(null);
@@ -132,9 +148,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   // How the reader is told things: a notice in the page, and a notification of the browser while the page is not in front.
   const telling = useTelling();
-  const { tell, unsay, mayLook } = telling;
-  const say = telling.notify;
-  const notify = useCallback((text: string) => say(text), [say]);
+  const { notify, tell, unsay, mayLook } = telling;
 
   // After a save that changes what friends see, the shared library is published again.
   // So it is when a loan changes which books can be asked for.
@@ -280,6 +294,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [seenKey, unsay, bringInLine],
   );
 
+  /** The friend code as the server has it now. It is another one after a new one was asked for, here or elsewhere, and after somebody was blocked. */
+  const takeCode = useCallback((code: string) => {
+    if (!profileRef.current || code === "" || code === profileRef.current.code) return;
+    profileRef.current = { ...profileRef.current, code };
+    setProfile(profileRef.current);
+  }, []);
+
   const lookAtServer = useCallback(async () => {
     setFriendsBusy(true);
     try {
@@ -287,10 +308,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // saw more already, is not taken. The question is asked once more, so that this
       // window shows how things stand as well.
       for (let tries = 0; tries < 2; tries++) {
-        const stepsBefore = steps.current;
+        const [stepsBefore, peopleBefore] = [steps.current, people.current];
         const known: Record<string, number> = {};
         for (const [owner, entry] of librariesRef.current) known[owner] = entry.at;
         const answer = readSyncAnswer(await api.sync(known));
+        // Another look follows whenever somebody was blocked.
+        if (people.current !== peopleBefore) return;
         const friendIds = new Set(answer.friends.map((f) => f.id));
         const next = new Map(Array.from(librariesRef.current).filter(([owner]) => friendIds.has(owner)));
         for (const entry of acceptLibraries(answer.libraries, userId)) {
@@ -299,10 +322,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         librariesRef.current = next;
         setLibraries(next);
         setFriends(answer.friends);
-        if (profileRef.current && answer.code && answer.code !== profileRef.current.code) {
-          profileRef.current = { ...profileRef.current, code: answer.code };
-          setProfile(profileRef.current);
-        }
+        setBlocked(answer.blocked);
+        setReports(answer.reports);
+        takeCode(answer.code);
         // The reader took a step in a loan while this was on its way: what it says about
         // loans is older than that step, and the step asks again by itself.
         const taken = steps.current !== stepsBefore || takeNews(answer);
@@ -315,7 +337,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setFriendsBusy(false);
     }
-  }, [api, userId, takeNews]);
+  }, [api, userId, takeCode, takeNews]);
 
   /** One look at a time. [afresh] waits for a look that is on its way and then looks again, for news that is certain to be newer. */
   const sync = useCallback(
@@ -441,13 +463,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [store],
   );
 
-  const newCode = useCallback(async () => {
-    const code = await api.newCode();
-    if (profileRef.current) {
-      profileRef.current = { ...profileRef.current, code };
-      setProfile(profileRef.current);
-    }
-  }, [api]);
+  const newCode = useCallback(async () => takeCode(await api.newCode()), [api, takeCode]);
 
   const addFriend = useCallback(
     async (code: string) => {
@@ -472,6 +488,34 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     },
     [api, syncFriends],
   );
+
+  const blockPerson = useCallback(
+    async ({ id, name }: { id: string; name: string }) => {
+      const code = await api.block(id);
+      people.current++;
+      // The page is right at once: the friend is gone with their shelf, and the code is the new one. A
+      // look at the server that is on its way knows nothing of it yet, so a fresh one has the last word.
+      librariesRef.current = new Map(Array.from(librariesRef.current).filter(([owner]) => owner !== id));
+      setLibraries(librariesRef.current);
+      setFriends((current) => current.filter((friend) => friend.id !== id));
+      setBlocked((current) => [...current.filter((person) => person.id !== id), { id, name, at: Date.now() }]);
+      takeCode(code);
+      void sync(true);
+    },
+    [api, sync, takeCode],
+  );
+
+  const unblockPerson = useCallback(
+    async (id: string) => {
+      await api.unblock(id);
+      people.current++;
+      setBlocked((current) => current.filter((person) => person.id !== id));
+      void sync(true);
+    },
+    [api, sync],
+  );
+
+  const sendReport = useCallback((report: Report) => api.report(report), [api]);
 
   const askLoan = useCallback(
     async (friendId: string, book: SharedBook, note: string) => {
@@ -541,6 +585,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       syncFriends,
       addFriend,
       removeFriend,
+      blocked,
+      blockPerson,
+      unblockPerson,
+      sendReport,
+      reports,
       loans,
       askLoan,
       actLoan,
@@ -550,7 +599,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       allowNotifications: telling.allowNotifications,
       putNotifyOfferAway: telling.putOfferAway,
     }),
-    [state, worn, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, addFriend, removeFriend, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
+    [state, worn, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, addFriend, removeFriend, blocked, blockPerson, unblockPerson, sendReport, reports, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
   );
 
   return (

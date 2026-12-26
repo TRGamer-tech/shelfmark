@@ -92,6 +92,7 @@ html:not([data-visitor="in"]) .splash-home {
   --snow-page: 244, 247, 251;
   --snow-page-alpha: 0.65;
   --plate-alpha: 88%;
+  --binding: #7e1d19;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -158,6 +159,7 @@ html:not([data-visitor="in"]) .splash-home {
   --snow-page: 143, 163, 184;
   --snow-page-alpha: 0.5;
   --plate-alpha: 88%;
+  --binding: #7e1d19;
 
   background: var(--bg);
   color: var(--text);

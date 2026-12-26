@@ -70,9 +70,7 @@
     <string name="book_face_out">Show the cover on the shelf</string>
     <string name="book_face_out_back">Show the spine on the shelf</string>
     <string name="book_face_out_hint">In the spine view this book stands with its cover to the front. Every shelf has a say of its own.</string>
-    <string name="book_face_out_off">Turned back to its spine</string>
     <string name="book_face_out_off_shelf">Shows its spine in “%1$s”</string>
-    <string name="book_face_out_on">Turned to show its cover</string>
     <string name="book_face_out_on_shelf">Shows its cover in “%1$s”</string>
     <string name="book_favorite">Favourite</string>
     <string name="book_finished">Finished</string>
@@ -380,7 +378,7 @@
     <string name="milestone_quotes">Quotes saved</string>
     <string name="milestone_reviews">Reviews written</string>
     <string name="milestone_sessions">Reading sessions</string>
-    <string name="milestone_streak">Longest streak in days</string>
+    <string name="milestone_streak">Longest reading streak</string>
     <string name="milestones_journey">Your journey</string>
     <string name="milestones_title">Milestones</string>
     <string name="no_file_app">There is no app on this phone to choose files with.</string>
@@ -538,7 +536,7 @@
     <string name="server_code_label">Friend code</string>
     <string name="server_code_message">Add me in Shelfmark, this is %1$s. My friend code: %2$s</string>
     <string name="server_copy_code">Copy code</string>
-    <string name="server_error_full">The server is full.</string>
+    <string name="server_error_full">The server cannot take any more right now. Please try again later.</string>
     <string name="server_error_key">The server does not accept the key.</string>
     <string name="server_error_network">No connection to the server.</string>
     <string name="server_error_none">No server is set up.</string>
@@ -599,6 +597,7 @@
     <string name="decorate_tab_mood">Mood</string>
     <string name="decorate_which_shelf">Which shelf</string>
     <string name="decorate_nothing_here">Nothing stands here yet. Tap something below.</string>
+    <string name="duration_h">%1$d h</string>
     <string name="ex_libris">Ex Libris</string>
     <string name="friends_block">Block</string>
     <string name="friends_block_text">Your connection ends, and %1$s cannot connect with you again. You get a new friend code for that. You no longer see anything %1$s writes. %1$s is not told. A book that is on loan stays on loan.</string>
@@ -610,6 +609,7 @@
     <string name="friends_since">Since %1$s</string>
     <string name="friends_unblock">Unblock</string>
     <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
+    <string name="goal_line">Goal: %1$s</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="milestone_open">%1$d, not yet</string>
@@ -841,8 +841,8 @@
         <item quantity="other">%1$d books are favourites now.</item>
     </plurals>
     <plurals name="select_left_alone">
-        <item quantity="one">%1$d is on loan right now and stayed as it was.</item>
-        <item quantity="other">%1$d are on loan right now and stayed as they were.</item>
+        <item quantity="one">%1$d is part of a loan and stayed as it was.</item>
+        <item quantity="other">%1$d are part of a loan and stayed as they were.</item>
     </plurals>
     <plurals name="select_lists_changed">
         <item quantity="one">Changed the lists of %1$d book.</item>
@@ -865,8 +865,8 @@
         <item quantity="other">%1$d with friends</item>
     </plurals>
     <plurals name="slip_here">
-        <item quantity="one">%1$d with you</item>
-        <item quantity="other">%1$d with you</item>
+        <item quantity="one">%1$d book with you</item>
+        <item quantity="other">%1$d books with you</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">Read %d time</item>

@@ -1,11 +1,11 @@
-// The imprint, the privacy notice and the page about deleting an account. They are drawn by the
-// server from the texts in i18n/legal.ts and read without scripts. They wear the look of the front page: the
-// title stands on the dark wood of the room, the text lies on it as a sheet of paper.
+// The imprint, the privacy notice, the page about deleting an account and the house rules. They are
+// drawn by the server from the texts in i18n/legal.ts and read without scripts. They wear the look of
+// the front page: the title stands on the dark wood of the room, the text lies on it as a sheet of paper.
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import type { Lang } from "@/i18n/index";
-import { format, translate } from "@/i18n/index";
+import { format } from "@/i18n/index";
 import type { Block } from "@/i18n/legal";
 import { LEGAL } from "@/i18n/legal";
 import { catalogueCount } from "@/lib/catalogue/index";
@@ -14,6 +14,7 @@ import { LEGAL_PATHS, PRIVACY_AS_OF } from "@/lib/legal";
 import { operatorBlock } from "@/lib/operator";
 import { REPOSITORY } from "@/lib/release";
 import { LangLink } from "../landing/LangLink";
+import { LegalLinks } from "../LegalLinks";
 
 export function legalMetadata(lang: Lang, kind: LegalKind): Metadata {
   const page = LEGAL[lang][kind];
@@ -49,7 +50,7 @@ function rich(text: string, lang: Lang): ReactNode[] {
     if (name === "email") add(<a key={key} href={`mailto:${email}`}>{email}</a>);
     else if (name === "repository") add(<a key={key} href={REPOSITORY}>{REPOSITORY.replace("https://", "")}</a>);
     else if (name === "count") add(String(catalogueCount()));
-    else if (name === "privacy" || name === "imprint" || name === "removal") add(<a key={key} href={LEGAL_PATHS[lang][name]}>{words ?? LEGAL[lang][name].title}</a>);
+    else if (name === "privacy" || name === "imprint" || name === "removal" || name === "rules") add(<a key={key} href={LEGAL_PATHS[lang][name]}>{words ?? LEGAL[lang][name].title}</a>);
     else if (name === "signin") add(<a key={key} href="/login">{words}</a>);
     // A mark nobody knows stays as it was written, which is ugly enough to be noticed.
     else add(whole);
@@ -91,7 +92,6 @@ function BlockView({ block, lang }: { block: Block; lang: Lang }) {
 export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
   const texts = LEGAL[lang];
   const page = texts[kind];
-  const other: LegalKind = kind === "privacy" ? "imprint" : "privacy";
   const home = lang === "de" ? "/de" : "/";
   return (
     <div className="front legal" lang={lang} id="top" data-testid={`legal-${kind}`}>
@@ -153,9 +153,7 @@ export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
         <p className="foot-line">Shelfmark</p>
         <p className="foot-links">
           <a href={home}>{texts.nav.home}</a>
-          <a href={LEGAL_PATHS[lang][other]} data-testid={`link-${other}`}>
-            {translate(lang, other === "imprint" ? "web_imprint" : "web_privacy")}
-          </a>
+          <LegalLinks lang={lang} but={kind} />
           <a href="#top">{texts.nav.top}</a>
         </p>
       </footer>

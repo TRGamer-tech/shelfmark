@@ -1,7 +1,8 @@
 // What a look at the server has to tell the reader: a step of the other side in a loan,
-// a friend who joined by the reader's code, a book that is due. Each is told once per
-// browser. The rules are kept apart from the page so that they can be tested by
-// themselves, see "Friends who join" and "Notifications" in supabase/README.md.
+// a friend who joined by the reader's code, a book that is due, and whoever runs the
+// server that a report is waiting. Each is told once per browser. The rules are kept
+// apart from the page so that they can be tested by themselves, see "Friends who join"
+// and "Notifications" in supabase/README.md.
 
 import type { Loan, LoanMemory, LoanNotices } from "./loans.ts";
 import { dueLine, isDue, readSeen, rememberStep, takeLoanAnswer } from "./loans.ts";
@@ -19,6 +20,8 @@ export interface NewsMemory extends LoanMemory {
   friends: string[] | null;
   /** For each loan the reader was reminded of: the day it was due on then. Another day is another reminder. */
   due: Record<string, number>;
+  /** How many reports were waiting at the last look. Only where the reader runs the server, for everybody else there is no such thing. */
+  reports?: number;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -37,7 +40,8 @@ export function readNewsMemory(remembered: string | null): NewsMemory | null {
   if (isObject(source.due)) {
     for (const [id, day] of Object.entries(source.due)) if (typeof day === "number" && Number.isFinite(day)) due[id] = day;
   }
-  return { ...loans, friends, due };
+  const reports = typeof source.reports === "number" && Number.isFinite(source.reports) ? { reports: source.reports } : {};
+  return { ...loans, friends, due, ...reports };
 }
 
 /** What a look at the server brings: how things stand there, and when the server said so. */
@@ -45,6 +49,8 @@ export interface Answer {
   loans: Loan[];
   friends: ServerFriend[];
   time: number;
+  /** How many reports are waiting. Null, or nothing, for everybody but whoever runs the server. */
+  reports?: number | null;
 }
 
 /** What follows from an answer. */
@@ -62,6 +68,10 @@ export interface NewsLook {
   due: Loan[];
   /** Loans a reminder was given for that are not due any more. The reminder is taken back. */
   settled: string[];
+  /** How many reports are waiting, if that is more than at the last look: then there is a new one. Otherwise 0. */
+  reports: number;
+  /** Some of the reports that were told of have been dealt with. What was said about them is taken back. */
+  reportsClosed: boolean;
 }
 
 /**
@@ -78,10 +88,11 @@ export interface NewsLook {
  * - A book that is due is told once for the day it was due on, also at the first look:
  *   that is no step of the other side that could have been missed, it is how things
  *   stand today. The Android app reminds by the same rule (ServerSync.take).
+ * - Reports are news when more of them wait than at the last look, also at the first.
  */
 export function takeAnswer(memory: NewsMemory | null, answer: Answer, today: number): NewsLook {
   const loans = takeLoanAnswer(memory, answer.loans, answer.time);
-  const nothing = { loans: loans.notices, joined: [], left: [], due: [], settled: [] };
+  const nothing = { loans: loans.notices, joined: [], left: [], due: [], settled: [], reports: 0, reportsClosed: false };
   if (loans.late && memory) return { late: true, memory, ...nothing };
 
   const seen = memory?.friends ?? null;
@@ -96,7 +107,19 @@ export function takeAnswer(memory: NewsMemory | null, answer: Answer, today: num
   for (const loan of dueNow) if (loan.dueOn !== null) remembered[loan.id] = loan.dueOn;
   const settled = Object.keys(told).filter((id) => !(id in remembered));
 
-  return { late: false, memory: { ...loans.memory, friends: there, due: remembered }, loans: loans.notices, joined, left, due, settled };
+  const [waited, waiting] = [memory?.reports ?? 0, answer.reports ?? null];
+  const reports = waiting !== null && waiting > waited ? waiting : 0;
+  return {
+    late: false,
+    memory: { ...loans.memory, friends: there, due: remembered, ...(waiting === null ? {} : { reports: waiting }) },
+    loans: loans.notices,
+    joined,
+    left,
+    due,
+    settled,
+    reports,
+    reportsClosed: (waiting ?? 0) < waited,
+  };
 }
 
 /**
@@ -109,7 +132,7 @@ export function rememberNewsStep(memory: NewsMemory | null, loan: Loan, gone: bo
   if (memory === null || loans === null) return null;
   const due = { ...memory.due };
   if (gone || !isDue(loan, today) || due[loan.id] !== loan.dueOn) delete due[loan.id];
-  return { ...loans, friends: memory.friends, due };
+  return { ...memory, ...loans, due };
 }
 
 /** The reader added a friend by typing their code. Nobody has to tell them of that friend. */
@@ -124,6 +147,8 @@ export function rememberFriend(memory: NewsMemory | null, friendId: string): New
 export interface Words {
   key: string;
   args: (string | { day: number })[];
+  /** For a text that depends on a number: that number, which fills the first gap. */
+  count?: number;
 }
 
 /**
@@ -157,12 +182,16 @@ export function aboutFriend(friendId: string): string {
   return `friend:${friendId}`;
 }
 
+/** All reports together: there is one notice about them, that says how many there are. */
+export const ABOUT_REPORTS = "reports";
+
 /** The loan news that ask the reader for a tap: a question to answer, a handover or a return to confirm. */
 const ASKS_FOR_A_TAP = ["notify_loan_asked", "notify_loan_handed", "notify_loan_given_back"];
 
 /**
- * Everything a look has to say, in the order it is said: loans first, then who joined,
- * then what is due. [someone] stands for a friend who never gave themselves a name.
+ * Everything a look has to say, in the order it is said: loans first, then who joined, then
+ * what is due, and last the reports that wait. [someone] stands for a friend who never gave
+ * themselves a name.
  */
 export function newsOf(look: NewsLook, today: number, someone: string): News[] {
   const name = (given: string) => (given.trim() !== "" ? given : someone);
@@ -186,10 +215,11 @@ export function newsOf(look: NewsLook, today: number, someone: string): News[] {
     if (line) reminder.detail = { key: line.key, args: line.day === null ? [] : [{ day: line.day }] };
     news.push(reminder);
   }
+  if (look.reports > 0) news.push({ about: ABOUT_REPORTS, title: { key: "reports_waiting", args: [], count: look.reports }, detail: { key: "reports_waiting_text", args: [] }, href: FRIENDS_PAGE });
   return news;
 }
 
 /** What is taken back by a look: every notice and notification about these things goes. */
 export function unsaidOf(look: NewsLook): string[] {
-  return [...look.loans.unsay.map(aboutLoan), ...look.left.map(aboutFriend), ...look.settled.map(aboutDue)];
+  return [...look.loans.unsay.map(aboutLoan), ...look.left.map(aboutFriend), ...look.settled.map(aboutDue), ...(look.reportsClosed ? [ABOUT_REPORTS] : [])];
 }

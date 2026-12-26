@@ -88,7 +88,8 @@ class ContractSamplesTest {
         exportedAt = moment,
         books = books,
         shelves = listOf(Shelf(id = 1, name = "Lieblinge", position = 0, createdAt = moment), Shelf(id = 2, name = "Urlaub", position = 1, createdAt = moment)),
-        links = listOf(BookShelf(1, 1), BookShelf(3, 1)),
+        // On this list it is the other way round than on the shelves of their status: Der Vorleser shows its spine there, and Dune its cover.
+        links = listOf(BookShelf(1, 1, faceOut = false), BookShelf(3, 1, faceOut = true)),
         quotes = listOf(Quote(id = 1, bookId = 1, text = "Ich habe damals nichts offenbart, was ich hätte verschweigen müssen.", page = 129, note = "Kapitel 7", createdAt = moment)),
         sessions = listOf(
             ReadingSession(id = 1, bookId = 2, startedAt = moment - 86_400_000L, startPage = 0, endPage = 60, minutes = 75f),
@@ -199,9 +200,13 @@ class ContractSamplesTest {
         assertEquals(vault, ShareCodec.decodeVault(ShareCodec.encodeVault(vault)))
         // A book that shows its spine and settings at their defaults say nothing about it: a vault from before reads the same.
         val written = ShareCodec.encodeVault(vault).toString()
-        assertEquals(1, Regex("\"faceOut\"").findAll(written).count())
-        val plain = ShareCodec.decodeVault(Json.parseToJsonElement("""{"exportedAt":1,"books":[{"id":9,"title":"X"}],"shelves":[],"links":[],"quotes":[],"prefs":{"profileName":"Anna"}}"""))!!
+        // Only the book that is turned, and the two places on a list, where false is said as well.
+        assertEquals(3, Regex("\"faceOut\"").findAll(written).count())
+        val plain = ShareCodec.decodeVault(Json.parseToJsonElement("""{"exportedAt":1,"books":[{"id":9,"title":"X"}],"shelves":[{"id":1,"name":"L"}],"links":[{"bookId":9,"shelfId":1}],"quotes":[],"prefs":{"profileName":"Anna"}}"""))!!
         assertEquals(false, plain.books.single().faceOut)
+        // A place on a list from before lists had a say says nothing, and goes on saying nothing.
+        assertEquals(BookShelf(9, 1, faceOut = null), plain.links.single())
+        assertEquals(false, "faceOut" in ShareCodec.encodeVault(plain).toString().substringBefore("\"prefs\""))
         assertEquals(false, plain.prefs!!.faceOutReading)
         assertEquals(true, plain.prefs!!.festive)
         assertEquals("", plain.prefs!!.wallpaper)
