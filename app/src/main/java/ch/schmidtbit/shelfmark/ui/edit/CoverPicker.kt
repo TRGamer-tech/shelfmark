@@ -15,11 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,9 +30,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.LocalContainer
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import coil3.compose.AsyncImage
 import java.util.Locale
 
 /** Looks for covers of a book in every catalogue and lets the user pick the right one. */
@@ -46,13 +46,13 @@ fun CoverPickerDialog(title: String, authors: String, isbn: String, onDismiss: (
     LaunchedEffect(title, authors, isbn) {
         found = runCatching { container.coverFinder.candidates(title, authors, isbn, Locale.getDefault().language.ifBlank { "en" }) }.getOrDefault(emptyList())
     }
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cover_search)) },
         text = {
             val covers = found
             when {
-                covers == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                covers == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { TurningPages() }
                 covers.isEmpty() -> Text(stringResource(R.string.cover_none_found), style = MaterialTheme.typography.bodyLarge)
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.cover_pick), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -75,6 +75,6 @@ fun CoverPickerDialog(title: String, authors: String, isbn: String, onDismiss: (
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
@@ -167,7 +168,31 @@ fun Modifier.underlined(on: Boolean = true, below: Dp = 0.dp, colour: Color = in
 @Composable
 fun Underlined(modifier: Modifier = Modifier, on: Boolean = true, content: @Composable BoxScope.() -> Unit) = Box(modifier.underlined(on), content = content)
 
+/** What can stand in a circle in red pencil. */
+enum class PencilSign { PLUS, TICK }
+
+/** A small circle in red pencil with a sign in it, 38 across: something to add, and that it was. What it is to press is up to the [modifier]. */
+@Composable
+fun PencilCircle(sign: PencilSign, modifier: Modifier = Modifier) {
+    val pencil = inks().pencil
+    Spacer(
+        modifier.size(38.dp).drawBehind {
+            scaledToDp {
+                val line = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawPath(RoundCircle, pencil, style = line)
+                drawPath(if (sign == PencilSign.PLUS) Plus else CircleTick, pencil, style = Stroke(2.3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        },
+    )
+}
+
+/** Drawn in one go, the end beyond the beginning, as a hand does. */
+private val RoundCircle = pathOf("M12.5 6.2C19 2.6 29 4.200 33 11.500c4 7.600 1.200 17.300-6.300 21.300C18.600 37 8.500 34 5 25.800 1.800 18 6.300 7.400 15.500 4.600c3.200-1 6.600-1 9.700-.2")
+private val Plus = pathOf("M19.300 11.800c-.3 5 .1 9.800-.1 14.600M11.900 19.400c5-.4 9.800-.2 14.700-.5")
+private val CircleTick = pathOf("M12.300 19.600c2 2 3.500 3.900 4.700 6.300 2.300-5 5.400-9.900 10.100-14")
+
 private const val TICK_BOX = 19f
+private val HalfTick = pathOf("M4.5 10.4c2.4-.9 5-1.2 7.6-1.3")
 
 /**
  * A box to tick, in place of Material's Checkbox and with its parameters: a square in ink, ticked in red pencil. Without
@@ -175,13 +200,24 @@ private const val TICK_BOX = 19f
  */
 @Composable
 fun TickBox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val inks = inks()
     val toggle = if (onCheckedChange == null) Modifier else Modifier.toggleable(checked, interactionSource = null, indication = null, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+    TickBox(ToggleableState(checked), modifier.then(toggle), enabled)
+}
+
+/** The same for a box that can be half ticked, with a stroke: some of what it stands for is, some is not. It only shows it, in place of TriStateCheckbox. */
+@Composable
+fun TickBox(state: ToggleableState, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val inks = inks()
     Spacer(
-        modifier.then(toggle).size(TICK_BOX.dp).drawBehind {
+        modifier.size(TICK_BOX.dp).drawBehind {
             val strength = if (enabled) 1f else 0.45f
             drawRect(inks.ink, Offset(1.5.dp.toPx(), 3.dp.toPx()), Size(13.5.dp.toPx(), 13.5.dp.toPx()), alpha = 0.8f * strength, style = Stroke(1.1.dp.toPx()))
-            if (checked) scaledToDp { drawPath(Tick, inks.pencil, alpha = strength, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+            val mark = when (state) {
+                ToggleableState.On -> Tick
+                ToggleableState.Indeterminate -> HalfTick
+                ToggleableState.Off -> null
+            }
+            if (mark != null) scaledToDp { drawPath(mark, inks.pencil, alpha = strength, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         },
     )
 }
@@ -307,11 +343,11 @@ private fun strokesUnder(text: TextLayoutResult, id: Int, density: Float): List<
 
 // ---- rubber stamps ----
 
-/** The picture of where a stamp leaves ink closes after this many dp. */
-private const val INK_TILE = 128f
+/** The picture of where a stamp leaves ink closes after this many dp: its worn places are smaller than a letter, or a whole figure of a date could be gone. */
+private const val INK_TILE = 64f
 
-/** Where a stamp is worn it is thin, but never gone: a date must be read, whatever letter it falls on. */
-private const val THINNEST = 0.35f
+/** Where a stamp is worn it is thin, but never gone. */
+private const val THINNEST = 0.2f
 private val Thin = ColorFilter.colorMatrix(ColorMatrix().apply { this[3, 3] = 1f - THINNEST; this[3, 4] = 255f * THINNEST })
 
 /** The ink of a rubber stamp in [colour] on the paper it is on: it lets the paper darken it, as every ink does. */

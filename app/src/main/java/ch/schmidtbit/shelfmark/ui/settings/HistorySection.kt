@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +28,8 @@ import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
+import ch.schmidtbit.shelfmark.ui.paper.Word
 import java.text.DateFormat
 import java.util.Date
 
@@ -64,11 +64,11 @@ fun HistorySection() {
         Text(stringResource(R.string.history_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         when (val now = history) {
-            null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            null -> TurningPages(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
             History.Unavailable -> Text(stringResource(R.string.history_unavailable), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("historyUnavailable"))
             is History.Failed -> {
                 Text(stringResource(serverProblemRes(now.reason), now.reason), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { asked++ }, modifier = Modifier.testTag("historyRetry")) { Text(stringResource(R.string.action_retry)) }
+                Word(onClick = { asked++ }, modifier = Modifier.testTag("historyRetry")) { Text(stringResource(R.string.action_retry)) }
             }
             is History.Versions -> {
                 if (now.versions.isEmpty()) Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("historyEmpty"))
@@ -82,7 +82,7 @@ fun HistorySection() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = { wanted = version }, enabled = !busy, modifier = Modifier.testTag("historyRestore")) { Text(stringResource(R.string.history_restore)) }
+                        Word(onClick = { wanted = version }, enabled = !busy, modifier = Modifier.testTag("historyRestore")) { Text(stringResource(R.string.history_restore)) }
                     }
                 }
             }

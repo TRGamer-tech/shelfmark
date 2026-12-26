@@ -69,7 +69,7 @@ import ch.schmidtbit.shelfmark.ui.library.LibraryViewModel
 
 /** Overview of the built-in lists and the user's own lists. Tapping one opens it on the shelf. */
 @Composable
-fun ListsScreen(viewModel: LibraryViewModel, onOpenList: (LibraryFilter) -> Unit) {
+fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpenList: (LibraryFilter) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val container = LocalContainer.current
     val coverDir = container.covers.dir

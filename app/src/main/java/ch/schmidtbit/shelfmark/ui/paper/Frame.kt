@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,12 +43,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -72,16 +70,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -110,13 +108,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -137,6 +136,7 @@ import ch.schmidtbit.shelfmark.ui.theme.WallFace
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // The frame of every page: the whole screen is the scene. The way around is a card index at the lower
@@ -175,17 +175,42 @@ class CardState internal constructor(up: Boolean) {
     /** Whether a finger is on it. */
     internal var held by mutableStateOf(false)
 
+    /** Whether it looks out of its box for a moment (see [peek]). */
+    private var looking by mutableStateOf(false)
+
     /** Whether there is anything of it to see. */
-    internal val out by derivedStateOf { this.up || held || rise > 0f }
+    internal val out by derivedStateOf { this.up || held || looking || rise > 0f }
 
     /** How far it comes out, in pixels, once it has been measured. */
-    internal var high = 0f
+    internal var high by mutableFloatStateOf(0f)
 
     fun pull() { up = true }
 
     fun push() { up = false }
 
     fun turn() { up = !up }
+
+    /**
+     * Lets the card look out of its box, [high] pixels of it, and go back by itself, so that whoever sees it knows that there is something to pull.
+     * Whoever takes hold of it meanwhile has it.
+     */
+    suspend fun peek(high: Float) {
+        if (out) return
+        looking = true
+        try {
+            // It has to be there before it is known how high it is.
+            repeat(2) { withFrameNanos { } }
+            if (this.high <= 0f) return
+            val to = (high / this.high).coerceAtMost(1f)
+            fun at(rise: Float) { if (!up && !held) this.rise = rise }
+            animate(0f, to, animationSpec = tween(PEEK_MS)) { now, _ -> at(now) }
+            delay(PEEK_STAYS_MS)
+            animate(to, 0f, animationSpec = tween(PEEK_MS)) { now, _ -> at(now) }
+        } finally {
+            looking = false
+            if (!up && !held) rise = 0f
+        }
+    }
 
     companion object {
         internal val Saver = Saver<CardState, Boolean>(save = { it.up }, restore = { CardState(it) })
@@ -197,6 +222,10 @@ fun rememberCardState(up: Boolean = false): CardState = rememberSaveable(saver =
 
 /** How long the card takes for its way. */
 private const val PULL_MS = 220
+
+/** How long it takes to look out of its box, and how long it stays like that. */
+private const val PEEK_MS = 300
+private const val PEEK_STAYS_MS = 900L
 
 /** A finger that is this fast when it lets go decides by itself where the card goes, in dp in a second. */
 private val FAST = 500.dp
@@ -282,6 +311,10 @@ private const val STRIP_FROM = 52f
 /** What the index covers of a page, without the bar for gestures below it: as high as the open tab. */
 val INDEX_HIGH: Dp = (TABS_FROM + OPEN_HIGH).dp
 
+/** How much more it covers while a strip looks out behind its tabs, and what the strip covers of a page without the index. */
+val STRIP_ABOVE: Dp = (STRIP_FROM + STRIP_HIGH).dp - INDEX_HIGH
+val STRIP_ALONE: Dp = STRIP_HIGH.dp
+
 /**
  * The card index at the lower edge, the way around: a card with a tab for each of the main pages. The one of the open page ([selected])
  * is wider and has its name. A tap on another one opens its page ([onSelect]); a tap on it, or a swipe up from it, pulls the [card] up, which has what
@@ -296,7 +329,7 @@ fun CardIndex(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     state: CardState = rememberCardState(),
-    strip: (@Composable () -> Unit)? = null,
+    strip: (@Composable () -> Unit)? = LocalStrip.current,
     card: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val night = byNight()
@@ -345,7 +378,8 @@ private fun IndexLayout(
     beside: (() -> Unit)?,
     card: (@Composable () -> Unit)?,
 ) {
-    val below = WindowInsets.navigationBars.union(WindowInsets.ime)
+    val gestures = WindowInsets.navigationBars
+    val keyboard = WindowInsets.navigationBars.union(WindowInsets.ime)
     Layout(
         contents = listOf(
             { if (card != null && beside != null) Beside(state, beside) },
@@ -359,13 +393,15 @@ private fun IndexLayout(
         fun px(dp: Float) = dp.dp.roundToPx()
         val w = constraints.maxWidth
         val h = constraints.maxHeight
-        val under = below.getBottom(this)
+        // Only a card that is up needs to be seen above the keyboard: on the page it is of use to something else, which the tabs must not cover.
+        val under = (if (state.out) keyboard else gestures).getBottom(this)
         // The lower edge as the pictures have it: the bar for gestures and the keyboard are below it.
         val base = h - under
         val index = minOf(w, px(INDEX_WIDEST))
         val left = (w - index) / 2
         val veil = dark.map { it.measure(Constraints.fixed(w, h)) }
-        val behind = strips.map { it.measure(Constraints.fixed(index - 2 * px(TABS_SIDE), px(STRIP_HIGH))) }
+        // It goes on behind the tabs down into the box.
+        val behind = strips.map { it.measure(Constraints.fixed(index - 2 * px(TABS_SIDE), px(STRIP_FROM + STRIP_HIGH - EDGES_FROM))) }
         val alone = cards.size == 1
         val free = index - 2 * px(TABS_SIDE) - (cards.size - 1) * px(TABS_BETWEEN)
         val whole = (cards.size - 1) * TAB_WIDE + OPEN_WIDE
@@ -398,17 +434,18 @@ private fun IndexLayout(
     }
 }
 
-/** What lies beside a card that is pulled up: the page, a little darker. A tap there pushes the card down. */
+/** What lies beside a card that is pulled up: the page, a little darker. A tap there pushes the card down; while it only looks out, or is on its way down, the page has its taps itself. */
 @Composable
 private fun Beside(state: CardState, onTap: () -> Unit) {
-    Spacer(Modifier.drawBehind { drawRect(Color.Black, alpha = DARK_BEHIND_A_CARD * state.rise) }.pointerInput(onTap) { detectTapGestures { onTap() } })
+    val taps = if (state.up || state.held) Modifier.pointerInput(onTap) { detectTapGestures { onTap() } } else Modifier
+    Spacer(Modifier.drawBehind { drawRect(Color.Black, alpha = DARK_BEHIND_A_CARD * state.rise) }.then(taps))
 }
 
-private val OnTab = Color(0xFF3A2C20)
-private val OnOpenTab = Color(0xFF2A1C10)
+internal val OnTab = Color(0xFF3A2C20)
+internal val OnOpenTab = Color(0xFF2A1C10)
 
 /** Light on the paper of a tab: from above, and a fine edge that catches it. */
-private fun Modifier.lit(corner: Float, above: Float, below: Float = 0f, shaded: Boolean = true): Modifier = drawWithCache {
+internal fun Modifier.lit(corner: Float, above: Float, below: Float = 0f, shaded: Boolean = true): Modifier = drawWithCache {
     val line = 1.dp.toPx()
     val round = CornerRadius(corner.dp.toPx())
     fun shape(dy: Float) = Path().apply { addRoundRect(RoundRect(Rect(Offset(0f, dy), size), topLeft = round, topRight = round)) }
@@ -430,7 +467,7 @@ private fun ClosedTab(tab: IndexTab, night: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .selectable(false, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = tab.name }
+            .semantics { contentDescription = if (tab.flag > 0) "${tab.name}, ${tab.flag}" else tab.name }
             .testTag(tab.tag)
             .paper(Paper.CARD, Corners(9f, 0f), tab.colour.of(night), Shades.TAB, light = false)
             .lit(9f, above = 0.7f, below = 0.65f),
@@ -579,14 +616,22 @@ private fun DrawScope.shadeAbove(x: Float, y: Float, wide: Float, high: Float, d
 }
 
 /**
- * While several things are selected one card stands in place of the index, always pulled up: its tab says how many ([count]) and puts an end to it with its
- * cross, [word] is there to take all of them or none, and [actions] are what can be done with them (see [CardAction]).
+ * While several books are selected one card stands in place of the index, always pulled up: its tab says how many ([count]) and puts an end to it with its
+ * cross. On it are the [words] of one line, to take all of them or none say, what else is laid on it for the moment ([more]), and [actions], which are what
+ * can be done with them (see [CardAction]). Its [state] knows how high it is (see [covered]).
  */
 @Composable
-fun SeveralCard(count: String, onClose: () -> Unit, modifier: Modifier = Modifier, word: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+fun SeveralCard(
+    count: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: CardState = rememberSeveralState(),
+    words: (@Composable RowScope.() -> Unit)? = null,
+    more: (@Composable ColumnScope.() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit,
+) {
     val night = byNight()
-    val state = remember { CardState(up = true) }
-    val close = stringResource(R.string.action_close)
+    val close = stringResource(R.string.select_end)
     BackHandler(onBack = onClose)
     IndexLayout(
         modifier.onKeyEvent { event -> (event.key == Key.Escape).also { if (it && event.type == KeyEventType.KeyUp) onClose() } },
@@ -601,9 +646,14 @@ fun SeveralCard(count: String, onClose: () -> Unit, modifier: Modifier = Modifie
             ) {
                 OnLabel {
                     Row(Modifier.padding(start = 14.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(count, Modifier.weight(1f, fill = false).semantics { heading() }, color = OnOpenTab, style = Cover(15.5f, 16f, spacing = 0.1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            count,
+                            // Said again with every book that joins them or goes.
+                            Modifier.weight(1f, fill = false).semantics { heading(); liveRegion = LiveRegionMode.Polite }.testTag("selectCount"),
+                            color = OnOpenTab, style = Cover(15.5f, 16f, spacing = 0.1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                         Box(
-                            Modifier.clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = close }.testTag("severalClose").size(40.dp, 46.dp),
+                            Modifier.clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = close }.testTag("selectEnd").size(40.dp, 46.dp),
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Rounded.Close, contentDescription = null, tint = OnOpenTab, modifier = Modifier.size(20.dp)) }
                     }
@@ -612,35 +662,48 @@ fun SeveralCard(count: String, onClose: () -> Unit, modifier: Modifier = Modifie
         },
         beside = null,
         card = {
-            PulledPaper(count, TabColour.CREAM.of(night), Modifier) {
-                if (word != null) Box(Modifier.align(Alignment.End)) { word() }
-                Row(Modifier.fillMaxWidth(), content = actions)
+            PulledPaper(stringResource(R.string.select_books), TabColour.CREAM.of(night), Modifier) {
+                if (words != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = words)
+                if (more != null) more()
+                Row(Modifier.fillMaxWidth().testTag("selectBar"), content = actions)
             }
         },
     )
 }
 
-/** One thing to do with several books: its [icon] over its [text]. */
+/** The state of a card that is always up. */
 @Composable
-fun RowScope.CardAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun rememberSeveralState(): CardState = remember { CardState(up = true) }
+
+/** How much a card that is up covers of a page, without the bar for gestures, once it is known how high it is. */
+@Composable
+fun CardState.covered(): Dp = INDEX_HIGH + with(LocalDensity.current) { high.toDp() }
+
+/** One thing to do with several books: its [icon] over its [text], in red where it is done already and would be taken back ([on]). */
+@Composable
+fun RowScope.CardAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, on: Boolean = false) {
     val inks = inks()
     Column(
-        modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 60.dp).padding(horizontal = 2.dp, vertical = 6.dp)
+        Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(modifier).defaultMinSize(minHeight = 60.dp).padding(horizontal = 2.dp, vertical = 6.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = inks.cardHead, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = if (on) inks.stampRed else inks.cardHead, modifier = Modifier.size(24.dp))
         OnLabel { Box(Modifier.fitted()) { Text(text, color = inks.ink, style = Print(14.5f, 18f, weight = 600), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
 }
 
-/** A book that is being timed: a strip of paper with its [title] and the [time] so far, typed. It stands behind the tabs, and on other pages at the lower edge. */
+/**
+ * A book that is being timed: a strip of paper with its [title] and the [time] so far, typed. It stands behind the tabs, and on other pages at the lower
+ * edge, where it goes on so far [below] it.
+ */
 @Composable
-fun TimerStrip(title: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TimerStrip(title: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier, below: Dp = 0.dp) {
     Box(
         modifier
-            .height(STRIP_HIGH.dp)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .height(STRIP_HIGH.dp + below)
+            .clickable(interactionSource = null, indication = null, onClickLabel = stringResource(R.string.timer_title), role = Role.Button, onClick = onClick)
+            .testTag("timerStrip")
             .paper(Paper.WHITE, Corners(2f, 0f), shades = Shades.TAB)
             .padding(horizontal = 12.dp),
     ) {
@@ -679,13 +742,18 @@ fun Lamp(modifier: Modifier = Modifier) {
 /** Below the status bar this shade goes on for so long. */
 private const val SHADE_GOES_ON = 20f
 
-/** Under the status bar lies a shade of the room, dark in a [dark] one, so that the clock can be read when papers pass below it. */
+/** It is there in full once so much of the page has gone below it. */
+private const val SHADE_COMES_WITHIN = 24f
+
+/** Under the status bar lies a shade of the room, dark in a [dark] one, so that the clock can be read when papers pass below it. It comes with them: at rest it is not there. */
 @Composable
-private fun StatusShade(dark: Boolean, high: Dp, modifier: Modifier = Modifier) {
+private fun StatusShade(dark: Boolean, high: Dp, scroll: SceneScroll, modifier: Modifier = Modifier) {
     if (high <= 0.dp) return
     val whole = high + SHADE_GOES_ON.dp
+    val density = LocalDensity.current.density
+    val strength = remember(scroll, density) { derivedStateOf { (scroll.gone / (SHADE_COMES_WITHIN * density)).coerceIn(0f, 1f) } }
     Spacer(
-        modifier.fillMaxWidth().height(whole).drawBehind {
+        modifier.fillMaxWidth().height(whole).graphicsLayer { alpha = strength.value }.drawBehind {
             val colour = if (dark) Color(20, 10, 4) else Color(255, 248, 235)
             drawRect(
                 Brush.verticalGradient(
@@ -704,7 +772,7 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 
 /** The signs of the status bar are light in a [dark] room and dark in a light one, and so is the bar for gestures on the wood below. */
 @Composable
-private fun StatusSigns(dark: Boolean, darkWood: Boolean) {
+internal fun StatusSigns(dark: Boolean, darkWood: Boolean) {
     val view = LocalView.current
     val context = LocalContext.current
     LaunchedEffect(view, dark, darkWood) {
@@ -748,6 +816,9 @@ private fun wallIsDark(wall: WallFace): Boolean {
 /** How much the index, or whatever else stands at the lower edge, covers of a page, without the bar for gestures. The frame of the app says so. */
 val LocalUnderneath = compositionLocalOf { 0.dp }
 
+/** What looks out behind the tabs of an index (see [TimerStrip]), or null. The frame of the app says so, for its own index and for that of a page that has one. */
+val LocalStrip = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
 /** The main button of a page is hung up 4 from the right, and this far above the lower edge: over the index, and without one. */
 private const val ACTION_RIGHT = 4f
 private const val ACTION_OVER_INDEX = 62f
@@ -760,6 +831,24 @@ private const val ACTION_ROOM = 66f
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.semantics { heading() }, color = inks().green, style = Cover(27f, 34f))
+}
+
+/** On a wide screen a column of slips is no wider than this. */
+private val COLUMN_WIDEST = 560.dp
+
+/**
+ * The slips of a page, one below the other, that scroll as a whole: for pages that are not lists. [padding] is what the page gave its content. While somebody writes
+ * the column ends at the keyboard, so that the line that is written on is always in sight.
+ */
+@Composable
+fun SlipColumn(padding: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    Column(modifier.fillMaxSize().padding(bottom = keyboard).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.widthIn(max = COLUMN_WIDEST).fillMaxWidth().padding(top = padding.calculateTopPadding() + 8.dp, bottom = (padding.calculateBottomPadding() - keyboard).coerceAtLeast(0.dp) + 24.dp),
+            content = content,
+        )
+    }
 }
 
 /**
@@ -828,15 +917,21 @@ private fun ScenePage(
     Box(modifier.fillMaxSize()) {
         scene()
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)).nestedScroll(scroll.connection)) {
-            content(PaddingValues(top = above, bottom = maxOf(gestures + index, keyboard) + if (action == null) 0.dp else ACTION_ROOM.dp))
+            CompositionLocalProvider(LocalSceneScroll provides scroll) {
+                content(PaddingValues(top = above, bottom = maxOf(gestures + index, keyboard) + if (action == null) 0.dp else ACTION_ROOM.dp))
+            }
         }
         if (lamp) Lamp(Modifier.matchParentSize())
-        StatusShade(dark, above)
+        StatusShade(dark, above, scroll)
         // First the way back and the name of the page, as they stood in the bar, then the page.
         if (back != null) Ribbon(back, Modifier.offset(x = 4.dp, y = above).semantics { traversalIndex = -2f })
         if (!titled) Spacer(Modifier.offset(y = above).size(1.dp).semantics { heading(); text = AnnotatedString(title); traversalIndex = -1f })
         // Above the keyboard while one is open.
-        val foot = if (keyboard > gestures + index) keyboard + 6.dp else gestures + if (index > 0.dp) (index - INDEX_HIGH).coerceAtLeast(0.dp) + ACTION_OVER_INDEX.dp else ACTION_ALONE.dp
+        val foot = when {
+            keyboard > gestures + index -> keyboard + 6.dp
+            index >= INDEX_HIGH -> gestures + index - INDEX_HIGH + ACTION_OVER_INDEX.dp
+            else -> gestures + index + ACTION_ALONE.dp
+        }
         if (action != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = ACTION_RIGHT.dp, bottom = foot)) { action() }
         if (messages != null) PassingSlip(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(gestures + index, keyboard)))
     }

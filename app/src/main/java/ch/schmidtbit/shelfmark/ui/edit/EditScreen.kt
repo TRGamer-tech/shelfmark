@@ -1,44 +1,26 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-
 package ch.schmidtbit.shelfmark.ui.edit
 
-import androidx.activity.compose.BackHandler
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,12 +48,22 @@ import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.add.CartBar
 import ch.schmidtbit.shelfmark.ui.add.CartIcon
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
 import ch.schmidtbit.shelfmark.ui.coverModel
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.launchOrSay
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.Label
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.Numbers
@@ -190,124 +182,110 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title)) },
-                navigationIcon = { BackButton(leave) },
-                actions = {
-                    TextButton(onClick = ::save, enabled = current.title.isNotBlank(), modifier = Modifier.testTag("saveBook")) {
-                        Text(stringResource(R.string.action_save))
-                    }
-                },
-            )
-        },
-        bottomBar = { if (isNew) CartBar(onOpenCart, Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) },
+    val heading = stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title)
+    DeskPage(
+        heading,
+        back = leave,
+        action = { LeatherButton(onClick = ::save, enabled = current.title.isNotBlank(), modifier = Modifier.testTag("saveBook")) { Text(stringResource(R.string.action_save)) } },
+        titled = true,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BookCover(current.title.ifBlank { stringResource(R.string.field_title) }, current.authors, current.coverModel(), Modifier.width(92.dp))
-                Spacer(Modifier.width(16.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = { takingPhoto = true }) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.edit_cover_camera))
-                    }
-                    OutlinedButton(onClick = { pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.edit_cover_gallery))
-                    }
-                    OutlinedButton(onClick = { searchingCover = true }, enabled = current.title.isNotBlank() || current.isbn.isNotBlank(), modifier = Modifier.testTag("searchCover")) {
-                        Icon(Icons.Rounded.ImageSearch, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.cover_search))
-                    }
-                    if (current.coverPath.isNotBlank() || current.coverUrl.isNotBlank()) {
-                        TextButton(onClick = { book = current.copy(coverPath = "", coverUrl = "") }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.edit_cover_remove))
+        SlipColumn(padding) {
+            // The cover, and the ways to another one.
+            TitleSlip(heading) {
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BookCover(current.title.ifBlank { stringResource(R.string.field_title) }, current.authors, current.coverModel(), Modifier.width(92.dp))
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Word(onClick = { takingPhoto = true }) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(19.dp))
+                            Text(stringResource(R.string.edit_cover_camera))
+                        }
+                        Word(onClick = { pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(19.dp))
+                            Text(stringResource(R.string.edit_cover_gallery))
+                        }
+                        Word(onClick = { searchingCover = true }, enabled = current.title.isNotBlank() || current.isbn.isNotBlank(), modifier = Modifier.testTag("searchCover")) {
+                            Icon(Icons.Rounded.ImageSearch, contentDescription = null, modifier = Modifier.size(19.dp))
+                            Text(stringResource(R.string.cover_search))
+                        }
+                        if (current.coverPath.isNotBlank() || current.coverUrl.isNotBlank()) {
+                            Word(onClick = { book = current.copy(coverPath = "", coverUrl = "") }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
+                                Text(stringResource(R.string.edit_cover_remove))
+                            }
                         }
                     }
                 }
             }
-
-            Field(current.title, { book = current.copy(title = it) }, R.string.field_title, tag = "fieldTitle", capitalize = true)
-            Field(current.subtitle, { book = current.copy(subtitle = it) }, R.string.field_subtitle, capitalize = true)
-            Field(current.authors, { book = current.copy(authors = it) }, R.string.field_authors, tag = "fieldAuthors", words = true, supporting = R.string.field_authors_hint)
-
-            Text(stringResource(R.string.field_format), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(BookFormat.HARDCOVER, BookFormat.PAPERBACK, BookFormat.EBOOK, BookFormat.AUDIOBOOK, BookFormat.OTHER).forEach { format ->
-                    FilterChip(
-                        selected = current.format == format,
-                        onClick = { book = current.copy(format = if (current.format == format) BookFormat.UNKNOWN else format) },
-                        label = { Text(stringResource(format.labelRes())) },
-                        modifier = Modifier.testTag("format_${format.name}"),
+            // The form: the library's card for a book, filled in with a typewriter.
+            SlipSection(null) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Field(current.title, { book = current.copy(title = it) }, R.string.field_title, tag = "fieldTitle", capitalize = true)
+                    Field(current.subtitle, { book = current.copy(subtitle = it) }, R.string.field_subtitle, capitalize = true)
+                    Field(current.authors, { book = current.copy(authors = it) }, R.string.field_authors, tag = "fieldAuthors", words = true, supporting = R.string.field_authors_hint)
+                    Column {
+                        Text(stringResource(R.string.field_format).uppercase(), color = inks().faint, style = Label())
+                        Choices {
+                            listOf(BookFormat.HARDCOVER, BookFormat.PAPERBACK, BookFormat.EBOOK, BookFormat.AUDIOBOOK, BookFormat.OTHER).forEach { format ->
+                                Choice(
+                                    selected = current.format == format,
+                                    onClick = { book = current.copy(format = if (current.format == format) BookFormat.UNKNOWN else format) },
+                                    label = { Text(stringResource(format.labelRes())) },
+                                    modifier = Modifier.testTag("format_${format.name}"),
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Field(
+                            value = current.pageCount.takeIf { it > 0 }?.toString().orEmpty(),
+                            onChange = { book = current.copy(pageCount = it.filter(Char::isDigit).take(5).toIntOrNull() ?: 0) },
+                            label = if (current.isAudio) R.string.field_minutes else R.string.field_pages,
+                            modifier = Modifier.weight(1f),
+                            number = true,
+                            tag = "fieldPages",
+                        )
+                        Field(current.publishedYear, { book = current.copy(publishedYear = it.take(10)) }, R.string.field_year, Modifier.weight(1f), number = true)
+                    }
+                    Field(current.isbn, { book = current.copy(isbn = it.take(17)) }, R.string.field_isbn, number = true, tag = "fieldIsbn")
+                    Field(current.publisher, { book = current.copy(publisher = it) }, R.string.field_publisher, words = true)
+                    Field(current.language, { book = current.copy(language = it) }, R.string.field_language)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Field(current.series, { book = current.copy(series = it) }, R.string.field_series, Modifier.weight(2f), words = true)
+                        // Only what can become a plain number gets in: digits and one comma or point.
+                        Field(seriesPosition, { if (Numbers.typable(it) || it.length < seriesPosition.length) seriesPosition = it.take(7) }, R.string.field_series_position, Modifier.weight(1f), number = true, tag = "fieldSeriesPosition")
+                    }
+                    Field(current.genres, { book = current.copy(genres = it) }, R.string.field_genres, supporting = R.string.field_comma_hint, words = true)
+                    Field(current.tags, { book = current.copy(tags = it) }, R.string.field_tags, supporting = R.string.field_comma_hint)
+                    RuledField(
+                        value = current.description,
+                        onValueChange = { book = current.copy(description = it) },
+                        label = stringResource(R.string.field_description),
+                        minLines = 4,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().testTag("fieldDescription"),
                     )
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field(
-                    value = current.pageCount.takeIf { it > 0 }?.toString().orEmpty(),
-                    onChange = { book = current.copy(pageCount = it.filter(Char::isDigit).take(5).toIntOrNull() ?: 0) },
-                    label = if (current.isAudio) R.string.field_minutes else R.string.field_pages,
-                    modifier = Modifier.weight(1f),
-                    number = true,
-                    tag = "fieldPages",
-                )
-                Field(current.publishedYear, { book = current.copy(publishedYear = it.take(10)) }, R.string.field_year, Modifier.weight(1f), number = true)
-            }
-            Field(current.isbn, { book = current.copy(isbn = it.take(17)) }, R.string.field_isbn, number = true, tag = "fieldIsbn")
-            Field(current.publisher, { book = current.copy(publisher = it) }, R.string.field_publisher, words = true)
-            Field(current.language, { book = current.copy(language = it) }, R.string.field_language)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field(current.series, { book = current.copy(series = it) }, R.string.field_series, Modifier.weight(2f), words = true)
-                // Only what can become a plain number gets in: digits and one comma or point.
-                Field(seriesPosition, { if (Numbers.typable(it) || it.length < seriesPosition.length) seriesPosition = it.take(7) }, R.string.field_series_position, Modifier.weight(1f), number = true, tag = "fieldSeriesPosition")
-            }
-            Field(current.genres, { book = current.copy(genres = it) }, R.string.field_genres, supporting = R.string.field_comma_hint, words = true)
-            Field(current.tags, { book = current.copy(tags = it) }, R.string.field_tags, supporting = R.string.field_comma_hint)
-            OutlinedTextField(
-                value = current.description,
-                onValueChange = { book = current.copy(description = it) },
-                label = { Text(stringResource(R.string.field_description)) },
-                minLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().testTag("fieldDescription"),
-            )
-
             if (isNew) {
-                Text(stringResource(R.string.edit_add_to), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                StatusChips(status) { status = it }
-                OutlinedButton(onClick = ::toCart, enabled = current.title.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("editToCart")) {
-                    Icon(CartIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.cart_put))
+                SlipSection(stringResource(R.string.edit_add_to)) {
+                    StatusChips(status) { status = it }
+                    Word(onClick = ::toCart, enabled = current.title.isNotBlank(), modifier = Modifier.offset(x = (-8).dp).padding(top = 4.dp).testTag("editToCart")) {
+                        Icon(CartIcon, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Text(stringResource(R.string.cart_put))
+                    }
                 }
+                CartBar(onOpenCart)
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** The five built-in lists as a row of chips. [tag] tells two rows of them on one screen apart. */
+/** The five built-in lists as words, one of them circled. [tag] tells two rows of them on one screen apart. */
 @Composable
 fun StatusChips(selected: ReadingStatus, tag: String = "pick", onSelect: (ReadingStatus) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Choices {
         listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST, ReadingStatus.READING, ReadingStatus.READ, ReadingStatus.ABANDONED).forEach { status ->
-            FilterChip(
+            Choice(
                 selected = selected == status,
                 onClick = { onSelect(status) },
                 label = { Text(stringResource(status.labelRes())) },
@@ -329,12 +307,12 @@ private fun Field(
     supporting: Int? = null,
     tag: String = "",
 ) {
-    OutlinedTextField(
+    RuledField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label), maxLines = 1) },
+        label = stringResource(label),
         singleLine = true,
-        supportingText = supporting?.let { { Text(stringResource(it)) } },
+        supportingText = supporting?.let { stringResource(it) },
         keyboardOptions = KeyboardOptions(
             keyboardType = if (number) KeyboardType.Number else KeyboardType.Text,
             capitalization = when {

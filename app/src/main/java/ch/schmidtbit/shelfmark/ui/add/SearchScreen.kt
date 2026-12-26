@@ -3,18 +3,18 @@
 package ch.schmidtbit.shelfmark.ui.add
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,19 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,17 +56,28 @@ import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.containerViewModel
+import ch.schmidtbit.shelfmark.ui.paper.CardOver
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FieldIcon
+import ch.schmidtbit.shelfmark.ui.paper.Paper
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 data class SearchUiState(
     val query: String = "",
@@ -198,88 +200,78 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { if (initialQuery.isBlank()) focus.requestFocus() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.search_title)) }, navigationIcon = { BackButton(onBack) })
-        },
-        bottomBar = { CartBar(onOpenCart, Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                placeholder = { Text(stringResource(R.string.search_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onQueryChange("") }) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) }
-                    } else {
-                        IconButton(onClick = onScan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.add_scan)) }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); viewModel.submit() }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus).testTag("searchField"),
-            )
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).size(width = 0.dp, height = 4.dp)) {
-                if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val title = stringResource(R.string.search_title)
+    DeskPage(title, back = onBack) { padding ->
+        // A new answer is read from its first book. Without this the list would keep the place of
+        // whatever stood at its top before, the hint for instance, and the best hits would lie above the screen.
+        // Only for an answer that is new, not for the same one after the phone was turned.
+        val list = rememberLazyListState()
+        var answered by rememberSaveable { mutableIntStateOf(state.results.hashCode()) }
+        LaunchedEffect(state.results) {
+            if (state.results.hashCode() != answered) {
+                answered = state.results.hashCode()
+                list.scrollToItem(0)
             }
-            // A new answer is read from its first book. Without this the list would keep the place of
-            // whatever stood at its top before, the hint for instance, and the best hits would lie above the screen.
-            // Only for an answer that is new, not for the same one after the phone was turned.
-            val list = rememberLazyListState()
-            var answered by rememberSaveable { mutableIntStateOf(state.results.hashCode()) }
-            LaunchedEffect(state.results) {
-                if (state.results.hashCode() != answered) {
-                    answered = state.results.hashCode()
-                    list.scrollToItem(0)
-                }
-            }
-            LazyColumn(Modifier.weight(1f).testTag("searchResults"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (state.results.isNotEmpty()) {
-                    item(key = "heading") {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(if (state.suggestions) R.string.search_suggestions else R.string.search_results),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (state.suggestions) {
-                                TextButton(onClick = { keyboard?.hide(); viewModel.submit() }) { Text(stringResource(R.string.search_show_all)) }
-                            }
-                        }
+        }
+        // The hits go under the card with the search line, which stays where it is.
+        CardOver(
+            padding,
+            card = {
+                RuledField(
+                    value = state.query,
+                    onValueChange = viewModel::onQueryChange,
+                    placeholder = stringResource(R.string.search_hint),
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.query.isNotEmpty()) FieldIcon(Icons.Rounded.Close, stringResource(R.string.action_clear)) { viewModel.onQueryChange("") }
+                        else FieldIcon(Icons.Rounded.QrCodeScanner, stringResource(R.string.add_scan), onScan)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); viewModel.submit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("searchField"),
+                )
+                // What the list below it is, and whether more of it is being looked for. It has a place of its own, so that nothing jumps.
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.results.isNotEmpty()) SmallHeading(stringResource(if (state.suggestions) R.string.search_suggestions else R.string.search_results))
+                    Spacer(Modifier.weight(1f))
+                    if (state.loading) TurningPages(Modifier.padding(end = 8.dp), wide = 32.dp)
+                    if (state.results.isNotEmpty() && state.suggestions) {
+                        Word(onClick = { keyboard?.hide(); viewModel.submit() }, modifier = Modifier.offset(x = 8.dp).testTag("searchAll")) { Text(stringResource(R.string.search_show_all)) }
                     }
                 }
+            },
+        ) { above, below ->
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("searchResults"), list,
+                // The bar of the cart lies over the lower end.
+                PaddingValues(top = above + 10.dp, bottom = below + if (cart.count > 0) 84.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 itemsIndexed(state.results, key = { index, book -> "$index-${book.title}-${book.isbn}" }) { _, book ->
                     val owned = library.any { it.isbn.isNotBlank() && it.isbn == book.isbn }
                     val onCart = cart.entryOf(book.toBook()) != null
-                    ResultRow(book, owned, onCart, onToggleCart = { viewModel.toggleCart(book) }) { keyboard?.hide(); viewModel.preview(book) }
-                    HorizontalDivider(Modifier.padding(start = 84.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    ResultCard(book, owned, onCart, onToggleCart = { viewModel.toggleCart(book) }) { keyboard?.hide(); viewModel.preview(book) }
                 }
                 item(key = "footer") {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        when {
-                            state.failed -> Text(stringResource(R.string.search_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
-                            state.loading && state.results.isEmpty() -> CircularProgressIndicator()
-                            state.searched && state.results.isEmpty() -> Text(stringResource(R.string.search_nothing), style = MaterialTheme.typography.bodyLarge)
-                            state.results.isEmpty() -> Text(
-                                stringResource(R.string.search_intro),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    Slip(Modifier.padding(horizontal = 14.dp).widthIn(max = 520.dp).fillMaxWidth(), padding = PaddingValues(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp), toRead = true) {
+                        Column(Modifier.fillMaxWidth()) {
+                            val inks = inks()
+                            when {
+                                state.failed -> Text(stringResource(R.string.search_failed), color = inks.red, style = MaterialTheme.typography.bodyLarge)
+                                state.searched && state.results.isEmpty() && !state.loading -> Text(stringResource(R.string.search_nothing), style = MaterialTheme.typography.bodyLarge)
+                                state.results.isEmpty() -> Text(stringResource(R.string.search_intro), style = MaterialTheme.typography.bodyLarge, color = inks.soft)
+                            }
+                            // Old editions without a catalogue entry can always be typed in.
+                            Word(
+                                onClick = { onManual(Book(title = state.query.trim().takeIf { Isbn.to13(it) == null }.orEmpty(), isbn = Isbn.to13(state.query).orEmpty())) },
+                                modifier = Modifier.align(Alignment.End).offset(x = 8.dp).testTag("manualEntry"),
+                            ) { Text(stringResource(R.string.search_manual)) }
                         }
-                        Spacer(Modifier.size(16.dp))
-                        // Old editions without a catalogue entry can always be typed in.
-                        OutlinedButton(
-                            onClick = { onManual(Book(title = state.query.trim().takeIf { Isbn.to13(it) == null }.orEmpty(), isbn = Isbn.to13(state.query).orEmpty())) },
-                            modifier = Modifier.testTag("manualEntry"),
-                        ) { Text(stringResource(R.string.search_manual)) }
                     }
                 }
             }
         }
+        CartBar(onOpenCart, Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()))
     }
 
     state.preview?.let { book ->
@@ -298,23 +290,22 @@ fun SearchScreen(
     }
 }
 
+/** A hit as a card of a catalogue: what it is, whether it is on the shelf already, and a plus in red pencil that puts it on the cart. */
 @Composable
-private fun ResultRow(book: RemoteBook, owned: Boolean, onCart: Boolean, onToggleCart: () -> Unit, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Result lists load the medium sized cover, the large one is kept for the library.
-        BookCover(book.title, book.authorLine, book.coverUrl.replace("-L.jpg", "-M.jpg").ifBlank { null }, Modifier.width(52.dp), elevation = 2.dp, tiny = true)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (book.authors.isNotEmpty()) {
-                Text(book.authorLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun ResultCard(book: RemoteBook, owned: Boolean, onCart: Boolean, onToggleCart: () -> Unit, onClick: () -> Unit) {
+    val inks = inks()
+    Slip(Modifier.padding(horizontal = 14.dp).widthIn(max = 520.dp).fillMaxWidth(), Paper.CARD, corner = 5.dp, toRead = true) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, top = 11.dp, end = 4.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Result lists load the medium sized cover, the large one is kept for the library.
+            BookCover(book.title, "", book.coverUrl.replace("-L.jpg", "-M.jpg").ifBlank { null }, Modifier.width(44.dp), cornerRadius = 2.dp, elevation = 2.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(book.title, color = inks.ink, style = Print(17f, 20f, weight = 600), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (book.authors.isNotEmpty()) Text(book.authorLine, color = inks.soft, style = Print(15f, 18f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val meta = book.metaLine()
+                if (meta.isNotBlank()) Text(meta, Modifier.padding(top = 2.dp), color = inks.soft, style = Typed(11.5f, 15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (owned) Text(stringResource(R.string.add_already_in_library), Modifier.padding(top = 2.dp), color = inks.green, style = Print(14f, 17f, weight = 600))
             }
-            val meta = book.metaLine()
-            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (owned) Text(stringResource(R.string.add_already_in_library), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             // Several books of one search, one tap each: a series is found once and put on the cart volume by volume.
             CartToggle(onCart, onToggleCart, Modifier.testTag("cartToggle_" + Cart.keyOf(book.toBook())))
         }

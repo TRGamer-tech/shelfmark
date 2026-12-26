@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,15 +102,15 @@ fun Modifier.engraved(vararg edges: Edge): Modifier = graphicsLayer { compositin
 private const val SMALLEST = 0.75f
 private const val STEPS = 20f
 
-/** Makes words that are too long for their label smaller, down to three quarters. Cutting what is longer still is up to the words. */
-fun Modifier.fitted(): Modifier = layout { measurable, constraints ->
+/** Makes words that are too long for their label smaller, down to three quarters or whatever is the [smallest] here. Cutting what is longer still is up to the words. */
+fun Modifier.fitted(smallest: Float = SMALLEST): Modifier = layout { measurable, constraints ->
     if (!constraints.hasBoundedWidth) {
         val placeable = measurable.measure(constraints)
         return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
     val room = constraints.maxWidth
-    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (room / SMALLEST).toInt()))
-    val scale = if (placeable.width <= room) 1f else (floor(room / placeable.width.toFloat() * STEPS) / STEPS).coerceIn(SMALLEST, 1f)
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (room / smallest).toInt()))
+    val scale = if (placeable.width <= room) 1f else (floor(room / placeable.width.toFloat() * STEPS) / STEPS).coerceIn(smallest, 1f)
     val width = (placeable.width * scale).roundToInt().coerceIn(constraints.minWidth, room.coerceAtLeast(constraints.minWidth))
     layout(width, (placeable.height * scale).roundToInt()) {
         if (scale == 1f) placeable.place(0, 0)
@@ -266,17 +264,17 @@ const val SHELF_LABEL = 1.11f
 
 /**
  * A label in a frame of brass: the heading of a shelf, with the [count] of what stands there, and a chevron when it leads somewhere ([onClick]). It is
- * typed for a shelf that is always there; the reader's [own] are written by hand. A longer name makes it longer.
+ * typed for a shelf that is always there; the reader's [own] are written by hand. A longer name makes it longer. While it is not [enabled] it looks the same.
  */
 @Composable
-fun BrassLabel(text: String, modifier: Modifier = Modifier, count: Int? = null, own: Boolean = false, scale: Float = SHELF_LABEL, onClick: (() -> Unit)? = null) {
+fun BrassLabel(text: String, modifier: Modifier = Modifier, count: Int? = null, own: Boolean = false, scale: Float = SHELF_LABEL, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
     val touch = remember { MutableInteractionSource() }
     val pressed = touch.collectIsPressedAsState()
     val part = Parts.getValue("holder")
     val paper = part.places.getValue("text")
     Box(
         modifier
-            .then(if (onClick != null) Modifier.clickable(touch, indication = null, role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(touch, indication = null, enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
             .widthIn(min = (part.width * scale).dp)
             .width(IntrinsicSize.Max)
             .height((part.height * scale).dp)
@@ -307,15 +305,16 @@ fun BrassLabel(text: String, modifier: Modifier = Modifier, count: Int? = null, 
 /** The knob on a shelf is this much larger than its piece: 62 across. */
 private const val SHELF_KNOB = 1.24f
 
-/** A knob of brass with an icon on it, in place of IconButton and with its parameters. */
+/** A knob of brass with an icon on it, in place of IconButton and with its parameters. One that cannot be turned now [fades], unless told not to. */
 @Composable
-fun Knob(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, scale: Float = SHELF_KNOB, content: @Composable () -> Unit) {
+fun Knob(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, scale: Float = SHELF_KNOB, fades: Boolean = true, content: @Composable () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     val pressed = touch.collectIsPressedAsState()
     val part = Parts.getValue("knob")
     Box(
         modifier
             .clickable(touch, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (enabled || !fades) Modifier else Modifier.alpha(ASLEEP))
             .size((part.width * scale).dp, (part.height * scale).dp)
             .piece("knob", scale = scale, pressed = { pressed.value }),
         contentAlignment = Alignment.Center,
