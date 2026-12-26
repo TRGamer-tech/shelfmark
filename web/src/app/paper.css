@@ -146,7 +146,7 @@
   --dye-rose: #e6ad89;
 
   /* Words on the wood itself, with a light edge below. */
-  --wood-ink: #5f3615;
+  --wood-ink: #4a280c;
   --wood-edge: 0 0.8px 0 rgba(255, 240, 215, 0.75);
 
   /* Light from the upper left, over the paper and what is written on it. */
@@ -203,7 +203,7 @@
   --dye-ochre: #dfac59;
   --dye-rose: #d9986d;
 
-  --wood-ink: #efd0ad;
+  --wood-ink: #ffecd2;
   --wood-edge: 0 -0.7px 0 rgba(30, 12, 4, 0.75);
 
   --desk-veil: linear-gradient(rgba(59, 59, 59, 0.246), rgba(59, 59, 59, 0.246));

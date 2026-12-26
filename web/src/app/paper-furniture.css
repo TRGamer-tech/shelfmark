@@ -1110,9 +1110,9 @@
   grid-area: 1 / 1;
 }
 
-/* The number of a day without reading is weaker. */
+/* The number of a day without reading is a little weaker: its dark compartment says it already. */
 .case-number > .pressed-in-wood:not([data-read]) {
-  opacity: 0.74;
+  opacity: 0.9;
 }
 
 /* Today's number is on a plate of brass, the one there is to press, a little more than half as large and shorter in its middle. */
