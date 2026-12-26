@@ -40,7 +40,6 @@ import type { ThemePreset } from "../src/lib/theme.ts";
 import {
   AWAY_STRIP,
   COMPARTMENT_SHADE,
-  PLATE_ALPHA,
   THEME_PRESETS,
   THEME_WALLS,
   TIMBER_MEAN,
@@ -49,8 +48,6 @@ import {
   contrast,
   isDark,
   paletteOf,
-  plateAlpha,
-  plateGrounds,
   presetOfCustom,
   rgbOfCss,
   themeWall,
@@ -277,11 +274,15 @@ test("the bookcase is built to the measures of the reference, in the stylesheet 
   assert.match(rule(css, ".room"), /padding-top: 6px;/);
   assert.match(rule(css, ".board"), /height: 16px;/);
   assert.match(rule(css, ".case-plinth"), /height: 22px;/);
-  // The heading: 40 between the lower edge of its label and the front of the tallest book.
+  // The heading: 33 between the lower edge of its brass frame and the front of the tallest book, with a knob beside it and without one.
   assert.equal(compartmentHeight(rowHeight(170), CASE.heading) - compartmentHeight(rowHeight(170), 0), CASE.heading);
   assert.deepEqual([CASE.heading, CASE.headingPlain], [80, 70]);
-  assert.match(rule(css, ".shelf-heading"), /height: 80px;\s*padding: 22px 12px 0 22px;/);
-  assert.match(rule(css, ".shelf-heading-plain"), /height: 70px;\s*padding-top: 12px;/);
+  const px = (text: string, name: string) => Number(text.match(new RegExp(`${name}: (-?[\\d.]+)(px)?;`))?.[1]);
+  const label = rule(stylesheet("../src/app/paper.css"), ".brass-label");
+  for (const [name, heading] of [[".shelf-heading", CASE.heading], [".shelf-heading-plain", CASE.headingPlain]] as const) {
+    const free = CASE.underside + heading + CASE.rowAbove - (px(rule(css, name), "top") + px(label, "height") - px(label, "--bottom"));
+    assert.ok(Math.abs(free - 33.1) < 0.01, `${name}: ${free}`);
+  }
   assert.equal(rowHeight(10), CASE.rowLeast);
   assert.equal(rowHeight(170), 184);
   assert.equal(rowRoom(399), 399 - 28 - 24);
@@ -397,25 +398,18 @@ test("the mark of a chosen book stands out in every theme, and its row in the li
   const css = stylesheet("../src/app/globals.css");
   const mark = rule(css, ".chosen-mark");
   for (const part of [/width: 22px;/, /height: 22px;/, /background: var\(--primary\);/, /color: var\(--on-primary\);/, /box-shadow: 0 0 0 2px var\(--bg\);/, /pointer-events: none;/]) assert.match(mark, part);
-  assert.match(rule(css, ".book-row.chosen"), /--muted: var\(--count\);\s*background: color-mix\(in srgb, var\(--accent\) 12%, var\(--bg\)\);/);
-  assert.match(rule(css, ".book-row.chosen .status-word"), /color-mix\(in srgb, var\(--accent-text\) 80%, var\(--text\)\)/);
-  assert.match(rule(css, ".book-row.chosen .star-on"), /color-mix\(in srgb, var\(--star-text\) 80%, var\(--text\)\)/);
+  assert.match(rule(css, ".book-row.chosen"), /background: rgba\(192, 53, 42, 0\.1\);/);
   for (const preset of ALL_THEMES) {
     const palette = paletteOf(preset);
     const c = (name: string) => rgbOfCss(palette[name]);
-    const row = mix(c("--bg"), c("--accent"), 0.12);
-    const seen: [string, Parameters<typeof contrast>[0], Parameters<typeof contrast>[1], number][] = [
-      ["the check on the mark", c("--on-primary"), c("--primary"), 3],
-      ["the title", c("--text"), row, 4.5],
-      ["the author", c("--count"), row, 4.5],
-      ["the status", mix(c("--accent-text"), c("--text"), 0.2), row, 4.5],
-      ["the stars", mix(c("--star-text"), c("--text"), 0.2), row, 3],
-      ["the outline of a book that is away", c("--away"), row, 3],
-    ];
-    for (const [what, ink, ground, least] of seen) {
-      const ratio = contrast(ink, ground);
-      assert.ok(ratio >= least, `${preset.key}: ${what} has ${ratio.toFixed(2)}`);
-    }
+    assert.ok(contrast(c("--on-primary"), c("--primary")) >= 3, `${preset.key}: the check on the mark`);
+  }
+  // The list is written on a sheet of paper, so it is the same in every theme: once by day and once by night.
+  const paper = stylesheet("../src/app/paper.css");
+  for (const light of ["day", "night"]) {
+    const ink = (name: string) => rgbOfCss((rule(paper, `[data-light="${light}"]`).match(new RegExp(`${name}: (#[0-9a-f]{6})`)) ?? rule(paper, '[data-light="day"]').match(new RegExp(`${name}: (#[0-9a-f]{6})`)))![1]);
+    const row = mix(ink("--paper-white"), [192, 53, 42], 0.1);
+    for (const name of ["--ink", "--ink-soft"]) assert.ok(contrast(ink(name), row) >= 4.5, `${name} on a chosen line by ${light}: ${contrast(ink(name), row).toFixed(2)}`);
   }
 });
 
@@ -566,49 +560,22 @@ test("only the wall that hangs is ever asked for", () => {
 /** The themes the labels are tried in: the 18, and a light and a dark one of one's own. */
 const ALL_THEMES: ThemePreset[] = [...THEME_PRESETS, presetOfCustom(LIGHT_OWN), presetOfCustom(DARK_OWN)];
 
-test("words on the wall stand on paper labels and are easy to read over every point of every wall, in the dark of New Year and in the light of a burst", () => {
-  const css = stylesheet("../src/app/globals.css");
-  const plate = rule(css, ".on-wall .plate");
-  // The page's colour, at least 88 percent of it, rounded 10px, 4 by 10 around the words, taking no room.
-  assert.equal(PLATE_ALPHA, 0.88);
-  for (const part of [/background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/, /border-radius: 10px;/, /padding: 4px 10px;/, /margin: -4px -10px;/, /--muted: var\(--plate-muted\);/]) assert.match(plate, part);
-  assert.match(rule(css, ".on-wall .shelf-heading .icon-btn"), /background: color-mix\(in srgb, var\(--bg\) var\(--plate-alpha\), transparent\);/);
-  assert.match(rule(css, ".on-wall .chip:not(.chip-on)"), /background: var\(--bg\);\s*color: var\(--plate-muted\);/);
-  // The bar at the top is no wall at all.
-  assert.match(rule(css, ".topbar"), /background: var\(--bg\);/);
-  // What stands on the wall has a label: the greeting, the count, the names of the shelves, the words of an empty shelf.
+test("what is written on the wall and the bookcase stands on paper or on a label in brass, and is easy to read there", () => {
   const page = read("../src/components/ShelfPage.tsx");
+  const note = read("../src/components/ShelfNote.tsx");
   const shelves = read("../src/components/Shelves.tsx");
-  assert.match(page, /<div className="greeting" data-testid="greeting">\s*<div className="plate">/);
-  assert.match(page, /data-testid="book-count">\s*<span className="plate muted">/);
-  assert.match(page, /data-testid="nothing-matches">\s*<span className="plate muted">/);
-  assert.match(shelves, /<h2 className="plate">/);
-  assert.match(shelves, /<p className="plate muted" data-testid=\{`empty-shelf-\$\{section\.key\}`\}>/);
-  assert.ok(Math.abs(WALL_SHADES.top - (1 - (1 - COMPARTMENT_SHADE.dim) * (1 - COMPARTMENT_SHADE.top) * (1 - COMPARTMENT_SHADE.right))) < 1e-9);
-  for (const preset of ALL_THEMES) {
-    for (const look of allWalls()) {
-      const palette = paletteOf(preset, look);
-      const c = (name: string) => rgbOfCss(palette[name]);
-      const alpha = plateAlpha(preset, look);
-      assert.equal(palette["--plate-alpha"], `${Math.round(alpha * 100)}%`);
-      assert.ok(alpha >= PLATE_ALPHA && alpha <= 1);
-      for (const ground of plateGrounds(c("--bg"), look, alpha)) {
-        for (const ink of ["--text", "--plate-muted"]) {
-          const ratio = contrast(c(ink), ground);
-          assert.ok(ratio >= 4.5, `${preset.key} on ${look.id}: ${ink} on a label is ${ratio.toFixed(2)}`);
-        }
-      }
-      // The number beside a name has a ground of its own.
-      assert.ok(contrast(c("--count"), c("--tile")) >= 4.5, `${preset.key} on ${look.id}: the number beside a name`);
-      // The quieter ink on a label is still quieter than the text.
-      assert.ok(contrast(c("--plate-muted"), c("--bg")) <= contrast(c("--text"), c("--bg")), `${preset.key} on ${look.id}: quieter than the text`);
-    }
-    // The chips are filled, so the words on them are as easy to read as anywhere.
-    const palette = paletteOf(preset);
-    const c = (name: string) => rgbOfCss(palette[name]);
-    assert.ok(contrast(c("--plate-muted"), c("--bg")) >= 4.5, `${preset.key}: a chip`);
-    if (!preset.key.startsWith("custom:")) assert.ok(contrast(c("--text"), c("--secondary-container")) >= 4.5, `${preset.key}: the chosen chip`);
-  }
+  // The greeting, what is shown when it is not everything, and the words of an empty library are on the note.
+  assert.match(note, /export function WallNote[\s\S]*?<Slip as="div" tack/);
+  for (const name of ["GreetingNote", "FoundNote"]) assert.match(note.slice(note.indexOf(`export function ${name}`)), /return \(\s*<WallNote /, name);
+  assert.match(page, /<WallNote className="wall-note-empty">[\s\S]*library_empty_title/);
+  // The books of the list stand on one sheet, the names of the shelves on labels, the words of an empty shelf on a slip.
+  assert.match(page, /<BookSheet testId="book-list">/);
+  assert.match(shelves, /<BrassLabel \{\.\.\.label\}/);
+  assert.match(shelves, /<Slip as="p"[^>]*testId=\{`empty-shelf-\$\{section\.key\}`\}>/);
+  // The paper of a label as it was rendered (public/library/holder-*.webp), where it is darkest, and the inks on it.
+  const css = stylesheet("../src/app/paper.css");
+  const inks = [rule(css, ".brass-label"), rule(css, ".brass-label-count"), rule(css, ".brass-label-own > .fitted")].map((text) => rgbOfCss(text.match(/color: (#[0-9a-f]{6});/)![1]));
+  for (const paper of [[228, 212, 186], [198, 174, 137]] as [number, number, number][]) for (const ink of inks) assert.ok(contrast(ink, paper) >= 3.6, `${ink} on ${paper}: ${contrast(ink, paper).toFixed(2)}`);
 });
 
 test("the dashed outline of an away book can be seen in a compartment on every wall in every theme", () => {

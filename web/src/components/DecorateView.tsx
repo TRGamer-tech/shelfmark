@@ -2,8 +2,9 @@
 
 // "Decorate the shelf": the one place for everything that changes how the shelf looks, opened at
 // the shelf, which stays in view, scrolls and changes with every tap, as DecorateView in the app
-// (tools/render/reference/DECORATE.md). On a phone it is a sheet over the lower part of the screen,
-// on a wide screen a panel at its right edge. Nothing is darkened, and nothing waits for a button.
+// (tools/render/reference/DECORATE.md). It is a card pulled up from below with three tabs of paper: on a
+// phone over the lower part of the screen, on a wide screen at its right edge. Nothing is darkened, and
+// nothing waits for a button.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -23,8 +24,12 @@ import { statusKey } from "./labels";
 import { useLibrary } from "./library";
 import { useReducedMotion } from "./motion";
 import { OrnamentView, ornamentLabelKey } from "./Ornaments";
+import { CardHeading } from "./paper/frame";
+import { Fitted } from "./paper/light";
+import { PencilCircle } from "./paper/marks";
+import { TickLine } from "./paper/press";
 import { useSystemDark } from "./theme";
-import { IconButton, Switch } from "./ui";
+import { IconButton } from "./ui";
 import { WallSwatch, WallpaperPicker } from "./WallSwatches";
 
 /** What the view shows: the things on one shelf, the wall, or the mood of the whole. */
@@ -63,7 +68,7 @@ export function DecorateView({ open, ...props }: Props) {
     document.documentElement.dataset.decorating = "";
     return () => void delete document.documentElement.dataset.decorating;
   }, [open]);
-  // It lies over the bar at the bottom, which is no part of the shelf's page.
+  // It lies over the card index, which is no part of the shelf's page.
   return shown ? createPortal(<View {...props} open={open} onGone={() => setShown(false)} />, document.body) : null;
 }
 
@@ -105,7 +110,7 @@ function View({ open, tab, onTab, shelfKey, onShelf, onLook, onClose, onGone }: 
   useEffect(() => {
     if (!open) return;
     const pressed = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .menu")) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .menu, .index[data-up]")) return;
       const at = event.target instanceof Element ? event.target : null;
       if (view.current?.contains(at) || !at?.matches("input, textarea, select")) close.current();
     };
@@ -125,25 +130,25 @@ function View({ open, tab, onTab, shelfKey, onShelf, onLook, onClose, onGone }: 
   };
 
   return (
-    <section ref={view} className="decorate" role="dialog" aria-labelledby={`${id}-title`} data-testid="decorate-view" data-high={high ? "" : undefined} inert={!open}>
-      <div className="decorate-head" {...head} data-testid="decorate-head">
-        <button type="button" className="decorate-handle" aria-label={t("web_decorate_larger")} aria-pressed={high} onClick={toggle} data-testid="decorate-handle">
-          <span />
-        </button>
-        <div className="decorate-title">
-          <h2 id={`${id}-title`}>{t("decorate_title")}</h2>
-          <IconButton icon="close" label={t("action_close")} onClick={onClose} data-testid="decorate-close" />
-        </div>
-      </div>
+    <section ref={view} className="decorate on-paper" role="dialog" aria-labelledby={`${id}-title`} data-testid="decorate-view" data-high={high ? "" : undefined} inert={!open}>
       <div ref={tabs} className="decorate-tabs" role="tablist" aria-labelledby={`${id}-title`} onKeyDown={turn}>
         {TABS.map((each) => (
           <button key={each} type="button" role="tab" id={`${id}-${each}`} aria-selected={each === tab} aria-controls={`${id}-panel`} tabIndex={each === tab ? 0 : -1} onClick={() => onTab(each)} data-testid={`decorate-tab-${each}`}>
-            <span>{t(`decorate_tab_${each}`)}</span>
+            <Fitted>{t(`decorate_tab_${each}`)}</Fitted>
           </button>
         ))}
       </div>
-      <div key={tab} className="decorate-contents" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} data-testid="decorate-contents">
-        {tab === "shelf" ? <OnTheShelf shelfKey={shelfKey} onShelf={onShelf} onLook={onLook} /> : tab === "wall" ? <TheWall /> : <TheMood />}
+      <div className="decorate-card">
+        <div className="decorate-head" {...head} data-testid="decorate-head">
+          <button type="button" className="decorate-handle" aria-label={t("web_decorate_larger")} aria-pressed={high} onClick={toggle} data-testid="decorate-handle">
+            <span />
+          </button>
+          <h2 id={`${id}-title`}>{t("decorate_title")}</h2>
+          <IconButton icon="close" size={20} label={t("action_close")} onClick={onClose} data-testid="decorate-close" />
+        </div>
+        <div key={tab} className="decorate-contents" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} data-testid="decorate-contents">
+          {tab === "shelf" ? <OnTheShelf shelfKey={shelfKey} onShelf={onShelf} onLook={onLook} /> : tab === "wall" ? <TheWall /> : <TheMood />}
+        </div>
       </div>
     </section>
   );
@@ -231,9 +236,7 @@ function usePulling(view: React.RefObject<HTMLElement | null>, still: boolean, o
   };
 }
 
-function Heading({ children }: { children: ReactNode }) {
-  return <h3 className="decorate-heading">{children}</h3>;
-}
+const Heading = ({ children }: { children: ReactNode }) => <CardHeading as="h3">{children}</CardHeading>;
 
 // ---- on the shelf ----
 
@@ -247,7 +250,7 @@ function OnTheShelf({ shelfKey, onShelf, onLook }: Pick<Props, "shelfKey" | "onS
   const shelf = shelves.find((each) => each.key === shelfKey) ?? shelves[0];
   // The shelf that is decorated can always be seen among the others.
   useEffect(() => {
-    const chosen = row.current?.querySelector<HTMLElement>(".chip-on");
+    const chosen = row.current?.querySelector<HTMLElement>("label:has(:checked)");
     if (!row.current || !chosen) return;
     const [from, to] = [chosen.offsetLeft - row.current.offsetLeft, chosen.offsetLeft - row.current.offsetLeft + chosen.offsetWidth];
     if (from < row.current.scrollLeft) row.current.scrollLeft = from - 16;
@@ -260,10 +263,11 @@ function OnTheShelf({ shelfKey, onShelf, onLook }: Pick<Props, "shelfKey" | "onS
       <Heading>{t("decorate_which_shelf")}</Heading>
       <div ref={row} className="decorate-row decorate-shelves" role="radiogroup" aria-label={t("decorate_which_shelf")}>
         {shelves.map((each) => (
-          <label key={each.key} className={each === shelf ? "chip chip-on" : "chip"}>
+          <label key={each.key} className="pick circled">
+            {each === shelf ? <PencilCircle /> : null}
             {/* Tapped again, the shelf is looked for again: another list may be shown meanwhile. */}
             <input type="radio" name={id} checked={each === shelf} onChange={() => onShelf(each.key)} onClick={() => (each === shelf ? onShelf(each.key) : undefined)} data-testid={`decorate-shelf-${each.key}`} />
-            {each.name}
+            <span>{each.name}</span>
           </label>
         ))}
       </div>
@@ -409,10 +413,10 @@ function TheMood() {
       <p className="mood-name" data-testid="mood-theme">
         {themes[at].name}
       </p>
-      <Switch label={t("settings_motion_switch")} hint={t("settings_motion_hint")} checked={prefs.motion} onChange={(value) => set("motion", value)} testId="motion" />
-      <Switch label={t("settings_face_out_reading")} hint={t("settings_face_out_reading_hint")} checked={prefs.faceOutReading} onChange={(value) => set("faceOutReading", value)} testId="face-out-reading" />
+      <TickLine label={t("settings_motion_switch")} hint={t("settings_motion_hint")} checked={prefs.motion} onChange={(value) => set("motion", value)} testId="motion" />
+      <TickLine label={t("settings_face_out_reading")} hint={t("settings_face_out_reading_hint")} checked={prefs.faceOutReading} onChange={(value) => set("faceOutReading", value)} testId="face-out-reading" />
       {/* Only while there is something to switch: the rest of the year it would be a switch that does nothing. */}
-      {isFestiveDay(today()) ? <Switch label={t("settings_festive")} hint={t("settings_festive_hint")} checked={prefs.festive} onChange={(value) => set("festive", value)} testId="festive" /> : null}
+      {isFestiveDay(today()) ? <TickLine label={t("settings_festive")} hint={t("settings_festive_hint")} checked={prefs.festive} onChange={(value) => set("festive", value)} testId="festive" /> : null}
     </>
   );
 }

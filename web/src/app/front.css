@@ -87,11 +87,6 @@ html:not([data-visitor="in"]) .splash-home {
   --dim: 0.22;
   --dim-night: 0.52;
   --pages: #cfc4ac;
-  --plate-muted: #b5a89e;
-  --count: #b5a89e;
-  --snow-page: 244, 247, 251;
-  --snow-page-alpha: 0.65;
-  --plate-alpha: 88%;
   --binding: #7e1d19;
 
   --gutter: clamp(20px, 5vw, 72px);
@@ -154,11 +149,6 @@ html:not([data-visitor="in"]) .splash-home {
   --dim: 0;
   --dim-night: 0.52;
   --pages: #efe6d2;
-  --plate-muted: #5d5b59;
-  --count: #5d5b59;
-  --snow-page: 143, 163, 184;
-  --snow-page-alpha: 0.5;
-  --plate-alpha: 88%;
   --binding: #7e1d19;
 
   background: var(--bg);
@@ -673,8 +663,8 @@ html:not(.js) .shelf-hint {
   min-height: 250px;
 }
 
-/* In the spine and the covers view the screen of each frame is one wall, light as the paper is, as
-   the library has it. The names of the shelves are on paper labels (globals.css). */
+/* The screen of each frame is one wall, light as the paper is, as the library has it. The names of the shelves are on
+   labels of brass (globals.css, paper.css). */
 .twin-screen.on-wall {
   position: relative;
   isolation: isolate;
@@ -684,8 +674,13 @@ html:not(.js) .shelf-hint {
   z-index: -1;
 }
 
-.twin-screen .book-row:hover {
-  background: none;
+/* In a frame the sheet has the wall to itself, and nothing on it leads anywhere. */
+.twin-screen .book-sheet {
+  margin: 14px;
+}
+
+.twin-screen .book-row:hover .book-row-title {
+  text-decoration: none;
 }
 
 .twin-controls {
@@ -1404,10 +1399,6 @@ html:not(.js) .twin-sample {
 
 html[data-world="front"] .splash {
   color: var(--night-ink);
-}
-
-html[data-world="front"] .splash-board {
-  background: linear-gradient(#b98862, #a86c48 42%, #6b4630);
 }
 
 /* ---- movement ---- */

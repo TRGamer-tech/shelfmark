@@ -14,6 +14,7 @@ import { KEEP } from "@/lib/paper";
 import type { IconName } from "../icons";
 import { Icon } from "../icons";
 import { useI18n } from "../i18n";
+import type { TypeProps } from "./light";
 import { Fitted, SmallHeading } from "./light";
 import { Press, Ribbon } from "./press";
 import type { Pressable } from "./press";
@@ -47,6 +48,19 @@ export interface IndexTab {
   testId?: string;
 }
 
+/** A small paper flag at the upper right corner of a tab, or of a leather label: so many wait there. [label] says it in words. */
+export function IndexFlag({ count, label, icon, testId }: NonNullable<IndexTab["flag"]>) {
+  return (
+    <>
+      <span className="index-flag" aria-hidden="true" title={label} data-testid={testId}>
+        {icon ? <Icon name={icon} size={11} /> : null}
+        {count}
+      </span>
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
 /** What a page lays into the index. */
 interface Laid {
   label?: string;
@@ -58,23 +72,26 @@ interface Laid {
   testId?: string;
 }
 
-interface Index {
-  /** Where the page puts what stands on its card. Null while nothing is there to be seen. */
-  slot: HTMLElement | null;
+interface IndexCardHandle {
   up: boolean;
-  lay: (card: RefObject<Laid>, key: string) => () => void;
+  /** Pushes it back. What is to happen once it is down can be handed over, for something that goes on in the history of the browser as the card does. */
   push: (then?: () => void) => void;
+  /** Gives the page behind the card another address while the card stays up, as a step of its own in the history. Says whether there is a card to stay up. */
+  turnTo: (href: string) => boolean;
 }
 
-const IndexContext = createContext<Index>({ slot: null, up: false, lay: () => () => undefined, push: (then) => then?.() });
+interface Index extends IndexCardHandle {
+  /** Where the page puts what stands on its card. Null while nothing is there to be seen. */
+  slot: HTMLElement | null;
+  lay: (card: RefObject<Laid>, key: string) => () => void;
+}
 
-/**
- * The card a page has pulled up: whether it is up, and [push], which pushes it back. What is to happen once it is
- * down can be handed over, for something that goes on in the history of the browser as the card does.
- */
-export function useIndexCard(): { up: boolean; push: (then?: () => void) => void } {
-  const { up, push } = useContext(IndexContext);
-  return { up, push };
+const IndexContext = createContext<Index>({ slot: null, up: false, lay: () => () => undefined, push: (then) => then?.(), turnTo: () => false });
+
+/** The card a page has pulled up. */
+export function useIndexCard(): IndexCardHandle {
+  const { up, push, turnTo } = useContext(IndexContext);
+  return { up, push, turnTo };
 }
 
 export interface CardIndexProps {
@@ -85,8 +102,10 @@ export interface CardIndexProps {
   behind?: boolean;
   /** What it is called to a screen reader. */
   label: string;
-  /** A strip of paper behind the tabs: the book that is being timed (TimedStrip). */
+  /** A strip of paper behind the tabs: the book that is being timed (TimedStrip). Where there is no index it lies at the lower edge. */
   strip?: ReactNode;
+  /** The card of the open page looks out of the box for a moment, so that people find it. */
+  peeps?: boolean;
   /** The pages. */
   children: ReactNode;
 }
@@ -94,12 +113,15 @@ export interface CardIndexProps {
 /** So much of a card stands behind the edges of the others and the rim of the box. */
 const BEHIND = 20;
 
+/** How far a card looks out of the box, how long it takes to come and to go, and how long it stays. */
+const PEEP = { high: 40, slide: 300, stay: 900 };
+
 /**
  * The box with the five cards, around the pages. A tap on the tab of the open page or a swipe up from it pulls up
  * its card (IndexCard). It goes back with the same tab, a swipe down, a tap beside it, Back and Escape. The key
  * "/" pulls it up with the cursor in its search line.
  */
-export function CardIndex({ tabs, current, behind = false, label, strip, children }: CardIndexProps) {
+export function CardIndex({ tabs, current, behind = false, label, strip, peeps = false, children }: CardIndexProps) {
   const { t } = useI18n();
   const wide = useWide();
   const id = useId();
@@ -111,6 +133,11 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
   const root = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement | null>(null);
   const then = useRef<(() => void) | null>(null);
+  /** The address the step in the history lies on that the card has while it is up. */
+  const step = useRef<string | null>(null);
+  /** Ends a look out of the box that is still going on. */
+  const peeping = useRef<(() => void) | null>(null);
+  const peeped = useRef(false);
 
   const card = laid?.card.current ?? null;
   const standing = card?.standing ?? false;
@@ -144,6 +171,7 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     (to: boolean) => {
       const index = root.current;
       if (!index || !paper) return;
+      peeping.current?.();
       if (to) {
         flushSync(() => setShown(true));
         let rise = 0;
@@ -162,6 +190,8 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     },
     [paper, measure, still],
   );
+  const latest = useRef({ go, up });
+  latest.current = { go, up };
   const push = useCallback(
     (after?: () => void) => {
       if (!root.current || root.current.style.getPropertyValue("--lift") === "0px" || root.current.style.getPropertyValue("--lift") === "") return after?.();
@@ -171,9 +201,56 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     [go],
   );
 
+  const turnTo = useCallback((href: string) => {
+    if (step.current === null) return false;
+    // In the place of the step of the card, which then comes on top of it again.
+    window.history.replaceState(null, "", href);
+    window.history.pushState({ card: true }, "");
+    step.current = window.location.href;
+    return true;
+  }, []);
+
+  // It looks out of the box once and goes back, and a hand that takes it meanwhile has it.
+  useEffect(() => {
+    const index = root.current;
+    if (!peeps || !index || !paper || standing) return;
+    let next = 0;
+    const back = () => {
+      index.style.setProperty("--lift", "0px");
+      next = window.setTimeout(() => {
+        peeping.current?.();
+        setShown(false);
+      }, PEEP.slide);
+    };
+    const come = () => {
+      if (peeped.current || latest.current.up || index.dataset.pulled !== undefined) return;
+      peeped.current = true;
+      peeping.current = () => {
+        window.clearTimeout(next);
+        index.style.removeProperty("--slide");
+        peeping.current = null;
+      };
+      flushSync(() => setShown(true));
+      still(measure);
+      index.style.setProperty("--slide", `${PEEP.slide}ms`);
+      index.style.setProperty("--lift", `${PEEP.high}px`);
+      next = window.setTimeout(back, PEEP.slide + PEEP.stay);
+    };
+    next = window.setTimeout(come, 700);
+    return () => {
+      window.clearTimeout(next);
+      if (!peeping.current) return;
+      peeping.current();
+      if (latest.current.up) return;
+      index.style.setProperty("--lift", "0px");
+      setShown(false);
+    };
+  }, [peeps, paper, standing, measure, still]);
+
   const pull = usePull({
     begin: (by) => {
       if (standing || !card || (!up && by > 0)) return false;
+      peeping.current?.();
       if (!shown) {
         flushSync(() => setShown(true));
         still(measure);
@@ -230,8 +307,6 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     setLaid({ card: of, key });
     return () => setLaid((now) => (now?.card === of ? null : now));
   }, []);
-  const latest = useRef({ go, up });
-  latest.current = { go, up };
   // A card that has to stand is up by itself, and one whose page is gone is down.
   useLayoutEffect(() => {
     if (!paper) return;
@@ -244,11 +319,11 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
   // page has gone on to another address meanwhile, that step is the reader's own and stays.
   useEffect(() => {
     if (!up || standing) return;
-    const at = window.location.href;
     let back = false;
     const scrolls = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
     window.history.pushState({ card: true }, "");
+    step.current = window.location.href;
     const popped = () => {
       back = true;
       latest.current.go(false);
@@ -256,8 +331,9 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     window.addEventListener("popstate", popped);
     return () => {
       window.removeEventListener("popstate", popped);
-      const next = then.current;
+      const [next, at] = [then.current, step.current];
       then.current = null;
+      step.current = null;
       const done = () => {
         window.history.scrollRestoration = scrolls;
         next?.();
@@ -307,16 +383,7 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
   const colour = card?.colour ?? here?.colour ?? "cream";
   const dye = (of: IndexColour) => ({ "--paper": `var(--paper-${of})`, "--dye": `var(--dye-${of})`, "--keep": `${KEEP[of]}%` }) as CSSProperties;
 
-  const flagOf = (each: IndexTab) =>
-    each.flag && each.flag.count > 0 ? (
-      <>
-        <span className="index-flag" aria-hidden="true" title={each.flag.label} data-testid={each.flag.testId}>
-          {each.flag.icon ? <Icon name={each.flag.icon} size={11} /> : null}
-          {each.flag.count}
-        </span>
-        <span className="sr-only">{each.flag.label}</span>
-      </>
-    ) : null;
+  const flagOf = (each: IndexTab) => (each.flag && each.flag.count > 0 ? <IndexFlag {...each.flag} /> : null);
   const opened = (name: string, icon: IconName | undefined, testId: string | undefined, flag?: ReactNode) => (
     <button
       ref={tab}
@@ -344,10 +411,11 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
     </button>
   );
 
-  const value = useMemo<Index>(() => ({ slot: shown ? paper : null, up, lay, push }), [shown, paper, up, lay, push]);
+  const value = useMemo<Index>(() => ({ slot: shown ? paper : null, up, lay, push, turnTo }), [shown, paper, up, lay, push, turnTo]);
+  // Where there is no index the strip lies at the lower edge, alone.
+  const lone = !there && strip;
   return (
     <IndexContext.Provider value={value}>
-      {children}
       <div className="index-shade" data-up={up && !standing ? "" : undefined} onClick={() => go(false)} data-testid="index-shade" />
       <div ref={root} className="index" data-dock={there ? "" : undefined} data-up={up ? "" : undefined} data-shown={shown ? "" : undefined} hidden={!there}>
         <div className="index-box">
@@ -386,6 +454,9 @@ export function CardIndex({ tabs, current, behind = false, label, strip, childre
         </div>
         <div className="index-rim" />
       </div>
+      {lone ? <div className="lone-strip">{strip}</div> : null}
+      {/* Behind the index in the document as well: whoever goes through the page with the keyboard or hears it comes past the way around first. */}
+      {children}
     </IndexContext.Provider>
   );
 }
@@ -413,11 +484,12 @@ export function IndexCard({ children, label, icon, colour, standing = false, onE
   return slot ? createPortal(<div className="index-card-inside">{children}</div>, slot) : null;
 }
 
-/** The book that is being timed, on a strip of paper behind the tabs: its title and the running time. */
-export function TimedStrip({ title, clock, className, ...rest }: { title: string; clock: ReactNode; href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "title" | "href">) {
+/** The book that is being timed, on a strip of paper behind the tabs: its title and the running time, or the time so far while it is [paused]. */
+export function TimedStrip({ title, clock, paused, className, ...rest }: { title: string; clock: ReactNode; paused?: boolean; href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "title" | "href">) {
   return (
     <Link className={`timed-strip on-paper ${className ?? ""}`} {...rest}>
       <Fitted>{title}</Fitted>
+      {paused ? <Icon name="pause" size={15} /> : null}
       <b>{clock}</b>
     </Link>
   );
@@ -426,7 +498,7 @@ export function TimedStrip({ title, clock, className, ...rest }: { title: string
 // ---- what stands on a card ----
 
 /** A small heading on a card. */
-export function CardHeading({ children, ...rest }: HTMLAttributes<HTMLElement>) {
+export function CardHeading({ children, ...rest }: TypeProps) {
   return (
     <SmallHeading card {...rest}>
       {children}

@@ -13,9 +13,8 @@ import type { LandingTexts } from "@/i18n/landing";
 import { sortBooks } from "@/lib/libraryLogic";
 import type { Book, SortOrder, ViewMode } from "@/lib/model";
 import { SORT_ORDERS, VIEW_MODES, newBook } from "@/lib/model";
-import { BookCover } from "../BookCover";
+import { BookLine, BookSheet } from "../BookSheet";
 import { I18nProvider } from "../i18n";
-import { RatingBar } from "../Ratings";
 import type { ShelfItem } from "../Shelves";
 import type { FestivePhase } from "@/lib/festive";
 import { CoverShelf, FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
@@ -91,23 +90,15 @@ function Shelf({ settings, labels, wide, phase }: { settings: Settings; labels: 
   }
   if (settings.view === "LIST") {
     return (
-      <ul className="book-list">
+      <BookSheet>
         {books.map((book) => (
           <li key={book.id}>
             <div className="book-row">
-              <BookCover title={book.title} authors={book.authors} url={null} tiny />
-              <span className="book-row-text">
-                <span className="book-row-title">{book.title}</span>
-                <span className="book-row-authors">{book.authors}</span>
-                <span className="row" style={{ marginTop: 4 }}>
-                  <span className="status-word">{book.status === "READING" ? labels.reading : labels.read}</span>
-                  <RatingBar rating={book.rating} size={14} />
-                </span>
-              </span>
+              <BookLine title={book.title} authors={book.authors} cover={null} status={book.status === "READING" ? labels.reading : labels.read} rating={book.rating} />
             </div>
           </li>
         ))}
-      </ul>
+      </BookSheet>
     );
   }
   // In a wide window the shelves stand side by side, like the bays of a bookcase.
@@ -183,12 +174,12 @@ export function TwinShelves({ lang, texts, labels }: Props) {
   const device = (name: Device, designWidth: number) => (
     <div className={`twin-device twin-${name}`} data-testid={`twin-${name}`}>
       <p className="twin-name">{name === "browser" ? texts.browser : texts.phone}</p>
-      <div className="twin-frame paper" data-view={shown[name].view} data-sort={shown[name].sort}>
+      <div className="twin-frame paper" data-light="day" data-view={shown[name].view} data-sort={shown[name].sort}>
         <Scaled designWidth={designWidth}>
-          <div className={shown[name].view === "LIST" ? "twin-screen" : "twin-screen on-wall"}>
+          <div className="twin-screen on-wall">
             <ShelfSpace look={LOOK} night={phase === "newYear"} bulbs={phase === "christmas"} lively={false} still>
-              {shown[name].view === "LIST" ? null : <ShelfWall />}
-              {phase === "newYear" && shown[name].view !== "LIST" ? <Fireworks seed={0} /> : null}
+              <ShelfWall />
+              {phase === "newYear" ? <Fireworks seed={0} /> : null}
               <Shelf settings={shown[name]} labels={labels} wide={name === "browser"} phase={phase} />
             </ShelfSpace>
           </div>
