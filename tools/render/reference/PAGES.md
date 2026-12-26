@@ -257,7 +257,32 @@ title of the page: Playfair 700, 27, `green`, 62 from the left to make room for 
 - **Decorating**: the panel is a pulled card; its three tabs are paper tabs. What it does stays as in DECORATE.md.
 - **The first start, signing in, a new password**: the form for a library card.
 
-## 8. What must survive
+## 8. Wide windows (website, 840 and more)
+
+There is no picture for them, so here is what they look like. The scene fills the window, furniture and papers keep
+the size they have on a phone (scale 1 to 1.15) and there is more of them side by side, in the middle of the window.
+Nothing gets stretched, no sidebar comes back.
+
+- The dock stands in the middle, 640 wide, with all five names, on every page; its rim runs across the window. The
+  card that is pulled up is 460 wide above its tab. The key `/` pulls it up and puts the cursor into the search line.
+- The ribbon hangs from the upper edge of the window, 24 from the left; from 1100 on it hangs at the left edge of the content.
+- **Shelf**: note at the upper left over the first bookcase, the bookcases beside each other as before, the leather label at
+  the lower right corner of the window, 24 from both edges.
+- **Lists**: the catalogue is two units wide (`cat2_top` over rows of four drawers, the uprights at both ends, one between the units).
+- **Statistics**: the case at the left, its door goes down to the floor and stays empty; beside it, 32 away, the slips are pinned to
+  the wall in one column (from 840) or two (from 1100).
+- **Calendar**: the case at 1.15, the slip of the chosen day (today at first) pinned to the wall beside it, 320 wide.
+- **Quotes**: two columns of cuttings, three from 1100, filled one after the other so that the order stays readable; the highlighter
+  at the lower right corner.
+- **Friends**: at the left one's own card, the blank card and the loans, at the right the cards of the friends; from 1200 a third column
+  with the white slips, below 1200 they go on below the right column.
+- **Book**: from 1100 the open book with both pages (`open2`, 1040 wide): on the left page the plate and title, list, progress, rating, review
+  and dates, on the right one where the cover shows, ownership, lists, details, blurb. The other tabs begin on the left page and go on on
+  the right one. Below 1100 the one page as on a phone, 560 wide in the middle, with its fold and the page before it.
+- **Milestones**: the pass is 720 wide with its rows in two columns, the way so far on its sheet beside it from 1200, else below.
+- **Pages without a mock-up**: slips in two columns of 380, forms in one of 460. A dialog stays 312 to 420 wide.
+
+## 9. What must survive
 
 Every function, every text, every name a screen reader says, every tag of a test. 48 for a finger. 4.5:1 for text.
 Gentle movement off means none. Nothing of this may make scrolling slower than the shelf is: pictures are decoded once at the size they are drawn,

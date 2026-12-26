@@ -52,7 +52,7 @@ itself, without one they save a backup first (settings, backup).
 | Privacy policy | `https://shelfmark.schmidtbit.ch/privacy` |
 | Ads | No ads |
 | App access | Some of it is restricted, see below |
-| Content rating | Category "Utility, productivity, communication or other". Everything no, but: users can interact, and they can share what they write with each other. No location, no purchases |
+| Content rating | Category "Utility, productivity, communication or other". Everything no, but: users can interact, and they can share what they write with each other. They can block and report each other, and there are [house rules](https://shelfmark.schmidtbit.ch/rules). No location, no purchases |
 | Target audience | 13 to 15, 16 to 17, 18 and over. Not below 13, or the rules for families apply |
 | News app | No |
 | Data safety | See below |
@@ -113,6 +113,7 @@ A SHELF YOU WANT TO TOUCH
 - Twenty things to put in between, from a sleeping cat to an old computer.
 - Eleven walls: wallpaper in ten colours, wood, brick, book pages, the night sky.
 - 18 themes, light and dark, or one of your own from four colours.
+- The other pages are places too: a card catalogue for your lists, a type case as calendar, an open book for every title.
 
 ADDING BOOKS
 - Scan the barcode, search by title or author, or type a book in.
@@ -125,7 +126,7 @@ READING
 - Goals, statistics, a reading calendar, and a look back at every month and year.
 
 FRIENDS
-- Show friends your shelf and lend each other books. Only people with your code can see it.
+- Show friends your shelf and lend each other books. Only people with your code can see it, and you can block or report anybody.
 
 AN ACCOUNT ONLY IF YOU WANT ONE
 - Without one, everything stays on your phone.
@@ -152,6 +153,7 @@ EIN REGAL ZUM ANFASSEN
 - Zwanzig Dinge für dazwischen, von der schlafenden Katze bis zum alten Computer.
 - Elf Wände: Tapete in zehn Farben, Holz, Backstein, Buchseiten, der Nachthimmel.
 - 18 Designs, hell und dunkel, oder ein eigenes aus vier Farben.
+- Auch die anderen Seiten sind Orte: ein Zettelkasten für deine Listen, ein Setzkasten als Kalender, für jeden Titel ein aufgeschlagenes Buch.
 
 BÜCHER ERFASSEN
 - Barcode scannen, nach Titel oder Autor suchen oder von Hand eintragen.
@@ -164,7 +166,7 @@ LESEN
 - Ziele, Statistik, ein Lesekalender und Rückblicke auf jeden Monat und jedes Jahr.
 
 FREUNDE
-- Zeig Freunden dein Regal, und leiht einander Bücher aus. Nur wer deinen Code hat, sieht es.
+- Zeig Freunden dein Regal, und leiht einander Bücher aus. Nur wer deinen Code hat, sieht es, und du kannst jeden blockieren oder melden.
 
 EIN KONTO NUR, WENN DU WILLST
 - Ohne Konto bleibt alles auf deinem Handy.
@@ -193,19 +195,21 @@ Release notes for 2.0.0:
 
 ```text
 <en-US>
-The first official version: a real bookcase with light and shadows, eleven walls, six new things for the shelf, and one view to decorate it all.
+The first official version: a real bookcase with light and shadows, and every other page as a place in a library, from the card catalogue to the open book. Change several books at once, choose a cover per shelf, block and report.
 </en-US>
 <de-DE>
-Die erste offizielle Version: ein richtiges Regal mit Licht und Schatten, elf Wände, sechs neue Dinge fürs Regal und eine Ansicht, um alles einzurichten.
+Die erste offizielle Version: ein richtiges Regal mit Licht und Schatten, und jede andere Seite ist ein Ort in einer Bibliothek, vom Zettelkasten bis zum aufgeschlagenen Buch. Mehrere Bücher auf einmal ändern, das Cover pro Regal wählen, blockieren und melden.
 </de-DE>
 ```
 
 ## What Google may ask about
 
 Friends see each other's reviews and can send a note with a loan request. For content by users the
-[policy](https://support.google.com/googleplay/android-developer/answer/9876937) wants a way to report
-it and to block people. A friend can be removed, and a new friend code keeps them out for good, but
-there is no button to report somebody yet.
+[policy](https://support.google.com/googleplay/android-developer/answer/9876937) wants rules, a way to
+report it and a way to block people. All three are there: the menu of a friend and of a loan has "Report"
+and "Block", and the [house rules](https://shelfmark.schmidtbit.ch/rules) are linked where an account is made
+and where a friend is added. Reports arrive on the server, and the app tells the operator about them
+([`supabase/README.md`](../supabase/README.md), "Blocking and reporting").
 
 The console may also note that debug symbols are missing for the native code. That code belongs to
 Android's and Google's own libraries, and the note does not hold anything up.
