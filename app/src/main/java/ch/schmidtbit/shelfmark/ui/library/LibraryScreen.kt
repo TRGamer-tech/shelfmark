@@ -154,6 +154,7 @@ import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.onSheet
 import ch.schmidtbit.shelfmark.ui.paper.rememberSeveralState
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.underlined
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.FestiveGreeting
@@ -630,7 +631,7 @@ private fun GoOnReading(book: Book, cover: Any?, still: Boolean, onOpen: () -> U
     ) {
         BookCover(book.title, "", cover, Modifier.size(52.dp, 78.dp).seeThrough { amount.value }, cornerRadius = 2.dp, elevation = 2.dp, ratio = null)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.continue_reading).uppercase(), color = inks.red, style = Print(10.5f, 13f, weight = 600, spacing = 1.9f))
+            Text(stringResource(R.string.continue_reading).uppercase(), Modifier.saidAs(stringResource(R.string.continue_reading)), color = inks.red, style = Print(10.5f, 13f, weight = 600, spacing = 1.9f))
             Text(book.title, color = inks.ink, style = Print(22f, 25f, weight = 600), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (words != null) Text(words, color = inks.soft, style = Print(14f, 17f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("awayWords"))
             book.progress?.let { PageBar(it, Modifier.padding(top = 7.dp), cover = bookColor(book.title), label = stringResource(R.string.continue_page, book.currentPage, book.pageCount)) }

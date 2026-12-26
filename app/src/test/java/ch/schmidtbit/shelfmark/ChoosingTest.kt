@@ -63,8 +63,7 @@ class ChoosingTest : ShelfScreenTest() {
     }
 
     private fun beginChoosing() {
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        waitFor { has("menuSelect") }
+        pullCard()
         compose.onNodeWithTag("menuSelect").performClick()
         waitFor { has("selectBar") }
         turn(12)

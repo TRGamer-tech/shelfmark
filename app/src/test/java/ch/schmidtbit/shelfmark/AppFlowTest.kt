@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -144,6 +145,12 @@ private object FakeCatalogue : BookSource {
     override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? = (potter + vorleser).firstOrNull { it.isbn == isbn }
 }
 
+/** What stands on the card of the shelf. */
+private val OnTheCard = setOf("openSettings", "librarySearch", "menuSelect", "menuDecorate", "filter_ALL", "filter_NONE", "filter_READING", "filter_READ", "filter_LENT", "filter_BORROWED")
+
+/** What stands or hangs over the lower end of the pages. */
+private val OverThePages = listOf("tabLibrary", "tabLists", "tabStats", "tabQuotes", "tabFriends", "saveBook", "shelveCart", "newGoal", "onboardingNext", "timerStrip")
+
 /**
  * Drives the real activity, in German, through the things a person does with the app.
  * Every step also writes a screenshot to build/outputs/roborazzi.
@@ -259,7 +266,23 @@ class AppFlowTest {
         compose.turnClock(100)
     }
 
-    private fun tap(tag: String) { waitForTag(tag); pause(); compose.onAllNodesWithTag(tag).onFirst().performClick() }
+    private fun tap(tag: String) {
+        // What can be done with the shelf is on its card in the index, and that is pulled up for it.
+        if (tag in OnTheCard && !hasTag(tag)) pullCard()
+        waitForTag(tag)
+        pause()
+        compose.onAllNodesWithTag(tag).onFirst().performClick()
+    }
+
+    /** Pulls up the card of the shelf. */
+    private fun pullCard() {
+        waitForTag("tabLibrary")
+        pause()
+        compose.onNodeWithTag("tabLibrary").performClick()
+        waitForTag("pulledCard")
+        settle()
+    }
+
     /** A step of a loan. Its button stays switched off until the step before it is through, and a tap on it then is lost. */
     private fun tapStep(tag: String) {
         waitFor { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let { SemanticsProperties.Disabled !in it.config } == true }
@@ -275,6 +298,15 @@ class AppFlowTest {
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag(tag).performScrollTo()
         compose.mainClock.autoAdvance = false
+        // The pages go on under the card index and under the button that hangs over them: there a finger would touch those.
+        val over = OverThePages.filter { hasTag(it) }.minOfOrNull { boundsOf(it).top } ?: return
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val by = node.positionInRoot.y + node.size.height - over
+        val holder = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config }
+        if (by > 0f && holder != null) {
+            compose.runOnUiThread { holder.config[SemanticsActions.ScrollBy].action!!(0f, by) }
+            settle()
+        }
     }
 
     /** Scrolls a list to one of its items. The item may only be about to appear, so this waits for it. */
@@ -521,11 +553,9 @@ class AppFlowTest {
         settle()
     }
 
-    /** Begins to choose several books by the menu for the view. */
+    /** Begins to choose several books by the card of the shelf. */
     private fun beginChoosing() {
-        waitFor { compose.onAllNodesWithContentDescription("Ansicht und Sortierung").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        settle()
+        waitForTag("addBook")
         tap("menuSelect")
         waitForTag("selectBar")
         settle()
@@ -692,7 +722,7 @@ class AppFlowTest {
         waitForTag("bookList")
         shot("42_shelf_list")
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         shot("43_lists")
         // A standard list opens on the shelf with only its books.
         tap("list_WISHLIST")
@@ -709,7 +739,7 @@ class AppFlowTest {
     @Test fun ownListsCanBeCreatedAndFilled() {
         start(samples = true)
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         scrollListTo("lists", "newList")
         tap("newList")
         type("nameField", "Ferienlektüre")
@@ -875,8 +905,9 @@ class AppFlowTest {
         start()
         tap("tabStats")
         waitForTag("stats")
-        waitForText("Bücher beendet")
+        waitForText("Ziel: 12 Bücher")
         shot("90_stats")
+        scrollTo("openGoals")
         tap("openGoals")
         waitForTag("goalCard")
         waitForText("4 von 12 Bücher")
@@ -904,6 +935,7 @@ class AppFlowTest {
     @Test fun aGoalCanBeSetInTheDialog() {
         start()
         tap("tabStats")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("newGoal")
         tap("goalKind_PAGES")
@@ -937,6 +969,9 @@ class AppFlowTest {
         waitForText("60 Seiten")
         waitForText("Der Prozess")
         shot("97_calendar_day")
+        // The way back puts the slip of the day away first.
+        back()
+        assertFalse(hasTag("dayCard"))
         back()
 
         tap("openRecap")
@@ -952,7 +987,8 @@ class AppFlowTest {
         tap("openMilestones")
         waitForTag("milestones")
         waitForTag("milestone_BOOKS")
-        waitForText("Nächster Meilenstein: 10")
+        // What comes next can be seen by the seals, and is told to whoever cannot see them.
+        waitFor { compose.onAllNodes(hasStateDescription("Nächster Meilenstein: 10")).fetchSemanticsNodes().isNotEmpty() }
         shot("100_milestones")
     }
 
@@ -2096,7 +2132,8 @@ class AppFlowTest {
 
         // A goal. It shows above the button that leads to all of them, and moves it down when it turns up.
         tap("tabStats")
-        waitForText("12 Bücher, jedes Jahr")
+        waitForText("Ziel: 12 Bücher")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("deleteGoal")
         waitForText("Dieses Ziel löschen?")
@@ -3040,7 +3077,6 @@ class AppFlowTest {
 
     /** Opens the view to decorate the shelf at one of its tabs. */
     private fun openDecorate(tab: String) {
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
         tap("menuDecorate")
         tap("decorateTab_$tab")
     }
@@ -3159,13 +3195,12 @@ class AppFlowTest {
         assertNull(awaySaid("coverShelf", "Emma"))
 
         // What is lent out has a filter of its own, and there too it is drawn away.
-        // The chip is at the far end of the row of filters.
-        waitForText("Verliehen  1")
-        compose.mainClock.autoAdvance = true
-        compose.onAllNodesWithText("Verliehen  1").onFirst().performScrollTo()
-        compose.mainClock.autoAdvance = false
-        pause()
-        compose.onAllNodesWithText("Verliehen  1").onFirst().performClick()
+        pullCard()
+        assertEquals("Verliehen, 1", wordsOf("filter_LENT"))
+        tap("filter_LENT")
+        // The card has gone back into its box, and the note on the wall says what is shown.
+        waitFor { !hasTag("pulledCard") }
+        waitForTag("shownNote")
         waitForText("1 Buch")
         assertEquals("Verliehen an Ben", awaySaid("coverShelf", "Dune"))
     }
@@ -3598,8 +3633,9 @@ class AppFlowTest {
         waitForTag("spineShelf")
         waitForTag("addBook")
         beginChoosing()
-        // The button that adds a book makes way for the bar. Without a book there is nothing to be done yet.
+        // The button that adds a book and the card index make way for the card. Without a book there is nothing to be done yet.
         assertFalse(hasTag("addBook"))
+        waitFor { !hasTag("tabLists") }
         assertEquals("0 ausgewählt", textOf("selectCount"))
         for (button in listOf("selectList", "selectOwnership", "selectFavourite", "selectDelete")) assertTrue(button, isOff(button))
 
@@ -3610,7 +3646,7 @@ class AppFlowTest {
         assertTrue(chosen("Dune"))
         assertFalse(chosen("Emma"))
         assertNotNull(compose.onNodeWithTag("selectCount").fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
-        assertEquals("Mehrere auswählen", compose.onNodeWithTag("selectBar").fetchSemanticsNode().config[SemanticsProperties.PaneTitle])
+        assertEquals("Mehrere auswählen", compose.onNodeWithTag("pulledCard").fetchSemanticsNode().config[SemanticsProperties.PaneTitle])
         // The title of a shelf, the button for its things and the book to go on with do nothing now.
         assertTrue(isOff("shelf_READING"))
         assertTrue(isOff("decorate_READING"))
@@ -3619,9 +3655,13 @@ class AppFlowTest {
         settle()
         assertFalse(hasTag("bookOverview"))
 
-        // The labels go on working, and what is chosen stays chosen when it is out of sight.
-        tapText("Ungelesen  3")
+        // What the card of the shelf has to show other books unfolds here, and what is chosen stays chosen when it is out of sight.
+        tap("selectShow")
+        tap("filter_NONE")
         waitFor { compose.onAllNodesWithContentDescription("Dune").fetchSemanticsNodes().isEmpty() }
+        tap("selectShow")
+        waitFor { !hasTag("librarySearch") }
+        settle()
         assertEquals("1 ausgewählt", textOf("selectCount"))
         assertEquals("Alle", wordsOf("selectAll"))
         tap("selectAll")
@@ -3634,9 +3674,12 @@ class AppFlowTest {
         choose("Momo", 3)
         choose("Momo", 2)
         // So does the search.
-        compose.onNodeWithContentDescription("Titel oder Autor suchen").performClick()
+        tap("selectShow")
         type("librarySearch", "Heid")
         waitFor { compose.onAllNodesWithContentDescription("Emma").fetchSemanticsNodes().isEmpty() }
+        tap("selectShow")
+        waitFor { !hasTag("librarySearch") }
+        settle()
         choose("Heidi", 3)
         // A turn of the phone keeps all of it.
         scenario!!.recreate()

@@ -531,7 +531,7 @@ class FurniturePagesTest {
         assertTrue(compose.onAllNodesWithContentDescription("25, erreicht").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithContentDescription("50, noch nicht").fetchSemanticsNodes().isNotEmpty())
         reach("journey_BOOKS_25")
-        assertTrue(shows("25. AUG. 2026"))
+        assertTrue(shows("25. Aug. 2026"))
         tap("journey_BOOKS_25")
         assertEquals(listOf("book 19"), went)
     }
@@ -594,7 +594,7 @@ class FurniturePagesTest {
         }
         goals()
         waitFor { all("goalCard").size == 3 }
-        assertTrue(shows("ZIEL ERREICHT") && shows("ZEITRAUM ABGELAUFEN") && shows("IM RÜCKSTAND"))
+        assertTrue(shows("Ziel erreicht") && shows("Zeitraum abgelaufen") && shows("Im Rückstand"))
         assertTrue(shows("23 von 24 Bücher · 95 %") && shows("Ein Buch alle 6 Tage bringt dich ans Ziel"))
     }
 

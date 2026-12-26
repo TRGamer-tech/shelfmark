@@ -52,6 +52,9 @@ abstract class ShelfScreenTest {
     protected open val catalogues: List<BookSource> = emptyList()
     protected open val server: ServerConfig? = null
 
+    /** Whether the app shows around the first times it comes up, as it does on a phone. */
+    protected open val showsAround: Boolean = false
+
     @Before fun setUp() {
         val app = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
         container = AppContainer(
@@ -62,6 +65,7 @@ abstract class ShelfScreenTest {
             coverProbeOverride = ImageProbe { false },
             serverConfig = server,
             serverPoster = FakeServer(),
+            showsAround = showsAround,
             calendar = { day },
         )
         app.container = container

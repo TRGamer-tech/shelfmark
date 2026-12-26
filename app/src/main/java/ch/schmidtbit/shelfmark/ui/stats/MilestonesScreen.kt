@@ -61,6 +61,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Stamp
 import ch.schmidtbit.shelfmark.ui.paper.appLanguage
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import java.time.LocalDate
 
@@ -137,11 +138,12 @@ private fun DrawScope.doubleFrame() {
 @Composable
 private fun PassRow(milestone: Milestone) {
     val inks = inks()
+    val name = stringResource(milestone.category.labelRes())
     val next = milestone.next?.let { stringResource(R.string.milestone_next, it) } ?: stringResource(R.string.milestone_all_done)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("milestone_${milestone.category.name}")) {
         // What comes next can be seen by the seals. Whoever cannot see them hears it with the number.
         Beside(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = next }, wraps = true, gap = 8.dp) {
-            Text(stringResource(milestone.category.labelRes()).uppercase(), color = inks.faint, style = Print(12f, 15f, weight = 600, spacing = 1.9f))
+            Text(name.uppercase(), Modifier.saidAs(name), color = inks.faint, style = Print(12f, 15f, weight = 600, spacing = 1.9f))
             Text(valueOf(milestone), Modifier.padding(end = 2.dp), color = inks.hand, style = Hand(24f, 21f, weight = 600), maxLines = 1, softWrap = false)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
