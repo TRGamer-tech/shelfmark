@@ -1,16 +1,12 @@
 package ch.schmidtbit.shelfmark.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -18,22 +14,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import ch.schmidtbit.shelfmark.ui.theme.Serif
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ch.schmidtbit.shelfmark.ui.theme.Sans
+import ch.schmidtbit.shelfmark.ui.theme.Serif
 import coil3.compose.AsyncImage
+import kotlin.math.abs
 import kotlin.math.absoluteValue
+import kotlin.math.ceil
 
 /** Cloth and leather tones for books that have no cover picture. */
 internal val BookColors = listOf(
@@ -114,49 +130,140 @@ fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier
         }
         return
     }
-    Box(
-        modifier.background(Brush.verticalGradient(listOf(base, lerpDark(base, 0.22f)))),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(start = 9.dp, top = 6.dp, end = 6.dp, bottom = 6.dp)
-                .border(1.dp, ink.copy(alpha = 0.35f), RoundedCornerShape(2.dp)),
-        )
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(start = 14.dp, top = if (ribbon) 26.dp else 12.dp, end = 10.dp, bottom = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = title,
-                color = ink,
-                fontFamily = Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Box(Modifier.width(18.dp).height(1.dp).background(ink.copy(alpha = 0.5f)))
-            Spacer(Modifier.weight(1f))
-            if (authors.isNotBlank()) {
-                Text(
-                    text = authors,
-                    color = ink.copy(alpha = 0.85f),
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    val measurer = rememberTextMeasurer(cacheSize = 4)
+    Spacer(
+        modifier
+            // What is printed on it is its name, where nobody gives it another.
+            .semantics { set(SemanticsProperties.Text, listOf(title, authors).filter { it.isNotBlank() }.map { AnnotatedString(it) }) }
+            .drawWithCache {
+                val print = CoverPrint(this, measurer, title, authors, ink, ribbon)
+                val cloth = Brush.verticalGradient(listOf(base, lerpDark(base, 0.22f)))
+                onDrawBehind {
+                    drawRect(cloth)
+                    print.draw(this)
+                }
+            },
+    )
+}
+
+/** Covers from this width on have their print in full size. On smaller ones it is closer, down to a width of [SMALL_COVER]. */
+private const val LARGE_COVER = 90f
+private const val SMALL_COVER = 52f
+
+/** The title of a large cover and of a small one, and how small it may get so that its longest word fits, all in sp. */
+private const val LARGE_TITLE = 12f
+private const val SMALL_TITLE = 9.5f
+private const val SMALLEST_TITLE = 7f
+
+/** On a cover, which stays as large as it is, the reader's letter size counts up to this. */
+private const val LARGEST_LETTERS = 1.3f
+
+/** What is printed on a cover of cloth: a frame, the title with a short line under it, and the authors at its foot. */
+private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasurer, title: String, authors: String, private val ink: Color, ribbon: Boolean) {
+    private val density = Density(scope.density, scope.fontScale.coerceAtMost(LARGEST_LETTERS))
+    private val dp = scope.density
+    private val w = scope.size.width / dp
+    private val h = scope.size.height / dp
+
+    /** 0 on a small cover, 1 on a large one. */
+    private val grown = ((w - SMALL_COVER) / (LARGE_COVER - SMALL_COVER)).coerceIn(0f, 1f)
+    private fun between(small: Float, large: Float) = small + (large - small) * grown
+    private val left = between(8f, 14f)
+    /** The room for the words, in whole pixels, as text is laid out. */
+    private val across = ((w - left - between(6f, 10f)) * dp).toInt().coerceAtLeast(1)
+    private val room = across / dp
+    private val top = if (ribbon) between(22f, 26f) else between(14f, 12f)
+
+    /** As many lines as there is room for above the lower edge of the frame, but no more than four. */
+    private fun lines(size: Float) = ((h - top - between(4f, 6f) - 7f) / (size * 7f / 6f * density.fontScale)).toInt().coerceIn(1, 4)
+
+    private fun measure(text: String, style: TextStyle, lines: Int) = measurer.measure(
+        AnnotatedString(text), style, overflow = TextOverflow.Ellipsis, maxLines = lines, constraints = Constraints.fixedWidth(across), density = density,
+    )
+
+    private fun titled(size: Float) = TextStyle(ink, size.sp, FontWeight.Bold, fontFamily = Serif, textAlign = TextAlign.Center, lineHeight = (size * 7f / 6f).sp)
+
+    private val title: TextLayoutResult = run {
+        val largest = between(SMALL_TITLE, LARGE_TITLE)
+        val whole = measure(title, titled(largest), lines(largest))
+        // Nearly every title fits as it is.
+        if (ceil(whole.multiParagraph.minIntrinsicWidth) <= across) whole
+        else {
+            val words = HashMap<String, Float>()
+            fun wide(word: String, size: Float) = words.getOrPut(word) { measurer.measure(AnnotatedString(word), titled(largest), density = density).size.width / dp } * size / largest
+            // A width is not quite proportional to the size of the type: a hair of room is left for that.
+            val (text, size) = coverTitle(title, room - 0.7f, largest, ::wide)
+            measure(text, titled(size), lines(size))
         }
     }
+    private val line = top + this.title.size.height / dp + 4f
+    private val authors: TextLayoutResult? = if (authors.isBlank()) null
+    else measure(authors, TextStyle(ink.copy(alpha = 0.85f), between(7.5f, 9f).sp, fontFamily = Sans, textAlign = TextAlign.Center, lineHeight = between(9f, 11f).sp), 2).takeIf { line + 4f + it.size.height / dp + between(6f, 10f) <= h }
+
+    fun draw(scope: DrawScope) = with(scope) {
+        val from = Offset(between(7f, 9f) * dp, between(4f, 6f) * dp)
+        drawRoundRect(ink, from + Offset(dp / 2f, dp / 2f), Size(size.width - from.x - between(4f, 6f) * dp - dp, size.height - 2 * from.y - dp), CornerRadius(1.5f * dp), Stroke(dp), alpha = 0.35f)
+        drawText(title, topLeft = Offset(left * dp, top * dp))
+        drawRect(ink, Offset((left + room / 2f - between(6f, 9f)) * dp, line * dp), Size(between(12f, 18f) * dp, dp), alpha = 0.5f)
+        if (authors != null) drawText(authors, topLeft = Offset(left * dp, size.height - between(6f, 10f) * dp - authors.size.height))
+    }
+}
+
+/**
+ * How a [title] is printed where only so much [room] is free: the text, in which a word may be parted, and its size. The type gets smaller from [largest]
+ * down until the longest word fits. Where one does not even at the smallest, it is parted with a hyphen, and the type begins anew at its largest. [wide]
+ * says how much a word takes at a size. The website does the same.
+ */
+internal fun coverTitle(title: String, room: Float, largest: Float, wide: (String, Float) -> Float): Pair<String, Float> {
+    val sizes = generateSequence(largest) { it - 0.5f }.takeWhile { it >= SMALLEST_TITLE }.toList()
+    // The words, each in the pieces it has already: a line may also end after a hyphen that is there.
+    val words = title.trim().split(Regex("\\s+")).map { word -> word.split(Regex("(?<=-)")).filter { it.isNotEmpty() } }
+    sizes.firstOrNull { size -> words.flatten().all { wide(it, size) <= room } }?.let { return title.trim() to it }
+    // One hyphen in a word is better than two, also when the type has to be smaller for it.
+    for (hyphens in 1..3) for (size in sizes) {
+        val parted = words.map { word -> word.map { piece -> partedWord(piece, hyphens) { wide(it, size) <= room } } }
+        if (parted.flatten().none { it == null }) return parted.joinToString(" ") { it.joinToString("") } to size
+    }
+    // Nothing helps: as many letters as there is room for.
+    return words.joinToString(" ") { word -> word.joinToString("") { cutToFit(it) { piece -> wide(piece, SMALLEST_TITLE) <= room } } } to SMALLEST_TITLE
+}
+
+private fun cutToFit(word: String, fits: (String) -> Boolean): String {
+    val pieces = mutableListOf<String>()
+    var rest = word
+    while (rest.length > 2 && !fits(rest)) {
+        val most = (rest.length - 1 downTo 1).firstOrNull { fits(rest.take(it) + "-") } ?: 1
+        pieces += rest.take(most) + "-"
+        rest = rest.drop(most)
+    }
+    return (pieces + rest).joinToString("\n")
+}
+
+/** [word] parted with so many [hyphens] at the most, so that every piece [fits], as near to its middle as its syllables allow, or null where that cannot be done. */
+private fun partedWord(word: String, hyphens: Int, fits: (String) -> Boolean): String? {
+    if (fits(word)) return word
+    if (hyphens == 0) return null
+    val middle = word.length / 2f
+    for (at in syllables(word).sortedBy { abs(it - middle) }) {
+        val first = word.take(at) + "-"
+        // What is left over of the hyphens goes to the end of the word.
+        val second = if (fits(first)) partedWord(word.drop(at), hyphens - 1, fits) else null
+        if (second != null) return first + "\n" + second
+    }
+    return null
+}
+
+private const val VOWELS = "aeiouyäöüàâáéèêëíîïóôúûæœ"
+private val OneSound = listOf("sch", "ch", "ck", "ph", "th", "sh")
+
+/** Where a word may be parted: before the last consonant in front of a vowel, or before those that are one sound together. At least two letters stay on each side. */
+internal fun syllables(word: String): List<Int> {
+    val low = word.lowercase()
+    return (2 until low.length).mapNotNull { vowel ->
+        if (low[vowel] !in VOWELS || low[vowel - 1] in VOWELS || !low[vowel - 1].isLetter()) return@mapNotNull null
+        val sound = OneSound.firstOrNull { low.startsWith(it, vowel - it.length) }?.length ?: 1
+        (vowel - sound).takeIf { it >= 2 && low.length - it >= 2 && low[it - 1].isLetter() }
+    }.distinct()
 }
 
 internal fun lerpDark(color: Color, amount: Float): Color = Color(

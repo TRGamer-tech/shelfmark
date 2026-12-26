@@ -2,8 +2,6 @@ package ch.schmidtbit.shelfmark.ui.components
 
 import android.graphics.Matrix
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,19 +14,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,6 +94,13 @@ import androidx.compose.ui.zIndex
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.ui.paper.BrassLabel
+import ch.schmidtbit.shelfmark.ui.paper.Knob
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.Tacked
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.tiltOf
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
@@ -196,6 +200,8 @@ data class ShelfSection(
     val onDecorate: (() -> Unit)? = null,
     /** Shown on the bare board when the shelf has nothing on it. Without it an empty shelf is not drawn at all. */
     val emptyHint: String? = null,
+    /** A list of the reader's own: its label is written by hand, those of the shelves that are always there are typed. */
+    val own: Boolean = false,
 )
 
 /** What stands on a shelf in the spine view: a book by its spine, a book face out, or an ornament. */
@@ -304,43 +310,35 @@ internal fun litStillLife(kinds: List<OrnamentKind>, spacing: Float, width: Floa
     return LitRow(kinds.map { kind -> ornamentSize(kind).let { (w, h) -> Standing(x, w, h, kind = kind).also { x += w + spacing } } }, width)
 }
 
-/**
- * How high a compartment is, in pixels at [density] to the dp, before it is measured: its heading,
- * when it has one, with a button beside it when it can be [decorated], and its [row], or the words
- * of an empty shelf.
- */
-private fun roughHeight(titled: Boolean, decorated: Boolean, row: LitRow?, density: Float): Int {
+/** How high a compartment is, in pixels at [density] to the dp, before it is measured: its heading, when it has one, and its [row], or the words of an empty shelf. */
+private fun roughHeight(titled: Boolean, row: LitRow?, density: Float): Int {
     fun whole(dp: Float) = (dp * density).roundToInt()
-    val heading = if (titled) whole(HEADING_TOP_DP) + whole(if (decorated) BUTTON_DP else HEADING_LINE_DP) + whole(HEADING_FOOT_DP) else 0
-    val free = if (row == null) (if (titled) HEADROOM_DP else UNDER_BOARD_DP + HEADROOM_DP) else roomAbove(titled, decorated)
-    return heading + whole(free) + whole(row?.items?.maxOfOrNull { it.h } ?: EMPTY_DP) + whole(STAND_DP)
+    val free = if (row == null) (if (titled) HEADROOM_DP else UNDER_BOARD_DP + HEADROOM_DP) else roomAbove(titled)
+    return (if (titled) whole(HEADING_DP) else 0) + whole(free) + whole(row?.items?.maxOfOrNull { it.h } ?: EMPTY_DP) + whole(STAND_DP)
 }
 
 /** From the edge of the screen to the first cover of a row in the covers view. */
 internal const val COVER_INSET_DP = 36f
 
-/** From the edge of the screen to the words of a heading, with room for the label under them, and from the board above. */
-internal const val HEADING_START_DP = ROW_INSET_DP + PLATE_ACROSS_DP
-private const val HEADING_END_DP = 30f
-private const val HEADING_TOP_DP = UNDER_BOARD_DP + 12f
-private const val HEADING_FOOT_DP = 2f
+/** The heading of a shelf is so high, and so far from its corners are the label at its left and the knob at its right. */
+internal const val HEADING_DP = 68f
+private const val LABEL_LEFT_DP = 16f
+private const val LABEL_TOP_DP = 4f
+private const val KNOB_RIGHT_DP = 14f
+private const val KNOB_TOP_DP = 2f
 
-/** The line of a heading is this high, and the button for ornaments beside it. */
-private const val HEADING_LINE_DP = 28f
-private const val BUTTON_DP = 48f
+/** The label of a long name ends so far before the edge of the screen, or before where a knob is. */
+private const val BESIDE_KNOB_DP = 80f
+private const val BESIDE_NOTHING_DP = 16f
 
 /**
- * From the label of a heading to the tallest book under it: seen from above the top of a book
+ * From a heading to the tallest book under it: seen from above the top of a book
  * reaches higher than its front, and the label must not lie on its pages.
  */
-internal const val UNDER_LABEL_DP = 40f
+internal const val UNDER_LABEL_DP = 32f
 
-/** How much is free above the tallest thing of a row: under a board, or under a heading, whose label ends a little above or below its own edge. */
-internal fun roomAbove(titled: Boolean, decorated: Boolean): Float {
-    if (!titled) return UNDER_BOARD_DP + HEADROOM_DP
-    val line = if (decorated) BUTTON_DP else HEADING_LINE_DP
-    return UNDER_LABEL_DP - ((line - HEADING_LINE_DP) / 2f - PLATE_UPDOWN_DP + HEADING_FOOT_DP)
-}
+/** How much is free above the tallest thing of a row: under a board, or under a heading. */
+internal fun roomAbove(titled: Boolean): Float = if (titled) UNDER_LABEL_DP else UNDER_BOARD_DP + HEADROOM_DP
 
 /** The room an empty shelf has for its words. */
 private const val EMPTY_DP = 96f
@@ -358,62 +356,48 @@ private fun StandingRow(free: Float, inset: Float, spacing: Dp, content: @Compos
     )
 }
 
-/** What a shelf with nothing on it yet is waiting for, in a few words on a label of paper, where they can be read. */
+/** What a shelf with nothing on it yet is waiting for, in a few words on a slip that is pinned up where the books will stand. */
 @Composable
 private fun EmptyShelf(hint: String, sectionKey: String, first: Boolean) {
     Box(
         Modifier
             .fillMaxWidth()
             .padding(start = ROW_INSET_DP.dp, end = ROW_INSET_DP.dp, top = ((if (first) UNDER_BOARD_DP else 0f) + HEADROOM_DP).dp, bottom = STAND_DP.dp)
-            .height(EMPTY_DP.dp)
+            .heightIn(min = EMPTY_DP.dp)
             .testTag("emptyShelf_$sectionKey"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(hint, style = MaterialTheme.typography.bodyMedium, color = quietInk(), textAlign = TextAlign.Center, modifier = Modifier.paperLabel())
+        Slip(Modifier.widthIn(max = 290.dp), tilt = tiltOf(sectionKey), tack = Tacked.MIDDLE, padding = PaddingValues(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 12.dp)) {
+            Text(hint, color = inks().soft, style = Print(15.5f, 19f), textAlign = TextAlign.Center)
+        }
     }
 }
 
 /**
- * The top of the first compartment of a section: its name on a label of paper at the top left,
- * on the wall inside the compartment, and the button for ornaments at the top right. [closed]:
+ * The top of the first compartment of a section: its name on a label in a frame of brass at the top
+ * left, on the wall inside the compartment, and the knob that decorates it at the top right. [closed]:
  * nothing follows it, so a board closes the compartment right below. [still]: a tap does nothing here.
  */
 @Composable
 private fun ShelfHeading(section: ShelfSection, title: String, decorate: Boolean = false, closed: Boolean = false, still: Boolean = false) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (section.onOpen != null) Modifier.clickable(enabled = !still, onClick = section.onOpen) else Modifier)
-            .padding(start = HEADING_START_DP.dp, end = HEADING_END_DP.dp, top = HEADING_TOP_DP.dp, bottom = if (closed) (BOARD_FRONT_DP + 12f).dp else HEADING_FOOT_DP.dp)
-            .testTag("shelf_${section.key}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The name of the shelf, how many are on it and where it leads, on one label on the wall.
-        Row(Modifier.paperLabel(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                section.items.size.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                color = countInk(),
-                modifier = Modifier
-                    .padding(start = 10.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(horizontal = 9.dp, vertical = 2.dp),
-            )
-            if (section.onOpen != null) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = quietInk())
-            }
-        }
-        if (decorate && section.onDecorate != null) {
-            Spacer(Modifier.weight(1f))
-            // The label lies under the button, not in it: a button cuts what is in it to a circle.
-            Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.size(24.dp).paperLabel())
-                IconButton(onClick = section.onDecorate, enabled = !still, modifier = Modifier.testTag("decorate_${section.key}")) {
-                    Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title), tint = quietInk())
-                }
-            }
+    val onDecorate = section.onDecorate.takeIf { decorate }
+    Box(Modifier.fillMaxWidth().height((HEADING_DP + if (closed) BOARD_FRONT_DP + 12f else 0f).dp)) {
+        BrassLabel(
+            title,
+            Modifier.padding(start = LABEL_LEFT_DP.dp, top = LABEL_TOP_DP.dp, end = (if (onDecorate != null) BESIDE_KNOB_DP else BESIDE_NOTHING_DP).dp).testTag("shelf_${section.key}"),
+            count = section.items.size,
+            own = section.own,
+            enabled = !still,
+            onClick = section.onOpen,
+        )
+        if (onDecorate != null) {
+            Knob(
+                onDecorate,
+                Modifier.align(Alignment.TopEnd).padding(top = KNOB_TOP_DP.dp, end = KNOB_RIGHT_DP.dp).testTag("decorate_${section.key}"),
+                enabled = !still,
+                // It is not broken while books are being chosen, only not what this is about.
+                fades = false,
+            ) { Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title)) }
         }
     }
 }
@@ -476,9 +460,9 @@ private suspend fun LazyListState.show(index: Int, motion: Boolean) {
  * [content] is a row of it, and [keys] are the books of a row by their place. With each new [lookAt]
  * the compartment [goal] is scrolled into the free part.
  *
- * In front of its upper end is the [overhang], behind which it runs on, and its lower end is
- * [covered] so high. Neither moves the eye: seen from there everything stays as it is. [picked] are
- * the books that are chosen, where they can be.
+ * It runs on behind what lies over its upper end, so high as [above] says, and over its lower one,
+ * so high as [covered] says. Neither moves the eye: seen from there everything stays as it is.
+ * [picked] are the books that are chosen, where they can be. With another [shown] it begins at its top again.
  */
 @Composable
 private fun <R> Bookcase(
@@ -489,28 +473,24 @@ private fun <R> Bookcase(
     decorate: Boolean,
     lookAt: LookAt?,
     goal: Int,
-    overhang: Overhang?,
+    above: Dp,
     covered: Dp,
     picked: Picked?,
+    shown: Any?,
     keys: (R) -> List<Long?>,
     content: @Composable (Planned<R>, R) -> Unit,
 ) {
-    val unit = LocalDensity.current
-    val density = unit.density
+    val density = LocalDensity.current.density
     val perspective = LocalWallScroll.current?.perspective ?: remember { Perspective() }
-    val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, decorate && it.section.onDecorate != null, it.lit, density) }) }
+    val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, it.lit, density) }) }
     val list = rememberLazyListState()
     val motion = LocalMotion.current
-    val padding = remember(contentPadding, overhang, unit) { if (overhang == null) contentPadding else PaddingBehind(contentPadding, overhang, unit) }
-    val usual = LocalBringIntoViewSpec.current
-    val clear = remember(usual, overhang, covered, unit) { ClearView(usual, overhang, with(unit) { covered.toPx() }) }
-    // The shelves give a little at their end, whether they are pulled themselves or at a label.
-    val end = rememberOverscrollEffect()
+    BeginsAnew(list, shown)
     // Above the compartments are the header and the crown.
     LaunchedEffect(lookAt, goal) { if (goal >= 0) list.show(goal + (if (header != null) 1 else 0) + 1, motion) }
-    Box(Modifier.fillMaxSize().eyeOf(perspective).padding(bottom = covered).freeOf(list)) {
-        CompositionLocalProvider(LocalPerspective provides perspective, LocalBringIntoViewSpec provides clear) {
-            LazyColumn(state = list, contentPadding = padding, overscrollEffect = end, modifier = Modifier.testTag(tag).runsOn(overhang, covered)) {
+    CompositionLocalProvider(LocalPerspective provides perspective) {
+        RunsOn(list, above, covered, Modifier.eyeOf(perspective)) { place ->
+            LazyColumn(state = list, contentPadding = runsOn(contentPadding, above, covered), modifier = Modifier.testTag(tag).then(place)) {
                 if (header != null) item(key = "header") { header() }
                 if (planned.isNotEmpty()) item(key = "crown") { BookcaseCrown() }
                 items(planned.size, key = { planned[it].key }) { at ->
@@ -538,14 +518,13 @@ private fun <R> Bookcase(
                 if (planned.isNotEmpty()) item(key = "plinth") { BookcasePlinth(stack, planned.size) }
             }
         }
-        if (overhang != null) LabelGuards(overhang, list, end)
     }
 }
 
 /**
  * Books standing face out on the boards of a bookcase, one group of compartments per section,
  * from its crown to its plinth. A long press on a book hands it to [onHold], which is called
- * [holdLabel] for a screen reader. For [overhang], [covered] and [picked] see [Bookcase].
+ * [holdLabel] for a screen reader. For [above], [covered], [shown] and [picked] see [Bookcase].
  */
 @Composable
 fun CoverShelf(
@@ -555,8 +534,9 @@ fun CoverShelf(
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
     lookAt: LookAt? = null,
-    overhang: Overhang? = null,
+    above: Dp = 0.dp,
     covered: Dp = 0.dp,
+    shown: Any? = null,
     picked: Picked? = null,
     onHold: ((ShelfItem) -> Unit)? = null,
     holdLabel: String? = null,
@@ -570,9 +550,9 @@ fun CoverShelf(
         val planned = remember(sections, columns, width) { plan(sections.map { section -> section to section.items.chunked(columns).map { it to litCovers(it, columns, width) } }) }
         Bookcase(
             planned, "coverShelf", contentPadding, header, decorate = false, lookAt, planned.at(lookAt, { it.size }),
-            overhang, covered, picked, keys = { row -> row.map { it.key } },
+            above, covered, picked, shown, keys = { row -> row.map { it.key } },
         ) { here, row ->
-            StandingRow(roomAbove(here.heading != null, decorated = false), COVER_INSET_DP, COVER_SPACING_DP.dp) {
+            StandingRow(roomAbove(here.heading != null), COVER_INSET_DP, COVER_SPACING_DP.dp) {
                 row.forEachIndexed { column, item ->
                     val standing = here.lit!!.items[column]
                     Box(Modifier.weight(1f).nearer(standing).settleIn(here.index * 2 + column).pulledOut(column).block(standing, column, bookColor(item.title), leaves = true)) {
@@ -692,7 +672,7 @@ internal fun leanOf(sectionKey: String, rowIndex: Int, row: List<ShelfThing>, av
 /**
  * Books standing spine out in a bookcase, the way they do on a real shelf, except those turned
  * to show their cover. A long press on a book that [ShelfItem.canTurn] hands it to [onTurn], with
- * the shelf it stands on. For [overhang], [covered] and [picked] see [Bookcase].
+ * the shelf it stands on. For [above], [covered], [shown] and [picked] see [Bookcase].
  */
 @Composable
 fun SpineShelf(
@@ -703,8 +683,9 @@ fun SpineShelf(
     header: (@Composable () -> Unit)? = null,
     onTurn: (ShelfSection, ShelfItem) -> Unit = { _, _ -> },
     lookAt: LookAt? = null,
-    overhang: Overhang? = null,
+    above: Dp = 0.dp,
     covered: Dp = 0.dp,
+    shown: Any? = null,
     picked: Picked? = null,
 ) {
     val turnOut = stringResource(R.string.book_face_out)
@@ -736,8 +717,8 @@ fun SpineShelf(
             )
         }
         val goal = remember(planned, lookAt) { planned.at(lookAt, { row -> row.things.count { it !is ShelfThing.Deco } }, { row -> row.things.first() is ShelfThing.Deco }) }
-        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true, lookAt, goal, overhang, covered, picked, keys = { row -> row.things.map { it.book()?.key } }) { here, row ->
-            StandingRow(roomAbove(here.heading != null, decorated = here.section.onDecorate != null), ROW_INSET_DP, ROW_SPACING_DP.dp) {
+        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true, lookAt, goal, above, covered, picked, shown, keys = { row -> row.things.map { it.book()?.key } }) { here, row ->
+            StandingRow(roomAbove(here.heading != null), ROW_INSET_DP, ROW_SPACING_DP.dp) {
                 row.things.forEachIndexed { i, thing ->
                     val standing = here.lit!!.items[i]
                     val place = Modifier.nearer(standing).settleIn(here.index * 3 + i).pulledOut(i)
@@ -888,7 +869,7 @@ private fun DrawScope.coverLight(shape: Shape) {
 
 /** The relief of the materials of a spine, lit from the upper left, to be multiplied with the colour of the book. A jacket is as smooth as paper. */
 @Composable
-private fun rememberSpineReliefs(): Map<SpineStyle, Brush> {
+internal fun rememberSpineReliefs(): Map<SpineStyle, Brush> {
     val resources = LocalContext.current.resources
     val density = LocalDensity.current.density
     return remember(resources, density) {

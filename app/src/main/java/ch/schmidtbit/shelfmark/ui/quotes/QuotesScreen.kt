@@ -47,7 +47,7 @@ import ch.schmidtbit.shelfmark.ui.theme.QuoteStyle
 
 /** Every saved quote, across all books. */
 @Composable
-fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit) {
+fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Unit = {}) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = null)
