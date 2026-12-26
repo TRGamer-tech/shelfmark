@@ -7401,7 +7401,7 @@ async function main() {
         await openBook(wp, wren, "Momo");
         const turnSwitch = wp.getByTestId("face-out-switch");
         equal(await turnSwitch.isChecked(), false, "the switch of a book that shows its spine");
-        assert((await wp.getByTestId("book-overview").innerText()).replace(/\s*\n\s*/g, " | ").includes("SHOW THE COVER | Unread | In the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the box and its hint");
+        assert((await wp.getByTestId("book-overview").innerText()).replace(/\s*\n\s*/g, " | ").includes("SHOW THE COVER | Read | In the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the box and its hint");
         equal(await wp.getByTestId("face-out-shelves").count(), 0, "switches for a book that is on no list: one is enough");
         await turnSwitch.check();
         await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");
