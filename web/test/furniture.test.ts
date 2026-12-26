@@ -1,24 +1,53 @@
 // The furniture of the pages: the books of a year in their months, the type case of the calendar,
-// the ledger, the seals and the card catalogue. The app has the same cases.
+// the ledger, the seals and the card catalogue. What both sides must answer is in
+// tools/render/reference/furniture-cases.json, which the app is tested against as well.
 
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { HATCH, chance, hatched } from "../src/lib/byhand.ts";
-import { utcZone, weekdayOf } from "../src/lib/dates.ts";
+import { toEpochDay, utcZone, weekdayOf } from "../src/lib/dates.ts";
 import { cardsOf, drawerRows } from "../src/lib/drawers.ts";
-import type { MilestoneCategory } from "../src/lib/insights.ts";
+import type { DaySummary, MilestoneCategory } from "../src/lib/insights.ts";
 import { MILESTONE_CATEGORIES, MILESTONE_TIERS, daySummaries, milestone } from "../src/lib/insights.ts";
-import { TALLY_MOST, goalMark, goalWord, ledgerRows, ledgerTime } from "../src/lib/ledger.ts";
-import type { Book } from "../src/lib/model.ts";
-import { sealNumber, sealSize, sealsOf } from "../src/lib/seals.ts";
+import { goalMark, ledgerRows, ledgerTime, spaced, toGo } from "../src/lib/ledger.ts";
+import type { Book, GoalKind, ReadingStatus } from "../src/lib/model.ts";
+import { PASS_ROWS, sealSize, sealsOf } from "../src/lib/seals.ts";
 import type { SpineMeasure } from "../src/lib/shelf.ts";
 import { spineLook, spineStyle } from "../src/lib/shelf.ts";
+import type { YearStats } from "../src/lib/stats.ts";
 import { computeStats, goalProgress } from "../src/lib/stats.ts";
 import { HOLE_WEEKS, booksOfDay, glowOf, monthSum, strengthOf, weeksOf, yearHoles } from "../src/lib/typecase.ts";
-import { LYING_TITLE, STACK_HIGH, STACK_MOST, STACK_SHIFT, booksOfYear, lyingPiece, lyingTitle, stackOf, thicknessOf } from "../src/lib/yearcase.ts";
-import { at, book, day, goal, session } from "./helpers.ts";
+import { LYING_TITLE, STACK_HIGH, STACK_MOST, STACK_SHIFT, booksOfYear, lyingPiece, lyingTitle, stackOf } from "../src/lib/yearcase.ts";
+import { at, book, day, fixture, goal, session } from "./helpers.ts";
 
-const close = (actual: number, wanted: number, what?: string) => assert.ok(Math.abs(actual - wanted) < 0.001, `${what ?? ""} ${actual} instead of ${wanted}`);
+interface Cases {
+  lying: { title: string; pages: number; piece: number }[];
+  askew: { id: number; aside: number }[];
+  year: { year: number; books: { id: number; title: string; pages: number; finishedOn: number | null; status: ReadingStatus; readCount: number }[]; months: number[][] };
+  piles: { pages: number[]; pressed: number; feet: number[]; high: number; more: number }[];
+  thick: number[];
+  weeks: { year: number; month: number; rows: number[][] }[];
+  glow: { amount: number; most: number; glow: number }[];
+  strength: { amount: number; most: number; strength: number }[];
+  holes: { year: number; lead: number; days: number; weeks: number; last: [number, number] }[];
+  ledger: { now: Record<string, number>; before: Record<string, number>; streak: number; record: number; streakBefore: number; lines: [string, number, number | null][] }[];
+  hours: { minutes: number; hours: number; left: number | null }[];
+  goals: { kind: GoalKind; target: number; done: number; marks: string; reached: boolean; toGo: number | null }[];
+  numbers: { number: number; text: string }[];
+  rows: MilestoneCategory[];
+  seals: { kind: MilestoneCategory; value: number; seals: [number, boolean][] }[];
+  drawers: number[];
+}
+
+const cases = JSON.parse(fixture("furniture-cases.json")) as Cases;
+const close = (actual: number, wanted: number, what = "", by = 0.001) => assert.ok(Math.abs(actual - wanted) <= by, `${what} ${actual} instead of ${wanted}`);
+
+test("the copy of the shared cases is the original", () => {
+  const original = fileURLToPath(new URL("../../tools/render/reference/furniture-cases.json", import.meta.url));
+  if (existsSync(original)) assert.equal(fixture("furniture-cases.json"), readFileSync(original, "utf8"));
+});
 
 // ---- chance ----
 
@@ -60,20 +89,12 @@ test("a hatched column stays within its outline, but for the slips of the hand",
 
 // ---- the year ----
 
-/** The spines of the pieces: six in cloth, six in leather. */
-const THICK = [6.2, 8.5, 11.2, 14.5, 18.5, 24, 6.2, 8.5, 11.2, 14.5, 18.5, 24];
-const CLOTH = ["Dune", "Emma", "Momo", "Krabat", "Heidi", "Babel", "Faust", "Medea", "Walden", "Solaris", "Ulysses", "Tschick"].find((title) => spineStyle(title) === "cloth")!;
-const LEATHER = ["Dune", "Emma", "Momo", "Krabat", "Heidi", "Babel", "Faust", "Medea", "Walden", "Solaris", "Ulysses", "Tschick"].find((title) => spineStyle(title) === "leather")!;
+/** How thick the spines of the pieces are: six in cloth, six in leather. */
+const THICK = [...cases.thick, ...cases.thick];
 
-test("a book is as thick as its pages, and a book nobody counted is of the third kind", () => {
-  const cases: [number, number][] = [[1, 0], [149, 0], [150, 1], [249, 1], [250, 2], [399, 2], [400, 3], [549, 3], [550, 4], [749, 4], [750, 5], [5000, 5], [0, 2], [-1, 2]];
-  for (const [pages, thick] of cases) assert.equal(thicknessOf(pages), thick, `${pages} pages`);
-});
-
-test("a book lies there in the material of its spine: leather, or cloth for all the others", () => {
-  assert.equal(lyingPiece({ title: CLOTH, pageCount: 300 }), 2);
-  assert.equal(lyingPiece({ title: LEATHER, pageCount: 300 }), 8);
-  assert.equal(lyingPiece({ title: LEATHER, pageCount: 900 }), 11);
+test("a lying book is as thick as its pages, in cloth or in the leather of its spine", () => {
+  for (const { title, pages, piece } of cases.lying) assert.equal(lyingPiece({ title, pageCount: pages }), piece, `${title}, ${pages} pages`);
+  // A paperback and a jacket lie there in cloth.
   const seen = new Set<string>();
   for (let i = 0; i < 200; i++) {
     const title = `Book ${i}`;
@@ -84,71 +105,50 @@ test("a book lies there in the material of its spine: leather, or cloth for all 
 });
 
 test("every book the statistics count lies in the month it was finished in, the first one at the bottom", () => {
-  const books = [
-    book({ id: 5, title: "Late", status: "READ", finishedOn: day("2026-03-30"), addedAt: 1 }),
-    book({ id: 4, title: "Same day, came later", status: "READ", finishedOn: day("2026-03-02"), addedAt: 30 }),
-    book({ id: 9, title: "Same day, came first", status: "READ", finishedOn: day("2026-03-02"), addedAt: 20 }),
-    // Read once and being read again: it was finished all the same.
-    book({ id: 6, title: "Again", status: "READING", readCount: 1, finishedOn: day("2026-01-01") }),
-    book({ id: 7, title: "New Year's Eve", status: "READ", finishedOn: day("2026-12-31") }),
-    book({ id: 1, title: "The year before", status: "READ", finishedOn: day("2025-12-31") }),
-    book({ id: 2, title: "Given up", status: "ABANDONED", finishedOn: day("2026-05-05") }),
-    book({ id: 3, title: "No date", status: "READ" }),
-  ];
-  const months = booksOfYear(books, 2026);
+  const { year, books: given, months } = cases.year;
+  const books = given.map(({ id, title, pages, finishedOn, status, readCount }) => book({ id, title, pageCount: pages, finishedOn, status, readCount }));
+  // Whatever order they come in, they lie in the order they were finished.
+  for (const shuffled of [books, books.slice().reverse(), books.slice().sort((a, b) => (a.title < b.title ? -1 : 1))]) {
+    assert.deepEqual(
+      booksOfYear(shuffled, year).map((month) => month.map((b) => b.id)),
+      months,
+    );
+  }
   assert.deepEqual(
-    months.map((month) => month.map((b) => b.title)),
-    [["Again"], [], ["Same day, came first", "Same day, came later", "Late"], [], [], [], [], [], [], [], [], ["New Year's Eve"]],
-  );
-  assert.deepEqual(
+    computeStats(books, [], 0, toEpochDay(year, 12, 31), utcZone).thisYear.booksPerMonth,
     months.map((month) => month.length),
-    computeStats(books, [], 0, day("2026-12-31"), utcZone).thisYear.booksPerMonth,
   );
+  assert.deepEqual(booksOfYear(books, 2020).flat(), []);
 });
 
-test("the books of a month lie one on the other, each a little out of line", () => {
-  const books = [book({ id: 1, title: CLOTH, pageCount: 300 }), book({ id: 2, title: LEATHER, pageCount: 800 }), book({ id: 3, title: CLOTH, pageCount: 90 })];
-  const stack = stackOf(books, THICK);
-  assert.deepEqual(stack.books, books);
-  assert.equal(stack.more, 0);
-  assert.equal(stack.press, 1);
-  assert.deepEqual(
-    stack.drawn.map((lying) => [lying.piece, lying.up, lying.thick].map((v) => Math.round(v * 10) / 10)),
-    [
-      [2, 0, 11.2],
-      [11, 11.2, 24],
-      [0, 35.2, 6.2],
-    ],
-  );
-  close(stack.high, 41.4);
-  assert.deepEqual(stack.drawn[1].look, spineLook(LEATHER));
+test("the books of a month lie one on the other, pressed together where there are too many", () => {
+  for (const { pages, pressed, feet, high, more } of cases.piles) {
+    const books = pages.map((pageCount, i) => book({ id: i + 1, title: "Emma", pageCount }));
+    const stack = stackOf(books, THICK);
+    const what = `${pages}`;
+    close(stack.press, pressed, what, 0.0002);
+    close(stack.high, high, what, 0.01);
+    assert.equal(stack.more, more, what);
+    // The first ones are drawn, and a tap shows all of them.
+    assert.deepEqual(stack.drawn.map((lying) => lying.book), books.slice(0, STACK_MOST));
+    assert.deepEqual(stack.books, books);
+    assert.equal(stack.drawn.length, feet.length, what);
+    feet.forEach((foot, i) => close(stack.drawn[i].up, foot, what, 0.01));
+    assert.ok(stack.high <= STACK_HIGH + 0.001);
+  }
+});
+
+test("a lying book has the colour and the ink of its spine", () => {
+  for (const title of ["Der Vorleser", "Momo", "Dune"]) assert.deepEqual(stackOf([book({ title })], THICK).drawn[0].look, spineLook(title));
+});
+
+test("nobody lays books down exactly one on the other", () => {
+  const shift = (id: number) => stackOf([book({ id, title: "A" })], THICK).drawn[0].shift;
+  for (const { id, aside } of cases.askew) close(shift(id), aside, `${id}`, 0.0002);
   // The books of a small library have the ids 1, 2, 3: they must not all stick out to the same side.
-  const shifts = Array.from({ length: 60 }, (_, i) => stackOf([book({ id: i + 1, title: "A" })], THICK).drawn[0].shift);
-  assert.ok(shifts.every((shift) => Math.abs(shift) <= STACK_SHIFT));
-  assert.ok(shifts.filter((shift) => shift > 0.5).length > 12 && shifts.filter((shift) => shift < -0.5).length > 12, `${shifts}`);
-  close(shifts[0], (((50 * 16807 * 16807) % 2147483647) / 2147483647) * 2 * STACK_SHIFT - STACK_SHIFT);
-  const none = stackOf([], THICK);
-  assert.deepEqual([none.drawn.length, none.more, none.high], [0, 0, 0]);
-});
-
-test("a stack that is too high is pressed together, and what does not fit any more is a number", () => {
-  const thickOnes = (count: number) => Array.from({ length: count }, (_, i) => book({ id: i + 1, title: CLOTH, pageCount: 1000 }));
-  // 3 x 24 fits, 4 x 24 is 4 too high.
-  assert.equal(stackOf(thickOnes(3), THICK).press, 1);
-  const four = stackOf(thickOnes(4), THICK);
-  close(four.press, 92 / 96);
-  close(four.high, STACK_HIGH);
-  close(four.drawn[3].up, 69);
-  assert.ok(four.drawn.every((lying) => Math.abs(lying.thick - 23) < 0.001));
-  const full = stackOf(thickOnes(STACK_MOST), THICK);
-  assert.deepEqual([full.drawn.length, full.more], [14, 0]);
-  const many = stackOf(thickOnes(40), THICK);
-  assert.deepEqual([many.drawn.length, many.more, many.books.length], [14, 26, 40]);
-  close(many.high, STACK_HIGH);
-  // The first ones are drawn: they lie at the bottom.
-  assert.deepEqual(many.drawn.map((lying) => lying.book.id), Array.from({ length: 14 }, (_, i) => i + 1));
-  // Thin ones need no pressing, however many there are.
-  assert.equal(stackOf(Array.from({ length: 14 }, (_, i) => book({ id: i, title: CLOTH, pageCount: 100 })), THICK).press, 1);
+  const shifts = Array.from({ length: 60 }, (_, i) => shift(i + 1));
+  assert.ok(shifts.every((aside) => Math.abs(aside) <= STACK_SHIFT));
+  assert.ok(shifts.filter((aside) => aside > 0.7).length > 10 && shifts.filter((aside) => aside < -0.7).length > 10, `${shifts}`);
 });
 
 test("the title of a lying book is as large as its spine allows, and never wider than its place", () => {
@@ -181,43 +181,36 @@ test("the title of a lying book is as large as its spine allows, and never wider
 // ---- the calendar ----
 
 test("the weeks of a month begin on Monday, four to six of them", () => {
-  const numbers = (year: number, month: number) => {
-    const first = day(`${year}-${String(month).padStart(2, "0")}-01`);
-    return weeksOf(year, month).map((week) => week.map((d) => (d === null ? 0 : d - first + 1)));
-  };
-  // The month of the picture.
-  assert.deepEqual(numbers(2026, 12), [
-    [0, 1, 2, 3, 4, 5, 6],
-    [7, 8, 9, 10, 11, 12, 13],
-    [14, 15, 16, 17, 18, 19, 20],
-    [21, 22, 23, 24, 25, 26, 27],
-    [28, 29, 30, 31, 0, 0, 0],
-  ]);
-  // A February that begins on a Monday, and an August that begins on a Saturday.
-  assert.equal(numbers(2027, 2).length, 4);
-  assert.deepEqual(numbers(2026, 8)[0], [0, 0, 0, 0, 0, 1, 2]);
-  assert.deepEqual(numbers(2026, 8)[5], [31, 0, 0, 0, 0, 0, 0]);
+  for (const { year, month, rows } of cases.weeks) {
+    const first = toEpochDay(year, month, 1);
+    assert.deepEqual(
+      weeksOf(year, month).map((week) => week.map((d) => (d === null ? 0 : d - first + 1))),
+      rows,
+      `${year}-${month}`,
+    );
+  }
   for (let month = 1; month <= 12; month++) {
     for (const week of weeksOf(2024, month)) week.forEach((d, i) => assert.ok(d === null || weekdayOf(d) === i + 1));
   }
+});
+
+/** A day on which so many pages were read, and nothing else is known. */
+const pagesOn = (number: number, pages: number): DaySummary => ({ day: number, pages, minutes: 0, sessions: 1, bookIds: [1], finishedIds: [] });
+
+test("a compartment is as bright as the day was, and the holes of the year have four strengths", () => {
+  for (const { amount, most, glow } of cases.glow) close(glowOf(pagesOn(0, amount), most), glow, `${amount} of ${most}`, 0.0002);
+  assert.equal(glowOf(undefined, 40), 0);
+  for (const { amount, most, strength } of cases.strength) assert.equal(strengthOf(amount, most), strength, `${amount} of ${most}`);
 });
 
 const read = (id: number, date: string, pages: number, minutes = 0) => session({ id, bookId: 1, startedAt: at(date), startPage: 0, endPage: pages, minutes });
 const dune = book({ id: 1, title: "Dune", status: "READING", pageCount: 600 });
 const heidi = book({ id: 2, title: "Heidi", status: "READ", finishedOn: day("2026-12-06") });
 
-test("a compartment is as bright as the day was, and never too dark to see the book", () => {
+test("the label below the days sums up the month", () => {
   const days = daySummaries([dune, heidi], [read(1, "2026-12-01", 20), read(2, "2026-12-02", 80), read(3, "2026-12-02", 20, 45), read(4, "2026-11-30", 400)], utcZone);
-  const sum = monthSum(days, 2026, 12);
   // The day before the month does not count, however much was read on it.
-  assert.deepEqual(sum, { pages: 120, minutes: 45, finished: 1, most: 100 });
-  close(glowOf(days.get(day("2026-12-02")), sum.most), 1);
-  close(glowOf(days.get(day("2026-12-01")), sum.most), 0.35 + 0.65 * 0.2);
-  // Only marked as finished: lit, without an amount.
-  close(glowOf(days.get(day("2026-12-06")), sum.most), 0.35);
-  assert.equal(glowOf(undefined, sum.most), 0);
-  // A month in which nothing but that happened.
-  close(glowOf(days.get(day("2026-12-06")), 0), 0.35);
+  assert.deepEqual(monthSum(days, 2026, 12), { pages: 120, minutes: 45, finished: 1, most: 100 });
   assert.deepEqual(monthSum(days, 2026, 10), { pages: 0, minutes: 0, finished: 0, most: 0 });
 });
 
@@ -230,126 +223,87 @@ test("a day shows the books that are still there", () => {
   assert.deepEqual(booksOfDay(undefined, here), []);
 });
 
-test("the holes of the year have four strengths, a quarter of the most each", () => {
-  const cases: [number, number][] = [[0, 0], [1, 1], [25, 1], [26, 2], [50, 2], [51, 3], [75, 3], [76, 4], [100, 4]];
-  for (const [amount, strength] of cases) assert.equal(strengthOf(amount, 100), strength, `${amount} of 100`);
-  assert.deepEqual([1, 2, 3].map((amount) => strengthOf(amount, 3)), [2, 3, 4]);
-  assert.equal(strengthOf(0, 0), 0);
-});
-
 test("the year has a hole for every day, in the column of its week", () => {
-  const days = daySummaries([dune], [read(1, "2026-01-01", 100), read(2, "2026-12-31", 20), read(3, "2025-12-31", 900)], utcZone);
-  const { holes, reading } = yearHoles(2026, days);
-  assert.equal(holes.length, 365);
-  assert.equal(reading, 2);
-  // 2026 began on a Thursday and ended on one, in the last column of the furniture.
-  assert.deepEqual(holes[0], { week: 0, weekday: 3, strength: 4 });
-  assert.deepEqual(holes[4], { week: 1, weekday: 0, strength: 0 });
-  assert.deepEqual(holes[364], { week: HOLE_WEEKS - 1, weekday: 3, strength: 1 });
-  // Nothing read at all: all dark.
-  const dark = yearHoles(2023, days);
-  assert.equal(dark.reading, 0);
-  assert.ok(dark.holes.every((hole) => hole.strength === 0));
-  // A leap year that begins on a Sunday needs one hole more than the furniture has columns for.
-  assert.deepEqual(yearHoles(2012, days).holes[365], { week: HOLE_WEEKS, weekday: 0, strength: 0 });
-  for (let year = 1995; year <= 2045; year++) {
-    const beyond = yearHoles(year, days).holes.filter((hole) => hole.week >= HOLE_WEEKS).length;
-    assert.equal(beyond, [2012, 2040].includes(year) ? 1 : 0, `${year}`);
+  for (const { year, lead, days: length, weeks, last } of cases.holes) {
+    const first = toEpochDay(year, 1, 1);
+    const listened = { ...pagesOn(first + 40, 0), minutes: 30 };
+    // Only marked as finished: nobody knows an amount, so the hole stays dark.
+    const marked = { ...pagesOn(first + 41, 0), finishedIds: [1] };
+    const { holes, reading } = yearHoles(year, new Map([pagesOn(first, 100), listened, marked, pagesOn(first - 1, 900)].map((d) => [d.day, d])));
+    assert.equal(holes.length, length, `${year}`);
+    assert.deepEqual(holes[0], { week: 0, weekday: lead, strength: 4 }, `${year}`);
+    assert.deepEqual([holes[length - 1].week, holes[length - 1].weekday], last, `${year}`);
+    assert.equal(holes[length - 1].week + 1, weeks, `${year}`);
+    assert.deepEqual([holes[1].strength, holes[40].strength, holes[41].strength], [0, 2, 0]);
+    assert.equal(reading, 2);
+    // Only a leap year that begins on a Sunday needs one hole more than the furniture has columns for.
+    assert.equal(holes.filter((hole) => hole.week >= HOLE_WEEKS).length, weeks > HOLE_WEEKS ? 1 : 0, `${year}`);
   }
 });
 
 // ---- the ledger ----
 
 test("the ledger has this year beside the last one", () => {
-  const books = [
-    book({ id: 1, title: "A", status: "READING", pageCount: 600 }),
-    book({ id: 2, title: "B", status: "READ", finishedOn: day("2025-05-04"), pageCount: 90 }),
-    book({ id: 3, title: "C", status: "READ", finishedOn: day("2026-03-02"), pageCount: 0 }),
-  ];
-  const sessions = [
-    read(1, "2025-12-29", 10, 60),
-    read(2, "2025-12-30", 10, 60),
-    read(3, "2025-12-31", 10, 60),
-    read(4, "2026-01-01", 10, 60),
-    read(5, "2026-03-01", 40, 60),
-  ];
-  const stats = computeStats(books, sessions, 0, day("2026-03-02"), utcZone);
-  const rows = new Map(ledgerRows(stats).map((row) => [row.key, [row.now, row.before]]));
-  assert.deepEqual(Array.from(rows.keys()), ["books", "pages", "time", "sessions", "streak", "record"]);
-  assert.deepEqual(rows.get("books"), [1, 1]);
-  assert.deepEqual(rows.get("pages"), [50, 120]);
-  assert.deepEqual(rows.get("time"), [120, 180]);
-  assert.deepEqual(rows.get("sessions"), [2, 3]);
-  // On the first and the second of March something was read. The four days over New Year are the record; three of them belong to last year.
-  assert.deepEqual(rows.get("streak"), [2, 3]);
-  assert.deepEqual(rows.get("record"), [4, null]);
-  // Nobody who begins this year is shown a column of zeros.
-  const fresh = ledgerRows(computeStats(books.slice(2), sessions.slice(3), 0, day("2026-03-02"), utcZone));
-  assert.ok(fresh.every((row) => row.before === null));
+  const empty = computeStats([], [], 0, day("2026-12-26"), utcZone);
+  const yearOf = (whole: YearStats, numbers: Record<string, number>, bestStreak = 0): YearStats => ({ ...whole, booksFinished: numbers.books, pagesRead: numbers.pages, minutesRead: numbers.minutes, sessions: numbers.sessions, bestStreak });
+  for (const { now, before, streak, record, streakBefore, lines } of cases.ledger) {
+    const stats = { ...empty, currentStreak: streak, bestStreak: record, thisYear: yearOf(empty.thisYear, now), lastYear: yearOf(empty.lastYear, before, streakBefore) };
+    assert.deepEqual(ledgerRows(stats).map((row) => [row.key, row.now, row.before]), lines);
+  }
 });
 
-test("a long time is written in whole hours, a short one with its minutes", () => {
-  assert.deepEqual(ledgerTime(0), { hours: 0, minutes: 0 });
-  assert.deepEqual(ledgerTime(145), { hours: 2, minutes: 25 });
-  assert.deepEqual(ledgerTime(599), { hours: 9, minutes: 59 });
-  assert.deepEqual(ledgerTime(600), { hours: 10, minutes: null });
-  assert.deepEqual(ledgerTime(148 * 60 + 59), { hours: 148, minutes: null });
+test("the longest streak of a year ends with the year", () => {
+  const sessions = ["2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01", "2026-03-01"].map((date, i) => read(i + 1, date, 10));
+  const finished = book({ id: 3, title: "C", status: "READ", finishedOn: day("2026-03-02") });
+  const stats = computeStats([dune, finished], sessions, 0, day("2026-03-02"), utcZone);
+  // The four days over New Year are the record. Three of them belong to last year, one to this one.
+  assert.deepEqual([stats.currentStreak, stats.bestStreak, stats.lastYear.bestStreak, stats.thisYear.bestStreak], [2, 4, 3, 2]);
+  assert.equal(computeStats([dune], [], 0, day("2026-03-02"), utcZone).lastYear.bestStreak, 0);
+});
+
+test("a long time is written in whole hours, and a large number with a gap", () => {
+  for (const { minutes, hours, left } of cases.hours) assert.deepEqual(ledgerTime(minutes), { hours, minutes: left });
+  for (const { number, text } of cases.numbers) assert.equal(spaced(number).replaceAll("\u00a0", " "), text);
 });
 
 test("a small goal is counted in tally marks, a large one is a bar, and the last three books are announced", () => {
-  const finished = (count: number) => Array.from({ length: count }, (_, i) => book({ id: i + 1, title: `${i}`, status: "READ", finishedOn: day("2026-02-01") }));
-  const progress = (target: number, done: number, kind: "BOOKS" | "PAGES" = "BOOKS", today = "2026-12-26") => goalProgress(goal({ kind, target, repeat: "YEARLY" }), finished(done), [], day(today), utcZone);
-  assert.equal(goalMark(progress(24, 23)), "tally");
-  assert.equal(goalMark(progress(TALLY_MOST, 30)), "tally");
-  assert.equal(goalMark(progress(TALLY_MOST + 1, 3)), "bar");
-  assert.equal(goalMark(progress(12, 31)), "number");
-  assert.equal(goalMark(progress(5000, 0, "PAGES")), "bar");
-  assert.equal(goalWord(progress(24, 20)), null);
-  assert.deepEqual([21, 22, 23].map((done) => goalWord(progress(24, done))), ["toGo", "toGo", "toGo"]);
-  assert.deepEqual([24, 25].map((done) => goalWord(progress(24, done))), ["reached", "reached"]);
-  // Three pages are not three books.
-  assert.equal(goalWord(progress(3, 0, "PAGES")), null);
-  // Too late to cheer anybody on.
-  const over = goalProgress(goal({ kind: "BOOKS", target: 3, repeat: "ONCE", startDay: day("2026-01-01"), endDay: day("2026-01-31") }), [], [], day("2026-12-26"), utcZone);
-  assert.equal(goalWord(over), null);
+  for (const { kind, target, done, marks, reached, toGo: left } of cases.goals) {
+    // The books and the pages are only there to be counted.
+    const progress = { ...goalProgress(goal({ kind, target, repeat: "YEARLY" }), [], [], day("2026-12-26"), utcZone), done, reached: done >= target, remaining: Math.max(0, target - done) };
+    const what = `${done} of ${target} ${kind}`;
+    assert.equal(goalMark(progress), marks, what);
+    assert.equal(progress.reached, reached, what);
+    assert.equal(toGo(progress), left, what);
+    // Too late to cheer anybody on.
+    assert.equal(toGo({ ...progress, daysLeft: 0 }), null, what);
+  }
 });
 
 // ---- the seals ----
 
 test("a row has five seals, gold up to where the reader got, and the next one is among them", () => {
-  const row = (category: MilestoneCategory, value: number) => sealsOf(milestone(category, value)).map(({ tier, gold }) => (gold ? tier : -tier));
-  assert.deepEqual(row("BOOKS", 23), [1, 10, -25, -50, -100]);
-  assert.deepEqual(row("BOOKS", 0), [-1, -10, -25, -50, -100]);
-  assert.deepEqual(row("BOOKS", 99), [1, 10, 25, 50, -100]);
-  // From here on the row moves with the reader.
-  assert.deepEqual(row("BOOKS", 100), [10, 25, 50, 100, -250]);
-  assert.deepEqual(row("BOOKS", 250), [25, 50, 100, 250, -500]);
-  assert.deepEqual(row("BOOKS", 9999), [25, 50, 100, 250, 500]);
-  assert.deepEqual(row("REVIEWS", 9), [1, -10, -25, -50, -100]);
-  assert.deepEqual(row("REVIEWS", 100), [1, 10, 25, 50, 100]);
-  for (const category of MILESTONE_CATEGORIES) {
-    for (const value of [0, 1, 7, 40, 120, 700, 30_000, 1_000_000]) {
-      const all = milestone(category, value);
-      const seals = sealsOf(all);
-      assert.equal(seals.length, 5, category);
-      assert.ok(all.next === null || seals.some((seal) => seal.tier === all.next && !seal.gold), `${category} ${value}`);
-      for (const seal of seals) assert.equal(seal.gold, value >= seal.tier);
+  assert.deepEqual(PASS_ROWS, cases.rows);
+  assert.deepEqual(PASS_ROWS.slice().sort(), MILESTONE_CATEGORIES.slice().sort());
+  for (const { kind, value, seals } of cases.seals) assert.deepEqual(sealsOf(milestone(kind, value)).map(({ tier, gold }) => [tier, gold]), seals, `${kind} ${value}`);
+  for (const kind of MILESTONE_CATEGORIES) {
+    for (const value of [0, ...MILESTONE_TIERS[kind]]) {
+      const all = milestone(kind, value);
+      const row = sealsOf(all);
+      assert.equal(row.length, 5, kind);
+      assert.equal(row.find((seal) => !seal.gold)?.tier ?? null, all.next, `${kind} ${value}`);
     }
   }
 });
 
 test("the number on a seal fits into its ring", () => {
-  assert.equal(sealNumber(1), "1");
-  assert.equal(sealNumber(1000), "1000");
-  assert.equal(sealNumber(10_000), "10\u202f000");
-  assert.equal(sealNumber(100_000), "100\u202f000");
-  assert.deepEqual(["1", "10", "100", "1000", "10\u202f000", "100\u202f000"].map(sealSize), [20, 20, 17, 13.5, 12, 10]);
-  assert.ok(Object.values(MILESTONE_TIERS).flat().every((tier) => sealSize(sealNumber(tier)) >= 10));
+  assert.deepEqual(["1", "10", "100", "1000", spaced(10_000), spaced(100_000)].map(sealSize), [20, 20, 17, 13.5, 12, 10]);
 });
 
 // ---- the card catalogue ----
 
 test("the drawers fill the cabinet row by row, and no row is the one above it", () => {
+  const phone = drawerRows(["none", "read", "wish", "abandoned"], [], 1, cases.drawers.length - 2);
+  assert.deepEqual([...phone.above, ...phone.below].flatMap((row) => row.pieces), cases.drawers);
   const { above, below } = drawerRows(["none", "read", "wish", "abandoned"], ["a", "b", "c", "d", "e"], 1, 5);
   assert.deepEqual(above, [
     { pieces: [0], drawers: ["none", "read"] },

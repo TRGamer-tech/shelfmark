@@ -1,5 +1,6 @@
 // The card catalogue of the lists (tools/render/reference/PAGES.md, "Lists"): which drawers there
-// are, how they fill the rows of the cabinet, and which picture a row is made of.
+// are, how they fill the rows of the cabinet, and which picture a row is made of. The app counts the
+// same, and both are held against tools/render/reference/furniture-cases.json.
 
 import type { Book } from "./model.ts";
 

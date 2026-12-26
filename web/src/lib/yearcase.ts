@@ -1,6 +1,7 @@
 // The books of a year, lying in their months (tools/render/reference/PAGES.md, "Statistics"): which
 // book lies on which board, how thick it is, how far it sticks out of its stack, and how its title is
-// set. All sizes are pixels of a screen 360 wide; the piece of furniture is scaled as a whole.
+// set. All sizes are pixels of a screen 360 wide; the piece of furniture is scaled as a whole. The app
+// counts the same, and both are held against tools/render/reference/furniture-cases.json.
 
 import { chance } from "./byhand.ts";
 import { fromEpochDay } from "./dates.ts";
@@ -33,8 +34,8 @@ export function lyingPiece(book: { title: string; pageCount: number }): number {
 }
 
 /**
- * The books finished in [year], one list for every month: the ones the statistics count, in the
- * order they were finished. Of two finished on the same day the one that came into the library first is first.
+ * The books finished in [year], one list for every month: the ones the statistics count, in the order
+ * they were finished. Two of the same day lie the same way round on every device, by their id.
  */
 export function booksOfYear(books: Book[], year: number): Book[][] {
   const months: Book[][] = Array.from({ length: 12 }, () => []);
@@ -43,7 +44,7 @@ export function booksOfYear(books: Book[], year: number): Book[][] {
     const day = fromEpochDay(book.finishedOn);
     if (day.year === year) months[day.month - 1].push(book);
   }
-  for (const month of months) month.sort((a, b) => (a.finishedOn ?? 0) - (b.finishedOn ?? 0) || a.addedAt - b.addedAt || a.id - b.id);
+  for (const month of months) month.sort((a, b) => (a.finishedOn ?? 0) - (b.finishedOn ?? 0) || a.id - b.id);
   return months;
 }
 

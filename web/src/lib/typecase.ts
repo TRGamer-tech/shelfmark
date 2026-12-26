@@ -1,5 +1,6 @@
 // The calendar as a printer's type case (tools/render/reference/PAGES.md, "Calendar"): which day lies
-// in which compartment, how bright the light in it is, and the year as one hole for every day.
+// in which compartment, how bright the light in it is, and the year as one hole for every day. The app
+// counts the same, and both are held against tools/render/reference/furniture-cases.json.
 
 import { daysInMonth, toEpochDay, weekdayOf } from "./dates.ts";
 import type { DaySummary } from "./insights.ts";
@@ -39,13 +40,16 @@ export function monthSum(days: Map<number, DaySummary>, year: number, month: num
   };
 }
 
+/** The light on a day with the least of reading. */
+const GLOW_LEAST = 0.35;
+
 /**
  * How strong the light in a compartment is, 0 for a dark one. On the day with the most it is full, and even a
  * day with a single page is lit well enough to see its book. So is one on which a book was only marked as finished.
  */
 export function glowOf(summary: DaySummary | undefined, most: number): number {
   if (!summary) return 0;
-  return 0.35 + (most > 0 ? (0.65 * dayAmount(summary)) / most : 0);
+  return GLOW_LEAST + (most > 0 ? ((1 - GLOW_LEAST) * dayAmount(summary)) / most : 0);
 }
 
 /** The books of a day that are still in the library. The first one stands in front, a second one looks out behind it. */

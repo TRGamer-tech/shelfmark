@@ -1,7 +1,11 @@
-// The seals of the reading pass (tools/render/reference/PAGES.md, "Milestones"): which ones a row
-// shows, which of them are gold, and how large their number is.
+// The seals of the reading pass (tools/render/reference/PAGES.md, "Milestones"): its rows, which seals
+// a row shows, which of them are gold, and how large their number is. The app counts the same, and
+// both are held against tools/render/reference/furniture-cases.json.
 
-import type { Milestone } from "./insights.ts";
+import type { Milestone, MilestoneCategory } from "./insights.ts";
+
+/** The rows of the pass, from top to bottom. */
+export const PASS_ROWS: MilestoneCategory[] = ["BOOKS", "PAGES", "HOURS", "SESSIONS", "STREAK", "REVIEWS", "QUOTES", "LONG_BOOKS"];
 
 /** So many seals fit in a row. */
 export const SEALS = 5;
@@ -21,13 +25,7 @@ export function sealsOf({ tiers, reached }: Milestone): SealSpot[] {
   return tiers.slice(from, from + SEALS).map((tier, i) => ({ tier, gold: from + i < reached }));
 }
 
-/** The number on a seal: from five digits on in groups, with a narrow space that every language understands. */
-export function sealNumber(tier: number): string {
-  const digits = String(tier);
-  return digits.length < 5 ? digits : digits.replace(/\B(?=(\d{3})+$)/g, "\u202f");
-}
-
-/** How large the number on a seal is set, in pixels: long ones smaller, so that they stay within the inner ring. */
+/** How large the number on a seal is set, in pixels: long ones smaller, so that they stay within the rings. */
 export function sealSize(text: string): number {
   if (text.length > 6) return 10;
   if (text.length > 4) return 12;
