@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +49,7 @@ import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
 import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.RuledField
 import ch.schmidtbit.shelfmark.ui.paper.Slip
-import ch.schmidtbit.shelfmark.ui.paper.Tacked
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
@@ -200,7 +197,7 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
         notice?.let { Text(stringResource(it), Modifier.padding(top = 10.dp).testTag("accountNotice").semantics { liveRegion = LiveRegionMode.Polite }, color = inks().green, style = Print(15.5f, 20f, weight = 600)) }
         val ready = !busy && "@" in email && password.length >= 6
         LeatherButton(onClick = { go(create = false) }, enabled = ready, modifier = Modifier.offset(x = (-8).dp).padding(top = 10.dp).testTag("signIn")) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            if (busy) TurningPages(wide = 28.dp)
             Text(stringResource(R.string.account_sign_in))
         }
         FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

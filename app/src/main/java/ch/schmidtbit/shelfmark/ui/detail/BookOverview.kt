@@ -84,6 +84,9 @@ import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.appLanguage
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.nameOnStamp
+import ch.schmidtbit.shelfmark.ui.paper.onlySaidAs
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.finite
@@ -276,7 +279,7 @@ private fun Days(book: Book, reader: String, dialogs: OverviewDialogState) {
             if (book.status != ReadingStatus.READING || book.finishedOn != null) Day(stringResource(R.string.book_finished), book.finishedOn, "finishedOn") { dialogs.pickEnd = true }
         }
         // It is a stamp in the book, not on a line of the form: it goes over the edge of the line above.
-        if (reader.isNotBlank()) ExLibris(reader, Modifier.offset(x = (-4).dp).tightTop(8.dp).testTag("exLibris"))
+        if (reader.isNotBlank()) ExLibris(nameOnStamp(reader), Modifier.offset(x = (-4).dp).tightTop(8.dp).testTag("exLibris"))
     }
 }
 
@@ -290,8 +293,8 @@ private fun Modifier.tightTop(by: Dp): Modifier = layout { measurable, constrain
 @Composable
 private fun Day(label: String, day: Long?, tag: String, onClick: () -> Unit) {
     Column(Modifier.testTag(tag).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.action_edit), onClick = onClick)) {
-        SmallHeading(label)
-        if (day != null) Stamp(stampDay(day, appLanguage()), Modifier.padding(top = 9.dp), size = 16f)
+        SmallHeading(label, Modifier.saidAs(label))
+        if (day != null) Stamp(stampDay(day, appLanguage()), Modifier.onlySaidAs(Dates.format(day)).padding(top = 9.dp), size = 16f)
         else Text(stringResource(R.string.date_not_set), Modifier.padding(top = 7.dp), color = inks().faint, style = Typed(14f, 19f))
     }
 }
@@ -362,9 +365,7 @@ private fun ColumnScope.Owned(book: Book, loans: List<Loan>, onChange: ((Book) -
 private fun LoanOfBook(loan: Loan) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).testTag("bookLoan")) {
         LoanStatus(loan)
-        Spacer(Modifier.height(6.dp))
-        LoanButtons(loan)
-        LoanReport(loan, Modifier.align(Alignment.End))
+        LoanButtons(loan, Modifier.padding(top = 2.dp)) { LoanReport(loan) }
     }
 }
 
@@ -388,7 +389,7 @@ private fun Details(book: Book) {
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             rows.forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label.uppercase(), Modifier.width(86.dp).alignByBaseline(), color = inks().faint, style = Label())
+                    Text(label.uppercase(), Modifier.saidAs(label).width(86.dp).alignByBaseline(), color = inks().faint, style = Label())
                     Text(value, Modifier.weight(1f).alignByBaseline(), color = inks().ink, style = Typed(13f, 17f))
                 }
             }

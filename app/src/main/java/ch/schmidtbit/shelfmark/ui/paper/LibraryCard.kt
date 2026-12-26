@@ -62,7 +62,8 @@ fun LibraryCard(modifier: Modifier = Modifier, tilt: Float = 0f, content: @Compo
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.friends_card_title).uppercase(), Modifier.fitted().semantics { heading() }, color = print, style = Label(11f, 13f, bold = true, spacing = 1.6f), maxLines = 1, softWrap = false)
+                    val title = stringResource(R.string.friends_card_title)
+                    Text(title.uppercase(), Modifier.fitted().semantics { heading() }.saidAs(title), color = print, style = Label(11f, 13f, bold = true, spacing = 1.6f), maxLines = 1, softWrap = false)
                 }
                 Text("Shelfmark", Modifier.clearAndSetSemantics { }, color = print, style = Cover(14f, 17f, italic = true, spacing = 0.3f), maxLines = 1)
             }

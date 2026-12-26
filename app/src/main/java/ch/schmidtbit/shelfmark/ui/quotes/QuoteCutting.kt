@@ -66,6 +66,7 @@ import ch.schmidtbit.shelfmark.ui.paper.appLanguage
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.highlighterOf
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.tiltOf
 
 // A quote as it lies on the desk: cut out of the page it stood on, with a scrap of the lines above and below
@@ -153,7 +154,7 @@ private fun RunningHead(item: QuoteWithBook) {
     ) {
         if (numberAtLeft(page)) number()
         Row(Modifier.weight(1f).alignByBaseline(), horizontalArrangement = Arrangement.Center) {
-            Text(book.uppercase(), Modifier.fitted(), color = soft, style = Print(10.5f, 13f, spacing = 1.7f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(book.uppercase(), Modifier.saidAs(book).fitted(), color = soft, style = Print(10.5f, 13f, spacing = 1.7f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         if (!numberAtLeft(page)) number()
     }

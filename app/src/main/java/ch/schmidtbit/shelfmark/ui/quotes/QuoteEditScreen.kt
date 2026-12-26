@@ -11,12 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,17 +20,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,17 +69,16 @@ import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
 import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.RuledField
 import ch.schmidtbit.shelfmark.ui.paper.RuledLine
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
 import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.TickBox
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.ledgerRow
 import ch.schmidtbit.shelfmark.util.OcrText
 import kotlinx.coroutines.launch
-
-/** On a wide screen the form is no wider than this. */
-private val WIDEST = 460.dp
 
 /**
  * Create or edit a quote. The text can be typed, pasted from the clipboard (handy for
@@ -201,68 +193,60 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
         action = { LeatherButton(onClick = ::save, enabled = canSave, modifier = Modifier.testTag("saveQuote")) { Text(stringResource(R.string.action_save)) } },
         titled = true,
     ) { covered ->
-        // While somebody writes the page ends at the keyboard, so that the line that is written on is always in sight.
-        val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        Column(
-            Modifier.fillMaxSize().padding(bottom = keyboard).verticalScroll(rememberScrollState())
-                .padding(top = covered.calculateTopPadding() + 7.dp, bottom = (covered.calculateBottomPadding() - keyboard).coerceAtLeast(0.dp) + 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = WIDEST)) {
-                TitleSlip(heading) {
-                    RuledLine(
-                        stringResource(R.string.quote_book),
-                        selectedBook?.title ?: stringResource(if (books.isEmpty()) R.string.quote_no_books else R.string.quote_choose_book),
-                        filled = selectedBook != null, onClick = { pickingBook = true }, modifier = Modifier.padding(top = 4.dp).testTag("pickBook"),
+        SlipColumn(covered) {
+            TitleSlip(heading) {
+                RuledLine(
+                    stringResource(R.string.quote_book),
+                    selectedBook?.title ?: stringResource(if (books.isEmpty()) R.string.quote_no_books else R.string.quote_choose_book),
+                    filled = selectedBook != null, onClick = { pickingBook = true }, modifier = Modifier.padding(top = 4.dp).testTag("pickBook"),
+                )
+            }
+            SlipSection(null) {
+                FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Source(Icons.Rounded.CameraAlt, stringResource(R.string.quote_from_camera), "quoteCamera") { takingPhoto = true }
+                    Source(Icons.Rounded.PhotoLibrary, stringResource(R.string.quote_from_image), "quoteImage") {
+                        pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    Source(Icons.Rounded.ContentPaste, stringResource(R.string.quote_paste), "quotePaste") {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val pasted = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        if (pasted.isNotBlank()) text = if (text.isBlank()) pasted.trim() else text.trimEnd() + " " + pasted.trim()
+                    }
+                }
+                if (recognising) {
+                    Row(Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TurningPages(wide = 34.dp)
+                        Text(stringResource(R.string.quote_recognising), color = inks().ink, style = Print(16f, 21f))
+                    }
+                }
+                if (ocrFailed) Text(
+                    stringResource(R.string.quote_ocr_failed), Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = inks().red, style = Print(15f, 19f, weight = 600),
+                )
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // A passage out of a book is printed there, it is no handwriting.
+                    RuledField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = stringResource(R.string.quote_text),
+                        minLines = 5,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().testTag("quoteText"),
+                    )
+                    NumberField(page, { page = it }, stringResource(R.string.field_page), Modifier.widthIn(max = 130.dp), "quotePage")
+                    // The reader's own words are.
+                    RuledField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = stringResource(R.string.quote_note),
+                        byHand = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().testTag("quoteNote"),
                     )
                 }
-                SlipSection(null) {
-                    FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Source(Icons.Rounded.CameraAlt, stringResource(R.string.quote_from_camera), "quoteCamera") { takingPhoto = true }
-                        Source(Icons.Rounded.PhotoLibrary, stringResource(R.string.quote_from_image), "quoteImage") {
-                            pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                        Source(Icons.Rounded.ContentPaste, stringResource(R.string.quote_paste), "quotePaste") {
-                            val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            val pasted = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            if (pasted.isNotBlank()) text = if (text.isBlank()) pasted.trim() else text.trimEnd() + " " + pasted.trim()
-                        }
-                    }
-                    if (recognising) {
-                        Row(Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
-                            Text(stringResource(R.string.quote_recognising), color = inks().ink, style = Print(16f, 21f))
-                        }
-                    }
-                    if (ocrFailed) Text(
-                        stringResource(R.string.quote_ocr_failed), Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        color = inks().red, style = Print(15f, 19f, weight = 600),
-                    )
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // A passage out of a book is printed there, it is no handwriting.
-                        RuledField(
-                            value = text,
-                            onValueChange = { text = it },
-                            label = stringResource(R.string.quote_text),
-                            minLines = 5,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.fillMaxWidth().testTag("quoteText"),
-                        )
-                        NumberField(page, { page = it }, stringResource(R.string.field_page), Modifier.widthIn(max = 130.dp), "quotePage")
-                        // The reader's own words are.
-                        RuledField(
-                            value = note,
-                            onValueChange = { note = it },
-                            label = stringResource(R.string.quote_note),
-                            byHand = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.fillMaxWidth().testTag("quoteNote"),
-                        )
-                    }
-                    if (quoteId != 0L) Word(onClick = { askDelete = true }, modifier = Modifier.offset(x = (-8).dp).padding(top = 10.dp).testTag("deleteQuote")) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
-                        Text(stringResource(R.string.action_delete))
-                    }
+                if (quoteId != 0L) Word(onClick = { askDelete = true }, modifier = Modifier.offset(x = (-8).dp).padding(top = 10.dp).testTag("deleteQuote")) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Text(stringResource(R.string.action_delete))
                 }
             }
         }

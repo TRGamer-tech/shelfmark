@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -47,6 +48,7 @@ import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
 import ch.schmidtbit.shelfmark.ui.paper.CardRule
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.IndexCard
 import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
@@ -86,8 +88,10 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
         stringResource(R.string.tab_quotes),
         action = { MarkerButton(text = { Text(stringResource(R.string.quote_add)) }, onClick = onAdd, modifier = Modifier.testTag("newQuote")) },
     ) { covered ->
+        val list = rememberLazyListState()
+        FollowsList(list)
         LazyColumn(
-            Modifier.fillMaxSize().testTag("quotes"),
+            Modifier.fillMaxSize().testTag("quotes"), list,
             contentPadding = PaddingValues(top = covered.calculateTopPadding() + ABOVE, bottom = covered.calculateBottomPadding() + BETWEEN),
             verticalArrangement = Arrangement.spacedBy(BETWEEN),
             horizontalAlignment = Alignment.CenterHorizontally,

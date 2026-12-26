@@ -55,6 +55,7 @@ import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.WebsitePage
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.openWebsite
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
 import ch.schmidtbit.shelfmark.ui.paper.Choice
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
@@ -90,38 +91,56 @@ private enum class Asking { REMOVE, BLOCK, REPORT }
 /** The dots on a friend's card are printed lighter than its words. */
 private val Dots = Color(0xFF6D5F53)
 
+/** One of the things that can be done about a friend, and what asks before it is done. */
+private class Deed(@param:StringRes val label: Int, val icon: ImageVector, val tag: String, val asks: Asking)
+
+/** Somebody whose shelf came as a file cannot be blocked or reported (see above). */
+private fun deedsFor(friend: Friend): List<Deed> = listOfNotNull(
+    Deed(R.string.friends_remove, Icons.Rounded.Delete, "friendRemove", Asking.REMOVE),
+    Deed(R.string.friends_block, Icons.Rounded.Block, "friendBlock", Asking.BLOCK).takeIf { friend.online },
+    Deed(R.string.report_action, Icons.Rounded.Flag, "friendReport", Asking.REPORT).takeIf { friend.online },
+)
+
 /**
  * What can be done about a friend, behind a button with three dots, and what is asked before it is
  * done. [onGone]: they are no friend any more, and their shelf is gone from this device.
  */
 @Composable
 fun FriendMenu(friend: Friend, onGone: () -> Unit = {}) {
-    val container = LocalContainer.current
-    val context = LocalContext.current
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     // With more than one of these it is heard whose it is.
     PrintedDots(Icons.Rounded.MoreVert, "${stringResource(R.string.action_more)}: ${friend.name}", tint = Dots, tag = "friendMenu") { close ->
-        @Composable
-        fun entry(@StringRes label: Int, icon: ImageVector, tag: String, what: Asking) =
-            PaperMenuItem({ Text(stringResource(label)) }, { close(); asking = what }, Modifier.testTag(tag), { Icon(icon, contentDescription = null) })
-        entry(R.string.friends_remove, Icons.Rounded.Delete, "friendRemove", Asking.REMOVE)
-        if (friend.online) {
-            entry(R.string.friends_block, Icons.Rounded.Block, "friendBlock", Asking.BLOCK)
-            entry(R.string.report_action, Icons.Rounded.Flag, "friendReport", Asking.REPORT)
+        deedsFor(friend).forEach { deed ->
+            PaperMenuItem({ Text(stringResource(deed.label)) }, { close(); asking = deed.asks }, Modifier.testTag(deed.tag), { Icon(deed.icon, contentDescription = null) })
         }
     }
+    AskingAbout(friend, asking, onDone = { asking = null }, onGone)
+}
+
+/** The same as lines on the card of a friend's library. */
+@Composable
+fun FriendLines(friend: Friend, onGone: () -> Unit = {}) {
+    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    deedsFor(friend).forEach { deed -> CardLine(deed.icon, stringResource(deed.label), { asking = deed.asks }, Modifier.testTag(deed.tag)) }
+    AskingAbout(friend, asking, onDone = { asking = null }, onGone)
+}
+
+@Composable
+private fun AskingAbout(friend: Friend, asking: Asking?, onDone: () -> Unit, onGone: () -> Unit) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
     when (asking) {
         Asking.REMOVE -> ConfirmDelete(
             title = stringResource(R.string.friends_remove_title, friend.name),
             text = stringResource(R.string.friends_remove_text),
             confirm = stringResource(R.string.friends_remove),
-            onDismiss = { asking = null },
+            onDismiss = onDone,
         ) {
-            asking = null
+            onDone()
             container.launch { if (container.server.removeFriend(friend.id)) onGone() else say(context, R.string.server_error_network) }
         }
-        Asking.BLOCK -> BlockDialog(friend.id, friend.name, onDismiss = { asking = null }, onBlocked = { asking = null; onGone() })
-        Asking.REPORT -> ReportDialog(ReportAbout(friend.id, friend.name), onDismiss = { asking = null }, onReported = { blocked -> asking = null; if (blocked) onGone() })
+        Asking.BLOCK -> BlockDialog(friend.id, friend.name, onDismiss = onDone, onBlocked = { onDone(); onGone() })
+        Asking.REPORT -> ReportDialog(ReportAbout(friend.id, friend.name), onDismiss = onDone, onReported = { blocked -> onDone(); if (blocked) onGone() })
         null -> Unit
     }
 }
@@ -231,7 +250,7 @@ fun ReportDialog(about: ReportAbout, onDismiss: () -> Unit, onReported: (blocked
                     ReportReason.entries.forEach { each ->
                         Choice(
                             reason == each, onClick = { reason = each }, label = { Text(stringResource(each.labelRes()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.padding(start = 9.dp, end = 9.dp).testTag("reportReason_${each.word}"), enabled = !busy, several = false,
+                            modifier = Modifier.padding(end = 9.dp).testTag("reportReason_${each.word}"), enabled = !busy, several = false,
                         )
                     }
                 }

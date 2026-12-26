@@ -8,13 +8,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
+import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.ui.friends.FriendsScreen
 import ch.schmidtbit.shelfmark.ui.friends.LoansScreen
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -106,9 +106,9 @@ class FriendsPageTest : PaperPageTest() {
         went = ""
         tap("friendMenu")
         waitForTag("friendRemove")
+        shot("paper_friend_menu_day")
         assertTrue(has("friendBlock") && has("friendReport"))
         assertEquals("", went)
-        shot("paper_friend_menu_day")
         tap("friendBlock")
         waitForTag("blockDialog")
         shot("paper_block_day")
@@ -134,7 +134,7 @@ class FriendsPageTest : PaperPageTest() {
         val said = wordsOf("allLoans")
         // The nearest day first, and what a screen reader hears are the sentences of the loans.
         assertTrue(said, said.indexOf("«Stiller» von Jonas") in 0 until said.indexOf("«Babel» für Anna"))
-        assertTrue(said, "fällig" in said && "1 Buch bei dir, 1 unterwegs" in said)
+        assertTrue(said, "War am 23.12.2026 fällig" in said && "1 Buch bei dir, 1 bei Freunden" in said)
         assertFalse(has("loansWaiting", unmerged = true))
         tap("allLoans")
         assertEquals("loans", went)
@@ -166,22 +166,21 @@ class FriendsPageTest : PaperPageTest() {
     // ---- the reader's own card ----
 
     @Test fun aNewCodeIsAskedForAndThenStandsOnTheCard() {
-        appDoes {
-            container.server.signUp("ivy@example.org", "geheim123")
-            container.server.sync()
-        }
+        val joined = appDoes { container.server.signUp("ivy@example.org", "geheim123") }
+        assertTrue(joined.toString(), joined is SyncResult.Done)
         friends()
-        waitFor { wordsOf("friendCode").length > 5 }
+        waitForTag("friendCode")
+        waitFor { "-" in wordsOf("friendCode") }
         val before = wordsOf("friendCode")
+        assertTrue(before, before.startsWith("Dein Freundescode | "))
         tap("codeMenu")
         tap("newCode")
         waitForTag("newCodeDialog")
         shot("paper_new_code_day")
         tap("newCodeConfirm")
-        waitFor { wordsOf("friendCode").let { it != before && it.length > 5 } }
+        waitFor { wordsOf("friendCode") != before }
         val stored = appDoes { container.settings.settings.first().friendCode }
-        assertEquals(stored.chunked(5).joinToString("-"), wordsOf("friendCode"))
-        assertNotEquals(before, wordsOf("friendCode"))
+        assertEquals(stored.chunked(5).joinToString("-"), wordsOf("friendCode").substringAfterLast(" | "))
     }
 
     @Test fun beforeTheFirstFriendThereHasToBeAName() {

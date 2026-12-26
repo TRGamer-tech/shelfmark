@@ -299,8 +299,8 @@ fun LoanCard(loan: Loan, onOpenBook: (() -> Unit)?, modifier: Modifier = Modifie
         }
         LoanButtons(loan, Modifier.padding(top = 6.dp)) {
             if (onOpenBook != null) Word(onClick = onOpenBook, quiet = true, modifier = Modifier.testTag("loanOpenBook")) { Text(stringResource(R.string.loan_open_book)) }
+            // Words of the other side can be reported where they are read.
+            LoanReport(loan)
         }
-        // Words of the other side can be reported where they are read.
-        LoanReport(loan, Modifier.offset(x = (-8).dp))
     }
 }

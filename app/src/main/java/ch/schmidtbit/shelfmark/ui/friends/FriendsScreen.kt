@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.FileOpen
@@ -49,6 +51,7 @@ import ch.schmidtbit.shelfmark.ui.lists.NameDialog
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
 import ch.schmidtbit.shelfmark.ui.paper.CardRule
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.IndexCard
 import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
@@ -116,8 +119,10 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, @Suppress
 
     DeskPage(stringResource(R.string.tab_friends)) { covered ->
         if (current == null) return@DeskPage
+        val list = rememberLazyListState()
+        FollowsList(list)
         LazyColumn(
-            Modifier.fillMaxSize().testTag("friends"),
+            Modifier.fillMaxSize().testTag("friends"), list,
             contentPadding = PaddingValues(top = covered.calculateTopPadding() + ABOVE, bottom = covered.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(BETWEEN), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -157,7 +162,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, @Suppress
             if (container.website.isNotEmpty()) item(key = "rules") {
                 SlipSection(stringResource(R.string.rules_title), Modifier.widthIn(max = CARDS_WIDEST)) {
                     Text(stringResource(R.string.rules_friends), color = inks().ink, style = Print(16f, 21f))
-                    RulesLink()
+                    RulesLink(modifier = Modifier.offset(x = (-8).dp))
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -57,6 +59,7 @@ import ch.schmidtbit.shelfmark.ui.paper.byNight
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.ledgerColumns
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.shapedPaper
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 
@@ -81,6 +84,10 @@ private const val WORDS_FROM = 16f
 private const val WITH_WIDE = 66f
 private const val DUE_WIDE = 113f
 
+/** On a narrow phone the titles need more than what those leave them, and the names get only what they need. */
+private const val TITLES_NEED = 90f
+private const val WITH_LEAST = 36f
+
 private const val POCKET_HIGH = 88f
 private const val NOTCH = 25f
 private const val BACK_HIGH = 32f
@@ -104,9 +111,9 @@ internal fun LoanPocket(slip: DueSlip, byHand: Boolean, onOpen: () -> Unit, modi
     }
     val late = slip.lines.any { it.late }
     val shown = HEAD + COLUMNS + LINE * slip.lines.size + BELOW
-    // The slip is as large as it is: large letters count up to a certain point.
+    // It is a printed form: with large letters all of it grows, but only so far that everything still has its place on it.
     val here = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(here.density, here.fontScale.coerceAtMost(1.15f))) {
+    CompositionLocalProvider(LocalDensity provides Density(here.density * here.fontScale.coerceIn(1f, 1.15f), fontScale = 1f)) {
         Box(modifier.fillMaxWidth().testTag("allLoans").clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)) {
             if (slip.lines.isNotEmpty()) PaperOut(slip, late, shown + INSIDE, Modifier.padding(horizontal = SLIP_SIDE).clearAndSetSemantics { text = AnnotatedString(said.joinToString(". ")) })
             Pocket(inside, empty = slip.lines.isEmpty(), Modifier.padding(top = if (slip.lines.isEmpty()) 0.dp else shown.dp))
@@ -125,11 +132,18 @@ internal fun hereAndAway(slip: DueSlip): String = listOfNotNull(
     if (slip.away > 0) pluralStringResource(R.plurals.slip_away, slip.away, slip.away) else null,
 ).joinToString(", ")
 
+/** Whom a book is with is written by hand. */
+private val WithStyle = Hand(19f, 24f)
+
 /** The slip itself, [high] dp high: a form with a line for every book. What is filled in stands on the lines, between two rules in red. */
 @Composable
 private fun PaperOut(slip: DueSlip, late: Boolean, high: Float, modifier: Modifier) {
     val inks = inks()
     val language = appLanguage()
+    val resources = LocalResources.current
+    val names = slip.lines.map { line -> if (line.mine) stringResource(R.string.slip_me) else loanPeer(resources, line.loan) }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     Slip(modifier.fillMaxWidth().height(high.dp), tilt = 0.7f) {
         Column(
             Modifier.fillMaxWidth().drawBehind {
@@ -146,21 +160,23 @@ private fun PaperOut(slip: DueSlip, late: Boolean, high: Float, modifier: Modifi
                 color = inks.ink, style = Print(13f, 16f, weight = 600, spacing = 2.6f), textAlign = TextAlign.Center, maxLines = 1,
             )
             BoxWithConstraints(Modifier.fillMaxWidth().height((high - HEAD).dp)) {
-                val with = maxWidth.value - DUE_WIDE - WITH_WIDE
+                val withWide = if (maxWidth.value - DUE_WIDE - WITH_WIDE >= TITLES_NEED) WITH_WIDE else {
+                    remember(names, density) { with(density) { names.maxOf { measurer.measure(it, WithStyle, maxLines = 1).size.width }.toDp().value } + 11f }.coerceIn(WITH_LEAST, WITH_WIDE)
+                }
+                val with = maxWidth.value - DUE_WIDE - withWide
                 val due = maxWidth.value - DUE_WIDE
                 Column(Modifier.fillMaxWidth().height((high - HEAD).dp).ledgerColumns(with, due)) {
                     Row(Modifier.height(COLUMNS.dp)) {
                         val label: @Composable (Int, Modifier) -> Unit = { text, place -> Text(stringResource(text).uppercase(), place.wrapContentHeight(unbounded = true), color = inks.faint, style = Label(spacing = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         label(R.string.quote_book, Modifier.width(with.dp).padding(start = WORDS_FROM.dp, end = 4.dp))
-                        label(R.string.slip_with, Modifier.width(WITH_WIDE.dp).padding(start = 5.dp, end = 4.dp))
+                        label(R.string.slip_with, Modifier.width(withWide.dp).padding(start = 5.dp, end = 4.dp))
                         label(R.string.loan_due_date, Modifier.width(DUE_WIDE.dp).padding(start = 5.dp))
                     }
-                    slip.lines.forEach { line ->
+                    slip.lines.forEachIndexed { i, line ->
                         Row(Modifier.height(LINE.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(line.loan.title, Modifier.width(with.dp).padding(start = WORDS_FROM.dp, end = 5.dp), color = inks.ink, style = Print(15f, 20f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Box(Modifier.width(WITH_WIDE.dp).padding(start = 5.dp, end = 4.dp)) {
-                                val who = if (line.mine) stringResource(R.string.slip_me) else loanPeer(LocalResources.current, line.loan)
-                                Text(who, Modifier.fitted(), color = inks.hand, style = Hand(19f, 24f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.width(withWide.dp).padding(start = 5.dp, end = 4.dp)) {
+                                Text(names[i], Modifier.fitted(), color = inks.hand, style = WithStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box(Modifier.width(DUE_WIDE.dp).padding(start = 5.dp)) {
                                 if (line.due != null) Stamp(stampDay(line.due, language), colour = if (line.late) inks.stampRed else inks.stamp, size = 12.5f)
@@ -212,7 +228,8 @@ private fun Pocket(inside: String, empty: Boolean, modifier: Modifier) {
             .padding(top = 41.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.loans_title).uppercase(), color = print, style = Print(15f, 18f, weight = 600, spacing = 2.2f), maxLines = 1)
+        val title = stringResource(R.string.loans_title)
+        Text(title.uppercase(), Modifier.saidAs(title), color = print, style = Print(15f, 18f, weight = 600, spacing = 2.2f), maxLines = 1)
         if (inside.isNotEmpty()) Text(inside, Modifier.fitted(), color = print, style = Label(11f, 14f, spacing = 0f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

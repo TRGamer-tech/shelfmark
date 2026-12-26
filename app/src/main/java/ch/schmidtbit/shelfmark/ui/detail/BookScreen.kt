@@ -32,6 +32,7 @@ import ch.schmidtbit.shelfmark.data.model.withStatusOf
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
 import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
 import ch.schmidtbit.shelfmark.ui.paper.MarkerButton
 import ch.schmidtbit.shelfmark.ui.paper.Paper
@@ -122,6 +123,7 @@ fun BookScreen(
 
     DeskPage(title = book?.title.orEmpty(), back = onBack, action = action, messages = snackbar, titled = book != null) { covered ->
         if (book == null) return@DeskPage
+        FollowsList(state)
         PaperTheme(Paper.BOOK) {
             OpenBook(state, covered.calculateTopPadding())
             LazyColumn(Modifier.fillMaxSize().testTag(if (tab == OVERVIEW) "bookOverview" else "bookPage"), state) {

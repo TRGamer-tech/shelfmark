@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.MoreVert
@@ -41,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -50,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.FriendWithCount
@@ -70,6 +70,8 @@ import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.appLanguage
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.onlySaidAs
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampMonth
 import ch.schmidtbit.shelfmark.ui.paper.tiltOf
 import java.text.DateFormat
@@ -94,21 +96,23 @@ internal fun OwnCard(settings: Settings, onShare: () -> Unit, onNewCode: () -> U
     LibraryCard(modifier.fillMaxWidth().testTag("onlineCard"), tilt = -0.6f) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 9.4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f, fill = false).widthIn(max = 150.dp).semantics(mergeDescendants = true) { }) {
-                Text(stringResource(R.string.lists_name).uppercase(), color = inks.faint, style = Label())
-                Box(Modifier.width(150.dp).height(29.dp).drawBehind { drawRect(Color(80, 60, 40), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()), alpha = 0.45f) }) {
+                val name = stringResource(R.string.lists_name)
+                Text(name.uppercase(), Modifier.saidAs(name), color = inks.faint, style = Label())
+                Box(Modifier.width(150.dp).drawBehind { drawRect(Color(80, 60, 40), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()), alpha = 0.45f) }) {
                     // Its letters go below the line, as they do on every line.
-                    Text(settings.profileName, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).fitted(), color = inks.hand, style = Hand(29f, 30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(settings.profileName, Modifier.overItsLine(1.dp).fitted(), color = inks.hand, style = Hand(29f, 30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (known) BarCode(code, Modifier.padding(start = 14.dp, top = 3.dp))
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 16.dp, end = 19.dp, top = 9.dp, bottom = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { }) {
-                Text(stringResource(R.string.server_your_code).uppercase(), color = inks.faint, style = Label(), maxLines = 1)
+        CodeAndSigns(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 16.dp, end = 19.dp, top = 9.dp, bottom = 18.dp)) {
+            Column(Modifier.testTag("friendCode").semantics(mergeDescendants = true) { }) {
+                val label = stringResource(R.string.server_your_code)
+                Text(label.uppercase(), Modifier.saidAs(label).fitted(), color = inks.faint, style = Label(), maxLines = 1, softWrap = false)
                 // Until the first answer of the server there is no code to show yet.
-                Text(if (known) code else "…", Modifier.fitted().testTag("friendCode"), color = inks.ink, style = Typed(21f, 23f, bold = true, spacing = 0.6f), maxLines = 1, softWrap = false)
+                Text(if (known) code else "…", Modifier.fitted(), color = inks.ink, style = Typed(21f, 23f, bold = true, spacing = 0.6f), maxLines = 1, softWrap = false)
             }
-            Row(Modifier.align(Alignment.Bottom), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 PrintedSign(Icons.Rounded.ContentCopy, stringResource(R.string.server_copy_code), {
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Shelfmark", code))
                     Toast.makeText(context, R.string.server_code_copied, Toast.LENGTH_SHORT).show()
@@ -119,6 +123,26 @@ internal fun OwnCard(settings: Settings, onShare: () -> Unit, onNewCode: () -> U
                 }
             }
         }
+    }
+}
+
+/** Takes [by] less room below than it is high: the line it stands on is at its own lower edge. */
+private fun Modifier.overItsLine(by: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height - by.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+}
+
+/** The code at the left and the signs at the lower right, or below it where the letters are so large that the two would meet: every letter of the code has to be read. */
+@Composable
+private fun CodeAndSigns(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { (code, signs), constraints ->
+    val wide = constraints.maxWidth
+    val pressed = signs.measure(Constraints())
+    val written = code.measure(Constraints(maxWidth = wide))
+    val beside = written.width + APART.dp.roundToPx() + pressed.width <= wide
+    val high = maxOf(constraints.minHeight, if (beside) maxOf(written.height, pressed.height) else written.height + APART.dp.roundToPx() + pressed.height)
+    layout(wide, high) {
+        written.place(0, 0)
+        pressed.place(wide - pressed.width, high - pressed.height)
     }
 }
 
@@ -162,9 +186,12 @@ internal fun FriendCard(item: FriendWithCount, modifier: Modifier = Modifier, on
                     Box {
                         // A friend through the server is always up to date: that is only said, not written.
                         if (friend.online) Spacer(Modifier.matchParentSize().testTag("friendOnline").semantics { contentDescription = online })
-                        if (friend.online && friend.since > 0) Stamp(stringResource(R.string.friends_since, stampMonth(friend.since, appLanguage())), Modifier.offset(y = (-1).dp).testTag("friendSince"), colour = SinceInk, size = 11.5f, tilt = -4f)
+                        if (friend.online && friend.since > 0) {
+                            val since = stringResource(R.string.friends_since, stampMonth(friend.since, appLanguage()))
+                            Stamp(since, Modifier.offset(y = (-1).dp).testTag("friendSince").onlySaidAs(since), colour = SinceInk, size = 11.5f, tilt = -4f)
+                        }
                         // For the others it counts from when their shelf is.
-                        else if (!friend.online && friend.sharedAt > 0) Text(
+                        if (!friend.online && friend.sharedAt > 0) Text(
                             stringResource(R.string.friends_shared_on, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(friend.sharedAt))), color = inks.soft, style = Print(13f, 16f), maxLines = 1,
                         )
                     }

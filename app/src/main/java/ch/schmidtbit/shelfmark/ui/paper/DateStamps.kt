@@ -35,3 +35,9 @@ fun stampMonth(millis: Long, language: String, zone: ZoneId = ZoneId.systemDefau
     val day = LocalDate.ofEpochDay(Dates.dayOf(millis, zone))
     return "${monthBand(day.monthValue, language)} ${day.year}"
 }
+
+/** So many letters have room on a stamp. */
+private const val ON_A_STAMP = 14
+
+/** A name on a stamp, where there is no room for a long one: then its first word has to do. */
+fun nameOnStamp(name: String): String = name.trim().let { whole -> if (whole.length <= ON_A_STAMP) whole else whole.split(Regex("\\s+")).first() }

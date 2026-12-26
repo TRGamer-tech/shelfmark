@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,9 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +36,8 @@ import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
+import ch.schmidtbit.shelfmark.ui.paper.OnFurniture
 import ch.schmidtbit.shelfmark.ui.paper.PAGE_SIDE
 import ch.schmidtbit.shelfmark.ui.paper.Paper
 import ch.schmidtbit.shelfmark.ui.paper.Print
@@ -69,8 +73,10 @@ fun LoansScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit) {
     val open = rest.filter { !it.state.out }
 
     DeskPage(stringResource(R.string.loans_title), back = onBack, titled = true) { covered ->
+        val list = rememberLazyListState()
+        FollowsList(list)
         LazyColumn(
-            Modifier.fillMaxSize().testTag("loans"),
+            Modifier.fillMaxSize().testTag("loans"), list,
             contentPadding = PaddingValues(top = covered.calculateTopPadding() + 7.dp, bottom = covered.calculateBottomPadding() + 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -112,7 +118,10 @@ private val DividerShade = Shades(Color(20, 8, 2), Shade(1f, -1f, 1.5f, 0.3f), S
 
 /** A divider between the slips, as between the cards of a catalogue: what comes behind it is said on its tab. */
 @Composable
-private fun Divider(title: String, modifier: Modifier = Modifier) {
+private fun Divider(title: String, modifier: Modifier = Modifier) = OnFurniture(1f) { DividerCard(title, modifier) }
+
+@Composable
+private fun DividerCard(title: String, modifier: Modifier) {
     val density = LocalDensity.current
     val words = title.uppercase()
     val style = Print(12f, 14.4f, weight = 600, spacing = 2f)
@@ -155,7 +164,8 @@ private fun Divider(title: String, modifier: Modifier = Modifier) {
             },
     ) {
         Box(Modifier.padding(horizontal = TAB_FROM.dp).height(with(density) { tabHigh.toDp() }).padding(start = 18.dp, top = 2.dp), contentAlignment = Alignment.CenterStart) {
-            Text(words, Modifier.semantics { heading(); contentDescription = title }, color = OnDivider, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Capitals are how it is printed, not what it says.
+            Text(words, Modifier.clearAndSetSemantics { heading(); text = AnnotatedString(title) }, color = OnDivider, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -71,6 +71,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -137,8 +138,9 @@ abstract class PaperPageTest {
 
     protected fun moment(year: Int, month: Int, day: Int): Long = LocalDate.of(year, month, day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    /** Somebody is signed in, with the friends and the loans of the pictures. */
+    /** Somebody is signed in, with the friends and the loans of the pictures. The server knows nothing of that: nothing may be sent to it by itself. */
     protected fun signIn(friends: Boolean = true) = appDoes {
+        container.launch { container.bulk { awaitCancellation() } }
         container.settings.setSession("token", "refresh", expiresAt = Long.MAX_VALUE / 2, email = "ivy@example.org", userId = "ivy")
         container.settings.setFriendCode("K7PQM3XTRA")
         container.settings.setLastSync(moment(2026, 12, 26))

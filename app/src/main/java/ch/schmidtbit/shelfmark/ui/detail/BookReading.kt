@@ -54,6 +54,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.ledgerColumns
 import ch.schmidtbit.shelfmark.ui.paper.ledgerRow
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,7 +100,7 @@ internal fun LazyListScope.reading(book: Book, sessions: List<ReadingSession>, m
     item(key = "tableHead") {
         PageSlice(above = 10.dp) {
             Row(Modifier.fillMaxWidth().ledgerRow(upper = true).ledgerRow().ledgerColumns(PAGES_AT - LINE_BEFORE, TIME_AT - LINE_BEFORE).padding(vertical = 5.dp)) {
-                val label: @Composable (String, Modifier) -> Unit = { text, modifier -> Text(text.uppercase(), modifier, color = inks().faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                val label: @Composable (String, Modifier) -> Unit = { text, modifier -> Text(text.uppercase(), modifier.saidAs(text), color = inks().faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 label(stringResource(if (book.isAudio) R.string.unit_minutes else R.string.unit_pages), Modifier.padding(start = PAGES_AT.dp).width((TIME_AT - PAGES_AT).dp))
                 label(stringResource(R.string.session_time), Modifier)
             }
@@ -137,7 +138,7 @@ private fun Sitting(session: ReadingSession, audio: Boolean, onDelete: () -> Uni
 private fun Figure(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier.semantics(mergeDescendants = true) { }) {
         Text(value, color = inks().ink, style = Typed(18f, 22f, bold = true, spacing = -0.9f), maxLines = 1, softWrap = false)
-        Text(label.uppercase(), Modifier.padding(top = 1.dp), color = inks().faint, style = Label(spacing = 0.5f), maxLines = 2)
+        Text(label.uppercase(), Modifier.saidAs(label).padding(top = 1.dp), color = inks().faint, style = Label(spacing = 0.5f), maxLines = 2)
     }
 }
 

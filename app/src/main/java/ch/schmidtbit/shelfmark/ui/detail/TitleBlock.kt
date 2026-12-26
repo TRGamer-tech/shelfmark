@@ -154,7 +154,7 @@ private fun imprintOf(book: Book): List<String> {
  * is [away] is only the outline of itself, and throws no shadow.
  */
 @Composable
-private fun Plate(book: Book, away: Boolean) {
+internal fun Plate(book: Book, away: Boolean) {
     val model = book.coverModel()
     val shadow = if (away) Modifier else Modifier.drawWithCache {
         val picture = ShadowPicture.of(PlateShade, Corners(2f), PLATE_WIDE, PLATE_HIGH, density)

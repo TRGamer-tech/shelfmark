@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 fun RuledLine(label: String, text: String, filled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val inks = inks()
     Column(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), verticalArrangement = Arrangement.Bottom) {
-        Text(label.uppercase(), color = inks.faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label.uppercase(), Modifier.saidAs(label), color = inks.faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 29.2.dp).drawBehind {
                 val thick = 1.2.dp.toPx()
