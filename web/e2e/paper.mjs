@@ -126,6 +126,9 @@ export async function paperTests(tools) {
             const pens = await page.locator('[data-testid="quote-card"] .cutting-flag').evaluateAll((flags) => flags.map((flag) => flag.style.getPropertyValue("--flag")));
             equal(pens.length, 4, "cuttings");
             equal(new Set(pens).size, 4, `flags in four colours: ${pens}`);
+            // The number of the page and the name of the book stand on one line.
+            const heads = await page.locator(".running-head").evaluateAll((all) => all.map((head) => Array.from(head.children, (part) => part.getBoundingClientRect()).map((box) => box.top + box.height / 2)));
+            for (const [number, book] of heads) assert(Math.abs(number - book) < 3, `the running heads: ${JSON.stringify(heads)}`);
             // 318 to 326 wide on this phone, however it is turned.
             for (const cutting of await page.getByTestId("quote-card").all()) {
               const wide = await cutting.evaluate((element) => element.offsetWidth);

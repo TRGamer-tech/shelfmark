@@ -4027,9 +4027,9 @@ async function main() {
       equal(await asked(rp), 1, "questions to the browser after one click");
       equal(await karte.count(), 0, "the card after a no");
       equal(
-        await line.locator("p").innerText(),
-        "Mitteilungen sind aus. Dein Browser soll sie für diese Website nicht zeigen. Ändern kannst du das im Browser, in den Einstellungen für diese Website: meist über das Symbol neben der Adresse.",
-        "the line that says where to change a no",
+        `${await line.locator("h2").innerText()} | ${await line.locator("p").innerText()}`,
+        "MITTEILUNGEN SIND AUS | Dein Browser soll sie für diese Website nicht zeigen. Ändern kannst du das im Browser, in den Einstellungen für diese Website: meist über das Symbol neben der Adresse.",
+        "the slip that says where to change a no",
       );
       deepAudit(await audit(rp), "friends page with the line about a no");
       await rp.waitForTimeout(300);
@@ -4057,8 +4057,8 @@ async function main() {
       await bp.goto(`${WEB}/friends/loans`);
       await bp.getByTestId("notify-blocked").waitFor();
       equal(
-        await bp.getByTestId("notify-blocked").locator("p").innerText(),
-        "Notifications are off. Your browser was told not to show them for this website. You can change that in the browser, in the settings for this website: usually through the icon next to the address.",
+        `${await bp.getByTestId("notify-blocked").locator("h2").innerText()} | ${await bp.getByTestId("notify-blocked").locator("p").innerText()}`,
+        "NOTIFICATIONS ARE OFF | Your browser was told not to show them for this website. You can change that in the browser, in the settings for this website: usually through the icon next to the address.",
         "the line, in English",
       );
       equal(await bp.getByTestId("notify-card").count(), 0, "a card for a browser that said no");
@@ -6989,7 +6989,7 @@ async function main() {
         await openBook(wp, wren, "Momo");
         const turnSwitch = wp.getByTestId("face-out-switch");
         equal(await turnSwitch.isChecked(), false, "the switch of a book that shows its spine");
-        assert((await wp.getByTestId("book-overview").innerText()).includes("Show the cover on the shelf\nIn the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the switch and its hint");
+        assert((await wp.getByTestId("book-overview").innerText()).replace(/\s*\n\s*/g, " | ").includes("SHOW THE COVER | Unread | In the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the box and its hint");
         equal(await wp.getByTestId("face-out-shelves").count(), 0, "switches for a book that is on no list: one is enough");
         await turnSwitch.check();
         await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");

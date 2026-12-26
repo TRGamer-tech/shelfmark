@@ -118,7 +118,7 @@
 }
 
 /* It has the room there is and asks for none: without its unseen words (Fitted) it stands on the line of the number. */
-.running-head-book::before {
+.running-head > .running-head-book::before {
   content: none;
 }
 
@@ -1758,12 +1758,20 @@
 }
 
 .sitting > .icon-btn {
+  position: relative;
   justify-self: end;
   align-self: center;
   width: 32px;
   height: 40px;
   margin-right: -7px;
   color: var(--ink-soft);
+}
+
+/* A finger may miss it as far as the line and the next words are. */
+.sitting > .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -1px -8px;
 }
 
 .sitting > .sitting-note {
