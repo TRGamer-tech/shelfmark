@@ -380,7 +380,7 @@
     <string name="milestone_quotes">Quotes saved</string>
     <string name="milestone_reviews">Reviews written</string>
     <string name="milestone_sessions">Reading sessions</string>
-    <string name="milestone_streak">Longest streak in days</string>
+    <string name="milestone_streak">Longest reading streak</string>
     <string name="milestones_journey">Your journey</string>
     <string name="milestones_title">Milestones</string>
     <string name="no_file_app">There is no app on this phone to choose files with.</string>
@@ -599,6 +599,7 @@
     <string name="decorate_tab_mood">Mood</string>
     <string name="decorate_which_shelf">Which shelf</string>
     <string name="decorate_nothing_here">Nothing stands here yet. Tap something below.</string>
+    <string name="duration_h">%1$d h</string>
     <string name="ex_libris">Ex Libris</string>
     <string name="friends_block">Block</string>
     <string name="friends_block_text">Your connection ends, and %1$s cannot connect with you again. You get a new friend code for that. You no longer see anything %1$s writes. %1$s is not told. A book that is on loan stays on loan.</string>
@@ -610,6 +611,7 @@
     <string name="friends_since">Since %1$s</string>
     <string name="friends_unblock">Unblock</string>
     <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
+    <string name="goal_line">Goal: %1$s</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="milestone_open">%1$d, not yet</string>

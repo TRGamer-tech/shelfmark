@@ -208,8 +208,8 @@ paper), authors, genres, formats, ratings (tally marks), the library (typed). Wi
 
 **Calendar** (`pages/calendar`). `case_head` 6 below the status bar: the month on its label with two arrows, the days of the week
 on the rail. A `case_row` per week (0, 1, 2, 0, 1, 2), with `side_left` and `side_right` beside it. On a day somebody read its
-compartment is lit: `case_glow` added with an opacity of .35 + .65 x amount / most of the month, and the book stands in it: the cover 25
-wide, 36 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
+compartment is lit: `case_glow` added with an opacity of .35 + .65 x amount / most of the month, and the book stands in it: the cover 30
+wide, 44 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
 at .74, today on a small plate of brass, the chosen day circled. `case_foot`: the sum of the month on its label, the year as holes,
 one per day, columns are weeks, lit from behind on reading days in four strengths (`#8a5426 #c98237 #ffbf66 #fff0c4`), the
 number of reading days and the scale below. A tap on a day brings its slip: the date as a stamp, pages and time, its books to
