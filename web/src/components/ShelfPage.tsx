@@ -470,7 +470,11 @@ function TheLibrary() {
       <CardSearch
         label={t("library_search_hint")}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          // What is found begins at the top as well: the note there counts along, above the card.
+          if (window.scrollY > 0) window.scrollTo(0, 0);
+        }}
         onKeyDown={(event) => event.key === "Enter" && showing()}
         onClear={() => setQuery("")}
         testId="library-search"
@@ -546,10 +550,6 @@ function TheLibrary() {
           <div className="before-wall">
             {empty ? (
               <div className="empty-shelf" data-testid="empty-library">
-                {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
-                <div className="still-life-board">
-                  <SmallCase kinds={["LAMP", "BOOKSTACK", "MUG", "CAT"]} lively={prefs.motion} rowClass="still-life" rowTestId="still-life" />
-                </div>
                 <WallNote className="wall-note-empty">
                   <Hand as="h2" size={27}>
                     {t("library_empty_title")}
@@ -557,6 +557,10 @@ function TheLibrary() {
                   <Print>{t("library_empty_text")}</Print>
                   <Word href="/add">{t("library_empty_action")}</Word>
                 </WallNote>
+                {/* A shelf that is ready and waiting: light on, tea poured, the cat already asleep. */}
+                <div className="still-life-board">
+                  <SmallCase kinds={["LAMP", "BOOKSTACK", "MUG", "CAT"]} lively={prefs.motion} rowClass="still-life" rowTestId="still-life" />
+                </div>
               </div>
             ) : (
               <>

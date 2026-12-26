@@ -129,7 +129,7 @@ export function FoundNote({ name, own, words, found, onAll }: { name: string | n
           </Typed>
         )}
       </div>
-      <IconButton icon="close" size={20} label={t("library_show_all")} onClick={onAll} data-testid="show-all" />
+      <IconButton icon="close" size={24} label={t("library_show_all")} onClick={onAll} data-testid="show-all" />
     </WallNote>
   );
 }

@@ -110,6 +110,8 @@ export interface CardIndexProps {
 
 /** So much of a card stands behind the edges of the others and the rim of the box. */
 const BEHIND = 20;
+/** The upper edge of the open tab is so far above the lower edge of the window while its card is down. */
+const TAB_TOP = 68;
 
 /** How far a card looks out of the box, how long it takes to come and to go, and how long it stays. */
 const PEEP = { high: 40, slide: 300, stay: 900 };
@@ -142,6 +144,9 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
   const card = laid?.card.current ?? null;
   const standing = card?.standing ?? false;
 
+  /** What is true now, for what goes on for longer than a rendering. */
+  const latest = useRef<{ go: (to: boolean) => void; up: boolean; standing: boolean }>({ go: () => undefined, up, standing });
+
   // ---- how it moves ----
   // Only two lengths change: how far the card comes up at most (--rise), and how far it is up (--lift).
   const measure = useCallback(() => {
@@ -153,6 +158,8 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
     if (on && row instanceof HTMLElement) index.style.setProperty("--tab-at", `${row.offsetLeft + on.offsetLeft + on.offsetWidth / 2}px`);
     const inside = paper.firstElementChild;
     paper.toggleAttribute("data-fits", !inside || inside.scrollHeight <= inside.clientHeight + 1);
+    // The page can be scrolled free of a card that stands there, however high it is.
+    if (latest.current.standing) document.documentElement.style.setProperty("--standing", `${rise + TAB_TOP}px`);
     return rise;
   }, [paper]);
   /** Does something to its place at once, without the way there being seen. */
@@ -172,6 +179,8 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
       const index = root.current;
       if (!index || !paper) return;
       peeping.current?.();
+      // From where a hand has let go of it, it moves by itself again.
+      delete index.dataset.pulled;
       if (to) {
         flushSync(() => setShown(true));
         let rise = 0;
@@ -185,12 +194,10 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
         });
         if (index.contains(document.activeElement) && document.activeElement !== tab.current) tab.current?.focus({ preventScroll: true });
       }
-      delete index.dataset.pulled;
       setUp(to);
     },
     [paper, measure, still],
   );
-  const latest = useRef({ go, up, standing });
   latest.current = { go, up, standing };
   const push = useCallback((after?: () => void) => {
     if (!latest.current.up || latest.current.standing) return after?.();
@@ -306,7 +313,10 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
   // Whoever ended a card that stood here with a key on it goes on from the tab of the page: the card is gone.
   const stood = useRef(false);
   useEffect(() => {
-    if (stood.current && !standing && document.activeElement === document.body) tab.current?.focus({ preventScroll: true });
+    if (stood.current && !standing) {
+      document.documentElement.style.removeProperty("--standing");
+      if (document.activeElement === document.body) tab.current?.focus({ preventScroll: true });
+    }
     stood.current = standing;
   }, [standing]);
 
@@ -521,12 +531,24 @@ export function CardHeading({ children, ...rest }: TypeProps) {
 }
 
 /** The search line of a card. */
-export function CardSearch({ label, value, onClear, testId, ...rest }: { label: string; value: string; onClear?: () => void; testId?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "value">) {
+export function CardSearch({ label, value, onClear, testId, onKeyDown, ...rest }: { label: string; value: string; onClear?: () => void; testId?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "value">) {
   const { t } = useI18n();
   return (
     <div className="card-search" role="search">
       <Icon name="search" size={21} />
-      <input type="search" aria-label={label} placeholder={label} value={value} data-testid={testId} {...rest} />
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        data-testid={testId}
+        onKeyDown={(event) => {
+          // Whoever puts the card back with it has the keyboard on the tab next, and the same key would pull the card up again there.
+          if (event.key === "Enter") event.preventDefault();
+          onKeyDown?.(event);
+        }}
+        {...rest}
+      />
       {onClear && value !== "" ? (
         <button type="button" className="card-clear" aria-label={t("action_clear")} title={t("action_clear")} onClick={onClear}>
           <Icon name="close" size={18} />

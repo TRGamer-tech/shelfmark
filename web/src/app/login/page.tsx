@@ -129,7 +129,7 @@ export default function LoginPage() {
   return (
     <FrontDesk wood aside={<LangButtons />}>
       {/* The form for a library card: whoever has one signs in with it, everybody else fills one in. */}
-      <LibraryCard className="sign-card" inside={0}>
+      <LibraryCard read className="sign-card" inside={0}>
         <form className="sign-form" onSubmit={submit} data-testid="login-form" noValidate>
           <h1 className="page-title">{t(mode === "up" ? "account_sign_up" : mode === "forgot" ? "account_forgot" : "account_sign_in")}</h1>
           <Print ink="soft">{t(mode === "forgot" ? "web_forgot_text" : "web_login_intro")}</Print>

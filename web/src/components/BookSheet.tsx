@@ -12,7 +12,7 @@ import { Slip } from "./paper/papers";
 /** The sheet. Its lines are list items with a [BookLine] in each. */
 export function BookSheet({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <Slip as="div" tack="two" inside={0} className="book-sheet">
+    <Slip as="div" read tack="two" inside={0} className="book-sheet">
       <ul className="book-list" data-testid={testId}>
         {children}
       </ul>
@@ -47,17 +47,17 @@ export function BookLine({ title, authors, cover, status, rating, progress = nul
       <span className="book-row-text">
         <span className="book-row-title">{title}</span>
         {authors.trim() !== "" ? <span className="book-row-authors">{authors}</span> : null}
-        <span className="book-row-foot">
-          <span className="status-word">{status}</span>
-          {/* Only the cover is see-through. What is written stays as readable as on any other line. */}
-          {away ? (
-            <span className="away-words" data-testid="away-words">
-              {away}
-            </span>
-          ) : null}
-          {rating > 0 ? <Stars rating={rating} size={12} /> : null}
-          {progress !== null ? <PageBar value={progress} high={6} cover={bookColor(title)} label={t("book_section_progress")} /> : null}
-        </span>
+        {/* Only the cover is see-through. What is written stays as readable as on any other line. */}
+        {away ? (
+          <span className="away-words" data-testid="away-words">
+            {away}
+          </span>
+        ) : null}
+      </span>
+      {/* What the library has to say about it, at the end of the line: the list it is on, and its stars or how far it is read. */}
+      <span className="book-row-end">
+        <span className="status-word">{status}</span>
+        {progress !== null ? <PageBar value={progress} high={13} cover={bookColor(title)} label={t("book_section_progress")} /> : rating > 0 ? <Stars rating={rating} size={14} /> : null}
       </span>
     </>
   );

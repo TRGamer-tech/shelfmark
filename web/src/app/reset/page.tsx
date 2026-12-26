@@ -51,7 +51,7 @@ export default function ResetPage() {
 
   return (
     <FrontDesk wood>
-      <LibraryCard className="sign-card" inside={0}>
+      <LibraryCard read className="sign-card" inside={0}>
         <div className="sign-form" data-testid="reset-box">
           <h1 className="page-title">{t("web_reset_title")}</h1>
           {done ? (
