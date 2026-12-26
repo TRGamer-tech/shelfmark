@@ -13,36 +13,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +51,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,11 +65,28 @@ import ch.schmidtbit.shelfmark.data.cart.ShelfCheck
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.Shelf
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.edit.StatusChips
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.PencilCircle
+import ch.schmidtbit.shelfmark.ui.paper.PencilSign
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.PulledCard
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.TickBox
+import ch.schmidtbit.shelfmark.ui.paper.TickWord
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 
 // The screens of the book cart (data/cart): the bar that says it holds books, the button
 // that puts a search result on it, and the cart itself, where the books are set and shelved.
@@ -97,32 +107,20 @@ fun CartBar(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val cart by LocalContainer.current.cart.cart.collectAsStateWithLifecycle()
     val count = cart.count
     if (count == 0) return
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 3.dp,
-        modifier = modifier.fillMaxWidth().testTag("cartBar"),
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(CartIcon, contentDescription = null)
-            Spacer(Modifier.width(12.dp))
-            Text(pluralStringResource(R.plurals.cart_count, count, count), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).testTag("cartCount"))
-            TextButton(onClick = onOpen, modifier = Modifier.testTag("openCart")) { Text(stringResource(R.string.cart_open)) }
+    Slip(modifier.padding(horizontal = 14.dp, vertical = 12.dp).widthIn(max = 480.dp).fillMaxWidth().testTag("cartBar")) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(CartIcon, contentDescription = null, tint = inks().cardHead)
+            Text(pluralStringResource(R.plurals.cart_count, count, count), style = Typed(13f, 17f), modifier = Modifier.weight(1f).padding(start = 12.dp, end = 4.dp).testTag("cartCount"))
+            Word(onClick = onOpen, modifier = Modifier.testTag("openCart")) { Text(stringResource(R.string.cart_open)) }
         }
     }
 }
 
-/** The button of a search result: on the cart if it is not, off it if it is. */
+/** What puts a search result on the cart: a plus in a circle in red pencil. Once it is there, a tick stands in it, and a tap takes the book off again. */
 @Composable
 fun CartToggle(on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    FilterChip(
-        selected = on,
-        onClick = onToggle,
-        label = { Text(stringResource(if (on) R.string.cart_on else R.string.cart_put), maxLines = 1) },
-        leadingIcon = { Icon(if (on) Icons.Rounded.Check else CartIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        modifier = modifier,
-    )
+    val says = stringResource(if (on) R.string.cart_on else R.string.cart_put)
+    PencilCircle(if (on) PencilSign.TICK else PencilSign.PLUS, modifier.toggleable(on, interactionSource = null, indication = null, role = Role.Checkbox) { onToggle() }.semantics { contentDescription = says }.padding(5.dp))
 }
 
 /**
@@ -146,59 +144,37 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
     // Until the shelf is known, nothing is said to be on it, and nothing is shelved.
     val toShelve = check?.toShelve(cart)?.size ?: 0
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.cart_title)) },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    if (cart.count > 0) {
-                        IconButton(onClick = { askClear = true }, modifier = Modifier.testTag("cartClear")) {
-                            Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.cart_clear))
-                        }
-                    }
+    val title = stringResource(R.string.cart_title)
+    DeskPage(
+        title,
+        back = onBack,
+        action = if (toShelve > 0) ({
+            LeatherButton(
+                onClick = {
+                    shelving = true
+                    container.launch { onShelved(container.shelveCart()) }
                 },
-            )
-        },
-        bottomBar = {
-            if (toShelve > 0) {
-                Surface(tonalElevation = 3.dp) {
-                    Button(
-                        onClick = {
-                            shelving = true
-                            container.launch { onShelved(container.shelveCart()) }
-                        },
-                        enabled = !shelving,
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).testTag("shelveCart"),
-                    ) {
-                        Text(pluralStringResource(R.plurals.cart_shelve, toShelve, toShelve))
-                    }
-                }
-            }
-        },
+                enabled = !shelving,
+                modifier = Modifier.testTag("shelveCart"),
+            ) { Text(pluralStringResource(R.plurals.cart_shelve, toShelve, toShelve)) }
+        }) else null,
+        titled = true,
     ) { padding ->
-        if (cart.count == 0) {
-            Column(
-                Modifier.fillMaxSize().padding(padding).padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(CartIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(56.dp))
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.cart_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.testTag("cartEmpty"))
-            }
-            return@Scaffold
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("cartList"), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("cartList"), rememberLazyListState().also { FollowsList(it) },
+            PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             item(key = "forAll") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(stringResource(R.string.cart_for_all), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(8.dp))
+                TitleSlip(title, Modifier.widthIn(max = 560.dp)) {
+                    if (cart.count == 0) {
+                        Text(stringResource(R.string.cart_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp).testTag("cartEmpty"))
+                        return@TitleSlip
+                    }
+                    SmallHeading(stringResource(R.string.cart_for_all), Modifier.padding(top = 4.dp))
                     CartSettingsEditor(cart.forAll, shelves, tag = "all") { edit -> change { it.forAll(edit) } }
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.cart_each_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.cart_each_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                    Word(onClick = { askClear = true }, modifier = Modifier.align(Alignment.End).offset(x = 8.dp, y = 8.dp).testTag("cartClear")) { Text(stringResource(R.string.cart_clear)) }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             items(cart.items, key = { it.key }) { item ->
                 CartRow(
@@ -211,7 +187,6 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
                     onTakeOff = { change { it.takeOff(item.key) } },
                     onAnyway = { wanted -> change { it.anyway(item.key, wanted) } },
                 )
-                HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -221,15 +196,8 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
         if (item == null) {
             editing = null
         } else {
-            ModalBottomSheet(onDismissRequest = { editing = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                        .testTag("cartOne"),
-                ) {
+            PulledCard({ editing = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("cartOne")) {
                     Text(item.book.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (item.book.authors.isNotBlank()) Text(item.book.authors, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
@@ -237,9 +205,9 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (item.own != null) {
-                            TextButton(onClick = { change { it.likeTheRest(key) } }, modifier = Modifier.testTag("likeTheRest")) { Text(stringResource(R.string.cart_like_rest)) }
+                            Word(onClick = { change { it.likeTheRest(key) } }, modifier = Modifier.testTag("likeTheRest")) { Text(stringResource(R.string.cart_like_rest)) }
                         }
-                        TextButton(onClick = { editing = null }, modifier = Modifier.testTag("cartOneDone")) { Text(stringResource(R.string.action_ok)) }
+                        Word(onClick = { editing = null }, modifier = Modifier.testTag("cartOneDone")) { Text(stringResource(R.string.action_ok)) }
                     }
                 }
             }
@@ -247,13 +215,13 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
     }
 
     if (askClear) {
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { askClear = false },
             title = { Text(stringResource(R.string.cart_clear_title)) },
             confirmButton = {
-                TextButton(onClick = { askClear = false; change { it.emptied() } }, modifier = Modifier.testTag("cartClearConfirm")) { Text(stringResource(R.string.cart_clear)) }
+                Word(onClick = { askClear = false; change { it.emptied() } }, modifier = Modifier.testTag("cartClearConfirm")) { Text(stringResource(R.string.cart_clear)) }
             },
-            dismissButton = { TextButton(onClick = { askClear = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { Word(onClick = { askClear = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -270,49 +238,33 @@ private fun CartRow(
     onTakeOff: () -> Unit,
     onAnyway: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
-            .testTag("cartItem_${item.key}"),
-        verticalAlignment = Alignment.Top,
-    ) {
-        BookCover(item.book.title, item.book.authors, cover, Modifier.width(48.dp), elevation = 2.dp, tiny = true)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(item.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.book.authors.isNotBlank()) {
-                Text(item.book.authors, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(4.dp))
-            // How it goes onto the shelf. A book set apart says so, so that a change for all that passes it by is no surprise.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (item.own != null) {
-                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cart_own), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+    val inks = inks()
+    Slip(Modifier.padding(horizontal = 14.dp, vertical = 5.dp).widthIn(max = 532.dp).fillMaxWidth(), toRead = true) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp).testTag("cartItem_${item.key}"), verticalAlignment = Alignment.Top) {
+            BookCover(item.book.title, "", cover, Modifier.width(44.dp), cornerRadius = 2.dp, elevation = 2.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.book.title, color = inks.ink, style = Print(17f, 20f, weight = 600), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.book.authors.isNotBlank()) Text(item.book.authors, color = inks.soft, style = Print(15f, 18f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // How it goes onto the shelf. A book set apart says so, so that a change for all that passes it by is no surprise.
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (item.own != null) Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cart_own), tint = inks.red, modifier = Modifier.padding(end = 5.dp).size(16.dp))
+                    Text(settingsLine(settings, shelves), color = if (item.own != null) inks.red else inks.faint, style = Typed(11.5f, 15f), modifier = Modifier.testTag("cartSettings_${item.key}"))
                 }
-                Text(
-                    settingsLine(settings, shelves),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (item.own != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("cartSettings_${item.key}"),
-                )
-            }
-            if (here) {
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.cart_already_here), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("alreadyHere_${item.key}"))
-                Row(
-                    Modifier.toggleable(value = item.anyway, role = Role.Checkbox, onValueChange = onAnyway).testTag("anyway_${item.key}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = item.anyway, onCheckedChange = null)
-                    Text(stringResource(R.string.cart_anyway), style = MaterialTheme.typography.bodyMedium)
+                if (here) {
+                    Text(stringResource(R.string.cart_already_here), color = inks.stampRed, style = Print(15f, 19f, weight = 600), modifier = Modifier.padding(top = 5.dp).testTag("alreadyHere_${item.key}"))
+                    Row(
+                        Modifier.toggleable(value = item.anyway, interactionSource = null, indication = null, role = Role.Checkbox, onValueChange = onAnyway).heightIn(min = 40.dp).testTag("anyway_${item.key}"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TickBox(ToggleableState(item.anyway))
+                        Text(stringResource(R.string.cart_anyway), style = Print(16f, 20f))
+                    }
                 }
             }
-        }
-        IconButton(onClick = onTakeOff, modifier = Modifier.testTag("takeOff_${item.key}")) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cart_take_off))
+            IconButton(onClick = onTakeOff, modifier = Modifier.testTag("takeOff_${item.key}")) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cart_take_off), tint = inks.cardHead)
+            }
         }
     }
 }
@@ -326,13 +278,13 @@ private fun settingsLine(settings: CartSettings, shelves: List<Shelf>): String =
 /** How books are shelved: the list, whose they are, and lists of the reader's own, as many as they like. */
 @Composable
 private fun CartSettingsEditor(settings: CartSettings, shelves: List<Shelf>, tag: String, onChange: ((CartSettings) -> CartSettings) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label(stringResource(R.string.edit_add_to))
+    Column {
+        FormLabel(stringResource(R.string.edit_add_to))
         StatusChips(settings.status, tag = "${tag}_status") { status -> onChange { it.withStatus(status) } }
-        Label(stringResource(R.string.book_section_ownership))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormLabel(stringResource(R.string.book_section_ownership))
+        Choices {
             Ownership.entries.forEach { ownership ->
-                FilterChip(
+                Choice(
                     selected = settings.ownership == ownership,
                     onClick = { onChange { it.withOwnership(ownership) } },
                     label = { Text(stringResource(ownership.labelRes())) },
@@ -341,15 +293,10 @@ private fun CartSettingsEditor(settings: CartSettings, shelves: List<Shelf>, tag
             }
         }
         if (shelves.isNotEmpty()) {
-            Label(stringResource(R.string.book_section_lists))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FormLabel(stringResource(R.string.book_section_lists))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 shelves.forEach { shelf ->
-                    FilterChip(
-                        selected = shelf.id in settings.listIds,
-                        onClick = { onChange { it.withList(shelf.id, shelf.id !in it.listIds) } },
-                        label = { Text(shelf.name) },
-                        modifier = Modifier.testTag("${tag}_list_${shelf.id}"),
-                    )
+                    TickWord(shelf.name, shelf.id in settings.listIds, { on -> onChange { it.withList(shelf.id, on) } }, Modifier.testTag("${tag}_list_${shelf.id}"))
                 }
             }
         }
@@ -357,6 +304,4 @@ private fun CartSettingsEditor(settings: CartSettings, shelves: List<Shelf>, tag
 }
 
 @Composable
-private fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-}
+private fun FormLabel(text: String) = Text(text, color = inks().soft, style = Print(14.5f, 18f, italic = true), modifier = Modifier.padding(top = 8.dp))
