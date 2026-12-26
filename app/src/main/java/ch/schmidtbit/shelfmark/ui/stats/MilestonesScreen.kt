@@ -187,7 +187,7 @@ private val SMALLER = 0.8.em
 @Composable
 private fun Journey(events: List<MilestoneEvent>, onOpenBook: (Long) -> Unit) {
     val inks = inks()
-    Slip(Modifier.widthIn(max = PASS_WIDEST).fillMaxWidth().testTag("journey"), tilt = 0.35f) {
+    Slip(Modifier.widthIn(max = PASS_WIDEST).fillMaxWidth().testTag("journey"), tilt = 0.35f, toRead = true) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 16.dp)) {
             Text(stringResource(R.string.milestones_journey), Modifier.semantics { heading() }, color = inks.green, style = Cover(20f, 26f))
             Spacer(Modifier.height(4.dp))

@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -68,6 +65,7 @@ import ch.schmidtbit.shelfmark.ui.paper.DeskPage
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.Paper
 import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
 import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.Stars
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
@@ -122,7 +120,7 @@ fun RecapScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate
     val step = if (yearly) 12 else 1
 
     DeskPage(stringResource(R.string.recap_title), back = onBack, titled = true) { padding ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("recap").padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
+        SlipColumn(padding, Modifier.testTag("recap")) {
             TitleSlip(stringResource(R.string.recap_title), kind = Paper.BOOK) {
                 Choices(Modifier.padding(start = 9.dp)) {
                     Choice(!yearly, { yearly = false }, label = { Text(stringResource(R.string.recap_month)) }, modifier = Modifier.testTag("recapMonth"))
@@ -191,22 +189,22 @@ private fun Written(label: String, value: String, last: Boolean = false) {
 
 /** Something worth remembering: a small word for what it is, and below it what it was. */
 @Composable
-private fun Fact(label: String, value: String, last: Boolean = false, onClick: (() -> Unit)? = null, beside: @Composable (() -> Unit)? = null) {
+private fun Fact(label: String, value: String, last: Boolean = false, onClick: (() -> Unit)? = null, rating: Float = 0f) {
     val inks = inks()
-    Row(
+    Beside(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
             .ruled(last)
             .heightIn(min = 48.dp)
             .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        wraps = true, below = Alignment.Start,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column {
             Text(label, color = inks.faint, style = Print(13.5f, 17f))
             Text(value, color = inks.ink, style = Print(17f, 22f, weight = 600))
         }
-        if (beside != null) beside()
+        Box { if (rating > 0f) Stars(rating, starSize = 16.dp) }
     }
 }
 
@@ -214,7 +212,7 @@ private fun Fact(label: String, value: String, last: Boolean = false, onClick: (
 private fun Highlights(recap: Recap, onOpenBook: (Long) -> Unit) {
     if (recap.bestRated == null && recap.longest == null && recap.bestDay == null && recap.favouriteWeekday == null) return
     val lines = ArrayList<@Composable (Boolean) -> Unit>()
-    recap.bestRated?.let { book -> lines += { last -> Fact(stringResource(R.string.recap_best_rated), book.title, last, onClick = { onOpenBook(book.id) }) { Stars(book.rating, starSize = 16.dp) } } }
+    recap.bestRated?.let { book -> lines += { last -> Fact(stringResource(R.string.recap_best_rated), book.title, last, onClick = { onOpenBook(book.id) }, rating = book.rating) } }
     recap.longest?.let { book ->
         lines += { last -> Fact(stringResource(R.string.recap_longest), book.title + " (" + pluralStringResource(R.plurals.pages_count, book.pageCount, book.pageCount) + ")", last, onClick = { onOpenBook(book.id) }) }
     }
@@ -230,7 +228,7 @@ private fun Highlights(recap: Recap, onOpenBook: (Long) -> Unit) {
 // ---- the finished books ----
 
 /** A cover in the diary is this wide, and so many of them are there at first: a year can have more than anybody wants to scroll past. */
-private val ALBUM_WIDE = 76.dp
+private val ALBUM_WIDE = 84.dp
 private const val ALBUM_FIRST = 12
 
 /** The finished books as covers that are stuck into the diary, held by paper corners. A tap opens the book. */
@@ -239,7 +237,7 @@ private fun ColumnScope.Album(books: List<Book>, onOpenBook: (Long) -> Unit) {
     val coverDir = LocalContainer.current.covers.dir
     var all by rememberSaveable { mutableStateOf(false) }
     val shown = if (all) books else books.take(ALBUM_FIRST)
-    FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         shown.forEach { book ->
             Box(Modifier.clickable(role = Role.Button) { onOpenBook(book.id) }.semantics { contentDescription = book.title }.testTag("recapBook_${book.id}").cornered()) {
                 BookCover(book.title, book.authors, coverModelOf(coverDir, book), Modifier.width(ALBUM_WIDE), elevation = 0.dp)

@@ -156,6 +156,7 @@ internal fun <T : Any> BoxScope.RisingSlip(shown: T?, stamp: @Composable (T) -> 
                     isTraversalGroup = true
                     dismiss { onDismiss(); true }
                 },
+            toRead = true,
         ) {
             Column(Modifier.padding(start = 20.dp, end = 8.dp, bottom = under)) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

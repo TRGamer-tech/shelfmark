@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +49,7 @@ import ch.schmidtbit.shelfmark.ui.components.DayPickerDialog
 import ch.schmidtbit.shelfmark.ui.paper.Choice
 import ch.schmidtbit.shelfmark.ui.paper.Choices
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
 import ch.schmidtbit.shelfmark.ui.paper.PageBar
@@ -85,6 +88,9 @@ internal fun GoalRepeat.labelRes(): Int = when (this) {
 fun goalTitle(goal: Goal): String =
     goal.name.ifBlank { "${goal.target} ${goal.kind.unit(goal.target)}, ${stringResource(goal.repeat.labelRes())}" }
 
+/** On a wide screen the cards are no wider than this. */
+private val WIDEST = 560.dp
+
 /** Every goal on a card of its own. A tap on one changes it, the leather label sets a new one. [today] is only given by tests. */
 @Composable
 fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now() }) {
@@ -113,9 +119,12 @@ fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().testTag("goals"), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("goals"), rememberLazyListState().also { FollowsList(it) },
+            PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             item(key = "title") {
-                TitleSlip(stringResource(R.string.goals_title)) {
+                TitleSlip(stringResource(R.string.goals_title), Modifier.widthIn(max = WIDEST)) {
                     if (goals != null && progress.isEmpty()) Text(stringResource(R.string.goals_empty), color = inks().soft, style = Print(17f, 23f))
                 }
             }
@@ -136,7 +145,7 @@ fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now(
 private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () -> Unit) {
     val goal = progress.goal
     val inks = inks()
-    Slip(Modifier.padding(horizontal = 14.dp, vertical = 7.dp).fillMaxWidth().clickable(role = Role.Button, onClick = onEdit).testTag("goalCard"), kind = Paper.CARD) {
+    Slip(Modifier.widthIn(max = WIDEST).padding(horizontal = 14.dp, vertical = 7.dp).fillMaxWidth().clickable(role = Role.Button, onClick = onEdit).testTag("goalCard"), kind = Paper.CARD, toRead = true) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Text(goalTitle(goal), Modifier.weight(1f).padding(top = 6.dp), color = inks.ink, style = Print(19f, 24f, weight = 600))

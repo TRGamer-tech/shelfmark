@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
@@ -59,6 +60,7 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
 import ch.schmidtbit.shelfmark.data.model.progress
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
+import ch.schmidtbit.shelfmark.ui.components.RunsOn
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.library.LibraryFilter
 import ch.schmidtbit.shelfmark.ui.library.LibraryViewModel
@@ -130,37 +132,40 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
             )
             // Every row is as high as the next one, down to the pixel, so that the uprights go on without a joint.
             val pixels = with(measure) { Measures(Parts.getValue("cat_row_0").pixels(scale, measure), Parts.getValue("cat_strip").pixels(scale, measure)) }
-            LazyColumn(Modifier.fillMaxSize().testTag("lists"), contentPadding = PaddingValues(top = above), horizontalAlignment = Alignment.CenterHorizontally) {
-                item(key = "library") {
-                    OnFurniture(scale) {
-                        Box(Modifier.width(360.dp).zIndex(1f)) {
-                            Column(Modifier.padding(top = DRAWERS_AT.dp)) {
-                                repeat(LIBRARY_ROWS) { row ->
-                                    DrawerRow(row, from = row * pixels.row, over = if (row == 0) stringResource(R.string.lists_standard) else null) { place ->
-                                        val status = LibraryDrawers[row * DRAWERS_IN_A_ROW + place]
-                                        if (!state.loading) LibraryDrawer(rowName(row), place, stringResource(status.labelRes()), state.count(status), "list_${status.name}") { onOpenList(LibraryFilter.Status(status)) }
+            val list = rememberLazyListState()
+            RunsOn(list, padding.calculateTopPadding(), padding.calculateBottomPadding()) { runs ->
+                LazyColumn(runs.testTag("lists"), list, PaddingValues(top = above), horizontalAlignment = Alignment.CenterHorizontally) {
+                    item(key = "library") {
+                        OnFurniture(scale) {
+                            Box(Modifier.width(360.dp).zIndex(1f)) {
+                                Column(Modifier.padding(top = DRAWERS_AT.dp)) {
+                                    repeat(LIBRARY_ROWS) { row ->
+                                        DrawerRow(row, from = row * pixels.row, over = if (row == 0) stringResource(R.string.lists_standard) else null) { place ->
+                                            val status = LibraryDrawers[row * DRAWERS_IN_A_ROW + place]
+                                            if (!state.loading) LibraryDrawer(rowName(row), place, stringResource(status.labelRes()), state.count(status), "list_${status.name}") { onOpenList(LibraryFilter.Status(status)) }
+                                        }
                                     }
+                                    Strip(from = LIBRARY_ROWS * pixels.row) { creating = true }
                                 }
-                                Strip(from = LIBRARY_ROWS * pixels.row) { creating = true }
+                                Box { ReadingBox(if (state.loading) null else state.all) { onOpenList(LibraryFilter.Status(it)) } }
                             }
-                            Box { ReadingBox(if (state.loading) null else state.all) { onOpenList(LibraryFilter.Status(it)) } }
                         }
                     }
-                }
-                items(rows, key = { "row$it" }) { own ->
-                    val row = LIBRARY_ROWS + own
-                    val empty = own == 0 && !state.loading && state.shelves.isEmpty()
-                    Box(Modifier.zIndex(if (empty) 1f else 0f)) {
-                        OnFurniture(scale) {
-                            DrawerRow(row, from = row * pixels.row + pixels.strip) { place ->
-                                state.shelves.getOrNull(own * DRAWERS_IN_A_ROW + place)?.let { shelf ->
-                                    OwnDrawer(rowName(row), place, shelf, state.count(shelf), onOpen = { onOpenList(LibraryFilter.OnShelf(shelf.id)) }, onRename = { renaming = shelf }, onDelete = { deleting = shelf })
+                    items(rows, key = { "row$it" }) { own ->
+                        val row = LIBRARY_ROWS + own
+                        val empty = own == 0 && !state.loading && state.shelves.isEmpty()
+                        Box(Modifier.zIndex(if (empty) 1f else 0f)) {
+                            OnFurniture(scale) {
+                                DrawerRow(row, from = row * pixels.row + pixels.strip) { place ->
+                                    state.shelves.getOrNull(own * DRAWERS_IN_A_ROW + place)?.let { shelf ->
+                                        OwnDrawer(rowName(row), place, shelf, state.count(shelf), onOpen = { onOpenList(LibraryFilter.OnShelf(shelf.id)) }, onRename = { renaming = shelf }, onDelete = { deleting = shelf })
+                                    }
                                 }
                             }
-                        }
-                        if (empty) {
-                            // The hint is paper: it is as large as the drawers, and letters as large as the reader likes find room on it.
-                            CompositionLocalProvider(LocalDensity provides Density(measure.density * scale, measure.fontScale)) { NoLists(Modifier.align(Alignment.TopCenter)) }
+                            if (empty) {
+                                // The hint is paper: it is as large as the drawers, and letters as large as the reader likes find room on it.
+                                CompositionLocalProvider(LocalDensity provides Density(measure.density * scale, measure.fontScale)) { NoLists(Modifier.align(Alignment.TopCenter)) }
+                            }
                         }
                     }
                 }

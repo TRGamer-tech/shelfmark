@@ -6,14 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -40,9 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.stats.GoalMath
+import ch.schmidtbit.shelfmark.data.stats.GoalProgress
 import ch.schmidtbit.shelfmark.data.stats.Insights
+import ch.schmidtbit.shelfmark.data.stats.LibraryStats
 import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
 import ch.schmidtbit.shelfmark.ui.LocalContainer
+import ch.schmidtbit.shelfmark.ui.components.RunsOn
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
 import ch.schmidtbit.shelfmark.ui.paper.IndexCard
@@ -108,34 +110,27 @@ fun StatsScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val high = maxHeight
             val scale = furnitureScale()
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("stats"), horizontalAlignment = Alignment.CenterHorizontally) {
-                val above = padding.calculateTopPadding() + CASE_BELOW
-                Spacer(Modifier.height(above))
-                YearCase(
-                    today.year, piles, now = today.monthValue - 1, chosen = chosen, onMonth = { chosen = if (chosen == it) null else it },
-                    drawers = listOf(CaseDrawer(calendar, "openCalendar", onCalendar), CaseDrawer(recap, "openRecap", onRecap), CaseDrawer(milestones, "openMilestones", onMilestones)),
-                )
-                // What is pinned to the door is as large as the furniture. But it is paper, so letters as large as the reader likes find room on it.
-                val here = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(here.density * scale, here.fontScale)) {
-                    // The door goes down to the lower edge of the screen, however little hangs on it.
-                    val case = Parts.getValue("year_case").height
-                    Box(Modifier.width(360.dp).heightIn(min = (high - above) / scale - case.dp).goingOn("year_panel", above = case), contentAlignment = Alignment.TopCenter) {
-                        Column(Modifier.padding(top = SLIPS_BELOW, bottom = padding.calculateBottomPadding() / scale + DOOR_FOOT), verticalArrangement = Arrangement.spacedBy(SLIPS_BETWEEN), horizontalAlignment = Alignment.CenterHorizontally) {
-                            LedgerSlip(stats, ledger, progress, onGoals)
-                            if (stats.topAuthors.isNotEmpty()) CountSlip(stringResource(R.string.stats_top_authors), "authors") { stats.topAuthors.forEach { (name, count) -> CountLine(name, count) } }
-                            ChartSlip(stringResource(R.string.stats_pages_per_month), "pages", stats.thisYear.pagesPerMonth, List(12) { monthName(it, TextStyle.NARROW) }, List(12) { monthName(it) }, squares = 2)
-                            if (stats.pagesByWeekday.any { it > 0 }) {
-                                ChartSlip(stringResource(R.string.stats_by_weekday), "weekdays", stats.pagesByWeekday, DayOfWeek.entries.map { weekdayName(it) }, DayOfWeek.entries.map { it.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()) }, squares = 3)
-                            }
-                            if (stats.topGenres.isNotEmpty()) CountSlip(stringResource(R.string.stats_top_genres), "genres") { stats.topGenres.forEach { (name, count) -> CountLine(name, count) } }
-                            if (stats.byFormat.isNotEmpty()) CountSlip(stringResource(R.string.stats_by_format), "formats") { stats.byFormat.forEach { (format, count) -> CountLine(stringResource(format.labelRes()), count, id = format.name) } }
-                            if (stats.byRating.any { it > 0 }) {
-                                CountSlip(stringResource(R.string.stats_by_rating), "ratings") {
-                                    stats.byRating.forEachIndexed { i, count -> CountLine("$i", count) { Stars(i + 1f, starSize = 15.dp) } }
+            val above = padding.calculateTopPadding() + CASE_BELOW
+            val here = LocalDensity.current
+            val list = rememberLazyListState()
+            RunsOn(list, padding.calculateTopPadding(), padding.calculateBottomPadding()) { runs ->
+                LazyColumn(runs.testTag("stats"), list, PaddingValues(top = above), horizontalAlignment = Alignment.CenterHorizontally) {
+                    item(key = "case") {
+                        YearCase(
+                            today.year, piles, now = today.monthValue - 1, chosen = chosen, onMonth = { chosen = if (chosen == it) null else it },
+                            drawers = listOf(CaseDrawer(calendar, "openCalendar", onCalendar), CaseDrawer(recap, "openRecap", onRecap), CaseDrawer(milestones, "openMilestones", onMilestones)),
+                        )
+                    }
+                    item(key = "door") {
+                        // What is pinned to the door is as large as the furniture. But it is paper, so letters as large as the reader likes find room on it.
+                        CompositionLocalProvider(LocalDensity provides Density(here.density * scale, here.fontScale)) {
+                            // The door goes down to the lower edge of the screen, however little hangs on it.
+                            val case = Parts.getValue("year_case").height
+                            Box(Modifier.width(360.dp).heightIn(min = (high - above) / scale - case.dp).goingOn("year_panel", above = case), contentAlignment = Alignment.TopCenter) {
+                                Column(Modifier.padding(top = SLIPS_BELOW, bottom = padding.calculateBottomPadding() / scale + DOOR_FOOT), verticalArrangement = Arrangement.spacedBy(SLIPS_BETWEEN), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Slips(stats, ledger, progress, onGoals)
                                 }
                             }
-                            LibrarySlip(stats)
                         }
                     }
                 }
@@ -143,6 +138,25 @@ fun StatsScreen(
             MonthSlip(chosen, today.year, piles, padding.calculateBottomPadding(), high, onOpenBook) { chosen = null }
         }
     }
+}
+
+/** Everything that is pinned to the door: the ledger first, then what there is something to say about. */
+@Composable
+private fun Slips(stats: LibraryStats, ledger: List<LedgerEntry>, goals: List<GoalProgress>, onGoals: () -> Unit) {
+    LedgerSlip(stats, ledger, goals, onGoals)
+    if (stats.topAuthors.isNotEmpty()) CountSlip(stringResource(R.string.stats_top_authors), "authors") { stats.topAuthors.forEach { (name, count) -> CountLine(name, count) } }
+    ChartSlip(stringResource(R.string.stats_pages_per_month), "pages", stats.thisYear.pagesPerMonth, List(12) { monthName(it, TextStyle.NARROW) }, List(12) { monthName(it) }, squares = 2)
+    if (stats.pagesByWeekday.any { it > 0 }) {
+        ChartSlip(stringResource(R.string.stats_by_weekday), "weekdays", stats.pagesByWeekday, DayOfWeek.entries.map { weekdayName(it) }, DayOfWeek.entries.map { it.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()) }, squares = 3)
+    }
+    if (stats.topGenres.isNotEmpty()) CountSlip(stringResource(R.string.stats_top_genres), "genres") { stats.topGenres.forEach { (name, count) -> CountLine(name, count) } }
+    if (stats.byFormat.isNotEmpty()) CountSlip(stringResource(R.string.stats_by_format), "formats") { stats.byFormat.forEach { (format, count) -> CountLine(stringResource(format.labelRes()), count, id = format.name) } }
+    if (stats.byRating.any { it > 0 }) {
+        CountSlip(stringResource(R.string.stats_by_rating), "ratings") {
+            stats.byRating.forEachIndexed { i, count -> CountLine("$i", count) { Stars(i + 1f, starSize = 15.dp) } }
+        }
+    }
+    LibrarySlip(stats)
 }
 
 /** Monday as "Mo". */
