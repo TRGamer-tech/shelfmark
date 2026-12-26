@@ -207,7 +207,7 @@
 
 .drawer-card-own {
   --letter: min(1rem, 17px);
-  padding-inline: 10px;
+  padding-inline: 9px;
 }
 
 .drawer-card-own > .drawer-name {

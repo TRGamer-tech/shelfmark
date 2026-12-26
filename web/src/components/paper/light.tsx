@@ -145,7 +145,12 @@ export function Fitted({ className, children, ...rest }: HTMLAttributes<HTMLSpan
     const watch = new ResizeObserver(fit);
     watch.observe(outer);
     watch.observe(inner);
-    return () => watch.disconnect();
+    // Words that were cut off in the typeface that stood in for it are no box, and nobody tells of a change of theirs.
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      watch.disconnect();
+      document.fonts.removeEventListener("loadingdone", fit);
+    };
   }, [children]);
   return (
     // Its words at their full size, unseen, say how much room it would like (app/paper.css).
