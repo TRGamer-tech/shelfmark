@@ -111,7 +111,7 @@ pockets; a tile of 360 by 400) multiplied with a colour:
 | `stamp`, `stampRed`, `stampBlue` | `#5a2d86` `#c0271d` `#2f5d9a` | `#5a2d86` `#891e15` `#284773` | rubber stamps |
 | `lead` | `#50505a` | `#48464e` | pencil notes |
 
-On the wood itself: day `#5f3615` with a light edge below (0 .8 rgba(255,240,215,.75)), night `#efd0ad` with a dark one
+On the wood itself: day `#4a280c` with a light edge below (0 .8 rgba(255,240,215,.75)), night `#ffecd2` with a dark one
 above (0 -.7 rgba(30,12,4,.75)).
 
 **Type.** Garamond is print, Playfair is what stands on covers, tabs, plates and leather, Typed (Courier Prime) is
@@ -212,7 +212,7 @@ paper), authors, genres, formats, ratings (tally marks), the library (typed). Wi
 on the rail. A `case_row` per week (0, 1, 2, 0, 1, 2), with `side_left` and `side_right` beside it. On a day somebody read its
 compartment is lit: `case_glow` added with an opacity of .45 + .40 x amount / most of the month, and the book stands in it: the cover 30
 wide, 44 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
-at .74, today on a small plate of brass, the chosen day circled. `case_foot`: the sum of the month on its label, the year as holes,
+at .9, today on a small plate of brass, the chosen day circled. `case_foot`: the sum of the month on its label, the year as holes,
 one per day, columns are weeks, lit from behind on reading days in four strengths (`#8a5426 #c98237 #ffbf66 #fff0c4`), the
 number of reading days and the scale below. A tap on a day brings its slip: the date as a stamp, pages and time, its books to
 tap. Phone: the slip slides up from below; wide: pinned beside the case.
