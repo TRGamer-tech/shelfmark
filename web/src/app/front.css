@@ -1172,7 +1172,7 @@ html:not(.js) .twin-sample {
   width: min(460px, 100%);
 }
 
-.receipt > .page-title {
+.desk.desk-top .receipt > .page-title {
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
@@ -1209,7 +1209,7 @@ html:not(.js) .twin-sample {
   font-size: calc(11.5rem / 16);
 }
 
-.receipt:has(.receipt-stamp) > .page-title {
+.desk.desk-top .receipt:has(.receipt-stamp) > .page-title {
   margin-top: 26px;
 }
 

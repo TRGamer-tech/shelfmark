@@ -75,7 +75,7 @@ export function Confirmed() {
 
   return (
     <FrontDesk wood testId="confirmed-page" aside={<LangButtons />}>
-      <Slip as="article" className="receipt" inside="26px 24px 22px" testId="confirmed-card" data-state={state}>
+      <Slip as="article" read className="receipt" inside="26px 24px 22px" testId="confirmed-card" data-state={state}>
         {confirmation === "confirmed" ? (
           <Stamp boxed ink="violet" tilt={4} className="receipt-stamp" aria-hidden="true">
             {t("web_confirmed_stamp")} {day}

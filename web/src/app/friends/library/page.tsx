@@ -295,7 +295,7 @@ export default function FriendLibraryPage() {
                 </>
               )}
             </div>
-            {filter.kind === "all" ? null : <IconButton icon="close" size={20} label={t("library_show_all")} onClick={() => show({ kind: "all" })} data-testid="show-all" />}
+            {filter.kind === "all" ? null : <IconButton icon="close" size={24} label={t("library_show_all")} onClick={() => show({ kind: "all" })} data-testid="show-all" />}
           </WallNote>
           {visible.length === 0 ? null : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
         </div>
