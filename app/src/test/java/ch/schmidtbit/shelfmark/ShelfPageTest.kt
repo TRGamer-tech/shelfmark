@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
+import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import org.junit.Test
@@ -22,6 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w360dp-h780dp-480dpi")
 class ShelfPageTest : PageScreenTest() {
+    override val server = ServerConfig("https://example.supabase.co", "sb_publishable_test")
+
     private fun book(title: String) = compose.onAllNodesWithContentDescription(title).onFirst()
 
     // ---- how it looks ----
@@ -71,6 +74,34 @@ class ShelfPageTest : PageScreenTest() {
     @Test fun moreOfTheShelfByDay() = others(false)
 
     @Test fun moreOfTheShelfAtNight() = others(true)
+
+    private fun messages(night: Boolean) {
+        start(night) {
+            container.settings.setSignedOutNotice(true)
+            val dune = container.library.allBooks().first { it.title == "Dune" }.id
+            container.settings.setTimer(TimerState(dune, runningSince = null, accumulatedSeconds = 1264, startedAt = 1, startPage = 1))
+        }
+        picture("shelf_signed_out", night)
+        pullCard()
+        tap("menuSelect")
+        // The notice has pushed the shelves down: the book comes out from behind the card first.
+        scrollBy(330f)
+        book("Dune").performClick()
+        turn(12)
+        tap("selectFavourite")
+        waitFor { compose.onAllNodesWithText("Rückgängig").fetchSemanticsNodes().isNotEmpty() }
+        turn(10)
+        picture("shelf_undo", night)
+        // On a page behind the main ones the strip of the timed book is at the lower edge.
+        pullCard()
+        tap("openSettings")
+        turn(12)
+        picture("strip_at_the_edge", night)
+    }
+
+    @Test fun messagesByDay() = messages(false)
+
+    @Test fun messagesAtNight() = messages(true)
 
     private fun nothingYet(night: Boolean) {
         start(night)

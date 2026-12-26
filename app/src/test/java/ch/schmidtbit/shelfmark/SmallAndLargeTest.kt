@@ -49,6 +49,31 @@ class SmallAndLargeTest : PageScreenTest() {
 
     @Test fun aNarrowPhone() = through("narrow")
 
+    @Config(sdk = [35], qualifiers = "de-w1280dp-h800dp-320dpi")
+    @Test fun aTablet() = wide("tablet")
+
+    @Config(sdk = [35], qualifiers = "de-w780dp-h360dp-land-320dpi")
+    @Test fun aPhoneOnItsSide() = wide("side")
+
+    /** Where there is room for more, papers and furniture keep their size and stand in the middle, and the index does too. */
+    private fun wide(name: String) {
+        open("paper", library = "showcase-pages") { container.settings.setMotion(false) }
+        shot("page_${name}_shelf")
+        pullCard()
+        shot("page_${name}_card")
+        val card = generateSequence(node("openSettings").parent) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
+        card.config[SemanticsActions.ScrollBy].action!!(0f, 9_000f)
+        turn(12)
+        tap("openSettings")
+        waitFor { has("openDecorate") }
+        turn(12)
+        shot("page_${name}_settings")
+        back()
+        waitFor { has("spineShelf") }
+        view(ViewMode.LIST)
+        shot("page_${name}_list")
+    }
+
     @Test fun lettersTwiceAsLarge() {
         RuntimeEnvironment.setFontScale(2f)
         through("large")

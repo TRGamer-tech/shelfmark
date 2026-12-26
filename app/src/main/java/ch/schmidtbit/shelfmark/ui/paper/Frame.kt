@@ -9,6 +9,7 @@ import android.graphics.Shader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +105,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -301,6 +304,9 @@ private const val CARD_BEHIND = 20f
 private const val CARD_FOOT = 27f
 private const val CARD_LEAVES = 120f
 
+/** On a wide screen it is no wider than this and stands above its tab. */
+private const val CARD_WIDEST = 480f
+
 /** On a wide screen the tabs stand in the middle and are together no wider than this. */
 private const val INDEX_WIDEST = 640f
 
@@ -411,7 +417,9 @@ private fun IndexLayout(
             tab.measure(if (alone) Constraints(px(OPEN_WIDE), free, high, high) else Constraints.fixed(widths[i], high))
         }
         val most = (base - px(CARD_LEAVES)).coerceAtLeast(px(CARD_LEAVES))
-        val sheet = pulled.map { it.measure(Constraints(w - 2 * px(CARD_SIDE), w - 2 * px(CARD_SIDE), 0, most)) }
+        val room = w - 2 * px(CARD_SIDE)
+        val wide = if (room > px(INDEX_WIDEST)) px(CARD_WIDEST) else room
+        val sheet = pulled.map { it.measure(Constraints(wide, wide, 0, most)) }
         // The tab goes up by what is on the card; the card itself goes on behind the box.
         sheet.firstOrNull()?.let { state.high = (it.height - px(CARD_BEHIND)).toFloat() }
         val front = box.map { it.measure(Constraints.fixed(w, px(EDGES_FROM + EDGES) + under)) }
@@ -425,7 +433,9 @@ private fun IndexLayout(
                 x += tab.width + px(TABS_BETWEEN)
             }
             standing.forEachIndexed { i, tab -> if (i != selected) tab.place(places[i], base - px(TABS_FROM) - tab.height) }
-            sheet.forEach { it.placeWithLayer(px(CARD_SIDE), base - it.height) { translationY = (1f - state.rise) * it.height } }
+            // It begins a little before its tab.
+            val from = if (wide == room) px(CARD_SIDE) else ((places.getOrNull(selected) ?: left) - px(CARD_SIDE)).coerceIn(px(CARD_SIDE), px(CARD_SIDE) + room - wide)
+            sheet.forEach { it.placeWithLayer(from, base - it.height) { translationY = (1f - state.rise) * it.height } }
             standing.getOrNull(selected)?.let { tab ->
                 tab.placeWithLayer(places[selected], base - px(TABS_FROM) - tab.height) { translationY = -state.rise * state.high }
             }
@@ -939,7 +949,10 @@ private fun ScenePage(
             index >= INDEX_HIGH -> gestures + index - INDEX_HIGH + ACTION_OVER_INDEX.dp
             else -> gestures + index + ACTION_ALONE.dp
         }
-        if (action != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = ACTION_RIGHT.dp, bottom = foot)) { action() }
-        if (messages != null) PassingSlip(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(gestures + index, keyboard)))
+        // While something is said there, the button makes way for the slip that says it.
+        var said by remember { mutableIntStateOf(0) }
+        val lift = animateIntAsState(said, if (LocalMotion.current) tween(PULL_MS) else snap(), label = "lift")
+        if (action != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = ACTION_RIGHT.dp, bottom = foot).graphicsLayer { translationY = -lift.value.toFloat() }) { action() }
+        if (messages != null) PassingSlip(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(gestures + index, keyboard)).onSizeChanged { said = it.height })
     }
 }
