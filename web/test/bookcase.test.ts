@@ -398,7 +398,7 @@ test("the mark of a chosen book stands out in every theme, and its row in the li
   const css = stylesheet("../src/app/globals.css");
   const mark = rule(css, ".chosen-mark");
   for (const part of [/width: 22px;/, /height: 22px;/, /background: var\(--primary\);/, /color: var\(--on-primary\);/, /box-shadow: 0 0 0 2px var\(--bg\);/, /pointer-events: none;/]) assert.match(mark, part);
-  assert.match(rule(css, ".book-row.chosen"), /background: rgba\(192, 53, 42, 0\.1\);/);
+  assert.match(rule(css, ".book-row.chosen"), /background: rgba\(255, 226, 74, 0\.32\);/);
   for (const preset of ALL_THEMES) {
     const palette = paletteOf(preset);
     const c = (name: string) => rgbOfCss(palette[name]);
@@ -408,8 +408,8 @@ test("the mark of a chosen book stands out in every theme, and its row in the li
   const paper = stylesheet("../src/app/paper.css");
   for (const light of ["day", "night"]) {
     const ink = (name: string) => rgbOfCss((rule(paper, `[data-light="${light}"]`).match(new RegExp(`${name}: (#[0-9a-f]{6})`)) ?? rule(paper, '[data-light="day"]').match(new RegExp(`${name}: (#[0-9a-f]{6})`)))![1]);
-    const row = mix(ink("--paper-white"), [192, 53, 42], 0.1);
-    for (const name of ["--ink", "--ink-soft"]) assert.ok(contrast(ink(name), row) >= 4.5, `${name} on a chosen line by ${light}: ${contrast(ink(name), row).toFixed(2)}`);
+    const row = mix(ink("--paper-white"), [255, 226, 74], 0.32);
+    for (const name of ["--ink", "--ink-soft", "--ink-faint"]) assert.ok(contrast(ink(name), row) >= 4.5, `${name} on a chosen line by ${light}: ${contrast(ink(name), row).toFixed(2)}`);
   }
 });
 
