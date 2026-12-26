@@ -79,12 +79,12 @@
     {"year": 2026, "month": 6, "rows": [[1, 2, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 13, 14], [15, 16, 17, 18, 19, 20, 21], [22, 23, 24, 25, 26, 27, 28], [29, 30, 0, 0, 0, 0, 0]]}
   ],
   "glow": [
-    {"amount": 0, "most": 0, "glow": 0.35},
-    {"amount": 0, "most": 40, "glow": 0.35},
-    {"amount": 1, "most": 40, "glow": 0.3662},
-    {"amount": 20, "most": 40, "glow": 0.675},
-    {"amount": 43, "most": 86, "glow": 0.675},
-    {"amount": 40, "most": 40, "glow": 1.0}
+    {"amount": 0, "most": 0, "glow": 0.45},
+    {"amount": 0, "most": 40, "glow": 0.45},
+    {"amount": 1, "most": 40, "glow": 0.46},
+    {"amount": 20, "most": 40, "glow": 0.65},
+    {"amount": 43, "most": 86, "glow": 0.65},
+    {"amount": 40, "most": 40, "glow": 0.85}
   ],
   "strength": [
     {"amount": 0, "most": 0, "strength": 0},

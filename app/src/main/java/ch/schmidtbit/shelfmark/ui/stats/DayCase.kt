@@ -17,12 +17,13 @@ internal fun weeksOf(month: YearMonth): List<List<Int?>> {
     }
 }
 
-/** The light in the compartment of a day with the least of reading. */
-private const val GLOW_LEAST = 0.35f
+/** The light in the compartment of a day with the least of reading, and how much is added to that on the best day of a month. */
+private const val GLOW_LEAST = 0.45f
+private const val GLOW_MORE = 0.40f
 
 /** How much light is in the compartment of a day somebody read this [amount] on, from 0 to 1, when the best day of the month had [most]. */
 internal fun glowOf(amount: Int, most: Int): Float =
-    GLOW_LEAST + (1f - GLOW_LEAST) * if (most > 0) (amount.toFloat() / most).coerceIn(0f, 1f) else 0f
+    GLOW_LEAST + GLOW_MORE * if (most > 0) (amount.toFloat() / most).coerceIn(0f, 1f) else 0f
 
 /** What a month came to, and the amount of its best day, by which the others are lit. */
 internal data class MonthSum(val pages: Int, val minutes: Int, val finished: Int, val most: Int)
