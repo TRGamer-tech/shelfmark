@@ -613,6 +613,7 @@
     <string name="goal_line">Goal: %1$s</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
+    <string name="lists_card_page">p. %1$d of %2$d</string>
     <string name="milestone_open">%1$d, not yet</string>
     <string name="milestone_reached">%1$d, reached</string>
     <string name="milestones_pass">Reading pass</string>

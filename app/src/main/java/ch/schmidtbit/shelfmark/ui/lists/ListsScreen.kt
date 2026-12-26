@@ -372,7 +372,7 @@ private fun InFront(book: Book, modifier: Modifier) {
         val ink = onLabel(OnIndex)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(book.authors, Modifier.weight(1f), color = ink, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (book.progress != null) Text(stringResource(R.string.continue_page, book.currentPage, book.pageCount), color = ink, style = style, maxLines = 1, softWrap = false)
+            if (book.progress != null) Text(stringResource(R.string.lists_card_page, book.currentPage, book.pageCount), color = ink, style = style, maxLines = 1, softWrap = false)
         }
         book.progress?.let { read ->
             Spacer(
