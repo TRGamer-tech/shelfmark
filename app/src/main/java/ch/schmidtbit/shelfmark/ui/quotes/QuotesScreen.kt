@@ -1,30 +1,26 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package ch.schmidtbit.shelfmark.ui.quotes
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,81 +31,144 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.QuoteWithBook
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.components.SectionCard
-import ch.schmidtbit.shelfmark.ui.detail.EmptyHint
-import ch.schmidtbit.shelfmark.ui.theme.QuoteStyle
+import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
+import ch.schmidtbit.shelfmark.ui.paper.CardRule
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.IndexCard
+import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
+import ch.schmidtbit.shelfmark.ui.paper.MarkerButton
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.PrintedSign
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.Tacked
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.inks
 
-/** Every saved quote, across all books. */
+/** From the status bar to the first cutting, and between two of them. */
+private val ABOVE = 8.dp
+private val BETWEEN = 17.dp
+
+/** On a wide screen a cutting gets no wider than this: the lines of a book are not longer either. */
+private val WIDEST = 460.dp
+
+/** Every saved quote, across all books: cuttings from their pages on the desk, one below the other. Searching is on the card of the index. */
 @Composable
-fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit) {
+fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Unit = {}, onOpenBook: ((Long) -> Unit)? = null) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = null)
     var query by rememberSaveable { mutableStateOf("") }
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = quotes ?: emptyList()
-    val visible = remember(all, query) {
-        val q = query.trim()
-        if (q.isEmpty()) all else all.filter { it.quote.text.contains(q, true) || it.bookTitle.contains(q, true) || it.bookAuthors.contains(q, true) }
+    val wanted = query.trim()
+    val visible = remember(all, wanted) {
+        // Every word has to be somewhere: in the passage, in the note beside it, or in what the book is called.
+        val words = wanted.split(' ').filter { it.isNotBlank() }
+        all.filter { item -> words.all { word -> listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).any { it.contains(word, ignoreCase = true) } } }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_quotes), style = MaterialTheme.typography.headlineSmall) }) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.quote_add)) },
-                modifier = Modifier.testTag("newQuote"),
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (all.size > 3) {
-                item(key = "search") {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.quote_search_hint)) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            if (quotes != null && all.isEmpty()) item(key = "empty") { EmptyHint(stringResource(R.string.quote_empty)) }
+    DeskPage(
+        stringResource(R.string.tab_quotes),
+        action = { MarkerButton(text = { Text(stringResource(R.string.quote_add)) }, onClick = onAdd, modifier = Modifier.testTag("newQuote")) },
+    ) { covered ->
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("quotes"),
+            contentPadding = PaddingValues(top = covered.calculateTopPadding() + ABOVE, bottom = covered.calculateBottomPadding() + BETWEEN),
+            verticalArrangement = Arrangement.spacedBy(BETWEEN),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (wanted.isNotEmpty()) item(key = "wanted") { Wanted(wanted, visible.size, onClear = { query = "" }) }
+            if (quotes != null && all.isEmpty()) item(key = "empty") { Nothing(stringResource(R.string.quote_empty)) }
             items(visible, key = { it.quote.id }) { item ->
-                QuoteCard(item, onClick = { onEdit(item.quote.id) }, onShare = {
-                    val text = "„${item.quote.text}“\n${item.bookAuthors.ifBlank { null }?.let { "$it, " }.orEmpty()}${item.bookTitle}"
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    context.startActivity(Intent.createChooser(send, null))
-                })
+                CutQuote(
+                    item, Modifier.widthIn(max = WIDEST), onEdit = { onEdit(item.quote.id) }, onOpenBook = onOpenBook?.let { { it(item.quote.bookId) } },
+                    onShare = { share(context, item) }, onDelete = { deleting = item.quote.id },
+                )
             }
+        }
+    }
+
+    IndexCard {
+        val index = LocalIndexCard.current
+        // Without any quote there is nothing to look for.
+        if (all.isNotEmpty()) RuledField(
+            query, { query = it }, Modifier.fillMaxWidth().testTag("quoteSearch"),
+            textStyle = Typed(14.5f, 20f, spacing = -0.4f),
+            placeholder = stringResource(R.string.quote_search_hint),
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = if (query.isEmpty()) null else ({ PrintedSign(Icons.Rounded.Close, stringResource(R.string.action_clear), { query = "" }, drawn = 20.dp) }),
+            singleLine = true,
+        )
+        CardRule()
+        CardLine(Icons.Rounded.Add, stringResource(R.string.quote_add), { index.push(); onAdd() }, Modifier.testTag("cardNewQuote"))
+        CardLine(Icons.Rounded.Settings, stringResource(R.string.settings_title), { index.push(); onSettings() }, Modifier.testTag("cardSettings"))
+    }
+
+    deleting?.let { id ->
+        ConfirmDelete(stringResource(R.string.delete_quote_title), onDismiss = { deleting = null }) {
+            deleting = null
+            container.launch { container.library.deleteQuote(id) }
         }
     }
 }
 
+/** Hands a quote on as text, with where it is from below it. */
+private fun share(context: Context, item: QuoteWithBook) {
+    val text = "„${item.quote.text}“\n${item.bookAuthors.ifBlank { null }?.let { "$it, " }.orEmpty()}${item.bookTitle}"
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, null))
+}
+
+/** While somebody looks for something, a note at the top says for what, how much there is of it, and shows everything again with its cross. */
 @Composable
-private fun QuoteCard(item: QuoteWithBook, onClick: () -> Unit, onShare: () -> Unit) {
-    SectionCard(null, Modifier.clickable(onClick = onClick)) {
-        Text("„" + item.quote.text + "“", style = QuoteStyle)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(item.bookTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                val line = listOfNotNull(
-                    item.bookAuthors.takeIf { it.isNotBlank() },
-                    item.quote.page.takeIf { it > 0 }?.let { stringResource(R.string.quote_page, it) },
-                ).joinToString(" · ")
-                if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+private fun Wanted(words: String, found: Int, onClear: () -> Unit) {
+    val inks = inks()
+    Slip(Modifier.padding(horizontal = 30.dp).widthIn(max = 312.dp).fillMaxWidth(), tilt = -0.6f, tack = Tacked.MIDDLE) {
+        Row(Modifier.padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("quotesWanted")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(words, Modifier.weight(1f, fill = false).alignByBaseline(), color = inks.hand, style = Hand(23f, 26f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (found > 0) Text(pluralStringResource(R.plurals.quote_count, found, found), Modifier.alignByBaseline(), color = inks.soft, style = Typed(12.5f, 16f), maxLines = 1)
+                }
+                if (found == 0) Text(stringResource(R.string.search_nothing), color = inks.soft, style = Print(16f, 20f))
             }
-            IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            PrintedSign(Icons.Rounded.Close, stringResource(R.string.action_clear), onClear, Modifier.testTag("quoteSearchClear"))
         }
+    }
+}
+
+/** What there is to say when there is nothing to show yet, on a note on the desk. */
+@Composable
+private fun Nothing(text: String) {
+    Slip(Modifier.padding(horizontal = 24.dp).widthIn(max = 312.dp).fillMaxWidth(), tilt = -0.8f, tack = Tacked.MIDDLE, padding = PaddingValues(start = 22.dp, end = 20.dp, top = 22.dp, bottom = 20.dp)) {
+        Text(text, style = Print(17f, 23f))
+    }
+}
+
+/** One quote on the desk: the whole cutting opens it to edit, and what else can be done with it is behind its three dots. */
+@Composable
+private fun CutQuote(item: QuoteWithBook, modifier: Modifier, onEdit: () -> Unit, onOpenBook: (() -> Unit)?, onShare: () -> Unit, onDelete: () -> Unit) {
+    val lies = remember(item.quote.id) { cuttingOf(item.quote.id) }
+    Box(modifier.padding(start = lies.left.dp, end = lies.right.dp)) {
+        QuoteCutting(
+            item, flagged = lies.flag.dp,
+            Modifier.fillMaxWidth().testTag("quoteCard").clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.action_edit), onClick = onEdit),
+            onEdit, onOpenBook, onShare, onDelete,
+        )
     }
 }
