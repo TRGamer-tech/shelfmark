@@ -284,7 +284,7 @@ const en: LegalTexts = {
       {
         id: "app",
         title: "In the app",
-        blocks: [{ list: ["Open Shelfmark and tap the cog at the top right of the shelf.", "Scroll down to “Account” and tap “Delete account”.", "Confirm with “Delete for good”."] }],
+        blocks: [{ list: ["Open Shelfmark. On the shelf, tap the card “Shelf” at the lower edge, then “Settings”.", "Scroll down to “Account” and tap “Delete account”.", "Confirm with “Delete for good”."] }],
       },
       {
         id: "web",
@@ -587,7 +587,7 @@ const de: LegalTexts = {
       {
         id: "app",
         title: "In der App",
-        blocks: [{ list: ["Öffne Shelfmark und tippe oben rechts im Regal auf das Zahnrad.", "Scrolle zu «Konto» und tippe auf «Konto löschen».", "Bestätige mit «Endgültig löschen»."] }],
+        blocks: [{ list: ["Öffne Shelfmark. Tippe beim Regal auf die Karte «Regal» am unteren Rand, dann auf «Einstellungen».", "Scrolle zu «Konto» und tippe auf «Konto löschen».", "Bestätige mit «Endgültig löschen»."] }],
       },
       {
         id: "web",

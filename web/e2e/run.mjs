@@ -630,6 +630,20 @@ async function main() {
         await page.getByTestId("lists-page").waitFor();
         equal(await message.count(), 0, "the message beside the lists");
 
+        // A browser that runs no scripts at all is told so, in both languages.
+        const bare = await browser.newContext({ javaScriptEnabled: false, viewport: PHONE });
+        const still = await bare.newPage();
+        for (const path of ["/lists", "/login"]) {
+          await still.goto(`${WEB}${path}`);
+          const told = await still.evaluate(() => {
+            const seen = (element) => element.getBoundingClientRect().height > 0;
+            return { turning: Array.from(document.querySelectorAll(".waiting")).filter(seen).length, words: Array.from(document.querySelectorAll(".lost")).filter(seen).map((element) => element.textContent) };
+          });
+          equal(told.turning, 0, `pages that turn without scripts at ${path}`);
+          assert(told.words.length === 1 && told.words[0].includes("This page needs JavaScript.") && told.words[0].includes("Diese Seite braucht JavaScript."), `what is said without scripts at ${path}: ${told.words}`);
+        }
+        await bare.close();
+
         // React says in the console what it is missing. That was on purpose here.
         problems.splice(0, problems.length, ...problems.filter((problem) => !/Failed to load chunk|ChunkLoadError/.test(problem)));
       },

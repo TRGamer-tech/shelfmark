@@ -14,16 +14,16 @@ available in English and German.
 - `supabase/`: the server both of them talk to, a Supabase project.
 
 <p>
-  <img src="docs/screenshots/48_lively_shelf.webp" width="23%" alt="Shelf with book spines, ornaments and a leaning book">
-  <img src="docs/screenshots/46_own_lists_as_shelves.webp" width="23%" alt="Lists of one's own as shelves">
-  <img src="docs/screenshots/12_book_rated.png" width="23%" alt="Book page with rating and spice level">
-  <img src="docs/screenshots/95_shelf_ember_theme.webp" width="23%" alt="Dark theme">
+  <img src="docs/screenshots/shelf_day.webp" width="23%" alt="The shelf by day: books, a candle and a globe in a bookcase of oak, in front of wallpaper with willow">
+  <img src="docs/screenshots/lists_day.webp" width="23%" alt="The lists are the drawers of a card catalogue">
+  <img src="docs/screenshots/book_day.webp" width="23%" alt="A book is an open book, with its status, progress, rating and review">
+  <img src="docs/screenshots/quotes_day.webp" width="23%" alt="Quotes are cuttings on a desk, marked with a pen">
 </p>
 <p>
-  <img src="docs/screenshots/04_onboarding_account.png" width="23%" alt="First start: sign in or create an account">
-  <img src="docs/screenshots/97_calendar_day.png" width="23%" alt="Reading calendar">
-  <img src="docs/screenshots/98_recap_month.png" width="23%" alt="Monthly recap">
-  <img src="docs/screenshots/100_milestones.png" width="23%" alt="Milestones">
+  <img src="docs/screenshots/shelf_night.webp" width="23%" alt="The shelf by night, in front of the night sky">
+  <img src="docs/screenshots/calendar_night.webp" width="23%" alt="The reading calendar is a printer's type case, lit where something was read">
+  <img src="docs/screenshots/friends_day.webp" width="23%" alt="Friends are library cards, with a slip for what is lent">
+  <img src="docs/screenshots/milestones_night.webp" width="23%" alt="Milestones are seals of gold foil in a reading pass">
 </p>
 
 ## What it does
@@ -281,11 +281,11 @@ name and postal address where the law of your country asks for them), and read t
 against your own setup, for example if mails go through a mail service of your own.
 
 <p>
-  <img src="docs/screenshots/web_landing.webp" width="84%" alt="The front page of the website: a shelf whose books are what Shelfmark does">
+  <img src="docs/screenshots/web_front_page.webp" width="84%" alt="The front page of the website: a shelf whose books are what Shelfmark does">
 </p>
 <p>
-  <img src="docs/screenshots/web_shelf.webp" width="62%" alt="The shelf on the website, with the spines, the candle and the cat">
-  <img src="docs/screenshots/web_shelf_phone_width.webp" width="20%" alt="The same shelf of the same account in a narrow window, dark theme">
+  <img src="docs/screenshots/web_shelf.webp" width="62%" alt="The shelf on the website in a wide window">
+  <img src="docs/screenshots/web_shelf_phone_width.webp" width="20%" alt="The same shelf of the same account in a narrow window, by night">
 </p>
 
 **Putting it on Vercel**

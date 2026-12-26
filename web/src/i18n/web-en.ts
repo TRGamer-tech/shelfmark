@@ -88,6 +88,7 @@ export const strings: Record<string, string> = {
   web_login_intro: "Your books, your shelves, your quotes. The same library here and on your phone.",
   web_lost: "This page did not arrive in full. The connection may be weak.",
   web_lost_again: "Load again",
+  web_without_scripts: "This page needs JavaScript. Switch it on in your browser and load the page again.",
   web_menu: "Menu",
   web_missing_home: "To the entrance",
   web_missing_spines: "This page is out on loan",

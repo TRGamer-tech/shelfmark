@@ -13,6 +13,7 @@ import { I18nProvider } from "../i18n";
 import type { ShelfItem } from "../Shelves";
 import { FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
 import { Fireworks } from "../Fireworks";
+import { BrassPlate } from "../paper/press";
 import { ShelfSpace, ShelfWall } from "../Space";
 import { wallLook } from "@/lib/walls";
 import { Scaled } from "./Scaled";
@@ -115,12 +116,12 @@ export function HeroShelf({ lang, features, texts, note }: Props) {
           <span className="card-count" data-testid="card-count">
             {format(texts.counter, [open + 1, features.length])}
           </span>
-          <button type="button" onClick={() => turn(-1)} data-testid="card-previous">
+          <BrassPlate onClick={() => turn(-1)} data-testid="card-previous">
             {texts.previous}
-          </button>
-          <button type="button" onClick={() => turn(1)} data-testid="card-next">
+          </BrassPlate>
+          <BrassPlate onClick={() => turn(1)} data-testid="card-next">
             {texts.next}
-          </button>
+          </BrassPlate>
         </div>
       </div>
     </I18nProvider>

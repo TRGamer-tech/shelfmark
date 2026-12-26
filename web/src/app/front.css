@@ -244,43 +244,14 @@ html:not([data-visitor="in"]) .splash-home {
   color: var(--accent-text);
 }
 
-/* The one thing a section asks for. Its colour is the lamp. */
-.front-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 54px;
-  padding: 12px 30px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 700;
-  font-size: 1.08rem;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color 0.15s ease-out,
-    color 0.15s ease-out;
+/* The things to press are leather and brass here as on every other page (app/paper.css). Around each is room for its
+   shadow; what one sees of it begins where the text begins. */
+.landing .leather {
+  margin-inline: -8px;
 }
 
-.front-button:hover {
-  background: #f6b784;
-}
-
-/* In the bar at the top the same way to the app is drawn in outline: the filled button
-   below the headline is the one thing that page asks for, and there is to be only one. */
-.front-button-small {
-  min-height: 42px;
-  padding: 7px 19px;
-  border: 1.5px solid var(--primary);
-  background: transparent;
-  color: var(--text);
-  font-size: 0.98rem;
-}
-
-.front-button-small:hover {
-  background: var(--primary);
-  color: var(--on-primary);
+.landing .brass-plate {
+  margin-inline: -5px;
 }
 
 /* ---- the front page: the shelf ---- */
@@ -565,24 +536,6 @@ html:not(.js) .shelf-hint {
   flex-basis: 100%;
 }
 
-.card-turn button,
-.twin-buttons button {
-  min-height: 42px;
-  padding: 8px 18px;
-  border: 1px solid var(--outline);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-.card-turn button:hover,
-.twin-buttons button:not(:disabled):hover {
-  border-color: var(--text);
-  background: var(--surface-low);
-}
-
 .card-count {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -716,11 +669,6 @@ html:not(.js) .shelf-hint {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.twin-buttons button:disabled {
-  color: var(--outline);
-  border-color: var(--outline-variant);
 }
 
 .twin-said {
@@ -904,7 +852,7 @@ html:not(.js) .twin-sample {
 /* ---- wider windows ---- */
 
 @media (max-width: 559.98px) {
-  .front-head .front-button {
+  .front-head .brass-plate {
     display: none;
   }
 
@@ -1378,13 +1326,6 @@ html[data-world="front"] .splash {
 
   html.js .card-slip.is-open {
     animation: dealt 0.24s ease-out both;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .front-button,
-  .front-button-small {
-    transition: none;
   }
 }
 

@@ -88,7 +88,7 @@ function CartRow({ item, open, onToggle }: { item: CartItem; open: boolean; onTo
   const summary = [t(statusKey(settings.status)), t(ownershipKey(settings.ownership)), ...lists].join(" · ");
   const leftOut = here && !item.anyway;
   return (
-    <Slip as="li" kind="card" read inside="8px 6px 8px 12px" className={leftOut ? "hit cart-row cart-row-out" : "hit cart-row"} testId="cart-item" data-key={item.key}>
+    <Slip as="li" read inside="8px 6px 8px 12px" className={leftOut ? "hit cart-row cart-row-out" : "hit cart-row"} testId="cart-item" data-key={item.key}>
       <button ref={opener} type="button" className="hit-book" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={onToggle} data-testid="cart-item-open">
         <BookCover title={item.book.title} authors={item.book.authors} url={coverAddressOf(item.book)} width={44} />
         <span className="hit-words">

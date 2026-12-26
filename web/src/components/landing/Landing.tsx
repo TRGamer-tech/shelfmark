@@ -11,6 +11,7 @@ import type { Release } from "@/lib/release";
 import { MIN_ANDROID, RELEASES_PAGE, REPOSITORY, sizeLabel } from "@/lib/release";
 import { THEME_PRESETS, isDark } from "@/lib/theme";
 import { LegalLinks } from "../LegalLinks";
+import { BrassPlate, LeatherButton } from "../paper/press";
 import { HeroShelf } from "./HeroShelf";
 import { LangLink } from "./LangLink";
 import { TwinShelves } from "./TwinShelves";
@@ -74,9 +75,9 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
           <a className="front-link" href={signInHref} data-testid="front-sign-in">
             {texts.nav.signIn}
           </a>
-          <a className="front-button front-button-small" href="/download" data-testid="front-download">
+          <BrassPlate out href="/download" data-testid="front-download">
             {texts.nav.download}
-          </a>
+          </BrassPlate>
         </nav>
       </header>
 
@@ -92,9 +93,9 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
             <div className="hero-side">
               <p className="hero-lead">{texts.hero.lead}</p>
               <div className="hero-actions">
-                <a className="front-button" href="/download" data-testid="hero-download">
+                <LeatherButton out href="/download" data-testid="hero-download">
                   {texts.hero.download}
-                </a>
+                </LeatherButton>
                 <a className="front-link" href={signInHref} data-testid="hero-sign-in">
                   {texts.hero.signIn}
                 </a>
@@ -125,9 +126,9 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
           <div className="counter-words">
             <h2 id="download-title">{texts.download.title}</h2>
             <p className="counter-lead">{texts.download.lead}</p>
-            <a className="front-button" href="/download" data-testid="download-button">
+            <LeatherButton out href="/download" data-testid="download-button">
               {known ? format(texts.download.button, [version]) : texts.download.buttonUnknown}
-            </a>
+            </LeatherButton>
             <ul className="counter-notes">
               {texts.download.notes.map((note) => (
                 <li key={note}>{note}</li>

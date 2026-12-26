@@ -22,6 +22,8 @@ interface AsLink extends AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string;
   /** The page it leads to takes the place of this one in the history. */
   replace?: boolean;
+  /** It leads to a file or away from the site, not to another page of it. */
+  out?: boolean;
   disabled?: undefined;
 }
 /** With an address it is a link, otherwise a button. */
@@ -29,8 +31,8 @@ export type Pressable = AsButton | AsLink;
 
 export function Press(props: Pressable) {
   if (props.href !== undefined) {
-    const { disabled: _, ...link } = props;
-    return <Link {...link} />;
+    const { disabled: _, out, replace, ...link } = props;
+    return out ? <a {...link} /> : <Link replace={replace} {...link} />;
   }
   const { type, ...button } = props;
   return <button type={type ?? "button"} {...button} />;

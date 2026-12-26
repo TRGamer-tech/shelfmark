@@ -1,5 +1,9 @@
 package ch.schmidtbit.shelfmark
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -123,6 +127,27 @@ class BookPageTest : PaperPageTest() {
     }
 
     // ---- the first page ----
+
+    @Test fun aBlurbThatIsCutSaysSoHoweverLongItIs() {
+        // Not quite 260 letters: more than six lines on a phone, and few enough that counting them never noticed.
+        val text = "Auf dem Wüstenplaneten Arrakis wächst das Gewürz, ohne das niemand zwischen den Sternen reisen kann. Paul Atreides folgt seinem Vater dorthin, " +
+            "verliert in einer Nacht alles, was er hatte, und findet bei den Fremen ein Volk, das schon lange auf jemanden wartet."
+        val cut = appDoes { container.library.addBook(Book(title = "Der Wüstenplanet", authors = "Frank Herbert", description = text, language = "de")) }
+        val short = appDoes { container.library.addBook(Book(title = "Heidi", authors = "Johanna Spyri", description = "Ein Kind kommt auf die Alp.", language = "de")) }
+        var id by mutableLongStateOf(cut)
+        show { key(id) { BookScreen(id, onBack = {}, onEdit = {}, onAddQuote = {}, onEditQuote = {}, onTimer = {}) } }
+        waitForTag("bookOverview")
+        rest()
+        scrollTo("bookOverview", "blurb")
+        tap("blurbMore")
+        assertFalse(has("blurbMore"))
+        id = short
+        waitForText("Johanna Spyri")
+        rest()
+        scrollTo("bookOverview", "blurb")
+        assertTrue(says("Ein Kind kommt auf die Alp."))
+        assertFalse(has("blurbMore"))
+    }
 
     @Test fun aTapOnTheBarOfPagesWritesDownASession() {
         open("Dune")

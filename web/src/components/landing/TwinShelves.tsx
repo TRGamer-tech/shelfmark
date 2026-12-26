@@ -19,6 +19,7 @@ import type { ShelfItem } from "../Shelves";
 import type { FestivePhase } from "@/lib/festive";
 import { CoverShelf, FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
 import { Fireworks } from "../Fireworks";
+import { BrassPlate } from "../paper/press";
 import { ShelfSpace, ShelfWall } from "../Space";
 import { wallLook } from "@/lib/walls";
 import { Scaled } from "./Scaled";
@@ -136,15 +137,15 @@ function Controls({ device, settings, texts, labels, onChange }: { device: Devic
         </select>
       </div>
       <div className="twin-buttons" role="group" aria-label={texts.ornaments}>
-        <button type="button" disabled={!spines || settings.candle <= 0} onClick={() => onChange({ ...settings, candle: settings.candle - 1 })} data-testid={`${device}-candle-left`}>
+        <BrassPlate disabled={!spines || settings.candle <= 0} onClick={() => onChange({ ...settings, candle: settings.candle - 1 })} data-testid={`${device}-candle-left`}>
           {texts.candleLeft}
-        </button>
-        <button type="button" disabled={!spines || settings.candle >= READ_COUNT} onClick={() => onChange({ ...settings, candle: settings.candle + 1 })} data-testid={`${device}-candle-right`}>
+        </BrassPlate>
+        <BrassPlate disabled={!spines || settings.candle >= READ_COUNT} onClick={() => onChange({ ...settings, candle: settings.candle + 1 })} data-testid={`${device}-candle-right`}>
           {texts.candleRight}
-        </button>
-        <button type="button" disabled={!spines} aria-pressed={settings.cat} onClick={() => onChange({ ...settings, cat: !settings.cat })} data-testid={`${device}-cat`}>
+        </BrassPlate>
+        <BrassPlate disabled={!spines} aria-pressed={settings.cat} onClick={() => onChange({ ...settings, cat: !settings.cat })} data-testid={`${device}-cat`}>
           {settings.cat ? texts.catOff : texts.catOn}
-        </button>
+        </BrassPlate>
       </div>
     </div>
   );

@@ -274,13 +274,16 @@ private val PenOnCard = Color(0xFF1D2B4D)
 /** The two lines on a label are as high together as the card behind its frame, but for a little: the reader's letters grow up to this much there. */
 private const val LARGEST_ON_LABEL = 1.12f
 
+/** So far from both edges of a label ends a name with dots beside it, in dp: they are not to be read as part of it. */
+private const val BESIDE_DOTS = 13f
+
 /** The name of a list and how many books are on it. A long name gets smaller first, and is cut only then; beside the dots it has less room. */
 @Composable
 private fun LabelWords(name: String, count: Int, own: Boolean) {
     val here = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(here.density, here.fontScale.coerceAtMost(LARGEST_ON_LABEL))) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(horizontal = if (own) 9.dp else 0.dp).fitted()) {
+            Box(Modifier.padding(horizontal = if (own) BESIDE_DOTS.dp else 0.dp).fitted()) {
                 Text(name, color = onLabel(if (own) PenOnCard else OnCard), style = if (own) Hand(21f, 19f) else Typed(14f, 16f, bold = true, spacing = -0.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(pluralStringResource(R.plurals.book_count, count, count), color = onLabel(OnCard).copy(alpha = 0.78f), style = Typed(11f, 13f), maxLines = 1, softWrap = false)

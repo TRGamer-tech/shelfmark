@@ -446,8 +446,9 @@ img {
   color: var(--muted);
 }
 
-/* The page is stuck here (lib/arrival.ts): the words about it take the place of the turning pages. */
+/* The page is stuck here (lib/arrival.ts), or runs no scripts at all: the words about it take the place of the turning pages. */
 html[data-stuck] .splash > .waiting,
+.splash:has(> noscript > .lost) > .waiting,
 .lost-waiting,
 html[data-stuck][lang="de"] .lost-waiting:lang(en),
 html[data-stuck]:not([lang="de"]) .lost-waiting:lang(de) {
@@ -467,6 +468,7 @@ html[data-stuck] .lost-waiting {
   font: 400 1.0625rem / 1.4 var(--face-print);
 }
 
+.lost p + p,
 .lost .word {
   margin-top: 12px;
 }
@@ -1474,7 +1476,10 @@ html[data-stuck] .lost-waiting {
   line-height: 1.24;
 }
 
+/* A long word in large letters is divided, not torn. */
 .note-book-title {
+  hyphens: auto;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -3338,6 +3343,15 @@ ul.slips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* A card of a catalogue has been cut to size, and hardly rounded. */
+.hit.slip-card {
+  --corner: 5px;
+}
+
+.cart-row > .icon-btn {
+  color: var(--ink-card-head);
 }
 
 .hit-book {

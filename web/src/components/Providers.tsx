@@ -15,7 +15,7 @@ import { CoverJobProvider } from "./coverJob";
 import { FrontDesk } from "./FrontDesk";
 import { I18nProvider, useI18n } from "./i18n";
 import { LibraryProvider } from "./library";
-import { LostOnTheWay } from "./Lost";
+import { LostOnTheWay, WithoutScripts } from "./Lost";
 import { Waiting } from "./paper/Waiting";
 import { ShelfPage } from "./ShelfPage";
 import { TimerProvider } from "./timer";
@@ -34,6 +34,7 @@ export function Splash({ text, home = false }: { text?: string; home?: boolean }
       <p className="splash-name">Shelfmark</p>
       <Waiting text={text} />
       <LostOnTheWay />
+      <WithoutScripts />
     </div>
   );
 }

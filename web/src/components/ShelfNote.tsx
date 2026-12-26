@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { languageOf } from "@/lib/cuttings";
 import type { Book } from "@/lib/model";
 import { progressOf } from "@/lib/rules";
 import { bookColor, coverAddressOf } from "@/lib/shelf";
@@ -60,7 +61,7 @@ function Greeting({ children }: { children: string }) {
 
 /** The greeting by hand, how many books there are, and below a line the book that was last read in, to pick up where one left off. [asleep]: it leads nowhere now. */
 export function GreetingNote({ greeting, books, current, away, asleep }: { greeting: string; books: number; current?: Book; away: string | null; asleep: boolean }) {
-  const { t, plural } = useI18n();
+  const { t, plural, lang } = useI18n();
   const progress = current ? progressOf(current) : null;
   return (
     <WallNote testId="greeting">
@@ -75,7 +76,7 @@ export function GreetingNote({ greeting, books, current, away, asleep }: { greet
             <SmallHeading as="span" size={10.5} ink="red">
               {t("continue_reading")}
             </SmallHeading>
-            <Print as="span" size={22} weight={600} className="note-book-title">
+            <Print as="span" size={22} weight={600} className="note-book-title" lang={languageOf(current.language, lang)}>
               {current.title}
             </Print>
             {away ? (

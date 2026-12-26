@@ -205,9 +205,10 @@
   font: 400 calc(11 / 16 * var(--letter)) / 1.182 var(--face-typed);
 }
 
+/* A name ends well before the dots beside it, or they are read as part of it. */
 .drawer-card-own {
   --letter: min(1rem, 17px);
-  padding-inline: 9px;
+  padding-inline: 13px;
 }
 
 /* Letters by hand hang out of their boxes a little, and are not cut off there. */

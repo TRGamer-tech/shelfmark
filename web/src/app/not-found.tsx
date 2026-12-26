@@ -6,6 +6,7 @@
 import { FrontDesk } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
 import { Scaled } from "@/components/landing/Scaled";
+import { LeatherButton } from "@/components/paper/press";
 import { SpineShelf } from "@/components/Shelves";
 import { ShelfSpace } from "@/components/Space";
 import { wallLook } from "@/lib/walls";
@@ -28,9 +29,9 @@ export default function NotFound() {
       <p>{t("web_page_missing")}</p>
       <div className="desk-links">
         {/* A plain link: whoever is signed in finds their shelf at this address, everybody else the front page. */}
-        <a className="front-button" href="/">
+        <LeatherButton out href="/">
           {t("web_missing_home")}
-        </a>
+        </LeatherButton>
       </div>
     </FrontDesk>
   );
