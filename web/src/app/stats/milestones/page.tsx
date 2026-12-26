@@ -62,7 +62,7 @@ function PassRow({ milestone }: { milestone: Milestone }) {
 function Journey({ events }: { events: MilestoneEvent[] }) {
   const { t, lang } = useI18n();
   return (
-    <Slip tilt={0.35} inside="18px 20px 14px" className="journey" testId="journey">
+    <Slip read tilt={0.35} inside="18px 20px 14px" className="journey" testId="journey">
       <Cover as="h2" size={20} ink="green">
         {t("milestones_journey")}
       </Cover>

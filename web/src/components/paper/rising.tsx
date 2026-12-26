@@ -57,14 +57,14 @@ export function RisingSlip({ about, pinned, onClose, children, testId }: { about
   );
   if (pinned) {
     return (
-      <Slip className="rising-pinned" tack inside={0} role="region" aria-label={about} aria-live="polite" testId={testId}>
+      <Slip read className="rising-pinned" tack inside={0} role="region" aria-label={about} aria-live="polite" testId={testId}>
         {written}
       </Slip>
     );
   }
   return (
     <div className="rising">
-      <div ref={slip} className="rising-slip paper-slip on-paper" role="region" aria-label={about} aria-live="polite" data-testid={testId}>
+      <div ref={slip} className="rising-slip paper-slip slip-read on-paper" role="region" aria-label={about} aria-live="polite" data-testid={testId}>
         {written}
       </div>
     </div>

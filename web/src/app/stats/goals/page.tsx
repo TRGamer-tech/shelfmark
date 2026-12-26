@@ -60,7 +60,7 @@ function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEd
     }
   }
   return (
-    <Slip kind="card" inside="12px 18px 16px" className="goal-paper" testId="goal-card">
+    <Slip read kind="card" inside="12px 18px 16px" className="goal-paper" testId="goal-card">
       <Print as="h2" size={19} weight={600} className="goal-name">
         <button type="button" className="entry-button" onClick={onEdit} aria-label={`${t("goal_edit")}: ${title}`}>
           {title}

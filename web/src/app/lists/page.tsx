@@ -17,7 +17,6 @@ import { newId } from "@/lib/ids";
 import { STATUS_ORDER } from "@/lib/libraryLogic";
 import type { Shelf } from "@/lib/model";
 import { createShelf, deleteShelf, renameShelf } from "@/lib/mutations";
-import { tiltOf } from "@/lib/paper";
 
 export default function ListsPage() {
   const { t } = useI18n();
@@ -78,8 +77,8 @@ export default function ListsPage() {
         own={own}
         onNew={() => setCreating(true)}
         hint={
-          <Slip className="catalogue-hint" tack tilt={tiltOf("lists_custom_empty")}>
-            <Print>{t("lists_custom_empty")}</Print>
+          <Slip className="catalogue-hint" tack tilt={-0.8} inside="22px 20px 18px" testId="no-lists">
+            <Print size={17}>{t("lists_custom_empty")}</Print>
           </Slip>
         }
       />

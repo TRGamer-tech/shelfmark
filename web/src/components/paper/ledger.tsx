@@ -234,7 +234,7 @@ export function ChartSlip({ title, id, values, short, names, squares, testId }: 
 /** A typed card: every number at the end of its line, with dots leading to it. */
 export function TypedSlip({ title, id, lines, testId }: { title: string; id: string; lines: { label: string; value: string }[]; testId?: string }) {
   return (
-    <Slip tilt={tiltOf(id)} tack inside="18px 20px" className="typed-slip" testId={testId}>
+    <Slip read tilt={tiltOf(id)} tack inside="18px 20px" className="typed-slip" testId={testId}>
       <SmallHeading>{title}</SmallHeading>
       <dl>
         {lines.map(({ label, value }) => (

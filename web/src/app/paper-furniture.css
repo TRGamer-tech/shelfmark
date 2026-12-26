@@ -356,7 +356,7 @@
 .catalogue-hint {
   position: absolute;
   left: calc(50% - 136px);
-  top: 16px;
+  top: 22px;
   width: 272px;
   text-align: center;
 }
@@ -1478,7 +1478,7 @@ a.diary-fact:hover > span:first-child > span:last-child {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 17px 22px;
+  gap: 16px 20px;
   margin: 3px 0 2px;
   padding: 0;
   list-style: none;
@@ -1487,7 +1487,7 @@ a.diary-fact:hover > span:first-child > span:last-child {
 .album a {
   position: relative;
   display: block;
-  width: 76px;
+  width: 84px;
 }
 
 .album .cover {

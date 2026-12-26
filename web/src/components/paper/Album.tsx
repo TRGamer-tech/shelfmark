@@ -10,6 +10,8 @@ import { BookCover } from "../BookCover";
 import { useI18n } from "../i18n";
 import { Word } from "./press";
 
+/** How wide a cover in it is (app/paper-furniture.css). */
+const WIDE = 84;
 /** So many are there at first: a year can have more of them than anybody wants to scroll past. */
 const FIRST = 12;
 
@@ -23,7 +25,7 @@ export function Album({ books }: { books: Book[] }) {
         {shown.map((book) => (
           <li key={book.id}>
             <Link href={`/book?id=${book.id}`} aria-label={book.title} title={book.title} data-testid="album-book">
-              <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} />
+              <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} width={WIDE} />
             </Link>
           </li>
         ))}
