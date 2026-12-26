@@ -609,7 +609,7 @@ class FurniturePagesTest {
         goals()
         waitFor { all("goalCard").size == 3 }
         assertTrue(shows("Ziel erreicht") && shows("Zeitraum abgelaufen") && shows("Im Rückstand"))
-        assertTrue(shows("23 von 24 Bücher · 95 %") && shows("Ein Buch alle 6 Tage bringt dich ans Ziel"))
+        assertTrue(shows("23 von 24 Bücher · 95\u00A0%") && shows("Ein Buch alle 6 Tage bringt dich ans Ziel"))
     }
 
     // ---- large letters on a small phone ----
