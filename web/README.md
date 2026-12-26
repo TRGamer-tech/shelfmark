@@ -180,7 +180,9 @@ the shelf (which shelves there are to decorate, that every wall has its picture,
 its swatch and its names, the measures of the view, and that nothing it changes is anywhere
 else as well), the ornaments against `public/shelf/orn/ornaments.json`, the light against the answers of the
 reference (`test/fixtures/light-cases.json`, a copy of `../tools/render/reference`), what a
-lamp does to the books beside it, and the texts. The
+lamp does to the books beside it, the pages of paper against the cases the app has as well
+(`test/fixtures/paper-cases.json`: where a cutting lies and in which colour, what a stamp says,
+what stands on the due-date slip), and the texts. The
 importer of lists from other apps is tested with the cases of
 the app's Kotlin test on the same two files (`test/fixtures/goodreads_export.csv` and
 `storygraph_export.csv`, copies of the app's test fixtures that are compared with the
@@ -223,7 +225,10 @@ takes to hand over the picture the processor drew, which a graphics chip spares.
 pictures `same-*` and `wall-*` show the library of
 `../tools/render/reference/showcase-vault.json` in the frame of the app's own pictures of it
 (`same-*`, `160_wall_*` and `161_new_year_night_sky` among those its tests leave in
-`app/build/outputs/roborazzi`), to be laid side by side.
+`app/build/outputs/roborazzi`), to be laid side by side. What is new about a book, its timer, the
+quotes, the friends and the loans is tested in `e2e/paper.mjs`, which `run.mjs` runs last; its
+pictures `paper-*` show `../tools/render/reference/showcase-pages.json` on 26 December 2026, like
+the app's `paper_*`.
 
 The run leaves pictures in `e2e/screenshots` and the library of its test account, as the
 server holds it, in `e2e/fixtures/vault-from-web.json`. A test of the Android app reads
@@ -300,12 +305,26 @@ The website does what the app does, with these exceptions:
   (`src/lib/coverPrint.ts`, the same rules as in the app). The title gets smaller until its
   longest word fits, and only a word that does not fit even then is parted, with a hyphen and
   where one would when speaking.
+- The page of a book is the book, lying open (`/book`, `src/components/paper/openbook.tsx`): on a
+  phone its right-hand page with four paper tabs behind it, from 1100 pixels on both pages, and
+  what flows begins on the left one. The cover is a plate beside the title, which gets smaller
+  until it takes three lines and none of its words is broken. The days are stamps: the date field
+  of the browser lies over each of them, and is only seen by whoever writes in it with the
+  keyboard. A tap on the pages that are read logs a session, a status that was changed can be
+  taken back for a moment, and "Ex Libris" has the name of the reader's profile.
+- Quotes are cuttings from the pages of their books, and friends are library cards. How a cutting
+  is cut, marked and turned comes from its id, so it always looks the same, and as in the app
+  (`src/lib/cuttings.ts`, `src/lib/paper.ts`). The loans look out of a pocket on the friends page
+  on a due-date slip: four at most, the nearest day first (`src/lib/dueslip.ts`). Date stamps have
+  months of three letters of their own (`src/lib/stamps.ts`), whatever a browser would write. The
+  styles of all these pages are in `src/app/paper-pages.css`.
 - The reading timer (`/book/timer`, reached from the "Reading" tab of a book) is kept in the
   storage of the browser, one per account: which book, when it was started, and what was counted
   before the last pause. It goes on through other pages, a reload and a closed tab, and a strip
   of paper behind the tabs of the card index, or at the lower edge of a page without one, leads
   back to it. It is not part of the library, a stopwatch on one screen means nothing on another.
-  "Stop and log" opens the form for a reading session with the minutes filled in.
+  "Stop and log" opens the form for a reading session with the minutes filled in. There is one
+  timer: starting it for another book asks first, because the time it holds would be lost.
 - Books that are away (`../supabase/README.md`, "Books that are away"; `src/lib/away.ts`).
   A book that is lent, by a loan or by hand, and a borrowed book that was given back
   before it was finished stand see-through with a dashed outline in the colour `--away`,
@@ -337,7 +356,7 @@ The website does what the app does, with these exceptions:
   height, upright, and nobody leans on it. Every shelf it stands on has a say of its own
   (`faceOut` on the book for the shelf of its status, on the link for a list): it can show its
   cover among the unread books and its spine on a list. It is turned on its page ("Show the
-  cover on the shelf": one switch, or one for each shelf when the book is on lists), and on
+  cover", with a box to tick for every shelf it stands on, that of its status first), and on
   the shelf, for that shelf alone, by its context menu: a right click, the context menu key or
   Shift+F10 on a book that has the focus (the focus stays on it), or a long press on a
   touch screen. A notice says which way it turned, and where. A link from before lists had a

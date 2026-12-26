@@ -1,6 +1,7 @@
 "use client";
 
-// The small forms around a book: a reading session, a quote, a note, a purchase.
+// The small forms around a book: a reading session, a quote, a note, a purchase. Each is a slip of paper with
+// ruled lines to write on.
 
 import { useState } from "react";
 import { fromIsoDate, toIsoDate, today } from "@/lib/dates";
@@ -11,7 +12,22 @@ import { deleteNote, deletePurchase, deleteQuote, logSession, saveNote, savePurc
 import { isAudio } from "@/lib/rules";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
-import { Button, Dialog, Field, TextArea, digits } from "./ui";
+import { RuledArea, RuledField, RuledSelect, Word } from "./paper/press";
+import { PaperDialog } from "./paper/slips";
+import { digits } from "./ui";
+
+/** Asked at the foot of a form before what it is about is deleted for good. */
+function DeleteLine({ question, onDelete }: { question: string; onDelete: () => void }) {
+  const { t } = useI18n();
+  return (
+    <p className="delete-line" role="alert">
+      <span>{question}</span>
+      <Word onClick={onDelete} data-testid="confirm">
+        {t("action_delete")}
+      </Word>
+    </p>
+  );
+}
 
 interface LogSessionProps {
   book: Book;
@@ -49,18 +65,19 @@ export function LogSessionDialog({ book, onClose, presetMinutes, startedAt, onSa
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t("session_log")}
       onClose={onClose}
+      keep={to !== "" || note.trim() !== ""}
       testId="session-dialog"
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button type="submit" form="session-form" disabled={!valid} data-testid="session-save">
+          </Word>
+          <Word type="submit" form="session-form" disabled={!valid} data-testid="session-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
@@ -73,14 +90,14 @@ export function LogSessionDialog({ book, onClose, presetMinutes, startedAt, onSa
         }}
       >
         <div className="field-row">
-          <Field label={t("session_from", unit)} inputMode="numeric" value={from} onChange={(event) => setFrom(digits(event.target.value))} data-testid="session-from" />
-          <Field label={t("session_to", unit)} inputMode="numeric" value={to} onChange={(event) => setTo(digits(event.target.value))} autoFocus data-testid="session-to" />
+          <RuledField label={t("session_from", unit)} inputMode="numeric" value={from} onChange={(event) => setFrom(digits(event.target.value))} data-testid="session-from" />
+          <RuledField label={t("session_to", unit)} inputMode="numeric" value={to} onChange={(event) => setTo(digits(event.target.value))} autoFocus data-testid="session-to" />
         </div>
-        <Field label={t("session_minutes")} inputMode="numeric" value={minutes} onChange={(event) => setMinutes(digits(event.target.value, 4))} data-testid="session-minutes" />
-        <Field label={t("web_session_note")} value={note} onChange={(event) => setNote(event.target.value.slice(0, 200))} />
+        <RuledField label={t("session_minutes")} inputMode="numeric" value={minutes} onChange={(event) => setMinutes(digits(event.target.value, 4))} data-testid="session-minutes" />
+        <RuledField byHand label={t("web_session_note")} value={note} onChange={(event) => setNote(event.target.value.slice(0, 200))} />
         {book.pageCount > 0 ? <p className="small muted">{t("session_book_length", book.pageCount)}</p> : null}
       </form>
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -112,65 +129,57 @@ export function QuoteDialog({ quote, bookId, books, onClose }: { quote: Quote | 
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t(quote ? "quote_edit" : "quote_add")}
       onClose={onClose}
+      wide
+      keep={text !== (quote?.text ?? "") || note !== (quote?.note ?? "")}
       testId="quote-dialog"
       actions={
         <>
           {quote ? (
-            <Button variant="text" onClick={() => setConfirming(true)} data-testid="quote-delete">
+            <Word quiet onClick={() => setConfirming(true)} data-testid="quote-delete">
               {t("action_delete")}
-            </Button>
+            </Word>
           ) : null}
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={save} disabled={!valid} data-testid="quote-save">
+          </Word>
+          <Word onClick={save} disabled={!valid} data-testid="quote-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
       {bookId === undefined ? (
-        <div className="field">
-          <label htmlFor="quote-book">{t("quote_book")}</label>
-          <select id="quote-book" value={chosen ?? ""} onChange={(event) => setChosen(event.target.value === "" ? null : Number(event.target.value))} data-testid="quote-book">
-            <option value="">{t("quote_choose_book")}</option>
-            {books.map((book) => (
-              <option key={book.id} value={book.id}>
-                {book.title}
-              </option>
-            ))}
-          </select>
-        </div>
+        <RuledSelect label={t("quote_book")} value={chosen ?? ""} onChange={(event) => setChosen(event.target.value === "" ? null : Number(event.target.value))} data-testid="quote-book">
+          <option value="">{t("quote_choose_book")}</option>
+          {books.map((book) => (
+            <option key={book.id} value={book.id}>
+              {book.title}
+            </option>
+          ))}
+        </RuledSelect>
       ) : null}
-      <TextArea label={t("quote_text")} value={text} onChange={(event) => setText(event.target.value)} rows={5} autoFocus data-testid="quote-text" />
-      <div>
-        <Button variant="outline" icon="paste" onClick={() => void paste()}>
-          {t("quote_paste")}
-        </Button>
-      </div>
+      {/* A passage out of a book is no handwriting. */}
+      <RuledArea byHand={false} label={t("quote_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} autoFocus data-testid="quote-text" />
+      <Word icon="paste" className="paste" onClick={() => void paste()}>
+        {t("quote_paste")}
+      </Word>
       <div className="field-row field-row-3">
-        <Field label={t("quote_note")} value={note} onChange={(event) => setNote(event.target.value)} />
-        <Field label={t("field_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value, 5))} data-testid="quote-page" />
+        <RuledField byHand label={t("quote_note")} value={note} onChange={(event) => setNote(event.target.value)} data-testid="quote-note" />
+        <RuledField label={t("field_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value, 5))} data-testid="quote-page" />
       </div>
       {confirming && quote ? (
-        <p className="row" role="alert">
-          <span className="grow">{t("web_delete_quote_title")}</span>
-          <Button
-            variant="danger"
-            onClick={() => {
-              void mutate(deleteQuote(quote.id));
-              onClose();
-            }}
-            data-testid="confirm"
-          >
-            {t("action_delete")}
-          </Button>
-        </p>
+        <DeleteLine
+          question={t("web_delete_quote_title")}
+          onDelete={() => {
+            void mutate(deleteQuote(quote.id));
+            onClose();
+          }}
+        />
       ) : null}
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -191,45 +200,41 @@ export function NoteDialog({ note, bookId, onClose }: { note: Note | null; bookI
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t(note ? "note_edit" : "note_add")}
       onClose={onClose}
+      wide
+      keep={text !== (note?.text ?? "") || title !== (note?.title ?? "")}
       testId="note-dialog"
       actions={
         <>
           {note ? (
-            <Button variant="text" onClick={() => setConfirming(true)}>
+            <Word quiet onClick={() => setConfirming(true)} data-testid="note-delete">
               {t("action_delete")}
-            </Button>
+            </Word>
           ) : null}
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={save} disabled={!valid} data-testid="note-save">
+          </Word>
+          <Word onClick={save} disabled={!valid} data-testid="note-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
-      <Field label={t("note_title")} value={title} onChange={(event) => setTitle(event.target.value)} data-testid="note-title" />
-      <TextArea label={t("note_text")} value={text} onChange={(event) => setText(event.target.value)} rows={5} autoFocus data-testid="note-text" />
-      <Field label={t("web_note_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value, 5))} />
+      <RuledField byHand label={t("note_title")} value={title} onChange={(event) => setTitle(event.target.value)} data-testid="note-title" />
+      <RuledArea label={t("note_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} autoFocus data-testid="note-text" />
+      <RuledField label={t("web_note_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value, 5))} />
       {confirming && note ? (
-        <p className="row" role="alert">
-          <span className="grow">{t("web_delete_note_title")}</span>
-          <Button
-            variant="danger"
-            onClick={() => {
-              void mutate(deleteNote(note.id));
-              onClose();
-            }}
-            data-testid="confirm"
-          >
-            {t("action_delete")}
-          </Button>
-        </p>
+        <DeleteLine
+          question={t("web_delete_note_title")}
+          onDelete={() => {
+            void mutate(deleteNote(note.id));
+            onClose();
+          }}
+        />
       ) : null}
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -271,48 +276,42 @@ export function PurchaseDialog({ purchase, bookId, onClose }: { purchase: Purcha
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t(purchase ? "purchase_edit" : "purchase_add")}
       onClose={onClose}
       testId="purchase-dialog"
       actions={
         <>
           {purchase ? (
-            <Button variant="text" onClick={() => setConfirming(true)}>
+            <Word quiet onClick={() => setConfirming(true)} data-testid="purchase-delete">
               {t("action_delete")}
-            </Button>
+            </Word>
           ) : null}
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={save} data-testid="purchase-save">
+          </Word>
+          <Word onClick={save} data-testid="purchase-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
       <div className="field-row field-row-3">
-        <Field label={t("purchase_price")} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value.replace(/[^\d.,]/g, "").slice(0, 9))} autoFocus data-testid="purchase-price" />
-        <Field label={t("purchase_currency")} value={currency} onChange={(event) => setCurrency(event.target.value.slice(0, 4).toUpperCase())} data-testid="purchase-currency" />
+        <RuledField label={t("purchase_price")} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value.replace(/[^\d.,]/g, "").slice(0, 9))} autoFocus data-testid="purchase-price" />
+        <RuledField label={t("purchase_currency")} value={currency} onChange={(event) => setCurrency(event.target.value.slice(0, 4).toUpperCase())} data-testid="purchase-currency" />
       </div>
-      <Field label={t("purchase_store")} value={store} onChange={(event) => setStore(event.target.value.slice(0, 60))} data-testid="purchase-store" />
-      <Field label={t("quote_note")} value={note} onChange={(event) => setNote(event.target.value.slice(0, 120))} />
-      <Field label={t("purchase_date", "").trim()} type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+      <RuledField label={t("purchase_store")} value={store} onChange={(event) => setStore(event.target.value.slice(0, 60))} data-testid="purchase-store" />
+      <RuledField byHand label={t("quote_note")} value={note} onChange={(event) => setNote(event.target.value.slice(0, 120))} />
+      <RuledField label={t("purchase_date", "").trim()} type="date" value={day} onChange={(event) => setDay(event.target.value)} />
       {confirming && purchase ? (
-        <p className="row" role="alert">
-          <span className="grow">{t("web_delete_entry_title")}</span>
-          <Button
-            variant="danger"
-            onClick={() => {
-              void mutate(deletePurchase(purchase.id));
-              onClose();
-            }}
-            data-testid="confirm"
-          >
-            {t("action_delete")}
-          </Button>
-        </p>
+        <DeleteLine
+          question={t("web_delete_entry_title")}
+          onDelete={() => {
+            void mutate(deletePurchase(purchase.id));
+            onClose();
+          }}
+        />
       ) : null}
-    </Dialog>
+    </PaperDialog>
   );
 }

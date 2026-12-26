@@ -39,6 +39,7 @@ import {
   untilVault,
   vaultOf,
 } from "./lib.mjs";
+import { paperTests } from "./paper.mjs";
 
 const { chromium } = loadPlaywright();
 const stamp = Date.now();
@@ -56,6 +57,14 @@ const isoToday = new Date(today * 86_400_000).toISOString().slice(0, 10);
 const enDay = (day) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(day * 86_400_000));
 const deDay = (day) => new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(day * 86_400_000));
 const iso = (day) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+/** The same day as it is stamped on a slip, in the capitals of a stamp (lib/stamps.ts). */
+const stamped = (day, months, point) => {
+  const at = new Date(day * 86_400_000);
+  const month = months.split(" ")[at.getUTCMonth()];
+  return `${at.getUTCDate()}${point} ${month}${month === "MAI" ? "" : point} ${at.getUTCFullYear()}`;
+};
+const enStamp = (day) => stamped(day, "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC", "");
+const deStamp = (day) => stamped(day, "JAN FEB MÄR APR MAI JUN JUL AUG SEP OKT NOV DEZ", ".");
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 360, height: 780 };
@@ -246,6 +255,12 @@ const decorate = async (page, tab) => {
 const doneDecorating = async (page) => {
   await page.getByTestId("decorate-close").click();
   await page.getByTestId("decorate-view").waitFor({ state: "detached" });
+};
+
+/** Asks to delete the book of the open page, from the menu behind its title. */
+const askToDelete = async (page) => {
+  await page.getByTestId("book-menu").click();
+  await page.getByTestId("delete-book").click();
 };
 
 /** Opens the menu of a friend on their card and picks an entry of it. */
@@ -1009,7 +1024,7 @@ async function main() {
       await page.getByTestId("confirm-add").click();
       await page.getByTestId("book-page").waitFor();
       equal(await page.getByTestId("book-title").innerText(), "Der Vorleser", "the book that was added");
-      equal(await page.getByTestId("status-READING").getAttribute("aria-pressed"), "true", "the list it was put on");
+      equal(await page.getByTestId("status-READING").getAttribute("aria-checked"), "true", "the list it was put on");
       const vault = await untilVault(anna, (v) => bookOf(v, "Der Vorleser"), "Der Vorleser");
       const book = bookOf(vault, "Der Vorleser");
       equal(book.isbn, "9783257229530", "ISBN from the catalogues");
@@ -1089,10 +1104,12 @@ async function main() {
       assert(!("startPage" in vault.sessions[0]), "a start page of zero is the default and is left out");
       equal(bookOf(vault, "Der Vorleser").currentPage, 100, "the bookmark");
 
-      // The bookmark can also be set directly.
+      // The bookmark can also be set directly, behind the tab about reading.
+      await page.getByTestId("tab-reading").click();
       await page.getByTestId("page-field").fill("120");
       await page.getByTestId("page-set").click();
       await page.getByTestId("current-page").filter({ hasText: "120" }).waitFor();
+      await page.getByTestId("tab-overview").click();
 
       // Reading on past the end is not possible.
       await page.getByTestId("log-session").click();
@@ -1103,7 +1120,7 @@ async function main() {
       await page.getByTestId("session-to").fill(String(book.pageCount));
       await page.getByTestId("session-minutes").fill("95");
       await page.getByTestId("session-save").click();
-      await page.locator('[data-testid="status-READ"][aria-pressed="true"]').waitFor();
+      await page.locator('[data-testid="status-READ"][aria-checked="true"]').waitFor();
       vault = await untilVault(anna, (v) => bookOf(v, "Der Vorleser").status === "READ", "the finished book");
       const finished = bookOf(vault, "Der Vorleser");
       equal(finished.finishedOn, today, "finishing stamps the end date");
@@ -1177,7 +1194,7 @@ async function main() {
       await page.getByTestId("quote-page").fill("129");
       await page.getByTestId("quote-save").click();
       await page.getByTestId("quote-card").waitFor();
-      assert((await page.getByTestId("quote-card").innerText()).includes("p. 129"), "the page of the quote");
+      equal(await page.getByTestId("quote-card").locator(".running-head-page").innerText(), "129", "the page of the quote, in the running head of its page");
       // Edit it.
       await page.getByTestId("quote-card").locator("button").first().click();
       await page.getByTestId("quote-text").fill("I revealed nothing that I should have kept silent about.");
@@ -3252,7 +3269,7 @@ async function main() {
       await benPage.getByTestId("due-confirm").click();
       await onBook.locator('[data-testid="loan"][data-state="agreed"]').waitFor();
       equal(await onBook.getByTestId("loan-standing").innerText(), "Reserviert für Anna.", "after the yes");
-      equal(await onBook.getByTestId("loan-due").innerText(), `Zurück bis ${deDay(today + 14)}`, "the day on the loan");
+      equal(await onBook.getByTestId("loan-due").innerText(), `Zurück bis ${deStamp(today + 14)}`, "the day on the loan");
       equal((await onBook.locator(".loan-actions button").allInnerTexts()).join(" | "), "Ich habe es übergeben | Datum ändern | Zusage zurücknehmen", "what Ben can do now");
       const [agreed] = await loansOf(ben);
       equal([agreed.state, agreed.dueOn, agreed.byMe].join(" "), `agreed ${today + 14} true`, "the loan on the server after the yes");
@@ -3272,7 +3289,7 @@ async function main() {
       const reserved = page.getByTestId("my-loan").locator('[data-testid="loan"][data-state="agreed"]');
       await reserved.waitFor();
       equal(await reserved.getByTestId("loan-standing").innerText(), "Ben said yes. The book is reserved for you.", "the yes at Anna's");
-      equal(await reserved.getByTestId("loan-due").innerText(), `Back by ${enDay(today + 14)}`, "the day at Anna's");
+      equal(await reserved.getByTestId("loan-due").innerText(), `Back by ${enStamp(today + 14)}`, "the day at Anna's");
       equal(await reserved.getByTestId("loan-hint").innerText(), "Arrange the handover between you. Ben confirms it first, then you.", "who confirms the handover first");
       // The lender says first that the book was handed over: until then there is nothing for Anna to confirm.
       equal((await reserved.locator(".loan-actions button").allInnerTexts()).join(" | "), "Take the question back", "what Anna can do while it is reserved");
@@ -3338,7 +3355,7 @@ async function main() {
       await page.getByTestId("loans-borrowed").locator(`[data-loan="${loanId}"]`).waitFor();
       equal(await page.getByTestId("loans-todo").count(), 0, "things waiting for Anna");
       equal(await atAnnas("on_loan").getByTestId("loan-standing").innerText(), `Borrowed from Ben since ${enDay(today)}.`, "on loan, at Anna's");
-      equal(await atAnnas("on_loan").getByTestId("loan-due").innerText(), `Back by ${enDay(today + 14)}`, "the day");
+      equal(await atAnnas("on_loan").getByTestId("loan-due").innerText(), `Back by ${enStamp(today + 14)}`, "the day");
       equal(await atAnnas("on_loan").getByTestId("loan-hint").innerText(), "When you give the book back, say so here. Ben confirms it then.", "who confirms the return first");
       equal(await buttons(atAnnas("on_loan")), "I gave it back", "what Anna can do now");
       // The book stands on her own shelf as borrowed. Her wish for it is that copy: there is no second Momo.
@@ -3355,14 +3372,14 @@ async function main() {
       equal(await onCopy.getByTestId("loan-standing").innerText(), `Borrowed from Ben since ${enDay(today)}.`, "the loan on the page of the copy");
       equal(await onCopy.getByTestId("loan-give_back").innerText(), "I gave it back", "the step Anna can take there");
       equal(await page.getByTestId("borrowed-from").count(), 0, "free fields for whom it was borrowed from");
-      equal(await page.getByTestId("own-BORROWED").getAttribute("aria-pressed"), "true", "what the book says about whose it is");
+      equal(await page.getByTestId("own-BORROWED").getAttribute("aria-checked"), "true", "what the book says about whose it is");
       assert(await page.getByTestId("own-OWNED").isDisabled(), "while the loan runs, the loan says whose book it is");
       deepAudit(await audit(page), "page of a borrowed copy");
       await page.waitForTimeout(300);
       equal(await page.locator(".toast").count(), 0, "notices on the page of the copy, about steps Anna has taken herself");
       await shot(page, "loan-borrowed-copy");
       // The copy cannot be deleted while the loan runs: the next look at the server would bring it back. The page says so.
-      await page.getByTestId("delete-book").click();
+      await askToDelete(page);
       const tied = page.getByTestId("book-in-loan");
       await tied.waitFor();
       assert((await tied.innerText()).includes("This book is part of a loan. End the loan first, then the book can be removed."), "why the borrowed copy cannot be deleted");
@@ -3388,7 +3405,7 @@ async function main() {
       await atBens("on_loan").waitFor();
       equal(await benPage.getByTestId("lent-to").count() + (await benPage.getByTestId("returned").count()) + (await benPage.getByTestId("mark-lent").count()), 0, "controls for lending by hand while the loan has the book");
       // Nor can the lender delete the book that is out: the loan would point at nothing.
-      await benPage.getByTestId("delete-book").click();
+      await askToDelete(benPage);
       await benPage.getByTestId("book-in-loan").waitFor();
       assert((await benPage.getByTestId("book-in-loan").innerText()).includes("Dieses Buch gehört zu einer Ausleihe. Schliesse zuerst die Ausleihe ab, dann kann das Buch entfernt werden."), "why the lent book cannot be deleted, in German");
       await benPage.getByTestId("book-in-loan").getByRole("button", { name: "OK" }).click();
@@ -3420,24 +3437,24 @@ async function main() {
       await lookUntilShown(benPage, benPage.locator('[data-testid="loan-due"][data-late="false"]').filter({ hasText: "Heute fällig" }), "due today, at Ben's");
       const dueAtBens = benPage.locator('[data-testid="loan-due"][data-late="true"]');
       await act(ben, loanId, "set_due", { p_due: today - 2 });
-      await lookUntilShown(benPage, dueAtBens.filter({ hasText: `War am ${deDay(today - 2)} fällig` }), "late, at Ben's");
+      await lookUntilShown(benPage, dueAtBens.filter({ hasText: `War am ${deStamp(today - 2)} fällig` }), "late, at Ben's");
       const warning = (locator) => locator.evaluate((line) => {
         const probe = document.createElement("span");
-        probe.style.color = "var(--danger-text)";
-        document.body.appendChild(probe);
+        probe.style.color = "var(--ink-red)";
+        line.parentElement.appendChild(probe);
         const same = getComputedStyle(line).color === getComputedStyle(probe).color;
         probe.remove();
         return same;
       });
-      assert(await warning(dueAtBens), "what is due is written in the warning colour, at the lender's");
+      assert(await warning(dueAtBens), "what is due is written in red, at the lender's");
       await benPage.waitForTimeout(300);
       await shot(benPage, "loan-overdue-phone");
       // Both sides see it, on the page of the loans and on the book.
       await page.goto(`${WEB}/friends/loans`);
       const dueAtAnnas = page.locator('[data-testid="loan-due"][data-late="true"]');
       await dueAtAnnas.waitFor();
-      equal(await dueAtAnnas.innerText(), `Was due back on ${enDay(today - 2)}`, "the overdue loan at the borrower's");
-      assert(await warning(dueAtAnnas), "in the warning colour there as well");
+      equal(await dueAtAnnas.innerText(), `Was due back on ${enStamp(today - 2)}`, "the overdue loan at the borrower's");
+      assert(await warning(dueAtAnnas), "in red there as well");
       await page.waitForTimeout(300);
       await shot(page, "loan-overdue");
       await page.goto(`${WEB}/book?id=${copy.id}`);
@@ -3481,7 +3498,7 @@ async function main() {
       equal([kept.borrowedFrom, kept.loanId, kept.status].join(" "), `Ben ${loanId} WISHLIST`, "what the copy keeps");
       await atAnnas("returned").waitFor();
       equal(await atAnnas("returned").getByTestId("loan-standing").innerText(), `Given back to Ben on ${enDay(today)}.`, "the loan at its end, at Anna's");
-      equal(await page.getByTestId("own-NOT_OWNED").getAttribute("aria-pressed"), "true", "whose the copy is now");
+      equal(await page.getByTestId("own-NOT_OWNED").getAttribute("aria-checked"), "true", "whose the copy is now");
       assert(await page.getByTestId("own-OWNED").isEnabled(), "after the return it is hers to say whose it is");
       // A loan that is over can be put away, by each side for itself.
       await atAnnas("returned").getByTestId("loan-hide").click();
@@ -3495,7 +3512,7 @@ async function main() {
       const hers = bookOf(await untilVault(anna, (v) => bookOf(v, "Momo").ownership === undefined, "Momo is Anna's own now"), "Momo");
       assert(!("loanId" in hers), "a loan ended by hand is forgotten by the book");
       // She does not keep it after all. Deleted now, it stays deleted: the loan is over.
-      await page.getByTestId("delete-book").click();
+      await askToDelete(page);
       await page.getByTestId("confirm").click();
       await untilVault(anna, (v) => !bookOf(v, "Momo"), "the copy taken off Anna's shelf");
       await lookNow(page);
@@ -3511,7 +3528,7 @@ async function main() {
         return news.libraries[0]?.payload.library.includesRatings === false;
       }, "the published library without ratings");
       await page.goto(`${WEB}/friends`);
-      await page.getByTestId("sync-now").click();
+      await onCard(page, "sync-now");
       await page.getByTestId("friend-card").getByTestId("open-friend").click();
       await page.getByTestId("cover").click();
       await page.getByTestId("friend-book").waitFor();
@@ -3566,7 +3583,7 @@ async function main() {
       const no = benPage.getByTestId("loan-no-dialog");
       await no.waitFor();
       assert((await no.innerText()).includes("Anna absagen?"), "what the no asks");
-      equal(await no.locator("label").innerText(), "Grund (optional)", "the reason may be left out");
+      equal((await no.locator("label").innerText()).toLowerCase(), "grund (optional)", "the reason may be left out");
       await benPage.getByTestId("reason-field").fill("Das lese ich gerade selbst");
       await benPage.getByTestId("reason-confirm").click();
       const declinedAtBens = benPage.getByTestId("loans-past").locator('[data-state="declined"]');
@@ -3853,7 +3870,7 @@ async function main() {
       equal(lent.lentSince, today, "the day the book carries");
 
       // The book cannot be deleted while it is out.
-      await np.getByTestId("delete-book").click();
+      await askToDelete(np);
       await np.getByTestId("book-in-loan").waitFor();
       assert((await np.getByTestId("book-in-loan").innerText()).includes("This book is part of a loan. End the loan first, then the book can be removed."), "why the book cannot be deleted");
       deepAudit(await audit(np), "the notice for a book that is part of a loan");
@@ -3875,7 +3892,7 @@ async function main() {
       assert(!("loanId" in home) && !("lentSince" in home), "nothing of the loan is left on the book");
       await np.getByTestId("mark-lent").waitFor();
       // Now it can be deleted like any book.
-      await np.getByTestId("delete-book").click();
+      await askToDelete(np);
       await np.getByTestId("confirm").click();
       await untilVault(nora, (v) => !bookOf(v, "Heidi"), "Heidi deleted");
 
@@ -3888,7 +3905,7 @@ async function main() {
       // A book somebody asked for cannot be deleted either: the question would point at nothing.
       await np.goto(`${WEB}/book?id=${krabat.id}`);
       await np.getByTestId("book-loans").locator('[data-state="asked"]').waitFor();
-      await np.getByTestId("delete-book").click();
+      await askToDelete(np);
       await np.getByTestId("book-in-loan").waitFor();
       equal(await np.getByTestId("confirm").count(), 0, "ways to delete a book somebody asked for");
       await np.keyboard.press("Escape");
@@ -3937,7 +3954,7 @@ async function main() {
       // With the questions gone, the book can be deleted.
       await np.goto(`${WEB}/book?id=${krabat.id}`);
       await np.getByTestId("book-overview").waitFor();
-      await np.getByTestId("delete-book").click();
+      await askToDelete(np);
       await np.getByTestId("confirm").click();
       await untilVault(nora, (v) => v.books.length === 0, "Krabat deleted");
       await context.close();
@@ -4021,7 +4038,7 @@ async function main() {
       await lookNow(second);
       await fetched;
       await act(lars, loan.id, "set_due", { p_due: today + 21 });
-      await dueSays(`Back by ${enDay(today + 21)}`);
+      await dueSays(`Back by ${enStamp(today + 21)}`);
       await said("Lars changed the date for “Tschick”").waitFor();
       equal(await notices.count(), 1, "times the new day is announced");
       await said("Lars changed the date").waitFor({ state: "detached", timeout: 9000 });
@@ -4031,9 +4048,9 @@ async function main() {
       await lookNow(rp);
       await settle();
       equal(await notices.count(), 0, "old news made new again by an answer that came in late");
-      equal(await card("agreed").getByTestId("loan-due").innerText(), `Back by ${enDay(today + 21)}`, "the day the first window shows after that");
+      equal(await card("agreed").getByTestId("loan-due").innerText(), `Back by ${enStamp(today + 21)}`, "the day the first window shows after that");
       // The second window catches up with its next look, and has nothing to announce either.
-      await dueSays(`Back by ${enDay(today + 21)}`, second);
+      await dueSays(`Back by ${enStamp(today + 21)}`, second);
       await second.waitForTimeout(400);
       equal(await second.locator(".toast").count(), 0, "news in the second window about what the first one told");
       await second.close();
@@ -4269,7 +4286,7 @@ async function main() {
         "Your browser can show a notification when a friend asks for a book, answers, joins by your code, or when a book is due. It does so while Shelfmark is open in a tab that is not in front. With no tab open nothing can be told: there is no push service.",
         "what the card says",
       );
-      equal((await card.locator("button").allInnerTexts()).join(" | "), "Allow notifications | Not now", "the buttons of the card");
+      equal((await card.locator("button").allInnerTexts()).join(" | "), "Not now | Allow notifications", "the words of the card, the one that goes ahead last");
       equal(await asked(ap), 0, "questions to the browser before any click");
       deepAudit(await audit(ap), "friends page with the card about notifications");
       await ap.waitForTimeout(300);
@@ -4313,7 +4330,7 @@ async function main() {
         "Dein Browser kann eine Mitteilung zeigen, wenn jemand nach einem Buch fragt, antwortet, über deinen Code dazukommt oder wenn ein Buch fällig ist. Das tut er, solange Shelfmark in einem Tab offen ist, der nicht im Vordergrund ist. Ist kein Tab offen, kann nichts gemeldet werden: Einen Push-Dienst gibt es nicht.",
         "what the card says, in German",
       );
-      equal((await karte.locator("button").allInnerTexts()).join(" | "), "Mitteilungen erlauben | Nicht jetzt", "the buttons, in German");
+      equal((await karte.locator("button").allInnerTexts()).join(" | "), "Nicht jetzt | Mitteilungen erlauben", "the words, in German");
       deepAudit(await audit(rp), "friends page with the card, in German on a phone");
       await rp.evaluate(() => {
         window.__notify.answer = "denied";
@@ -4324,9 +4341,9 @@ async function main() {
       equal(await asked(rp), 1, "questions to the browser after one click");
       equal(await karte.count(), 0, "the card after a no");
       equal(
-        await line.locator("p").innerText(),
-        "Mitteilungen sind aus. Dein Browser soll sie für diese Website nicht zeigen. Ändern kannst du das im Browser, in den Einstellungen für diese Website: meist über das Symbol neben der Adresse.",
-        "the line that says where to change a no",
+        `${await line.locator("h2").innerText()} | ${await line.locator("p").innerText()}`,
+        "MITTEILUNGEN SIND AUS | Dein Browser soll sie für diese Website nicht zeigen. Ändern kannst du das im Browser, in den Einstellungen für diese Website: meist über das Symbol neben der Adresse.",
+        "the slip that says where to change a no",
       );
       deepAudit(await audit(rp), "friends page with the line about a no");
       await rp.waitForTimeout(300);
@@ -4354,8 +4371,8 @@ async function main() {
       await bp.goto(`${WEB}/friends/loans`);
       await bp.getByTestId("notify-blocked").waitFor();
       equal(
-        await bp.getByTestId("notify-blocked").locator("p").innerText(),
-        "Notifications are off. Your browser was told not to show them for this website. You can change that in the browser, in the settings for this website: usually through the icon next to the address.",
+        `${await bp.getByTestId("notify-blocked").locator("h2").innerText()} | ${await bp.getByTestId("notify-blocked").locator("p").innerText()}`,
+        "NOTIFICATIONS ARE OFF | Your browser was told not to show them for this website. You can change that in the browser, in the settings for this website: usually through the icon next to the address.",
         "the line, in English",
       );
       equal(await bp.getByTestId("notify-card").count(), 0, "a card for a browser that said no");
@@ -4556,6 +4573,7 @@ async function main() {
       await page.getByTestId("copy-code").click();
       await page.getByText("Code copied").waitFor();
       equal(await page.evaluate(() => navigator.clipboard.readText()), before, "the code in the clipboard");
+      await page.getByTestId("code-menu").click();
       await page.getByTestId("new-code").click();
       await page.getByTestId("confirm").click();
       await until(async () => (await page.getByTestId("friend-code").innerText()) !== before, "a new code on the page");
@@ -4621,7 +4639,7 @@ async function main() {
       await untilVault(anna, (v) => !("ownership" in bookOf(v, "Dracula")), "owned again");
       // Each tab shows the other's change once it looks at the server again.
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await page.locator('[data-testid="own-OWNED"][aria-pressed="true"]').waitFor();
+      await page.locator('[data-testid="own-OWNED"][aria-checked="true"]').waitFor();
       await second.evaluate(() => window.dispatchEvent(new Event("focus")));
       await until(async () => (await second.getByTestId("review").inputValue()) === "Fangs.", "the review in the other tab");
       await second.close();
@@ -4708,7 +4726,7 @@ async function main() {
       // Lose a book, then restore.
       const faust = bookOf(file.backup, "Faust");
       await page.goto(`${WEB}/book?id=${faust.id}`);
-      await page.getByTestId("delete-book").click();
+      await askToDelete(page);
       assert((await page.locator("dialog[open]").innerText()).includes("quotes, notes, purchases and reading sessions"), "deleting names what goes with the book");
       await page.getByTestId("confirm").click();
       await page.waitForURL(`${WEB}/`);
@@ -4761,13 +4779,15 @@ async function main() {
       await page.getByTestId("book-page").waitFor();
       await openBook(page, anna, "Dracula");
       // Dialogs keep the keyboard inside and close with Escape.
+      await page.getByTestId("book-menu").focus();
+      await page.keyboard.press("Enter");
       await page.getByTestId("delete-book").focus();
       await page.keyboard.press("Enter");
       await page.locator("dialog[open]").waitFor();
       assert(await page.evaluate(() => document.querySelector("dialog[open]").contains(document.activeElement)), "the focus is inside the dialog");
       await page.keyboard.press("Escape");
       await page.locator("dialog[open]").waitFor({ state: "detached" });
-      equal(await page.evaluate(() => document.activeElement.getAttribute("data-testid")), "delete-book", "the focus goes back to where it came from");
+      equal(await page.evaluate(() => document.activeElement.getAttribute("data-testid")), "book-menu", "the focus goes back to where it came from");
       // Within the tabs of a book the arrow keys move from one to the next.
       await page.getByTestId("tab-overview").focus();
       await page.keyboard.press("ArrowRight");
@@ -5845,13 +5865,13 @@ async function main() {
       await tp.goto(`${WEB}/book?id=${book.id}`);
       await tp.getByTestId("book-page").waitFor();
       await tp.getByTestId("tab-reading").click();
-      equal(await tp.getByTestId("open-timer").getAttribute("aria-label"), "Reading timer", "the name of the way to the timer");
+      equal(await tp.getByTestId("open-timer").innerText(), "Reading timer", "the name of the way to the timer");
       await tp.getByTestId("open-timer").click();
       await tp.getByTestId("timer-page").waitFor();
       equal(await tp.getByTestId("timer-book").innerText(), "Middlemarch", "whose timer this is");
       equal(await clock(), "00:00:00", "the clock before the start");
       assert((await tp.getByTestId("timer-discard").isDisabled()) && (await tp.getByTestId("timer-stop").isDisabled()), "nothing to discard or to log before the start");
-      equal(await tp.getByTestId("timer-toggle").getAttribute("aria-label"), "Start", "the round button before the start");
+      equal(await tp.getByTestId("timer-toggle").innerText(), "Start", "the leather label before the start");
       equal(await stored(), null, "nothing is kept before the start");
       deepAudit(await audit(tp), "timer page");
 
@@ -5859,7 +5879,7 @@ async function main() {
       const before = Date.now();
       await tp.getByTestId("timer-toggle").click();
       await until(async () => (await clock()) >= "00:00:02", "the clock counts");
-      equal(await tp.getByTestId("timer-toggle").getAttribute("aria-label"), "Pause", "the round button while it runs");
+      equal(await tp.getByTestId("timer-toggle").innerText(), "Pause", "the leather label while it runs");
       const running = await stored();
       assert(running.bookId === book.id && running.runningSince >= before && running.startedAt === running.runningSince && running.accumulatedSeconds === 0, `what the browser keeps: ${JSON.stringify(running)}`);
 
@@ -5890,7 +5910,7 @@ async function main() {
 
       // Pause: the clock stands still, also through a reload. Going on adds to what was counted.
       await tp.getByTestId("timer-toggle").click();
-      equal(await tp.getByTestId("timer-toggle").getAttribute("aria-label"), "Start", "the round button while paused");
+      equal(await tp.getByTestId("timer-toggle").innerText(), "Start", "the leather label while paused");
       const paused = await clock();
       assert(paused >= "00:00:03", `what was counted before the pause: ${paused}`);
       await tp.waitForTimeout(1300);
@@ -6373,7 +6393,7 @@ async function main() {
         await waitSaved(sp);
       };
       const remove = async () => {
-        await sp.getByTestId("delete-book").click();
+        await askToDelete(sp);
         await sp.getByTestId("confirm").click();
       };
 
@@ -7283,7 +7303,7 @@ async function main() {
         await openBook(wp, wren, "Momo");
         const turnSwitch = wp.getByTestId("face-out-switch");
         equal(await turnSwitch.isChecked(), false, "the switch of a book that shows its spine");
-        assert((await wp.getByTestId("book-overview").innerText()).includes("Show the cover on the shelf\nIn the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the switch and its hint");
+        assert((await wp.getByTestId("book-overview").innerText()).replace(/\s*\n\s*/g, " | ").includes("SHOW THE COVER | Unread | In the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the box and its hint");
         equal(await wp.getByTestId("face-out-shelves").count(), 0, "switches for a book that is on no list: one is enough");
         await turnSwitch.check();
         await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");
@@ -8851,7 +8871,7 @@ async function main() {
         // On its page: a switch per shelf, its status first.
         await openBook(page, who, "Momo");
         const switches = page.getByTestId("face-out-shelves");
-        equal((await switches.innerText()).replace(/\s*\n\s*/g, " | "), "Show the cover on the shelf | In the spine view this book stands with its cover to the front. Every shelf has a say of its own. | Unread | Fantasy", "the switches and what they say");
+        equal((await switches.innerText()).replace(/\s*\n\s*/g, " | "), "SHOW THE COVER | Unread | Fantasy | In the spine view this book stands with its cover to the front. Every shelf has a say of its own.", "the boxes and what is said about them");
         equal(`${await page.getByTestId("face-out-switch").isChecked()} ${await page.getByTestId(`face-out-switch-${FANTASY}`).isChecked()}`, "true false", "the two switches");
         deepAudit(await audit(page), "a book page with a switch per shelf");
         await page.getByTestId(`face-out-switch-${FANTASY}`).check();
@@ -9080,8 +9100,8 @@ async function main() {
         await undo();
         equal(fresh, (await rpc(ida.session.token, "shelfmark_hello")).code, "the code on the page is the one of the server");
         const list = page.getByTestId("blockedPeople");
-        equal((await list.innerText()).replace(/\s*\n\s*/g, " | "), "Blocked | These people cannot connect with you. | Udo | Unblock", "the list at the end of the page");
-        assert(await list.evaluate((section) => section.closest('[data-testid="friends-page"]').lastElementChild === section), "it stands at the end of the page");
+        equal((await list.innerText()).replace(/\s*\n\s*/g, " | "), "BLOCKED | These people cannot connect with you. | Udo | Unblock", "the list at the end of the page");
+        assert(await list.evaluate((slip) => slip.nextElementSibling.querySelector('[data-testid="rules-line"]') !== null && slip.nextElementSibling.nextElementSibling === null), "it stands at the end of the page, before the house rules");
         deepAudit(await audit(page), "the friends page with somebody blocked");
         await page.goto(`${WEB}/friends/library?id=${udo.session.id}`);
         await page.getByTestId("friend-library").waitFor();
@@ -9102,8 +9122,9 @@ async function main() {
         await page.getByTestId("blockedPeople").waitFor();
         await page.getByTestId("add-friend").click();
         await page.getByTestId("friend-code-field").fill(his);
-        equal(await page.getByTestId("rules-line").innerText(), "Among friends the house rules apply. Read the house rules", "the sentence about the house rules");
-        equal(await page.getByTestId("rulesLink").getAttribute("href"), "/rules", "where its link leads");
+        const adding = page.getByTestId("add-friend-dialog");
+        equal(await adding.getByTestId("rules-line").innerText(), "Among friends the house rules apply. Read the house rules", "the sentence about the house rules");
+        equal(await adding.getByTestId("rulesLink").getAttribute("href"), "/rules", "where its link leads");
         await page.getByTestId("friend-code-add").click();
         await page.getByTestId("add-friend-dialog").getByRole("alert").waitFor();
         assert((await page.getByTestId("add-friend-dialog").innerText()).includes("You have blocked this person. Take that back first, further down on this page."), "why Udo cannot be added");
@@ -9154,7 +9175,7 @@ async function main() {
         await fromFriendMenu(card, "friendReport");
         await dialog.waitFor();
         equal(await dialog.locator("h2").innerText(), "Report Rolf", "the title");
-        equal((await dialog.locator(".report-reasons label").allInnerTexts()).join(" | "), "Insults or harassment | Hate or threats | Sexual content | Spam or fraud | Pretends to be somebody else | Something else", "the reasons");
+        equal((await dialog.getByRole("radio").allInnerTexts()).join(" | "), "Insults or harassment | Hate or threats | Sexual content | Spam or fraud | Pretends to be somebody else | Something else", "the reasons");
         for (const reason of reasons) equal(await page.getByTestId(`reportReason_${reason}`).isChecked(), false, `the reason ${reason} at first`);
         equal(await page.getByTestId("reportSend").isDisabled(), true, "the button without a reason");
         equal(await page.getByTestId("reportBlockToo").isChecked(), true, "blocking in the same go is proposed");
@@ -9306,7 +9327,7 @@ async function main() {
         await lookNow(page);
         await line.waitFor();
         equal(await line.innerText(), "2 reports are waiting. You find it in Supabase, table shelfmark.reports.", "the line on the friends page");
-        assert(await line.evaluate((element) => element.previousElementSibling?.matches(".page-head") ?? false), "it stands at the top of the page");
+        assert(await line.evaluate((element) => document.querySelector('[data-testid="friends-page"] .paper-slip') === element), "it is the first slip on the page");
         await notice(page, "2 reports are waiting").waitFor();
         equal(await told.count(), 1, "notices about it");
         deepAudit(await audit(page), "the friends page of whoever runs the server");
@@ -9403,6 +9424,8 @@ async function main() {
       () => bp,
     );
   }
+
+  await paperTests({ account, signUpByApi, signInOnPage, newContext, shot, audit, deepAudit, until, lookNow, act, cardUp });
 
   await benContext.close();
   await annaContext.close();

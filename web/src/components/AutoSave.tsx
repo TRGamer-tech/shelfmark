@@ -9,6 +9,9 @@ interface Props {
   rows?: number;
   onSave: (text: string) => void;
   testId?: string;
+  className?: string;
+  /** What stands on the line as long as nothing is written there. */
+  placeholder?: string;
 }
 
 /**
@@ -17,7 +20,7 @@ interface Props {
  * lost. What arrives from another device is shown too, unless the reader is in the
  * middle of typing: then their words win.
  */
-export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props) {
+export function AutoSaveField({ value, label, rows = 1, onSave, testId, ...rest }: Props) {
   const [text, setText] = useState(value);
   const latest = useRef(text);
   latest.current = text;
@@ -47,6 +50,7 @@ export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props)
   // Leaving the page must not lose the last few words.
   useEffect(() => flush, []);
 
-  if (rows > 1) return <RuledArea label={label} rows={rows} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
-  return <RuledField byHand label={label} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
+  const field = { ...rest, label, value: text, onBlur: flush, "data-testid": testId };
+  if (rows > 1) return <RuledArea rows={rows} onChange={(event) => setText(event.target.value)} {...field} />;
+  return <RuledField byHand onChange={(event) => setText(event.target.value)} {...field} />;
 }

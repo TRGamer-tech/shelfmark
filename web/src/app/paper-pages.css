@@ -1,0 +1,2025 @@
+/*
+ * The pages made of paper: quotes, friends, loans, a book and what belongs to it. They are put together from
+ * the parts in paper.css. The rules and the approved pictures are in tools/render/reference/PAGES.md; where a
+ * number has no reason of its own here, it was measured there.
+ *
+ * The pictures were made for a phone, whose status bar ends 28 below its upper edge. A browser has none: here
+ * that line lies 12 below the edge of the window (--line), and everything keeps its distance to it.
+ */
+
+:root {
+  --line: 12px;
+}
+
+/* ---- quotes ----
+   Cuttings from the pages of books, one below the other, in a wide window in columns beside each other. How
+   far each is from the edges comes from its id (lib/cuttings.ts). */
+
+.quotes-page > .scene-content {
+  max-width: none;
+  padding: calc(var(--line) + 8px) 0 0;
+}
+
+.cuttings {
+  display: flex;
+  justify-content: center;
+}
+
+.cuttings-column {
+  flex: 0 1 460px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+@media (min-width: 840px) {
+  .cuttings-column {
+    flex-basis: 400px;
+  }
+}
+
+.cutting {
+  --inside: 0 26px 0 24px;
+}
+
+/* Where the scissors went further in than the sheet that throws the shadow, one sees that and not the desk. */
+.cutting::before {
+  background: rgba(40, 22, 8, 0.6);
+}
+
+.cutting-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+}
+
+/* At its edges the scissors left something of the lines above and below. */
+.scrap {
+  overflow: hidden;
+  margin: 0 -2px;
+  color: #1c1613;
+  font-weight: 400;
+  font-size: calc(18rem / 16);
+  line-height: 25px;
+  white-space: nowrap;
+  opacity: 0.86;
+}
+
+.scrap > span {
+  display: block;
+}
+
+.scrap-above {
+  height: 6px;
+}
+
+.scrap-above > span {
+  margin-top: -14px;
+}
+
+.scrap-below {
+  height: 12px;
+  margin-top: -5px;
+}
+
+.scrap-below > span {
+  margin-top: -1px;
+}
+
+/* The head of the page: its number at the outer side, the book and its author in the middle of what is left. */
+.running-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 0 9px;
+  color: #4c4037;
+  font: 500 calc(10.5rem / 16) / 1 var(--face-print);
+  letter-spacing: 1.7px;
+  text-transform: uppercase;
+}
+
+.running-head[data-side="right"] {
+  flex-direction: row-reverse;
+}
+
+.running-head-page {
+  font-size: calc(13rem / 16);
+  letter-spacing: 0;
+}
+
+.running-head-book {
+  flex: 1;
+  text-align: center;
+}
+
+/* It has the room there is and asks for none: without its unseen words (Fitted) it stands on the line of the number. */
+.running-head > .running-head-book::before {
+  content: none;
+}
+
+.cutting .marked {
+  color: #1c1613;
+  font: 400 calc(18rem / 16) / calc(25 / 18) var(--face-print);
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: justify;
+  white-space: pre-line;
+}
+
+/* A note of the reader's in pencil, and room for the three dots beside it. */
+.cutting-foot {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 3px 24px 0 0;
+}
+
+.cutting-foot > .in-pencil {
+  line-height: calc(22 / 21);
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+  rotate: -1.6deg;
+  transform-origin: 0 50%;
+  white-space: pre-line;
+}
+
+.cutting-menu {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  z-index: 3;
+  color: #6d5f53;
+}
+
+.cutting-menu > .icon-btn {
+  color: inherit;
+}
+
+.cutting-menu > .icon-btn > .icon {
+  rotate: 90deg;
+}
+
+/* A flag of plastic, clear where it sticks to the paper. */
+.cutting-flag {
+  position: absolute;
+  right: -17px;
+  top: var(--at);
+  z-index: 2;
+  width: 44px;
+  height: 15px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 28%, var(--flag) 30%);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.35),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  rotate: 0.8deg;
+}
+
+/* What is searched for is said on a note pinned over the quotes that were found. */
+.searched {
+  --inside: 13px 6px 11px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(300px, calc(100% - 32px));
+  margin: 6px auto 20px;
+}
+
+.searched > .by-hand {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searched > .icon-btn {
+  margin-block: -8px;
+  color: var(--ink-soft);
+}
+
+.quotes-none {
+  max-width: 326px;
+  margin: 14px auto 0;
+}
+
+/* ---- the small forms around a book ---- */
+
+/* The last question before something is deleted, at the foot of its form. */
+.delete-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+.paper-dialog .paste {
+  align-self: flex-start;
+  margin-top: -6px;
+}
+
+/* ---- papers beside each other ----
+   One column on a phone. In a wide window papers do not get larger, there are more of them side by side. */
+
+.paper-columns {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+}
+
+.paper-column {
+  flex: 0 1 432px;
+  min-width: 0;
+}
+
+.paper-column,
+.papers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.papers-white {
+  gap: 14px;
+}
+
+@media (min-width: 840px) {
+  .paper-column {
+    flex-basis: 380px;
+  }
+}
+
+/* Whatever nothing else is said about is printed. */
+:is(.friends-page, .loans-page, .quotes-page, .timer-page) .paper-slip {
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+:is(.friends-page, .loans-page, .timer-page) .paper-slip > .small-heading:first-child {
+  margin-bottom: 10px;
+}
+
+/* Letters by hand hang out of their boxes, and are not cut off there. */
+.by-hand > .fitted {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+
+/* What was opened from a card lies over the page, and is no part of the card. */
+.paper-dialog {
+  --corner: 2px;
+  background: none;
+}
+
+.row-between > .word {
+  flex: none;
+}
+
+/* A long name in large letters has the line to itself, and what is to be done with it goes below. */
+.papers-white .row-between {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.papers-white .row-between > .by-hand {
+  flex: 1 1 7rem;
+}
+
+.papers-white .row-between > .word {
+  margin-left: auto;
+}
+
+/* The smallest print of a form, above what is filled in. */
+.card-label {
+  display: block;
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.26 var(--sans);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+/* A few words to tap at the foot of a slip, the one that goes ahead last. */
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 24px;
+  margin-top: 10px;
+}
+
+/* Words to choose from that are whole phrases: one to a line. */
+.choices-lines {
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 4px;
+  padding-left: 10px;
+}
+
+.choices-lines .pick {
+  white-space: normal;
+  text-align: left;
+}
+
+/* ---- friends ---- */
+
+.friends-page > .scene-content {
+  padding-top: calc(var(--line) + 9px);
+}
+
+@media (min-width: 840px) {
+  .friends-page > .scene-content {
+    max-width: 1240px;
+    padding-top: 28px;
+  }
+}
+
+/* The reader's own: name and code at the left, the same code as bars at the right. */
+.own-card {
+  margin-inline: 2px;
+}
+
+.own-card-upper,
+.own-card-lower {
+  display: flex;
+  justify-content: space-between;
+  gap: 0 14px;
+  padding: 0 16px;
+}
+
+.own-card-upper {
+  padding-top: 10px;
+}
+
+.own-card-name {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+
+.own-card-name > .by-hand {
+  display: flow-root;
+  height: calc(29rem / 16);
+  border-bottom: 1px solid rgba(80, 60, 40, 0.45);
+  line-height: calc(26 / 29);
+}
+
+/* A name that is written smaller stays on its line. */
+.own-card-name .fitted > span {
+  vertical-align: baseline;
+}
+
+.own-card-bars {
+  flex: none;
+  padding-top: 3px;
+}
+
+/* The card is turned a little: its bars are smooth, not cut into steps. */
+.own-card .bar-code {
+  shape-rendering: auto;
+}
+
+.own-card-lower {
+  flex-wrap: wrap;
+  min-height: 76px;
+  padding: 9px 8px 9px 16px;
+}
+
+.own-card-code > .typed {
+  color: #221b16;
+  letter-spacing: 0.6px;
+  line-height: calc(23 / 21);
+  white-space: nowrap;
+}
+
+/* Copy, hand on, and three dots, as signs printed on the card. */
+.own-card-signs {
+  align-self: flex-end;
+  display: flex;
+  margin-left: auto;
+  color: #3b2f26;
+}
+
+.own-card-signs .icon-btn {
+  width: 40px;
+  height: 40px;
+  color: inherit;
+}
+
+/* The blank card: whoever is to be added is written on its dotted line. */
+.blank-card {
+  margin: 1px 6px 0 4px;
+}
+
+.blank-card > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 4px 18px 4px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+}
+
+.blank-card .by-hand {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 2px 3px;
+  border-bottom: 1.3px dotted rgba(80, 60, 40, 0.6);
+  line-height: calc(26 / 24);
+}
+
+.blank-card > button:hover .by-hand {
+  border-bottom-color: var(--ink-pencil);
+}
+
+/* The card of a friend, with a band in their colour at its left. */
+.friend-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 11px;
+  border-radius: 9px 0 0 9px;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    linear-gradient(color-mix(in srgb, var(--band) 90%, #fff) 0 0),
+    var(--dye-card);
+  background-blend-mode: multiply;
+}
+
+.friend-card-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 66px;
+  padding: 6px 44px 6px 26px;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The number of books stands beside a short name and below a long one, and in large letters the stamp below both. */
+.friend-card-words {
+  flex: 1 1 7rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+
+.friend-card-name {
+  max-width: 100%;
+  min-width: 68px;
+  line-height: calc(32 / 28);
+}
+
+.friend-card-books {
+  color: #4a3e34;
+  letter-spacing: -0.6px;
+  line-height: calc(16 / 12.5);
+}
+
+.friend-card-since {
+  flex: none;
+  /* A blue that has nothing of the violet of the dates. */
+  color: #3d4f8a;
+  letter-spacing: -0.2px;
+}
+
+.friend-card-menu {
+  position: absolute;
+  right: -1px;
+  top: calc(50% - 22px);
+  color: #6d5f53;
+}
+
+.friend-card-menu > .icon-btn {
+  color: inherit;
+}
+
+/* ---- the pocket with the loans ---- */
+
+.loan-pocket {
+  margin-top: 9px;
+}
+
+.loan-pocket-open {
+  position: relative;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A form of its own size: in large letters it is filled in a little larger, no more. All of it stands on the page of the loans as well. */
+.due-slip {
+  --row: calc(33 / 16 * var(--letter));
+  margin: 0 24px;
+}
+
+.due-slip :is(.print, .by-hand, .stamp) {
+  font-size: calc(var(--size) / 16 * var(--letter));
+}
+
+.due-slip-title {
+  margin-bottom: 5px;
+  color: #3a2f27;
+  font-weight: 600;
+  line-height: calc(16 / 13);
+  letter-spacing: 2.6px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* A form with a line for every book. What is filled in stands on the lines, between two rules in red. */
+.due-slip-lines {
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) minmax(36px, 66px) max-content;
+  margin: 0 -16px;
+  background: repeating-linear-gradient(180deg, rgba(110, 80, 60, 0.36) 0 1px, transparent 1px var(--row));
+}
+
+.due-slip-lines > span {
+  min-width: 0;
+  height: var(--row);
+  padding: 0 6px 0 5px;
+  border-left: 1px solid rgba(170, 60, 50, 0.45);
+  line-height: var(--row);
+  white-space: nowrap;
+}
+
+.due-slip-lines > span:nth-child(3n + 1) {
+  overflow: hidden;
+  padding-left: 16px;
+  border-left: 0;
+  color: #2b231d;
+  text-overflow: ellipsis;
+}
+
+.due-slip-lines > span:nth-child(3n) {
+  padding-right: 14px;
+}
+
+.due-slip-lines > .due-slip-head {
+  height: calc(10 / 16 * var(--letter));
+  color: #6b5c4c;
+  font: 400 calc(9.5 / 16 * var(--letter)) / calc(12 / 9.5) var(--sans);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.due-slip-lines .stamp {
+  letter-spacing: -0.3px;
+  vertical-align: middle;
+}
+
+/* No date was agreed on: a dash with the pen. */
+.due-slip-dash {
+  display: inline-block;
+  width: 22px;
+  height: 1.8px;
+  margin-left: 18px;
+  border-radius: 1px;
+  background: var(--ink-hand);
+  vertical-align: middle;
+  rotate: -3deg;
+}
+
+/* What is left of the form goes on into the pocket. */
+.due-slip-lines > .due-slip-rest {
+  height: calc(var(--row) + 33px);
+}
+
+.due-slip-late {
+  position: absolute;
+  left: 14px;
+  bottom: 30px;
+}
+
+.pocket {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin: -40px 4px 0;
+  filter: drop-shadow(0 -1.2px 1.3px rgba(50, 25, 5, 0.42)) drop-shadow(0 3px 5px rgba(40, 20, 5, 0.34)) drop-shadow(2px 9px 11px rgba(30, 15, 5, 0.25));
+  rotate: -0.3deg;
+}
+
+.pocket-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 88px;
+  padding: 41px 12px 12px;
+  clip-path: polygon(0 0, 7% 0, 17% 25px, 83% 25px, 93% 0, 100% 0, 100% 100%, 0 100%);
+  background:
+    linear-gradient(180deg, rgba(255, 245, 215, 0.4), rgba(255, 240, 200, 0) 30%),
+    var(--paper-light),
+    url("/library/paper_rough.webp") 0 0 / 360px 400px,
+    var(--dye-manila);
+  background-blend-mode: normal, normal, multiply;
+  text-align: center;
+}
+
+.pocket-title {
+  color: var(--pocket-title, #5b3c17);
+  font: 600 calc(15rem / 16) / 1.2 var(--face-print);
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.pocket-inside {
+  min-height: calc(14rem / 16);
+  color: var(--pocket-inside, #624217);
+  font: 400 calc(11rem / 16) / calc(14 / 11) var(--sans);
+}
+
+:root[data-light="night"] .pocket {
+  --pocket-title: #3f2810;
+  --pocket-inside: #3f2810;
+}
+
+/* An empty pocket: one sees its back through the notch. */
+.loan-pocket[data-lines="0"] .pocket {
+  margin-top: 0;
+}
+
+.loan-pocket[data-lines="0"] .pocket::before {
+  content: "";
+  position: absolute;
+  inset: 1px 5% auto;
+  height: 32px;
+  background:
+    linear-gradient(180deg, rgba(60, 30, 5, 0.16), rgba(60, 30, 5, 0.42)),
+    url("/library/paper_rough.webp") 0 0 / 360px 400px,
+    var(--dye-manila);
+  background-blend-mode: normal, multiply;
+}
+
+/* How much waits for an answer, on a small red flag stuck to a corner. */
+.count-flag {
+  position: absolute;
+  right: 18px;
+  top: -5px;
+  z-index: 2;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 40%), var(--ink-stamp-red);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.45),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.4);
+  color: #fff;
+  font: 700 11px / 16px var(--sans);
+  text-align: center;
+  rotate: 4deg;
+}
+
+.loan-pocket[data-lines="0"] .count-flag {
+  right: -2px;
+}
+
+/* ---- white slips below the cards ---- */
+
+/* Below something else they keep a little more away from it. */
+* + .papers-white {
+  margin-top: 14px;
+}
+
+.blocked-person {
+  margin-top: 8px;
+}
+
+.reports-slip {
+  --inside: 14px 18px 12px;
+  margin: 6px 14px 6px;
+}
+
+.problem-slip {
+  --inside: 12px 18px;
+}
+
+.problem-slip > .problem {
+  margin: 0;
+}
+
+.code-field input {
+  font-size: calc(19rem / 16);
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* ---- loans ----
+   The same loan is shown on the page of all loans, on the page of its book and on the shelf of a friend. */
+
+.loan {
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+.loan p {
+  margin: 0 0 6px;
+}
+
+/* With large letters there is no room for the words beside the cover, and they go on below it. */
+.loan-headed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.loan-headed > .loan-words {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.loan-headed > .loan-actions {
+  margin-top: 2px;
+}
+
+.loan-headed > .cover {
+  flex: none;
+  width: 52px;
+  height: 78px;
+  border-radius: 1px 2px 2px 1px;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.4),
+    1px 2px 3px rgba(40, 20, 5, 0.45);
+}
+
+.loan-headed > :not(.cover, .loan-words) {
+  flex: 1 0 100%;
+}
+
+.loan-line {
+  margin: -2px 0 4px;
+  font: 600 calc(19rem / 16) / 1.2 var(--face-print);
+}
+
+/* Only words that would not fit on a line of their own are parted. */
+.loan-line,
+.blank-slip .by-hand,
+.stuck-in > button {
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+  overflow-wrap: anywhere;
+}
+
+.loan-line {
+  hyphenate-limit-chars: 14 5 5;
+}
+
+.loan .loan-aside {
+  color: var(--ink-soft);
+  font-size: calc(14.5rem / 16);
+}
+
+.loan-due[data-late="true"] {
+  color: var(--ink-red);
+}
+
+.loan-due .stamp {
+  margin-inline: 2px;
+}
+
+.loan .loan-note {
+  margin: 8px 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.loan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-top: 8px;
+}
+
+/* Its shadow counts to the leather: beside words it stands where its edge is. */
+.loan-actions > .leather {
+  margin: -4px -8px;
+}
+
+.report-word {
+  font-size: calc(14rem / 16);
+}
+
+/* On the slip about a friend's book a loan has no box around it: it stands below a line. */
+.loan-box {
+  padding: 12px 0 0;
+  border-top: 1px solid rgba(110, 80, 60, 0.36);
+  border-radius: 0;
+  background: none;
+}
+
+.loans-page .loans-head {
+  position: relative;
+}
+
+.loans-head > .page-title {
+  margin-bottom: 2px;
+  padding-right: 40px;
+}
+
+.loans-head > .typed {
+  padding-left: 30px;
+}
+
+.loans-head > :is(.print, .problem) {
+  margin: 12px 0 0;
+}
+
+.loans-head > .icon-btn {
+  position: absolute;
+  right: 8px;
+  top: 10px;
+  color: var(--ink-soft);
+}
+
+.loan-sections > section,
+.loan-sections + .paper-slip {
+  margin-top: 20px;
+}
+
+/* Between the slips stands a divider of card stock, its name printed on the tab. The slips lie before it. */
+.divider {
+  position: relative;
+  display: flex;
+  height: 46px;
+  margin: 0 0 -8px;
+  padding-left: 14px;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: 29px 0 0;
+  border-radius: 3px;
+}
+
+.divider > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 2px 18px 0;
+  border-radius: 9px 9px 0 0;
+  color: #3a2c20;
+  font: 600 calc(12 / 16 * var(--letter)) / 1.2 var(--face-print);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.divider > span,
+.divider::after {
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye-ochre);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 1px 0 rgba(255, 252, 240, 0.6) inset,
+    1px -1px 3px rgba(20, 8, 2, 0.3);
+}
+
+.loan-slips {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+/* In a wide window two slips lie beside each other, or two dividers with one slip each. */
+@media (min-width: 840px) {
+  .loan-sections,
+  .loan-slips:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+    align-items: start;
+  }
+
+  .loan-slips:has(> :nth-child(2)) {
+    row-gap: 16px;
+  }
+
+  .loan-sections > :has(.loan-slips > :nth-child(2)) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- the open book ----
+   On a phone its right-hand page fills the screen, with the fold and a little of the page before it at the left. In a
+   wider window the whole book lies there. Its upper edge is one picture, and below it another one is repeated for as
+   long as the page is: the book has no lower edge. Everything on it keeps its distance to the line of the pictures. */
+
+:root {
+  --lib-open-top: url("/library/open_top-day.webp");
+  --lib-open-body: url("/library/open_body-day.webp");
+  --lib-open2-top: url("/library/open2_top-day.webp");
+  --lib-open2-body: url("/library/open2_body-day.webp");
+}
+
+:root[data-light="night"] {
+  --lib-open-top: url("/library/open_top-night.webp");
+  --lib-open-body: url("/library/open_body-night.webp");
+  --lib-open2-top: url("/library/open2_top-night.webp");
+  --lib-open2-body: url("/library/open2_body-night.webp");
+}
+
+.scene-page.book-page,
+.scene-page.book-page:has(> .page-action) {
+  padding-bottom: 0;
+}
+
+.book-page > .scene-content {
+  max-width: none;
+  padding: 0;
+}
+
+.open-book {
+  --paper: var(--paper-book);
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  padding: calc(var(--line) + 58px) 28px max(90px, calc(var(--dock) + 60px)) 58px;
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+/* What hangs over the lower right corner covers none of its last line for good. */
+.book-page:has(> .page-action) .open-book {
+  padding-bottom: calc(max(var(--dock), 40px) + 130px);
+}
+
+/* 60 at the left and 40 at the right stay as they are, what lies between them is as wide as there is room. */
+.open-book::before,
+.open-book::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  border: 0 solid transparent;
+  border-width: 0 40px 0 60px;
+  pointer-events: none;
+}
+
+.open-book::before {
+  top: calc(var(--line) + 34px);
+  height: 80px;
+  border-image: var(--lib-open-top) 0 120 0 180 fill / 0 40px 0 60px stretch;
+}
+
+.open-book::after {
+  top: calc(var(--line) + 114px);
+  bottom: 0;
+  border-image: var(--lib-open-body) 0 120 0 180 fill / 0 40px 0 60px stretch repeat;
+}
+
+/* Paper tabs that stand up behind the page, in the shade of it. The open one is higher and lies in front. */
+.paper-tabs {
+  position: absolute;
+  left: 60px;
+  right: 19px;
+  top: calc(var(--line) + 9px);
+  display: flex;
+  gap: 3px;
+}
+
+.paper-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  margin-top: 5px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--tab);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 -1px 1.5px rgba(40, 20, 5, 0.3),
+    1.5px 0 2px rgba(40, 20, 5, 0.22);
+  color: #2f261f;
+  font: 700 calc(12 / 16 * var(--letter)) / 1.2 var(--sans);
+}
+
+.paper-tab::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 7px;
+  background: linear-gradient(transparent, rgba(50, 28, 8, 0.3));
+}
+
+/* To a finger it is higher than it looks. */
+.paper-tab::after {
+  content: "";
+  position: absolute;
+  inset: -14px -1.5px -2px;
+}
+
+.paper-tab[aria-selected="true"] {
+  z-index: 1;
+  height: 36px;
+  margin-top: 0;
+}
+
+.paper-tab[aria-selected="true"]::before {
+  content: none;
+}
+
+.paper-tab:focus-visible {
+  outline: 2px solid #2f261f;
+  outline-offset: -4px;
+}
+
+.paper-tab > .fitted {
+  text-align: center;
+}
+
+.paper-tab-count {
+  margin-left: 4px;
+  opacity: 0.87;
+  font: 400 calc(11 / 16 * var(--letter)) / 1 var(--face-typed);
+  letter-spacing: -0.3px;
+}
+
+.paper-tab:nth-child(1) {
+  --tab: #fae8bc;
+}
+
+.paper-tab:nth-child(2) {
+  --tab: #c8cc97;
+}
+
+.paper-tab:nth-child(3) {
+  --tab: #edc57e;
+}
+
+.paper-tab:nth-child(4) {
+  --tab: #e6b08c;
+}
+
+/* By night the paper is darker, and what is printed on it has to be as well. */
+:root[data-light="night"] .paper-tab {
+  color: #19120e;
+}
+
+:root[data-light="night"] .paper-tab-count {
+  opacity: 1;
+}
+
+:root[data-light="night"] .paper-tab:nth-child(1) {
+  --tab: #e4c994;
+}
+
+:root[data-light="night"] .paper-tab:nth-child(2) {
+  --tab: #a8ab78;
+}
+
+:root[data-light="night"] .paper-tab:nth-child(3) {
+  --tab: #c89c58;
+}
+
+:root[data-light="night"] .paper-tab:nth-child(4) {
+  --tab: #b88364;
+}
+
+/* A window wider than a page: the book lies there with both, its right-hand page in the middle, and the left one goes
+   on out of the window. */
+@media (min-width: 600px) {
+  .open-book {
+    padding-left: calc(50% - 222px);
+    padding-right: calc(50% - 241px);
+  }
+
+  .open-book::before,
+  .open-book::after {
+    left: calc(50% - 771px);
+    right: auto;
+    width: 1040px;
+    border: 0;
+    border-image: none;
+  }
+
+  .open-book::before {
+    background: var(--lib-open2-top) 0 0 / 1040px 80px no-repeat;
+  }
+
+  .open-book::after {
+    background: var(--lib-open2-body) 0 0 / 1040px 60px repeat-y;
+  }
+
+  .paper-tabs {
+    left: calc(50% - 220px);
+    right: calc(50% - 250px);
+  }
+}
+
+/* Room for both pages. */
+@media (min-width: 1100px) {
+  .open-book {
+    padding-inline: calc(50% - 478px) calc(50% - 480px);
+  }
+
+  .open-book::before,
+  .open-book::after {
+    left: calc(50% - 520px);
+  }
+
+  .paper-tabs {
+    left: calc(50% - 460px);
+    right: calc(50% + 40px);
+  }
+
+  .two-pages {
+    display: grid;
+    grid-template-columns: 434px 436px;
+    justify-content: space-between;
+  }
+
+  .two-pages > * > :first-child:not(.title-block) {
+    margin-top: 2px;
+  }
+}
+
+/* ---- the first page ---- */
+
+/* With large letters there is no room for the words beside the plate, and they go on below it. */
+.title-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 2px;
+}
+
+/* The cover as a plate: a photograph stands on the page as it is, without one it is drawn on cloth. */
+.plate {
+  position: relative;
+  flex: none;
+  width: 98px;
+  height: 147px;
+  border-radius: 1.5px 2.5px 2.5px 1.5px;
+  outline-width: 1.5px;
+  outline-offset: 2px;
+}
+
+.plate:not(.away) {
+  box-shadow:
+    0 0 0 0.6px rgba(0, 0, 0, 0.35),
+    0.8px 1.6px 2px rgba(40, 22, 5, 0.42),
+    2px 4px 7px rgba(40, 22, 5, 0.26);
+}
+
+.plate > .cover {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.cloth-plate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(
+    96deg,
+    color-mix(in srgb, var(--cloth) 66%, #000) 0 3%,
+    var(--cloth) 6%,
+    color-mix(in srgb, var(--cloth) 90%, #000) 60%,
+    color-mix(in srgb, var(--cloth) 79%, #000)
+  );
+}
+
+.plate.away > .cloth-plate {
+  opacity: var(--away-opacity);
+}
+
+.cloth-plate::before {
+  content: "";
+  position: absolute;
+  inset: 8px 7px 8px 11px;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.cloth-plate-title,
+.cloth-plate-author {
+  position: absolute;
+  left: 16px;
+  right: 12px;
+  text-align: center;
+}
+
+.cloth-plate-title {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  top: 21px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  font: 700 calc(var(--size, 19) * 1px) / 1.12 var(--serif);
+}
+
+.cloth-plate-author {
+  bottom: 16px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  opacity: 0.92;
+  font: 400 9px / 11px var(--sans);
+}
+
+.title-words {
+  display: flex;
+  flex: 1 1 7.5rem;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 149px;
+  padding-top: 2px;
+}
+
+.title-words > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.book-title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 calc(var(--size, 40) / 16 * 1rem) / 1 var(--face-print);
+  letter-spacing: 0.2px;
+}
+
+.title-words .book-title {
+  flex: none;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  /* Its tails would be cut off with a line this low. */
+  margin-bottom: -0.14em;
+  padding-bottom: 0.14em;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.title-words > .book-subtitle {
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: calc(15rem / 16);
+  line-height: 1.2;
+}
+
+.title-words > .book-authors {
+  margin-top: 4px;
+  color: #5a3a20;
+  font-size: calc(18rem / 16);
+  font-style: italic;
+  line-height: calc(22 / 18);
+}
+
+.short-rule {
+  flex: none;
+  width: 44px;
+  height: 1px;
+  margin: 9px 0 8px;
+  background: rgba(80, 55, 30, 0.5);
+}
+
+.title-words > .imprint {
+  color: var(--ink-soft);
+  font-size: calc(13.5rem / 16);
+  line-height: calc(17 / 13.5);
+}
+
+.title-words > .imprint-away {
+  color: var(--ink-red);
+  font-weight: 600;
+}
+
+/* Signs printed on the page: 22 large and 16 apart, and more than that to a finger. */
+.title-signs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 29px;
+  margin: auto 0 0 -10px;
+  padding-top: 7px;
+}
+
+.title-signs .icon-btn {
+  width: 38px;
+  height: 44px;
+  color: #5d4a3a;
+}
+
+.title-signs a.icon-btn > .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.title-signs .sign-red {
+  color: #c0352a;
+}
+
+/* ---- parts of a page ---- */
+
+.page-section {
+  margin-top: 22px;
+}
+
+.page-section > .small-heading,
+.stamped-day > .small-heading {
+  margin: 0;
+  letter-spacing: 2.1px;
+}
+
+.page-section > p {
+  margin: 0;
+}
+
+.page-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(13.5rem / 16);
+  line-height: calc(17 / 13.5);
+}
+
+.open-book .pick {
+  font-size: calc(17.5rem / 16);
+  line-height: calc(31 / 17.5);
+}
+
+.page-section > .word {
+  margin: 2px 0 -4px;
+}
+
+.progress-open {
+  display: block;
+  width: calc(100% + 5px);
+  margin: 6.5px -2.5px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.progress-open > .print {
+  padding-left: 2.5px;
+}
+
+.page-section > .page-bar {
+  margin: 6.5px -2.5px 0;
+}
+
+/* The ribbon hangs down beside the words: the next heading keeps closer to them. */
+[data-testid="progress-card"] + .rating-section {
+  margin-top: 14.5px;
+}
+
+.rating-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+
+/* However large the letters are, five stars stay on one line. */
+.rating-line .foil-star {
+  --wide: min(27rem / 16, (100vw - 102px) / 5);
+  width: var(--wide);
+  height: var(--wide);
+}
+
+.rating-line .foil-star[data-on]::before {
+  background-size: var(--wide) 100%;
+}
+
+.review-section {
+  margin-top: 24px;
+}
+
+/* A field whose heading stands above it already: what it is for stands on its first line until something is written there. */
+.hand-lines {
+  margin-top: 2px;
+}
+
+.hand-lines > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The pen goes a little over the end of a line. */
+.hand-lines textarea {
+  padding-right: 4px;
+}
+
+.hand-lines textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.75;
+}
+
+.book-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+/* A stamp in the book, not on a line of the form: it goes over the edge of the line above, and on a narrow page over that of the page. */
+.book-days > .stamp-oval {
+  flex: none;
+  margin: -8px 4px 0 auto;
+}
+
+@media (max-width: 345px) {
+  .book-days > .stamp-oval {
+    margin-right: -10px;
+  }
+}
+
+.stamped-day + .stamped-day {
+  margin-top: 16px;
+}
+
+.stamped-day > .small-heading {
+  display: block;
+}
+
+.stamped-day-place {
+  position: relative;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  min-width: 118px;
+  min-height: 19px;
+  margin-top: 7px;
+}
+
+.stamped-day-place > * {
+  grid-area: 1 / 1;
+}
+
+/* The field lies over the stamp, larger than it for a finger. Written in with the keyboard it is seen, and the stamp is not. */
+.stamped-day-place > input {
+  position: absolute;
+  inset: -20px -6px -10px;
+  z-index: 1;
+  width: calc(100% + 12px);
+  margin: 0;
+  padding: 20px 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 calc(15rem / 16) / 1.3 var(--face-typed);
+  letter-spacing: -0.6px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.stamped-day-place > input[data-written]:focus-visible {
+  opacity: 1;
+  outline: none;
+  background: linear-gradient(var(--ink-pencil), var(--ink-pencil)) 6px calc(100% - 5px) / calc(100% - 12px) 1.6px no-repeat;
+}
+
+.stamped-day-place:has(> input[data-written]:focus-visible) > :not(input) {
+  visibility: hidden;
+}
+
+/* The last word may reach a little into the margin before it goes to the next line. */
+.ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 13px;
+  margin-right: -10px;
+}
+
+.ticks > .tick-word {
+  max-width: 100%;
+}
+
+.ticks > .tick-word > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cover-shown {
+  margin-top: 24px;
+}
+
+.cover-shown > .page-note {
+  margin-top: 5px;
+}
+
+.book-loans > .loan {
+  margin-top: 8px;
+}
+
+.book-loans > .loan + .loan {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(110, 80, 60, 0.36);
+}
+
+.borrowed-from {
+  margin-top: 10px;
+}
+
+/* Typed as on a receipt, with a thin line below each entry. */
+.receipt-line {
+  display: block;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(110, 80, 60, 0.36);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.receipt-line > .typed {
+  display: block;
+  letter-spacing: -0.4px;
+}
+
+.receipt-line + .word {
+  margin-top: 6px;
+}
+
+/* The card of a catalogue: what it is in small capitals, what this book has typed beside it. */
+.catalogue {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+}
+
+.catalogue > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+
+.catalogue dt {
+  flex: 0 0 calc(86rem / 16);
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.3 var(--sans);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.catalogue dd {
+  flex: 1 1 calc(125rem / 16);
+  min-width: 0;
+  margin: 0;
+  font: 400 calc(13rem / 16) / calc(17 / 13) var(--face-typed);
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+}
+
+.page-section > .printed {
+  margin-top: 4px;
+  font-size: calc(16.5rem / 16);
+  line-height: calc(22 / 16.5);
+  hyphens: auto;
+  text-align: justify;
+  white-space: pre-line;
+}
+
+.page-section > .printed-cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+/* ---- the other pages ---- */
+
+/* The running head of a book. On two pages the author stands over the left one and the title over the right one. */
+.running-title {
+  display: flex;
+  gap: 88px;
+  margin: 0;
+  padding: 3px 0 4px;
+  color: var(--ink-soft);
+  font: 500 calc(10.5rem / 16) / 1.24 var(--face-print);
+  letter-spacing: 1.7px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.running-title > .fitted {
+  flex: 1 1 0;
+}
+
+@media (min-width: 1100px) {
+  .running-title {
+    margin-bottom: 14px;
+  }
+}
+
+.open-book .nothing-yet {
+  margin: 24px 0 0;
+}
+
+.set-page {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.set-page > .ruled {
+  width: 96px;
+}
+
+.page-section > .page-bar + .print {
+  margin-top: 6px;
+}
+
+/* Sums of the library, typed. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 6px 0 0;
+}
+
+.figures > div {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.figures dd {
+  margin: 0;
+  white-space: nowrap;
+  font: 700 calc(18rem / 16) / calc(22 / 18) var(--face-typed);
+  letter-spacing: -0.9px;
+}
+
+.figures dt {
+  margin-top: 1px;
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.26 var(--sans);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+/* Every sitting with the book in a ruled table: when, from where to where, how long. */
+.sittings {
+  container-type: inline-size;
+  margin-top: 14px;
+  border-top: 1px solid rgba(110, 80, 60, 0.36);
+}
+
+.sittings-head,
+.sitting {
+  display: grid;
+  grid-template-columns: calc(75rem / 16) minmax(0, 1fr) calc(76rem / 16) 26px;
+  border-bottom: 1px solid rgba(110, 80, 60, 0.36);
+}
+
+.sittings-head > :nth-child(n + 2):nth-child(-n + 3),
+.sitting > .sitting-pages,
+.sitting > .sitting-time {
+  padding-left: 6px;
+  border-left: 1px solid rgba(170, 60, 50, 0.45);
+}
+
+.sittings-head > span {
+  overflow: hidden;
+  padding-block: 5px;
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.26 var(--sans);
+  letter-spacing: 0.7px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.sitting > span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 42px;
+  padding-block: 5px;
+}
+
+.sitting > .sitting-when {
+  font: 400 calc(11.5rem / 16) / 1.3 var(--face-typed);
+  letter-spacing: -0.7px;
+}
+
+.sitting-when > span {
+  color: var(--ink-soft);
+}
+
+.sitting > .sitting-time {
+  white-space: nowrap;
+}
+
+.sitting-pages > b {
+  font-weight: 600;
+  line-height: calc(18 / 16);
+}
+
+.sitting-pages > small {
+  color: var(--ink-soft);
+  font-size: calc(13.5rem / 16);
+  line-height: calc(16 / 13.5);
+}
+
+.sitting > .icon-btn {
+  position: relative;
+  justify-self: end;
+  align-self: center;
+  width: 32px;
+  height: 40px;
+  margin-right: -7px;
+  color: var(--ink-soft);
+}
+
+/* A finger may miss it as far as the line and the next words are. */
+.sitting > .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -1px -8px;
+}
+
+.sitting > .sitting-note {
+  grid-column: 2 / -1;
+  min-height: 0;
+  padding: 0 0 5px 7px;
+  border-left: 1px solid rgba(170, 60, 50, 0.45);
+}
+
+/* On a narrow page, or in large letters, there is no room for columns: then one stands below the other. */
+@container (max-width: 15.5em) {
+  .sittings-head {
+    display: none;
+  }
+
+  .sitting {
+    grid-template-columns: minmax(0, 1fr) 26px;
+    padding: 6px 0;
+  }
+
+  .sitting > :is(.sitting-when, .sitting-pages, .sitting-time) {
+    grid-column: 1;
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 0 8px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sitting > .icon-btn {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  .sitting > .sitting-note {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+}
+
+/* A passage marked with a pen right on the page, a note in pencil below it, and a flag that looks out of the book. */
+.passage {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 24px;
+  padding: 0 18px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.passage .marked {
+  color: #1c1613;
+  font: 400 calc(18rem / 16) / calc(25 / 18) var(--face-print);
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: justify;
+  white-space: pre-line;
+}
+
+.passage-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 7px;
+}
+
+.passage-foot > .in-pencil {
+  flex: 1;
+  min-width: 0;
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+  rotate: -1.6deg;
+  transform-origin: 0 50%;
+  white-space: pre-line;
+}
+
+.passage-page {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: calc(13rem / 16);
+}
+
+.paper-flag {
+  position: absolute;
+  right: -26px;
+  top: 5px;
+  width: 44px;
+  height: 15px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 28%, var(--flag) 30%);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.35),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  rotate: 0.8deg;
+}
+
+/* On the left page of an open book the outer edge is the left one. */
+.two-pages > :first-child:not(:only-child) .passage {
+  padding: 0 0 0 18px;
+}
+
+.two-pages > :first-child:not(:only-child) .paper-flag {
+  left: -26px;
+  right: auto;
+  rotate: -0.8deg;
+  scale: -1 1;
+}
+
+/* Slips stuck into the book with a piece of clear tape. The first one is still blank. */
+.blank-slip {
+  margin-top: 18px;
+}
+
+.blank-slip > button,
+.stuck-in > button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.blank-slip > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px 9px 12px;
+}
+
+.blank-slip .by-hand {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 1px;
+  border-bottom: 1.3px dotted rgba(80, 60, 40, 0.6);
+  line-height: calc(26 / 23);
+}
+
+.stuck-in {
+  margin-top: 24px;
+}
+
+.stuck-in > button {
+  padding: 16px 14px 11px 16px;
+}
+
+.stuck-in .by-hand {
+  display: block;
+  line-height: calc(28 / 24);
+}
+
+.stuck-in-text {
+  display: block;
+  color: var(--ink-hand);
+  font: 500 calc(21rem / 16) / calc(27 / 21) var(--face-hand);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.stuck-in .typed {
+  display: block;
+  margin-top: 4px;
+  text-align: right;
+}
+
+.tape {
+  position: absolute;
+  left: calc(50% - 29px);
+  top: -8px;
+  width: 58px;
+  height: 15px;
+  background: rgba(236, 224, 188, 0.46);
+  box-shadow:
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.45),
+    inset 0.7px 0 0 rgba(255, 255, 255, 0.35),
+    inset -0.7px -0.7px 0 rgba(90, 60, 30, 0.16);
+  pointer-events: none;
+  rotate: -1.4deg;
+}
+
+/* ---- the reading timer ----
+   The book lies on the desk, beside it stands the time in a frame of brass, over the label that starts and stops it. */
+
+.timer-page .title-slip > .print {
+  margin: 0;
+  line-height: 1.2;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+/* A strip of paper that leads to the book the timer runs for, between the slips. */
+.timer-other {
+  margin: 14px 0;
+}
+
+.watch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 14px;
+}
+
+.watch > .plate {
+  flex: none;
+}
+
+.watch > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.watch-frame {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+}
+
+.watch-frame > .piece {
+  display: block;
+}
+
+/* Its shadow goes over the edge, not the leather. */
+.watch .leather {
+  min-width: 0;
+  width: min(100% + 14px, 210px);
+}
+
+/* It is as large as its frame, whatever size letters have. */
+.watch-clock {
+  display: grid;
+  align-items: center;
+  padding: 4px 5px 0;
+  color: #241d18;
+  font: 700 35px / 1.15 var(--face-typed);
+  letter-spacing: -1px;
+  text-align: center;
+}
+
+.watch-slip .deeds {
+  margin-top: 14px;
+}

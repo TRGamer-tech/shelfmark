@@ -8,6 +8,7 @@ import "./globals.css";
 import "./front.css";
 import "./paper.css";
 import "./paper-furniture.css";
+import "./paper-pages.css";
 
 export const metadata: Metadata = {
   metadataBase: siteAddress(),
