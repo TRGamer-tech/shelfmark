@@ -68,9 +68,11 @@
     <string name="book_delete_title">Dieses Buch löschen?</string>
     <string name="book_face_out">Cover im Regal zeigen</string>
     <string name="book_face_out_back">Rücken im Regal zeigen</string>
-    <string name="book_face_out_hint">In der Rücken-Ansicht steht dieses Buch mit dem Cover nach vorne, die übrigen zeigen weiter ihren Rücken.</string>
+    <string name="book_face_out_hint">In der Rücken-Ansicht steht dieses Buch mit dem Cover nach vorne. Das gilt für jedes Regal einzeln.</string>
     <string name="book_face_out_off">Wieder mit dem Rücken nach vorne</string>
+    <string name="book_face_out_off_shelf">Zeigt in «%1$s» den Rücken</string>
     <string name="book_face_out_on">Zeigt sein Cover</string>
+    <string name="book_face_out_on_shelf">Zeigt in «%1$s» das Cover</string>
     <string name="book_favorite">Favorit</string>
     <string name="book_finished">Beendet</string>
     <string name="book_lendable">Freunde dürfen es ausleihen</string>
@@ -594,6 +596,42 @@
     <string name="decorate_tab_mood">Stimmung</string>
     <string name="decorate_which_shelf">Welches Regal</string>
     <string name="decorate_nothing_here">Hier steht noch nichts. Tippe unten etwas an.</string>
+    <string name="friends_block">Blockieren</string>
+    <string name="friends_block_text">Eure Verbindung endet, und %1$s kann sich nicht wieder mit dir verbinden. Du bekommst dafür einen neuen Freundescode. Was %1$s schreibt, siehst du nicht mehr. %1$s erfährt davon nichts. Ein Buch, das gerade ausgeliehen ist, bleibt ausgeliehen.</string>
+    <string name="friends_block_title">%1$s blockieren?</string>
+    <string name="friends_blocked">%1$s ist blockiert.</string>
+    <string name="friends_blocked_hint">Diese Personen können sich nicht mit dir verbinden.</string>
+    <string name="friends_blocked_title">Blockiert</string>
+    <string name="friends_unblock">Aufheben</string>
+    <string name="friends_unblocked">%1$s ist nicht mehr blockiert. Befreundet seid ihr erst wieder mit einem Code.</string>
+    <string name="report_about">Worum geht es?</string>
+    <string name="report_action">Melden</string>
+    <string name="report_block_too">%1$s auch blockieren</string>
+    <string name="report_reason_abuse">Beleidigung oder Belästigung</string>
+    <string name="report_reason_hate">Hass oder Drohungen</string>
+    <string name="report_reason_impostor">Gibt sich als jemand anderes aus</string>
+    <string name="report_reason_other">Etwas anderes</string>
+    <string name="report_reason_sexual">Sexuelle Inhalte</string>
+    <string name="report_reason_spam">Spam oder Betrug</string>
+    <string name="report_send">Meldung senden</string>
+    <string name="report_sent">Danke. Wir sehen uns das an.</string>
+    <string name="report_text">Deine Meldung geht an die Person, die Shelfmark betreibt, zusammen mit dem, was du hier siehst. %1$s erfährt nichts davon.</string>
+    <string name="report_title_book">«%1$s» bei %2$s melden</string>
+    <string name="report_title_loan">Ausleihe mit %1$s melden</string>
+    <string name="report_title_person">%1$s melden</string>
+    <string name="report_words">Was ist passiert? (freiwillig)</string>
+    <string name="reports_waiting_text">Zu finden in Supabase, Tabelle shelfmark.reports.</string>
+    <string name="rules_account">Mit dem Konto nimmst du die Hausregeln an. Sie sagen, was unter Freunden nichts verloren hat.</string>
+    <string name="rules_friends">Unter Freunden gelten die Hausregeln.</string>
+    <string name="rules_read">Hausregeln lesen</string>
+    <string name="rules_title">Hausregeln</string>
+    <string name="select_all">Alle</string>
+    <string name="select_books">Mehrere auswählen</string>
+    <string name="select_delete_text">Sie verschwinden aus allen Listen, mit ihren Zitaten, Notizen und Lesesitzungen. Das lässt sich nicht rückgängig machen.</string>
+    <string name="select_end">Auswahl beenden</string>
+    <string name="select_none">Keine</string>
+    <string name="server_error_blocked">Du hast diese Person blockiert. Heb das zuerst auf, weiter unten auf dieser Seite.</string>
+    <string name="server_error_unknown_person">Mit dieser Person hast du nichts mehr zu tun. Sie kann dich nicht mehr erreichen.</string>
     <string name="wall_papers">Tapeten</string>
     <string name="wall_others">Andere Wände</string>
     <string name="wall_colour">Farbe</string>
@@ -760,6 +798,46 @@
     <plurals name="reading_days">
         <item quantity="one">%d Lesetag</item>
         <item quantity="other">%d Lesetage</item>
+    </plurals>
+    <plurals name="reports_waiting">
+        <item quantity="one">%1$d Meldung wartet</item>
+        <item quantity="other">%1$d Meldungen warten</item>
+    </plurals>
+    <plurals name="select_delete_title">
+        <item quantity="one">%1$d Buch löschen?</item>
+        <item quantity="other">%1$d Bücher löschen?</item>
+    </plurals>
+    <plurals name="select_deleted">
+        <item quantity="one">%1$d Buch gelöscht.</item>
+        <item quantity="other">%1$d Bücher gelöscht.</item>
+    </plurals>
+    <plurals name="select_favourite_off">
+        <item quantity="one">%1$d Buch ist kein Favorit mehr.</item>
+        <item quantity="other">%1$d Bücher sind keine Favoriten mehr.</item>
+    </plurals>
+    <plurals name="select_favourite_on">
+        <item quantity="one">%1$d Buch ist jetzt ein Favorit.</item>
+        <item quantity="other">%1$d Bücher sind jetzt Favoriten.</item>
+    </plurals>
+    <plurals name="select_left_alone">
+        <item quantity="one">%1$d ist gerade ausgeliehen und blieb, wie es war.</item>
+        <item quantity="other">%1$d sind gerade ausgeliehen und blieben, wie sie waren.</item>
+    </plurals>
+    <plurals name="select_lists_changed">
+        <item quantity="one">Listen von %1$d Buch geändert.</item>
+        <item quantity="other">Listen von %1$d Büchern geändert.</item>
+    </plurals>
+    <plurals name="select_moved">
+        <item quantity="one">%1$d Buch nach «%2$s» verschoben.</item>
+        <item quantity="other">%1$d Bücher nach «%2$s» verschoben.</item>
+    </plurals>
+    <plurals name="select_owned">
+        <item quantity="one">%1$d Buch: %2$s</item>
+        <item quantity="other">%1$d Bücher: %2$s</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">%d Mal gelesen</item>

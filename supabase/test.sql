@@ -3,11 +3,12 @@
 --   psql -v ON_ERROR_STOP=1 -f supabase/local.sql -f supabase/schema.sql -f supabase/test.sql
 -- It ends with "all server checks passed" or stops at the first failed check.
 
--- Three accounts, as signing up would create them.
+-- Four accounts, as signing up would create them. Emil has nothing to do with the others.
 insert into auth.users (id, email) values
     ('11111111-1111-4111-8111-111111111111', 'anna@example.org'),
     ('22222222-2222-4222-8222-222222222222', 'ben@example.org'),
-    ('33333333-3333-4333-8333-333333333333', 'cleo@example.org')
+    ('33333333-3333-4333-8333-333333333333', 'cleo@example.org'),
+    ('55555555-5555-4555-8555-555555555555', 'emil@example.org')
 on conflict (id) do nothing;
 
 -- Signs in as somebody for the rest of the transaction, or as nobody with null.
@@ -24,9 +25,11 @@ declare
     anna constant uuid := '11111111-1111-4111-8111-111111111111';
     ben constant uuid := '22222222-2222-4222-8222-222222222222';
     cleo constant uuid := '33333333-3333-4333-8333-333333333333';
+    emil constant uuid := '55555555-5555-4555-8555-555555555555';
     r jsonb;
     anna_code text;
     old_code text;
+    cleo_code text;
     loan uuid;
     other uuid;
     failed boolean;
@@ -43,7 +46,7 @@ begin
     -- Without signing in there is the daily check and nothing else.
     perform pg_temp.sign_in(null);
     r := public.shelfmark_ping();
-    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 4, 'ping';
+    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 5, 'ping';
     failed := false;
     begin
         perform public.shelfmark_hello('Nobody');
@@ -441,6 +444,127 @@ begin
     end;
     assert failed, 'and cannot bring back what is not theirs';
 
+    -- ---- blocking ----
+
+    -- Nobody can block or report a stranger, themselves, or somebody who does not exist.
+    perform pg_temp.sign_in(emil);
+    perform public.shelfmark_hello('Emil');
+    perform pg_temp.sign_in(cleo);
+    foreach other in array array[emil, cleo, '99999999-9999-4999-8999-999999999999'::uuid, null] loop
+        failed := false;
+        begin
+            perform public.shelfmark_block(other);
+        exception when others then
+            failed := sqlerrm = 'shelfmark:unknown_person';
+        end;
+        assert failed, 'blocking a stranger';
+        failed := false;
+        begin
+            perform public.shelfmark_report(other, 'spam');
+        exception when others then
+            failed := sqlerrm = 'shelfmark:unknown_person';
+        end;
+        assert failed, 'reporting a stranger';
+    end loop;
+
+    -- Ben and Cleo are friends. Cleo holds a book of Ben's and has asked for another one.
+    perform pg_temp.sign_in(ben);
+    r := public.shelfmark_hello('Ben');
+    old_code := r ->> 'code';
+    perform public.shelfmark_publish('{"app":"shelfmark","v":1,"type":"library","library":{"books":[{"id":71,"title":"Krabat","authors":"Otfried Preussler","review":"Words of Ben"}]}}');
+    perform pg_temp.sign_in(cleo);
+    perform public.shelfmark_hello('Cleo');
+    perform public.shelfmark_add_friend(old_code);
+    loan := (public.shelfmark_loan_ask(ben, 71, '{"title":"Krabat"}', 'A rude note') ->> 'id')::uuid;
+    other := (public.shelfmark_loan_ask(ben, 72, '{"title":"Momo"}', 'Another one') ->> 'id')::uuid;
+    perform pg_temp.sign_in(ben);
+    perform public.shelfmark_loan_act(loan, 'agree');
+    perform public.shelfmark_loan_act(loan, 'hand');
+    r := public.shelfmark_sync();
+    assert r -> 'blocked' = '[]'::jsonb and not r ? 'reports', 'nobody blocked, and no reports for people who do not run the server';
+
+    -- ---- reporting: what was seen is what the server knows, not what the reporter says ----
+
+    failed := false;
+    begin
+        perform public.shelfmark_report(cleo, 'boring');
+    exception when others then
+        failed := sqlerrm = 'shelfmark:invalid';
+    end;
+    assert failed, 'a reason nobody knows';
+    failed := false;
+    begin
+        perform public.shelfmark_report(cleo, 'abuse', '', null, '99999999-9999-4999-8999-999999999999');
+    exception when others then
+        failed := sqlerrm = 'shelfmark:unknown_loan';
+    end;
+    assert failed, 'a loan nobody knows';
+    r := public.shelfmark_report(cleo, 'abuse', '  Look at that note  ', null, loan);
+    assert (r ->> 'ok')::boolean, 'report a loan';
+    r := public.shelfmark_report(cleo, 'hate', 'Second thought', null, loan);
+    assert (r ->> 'ok')::boolean, 'report it again';
+    perform pg_temp.sign_in(cleo);
+    perform public.shelfmark_report(ben, 'sexual', '', 71);
+    perform public.shelfmark_report(ben, 'other', 'A book that is not there', 4711);
+    perform public.shelfmark_report(ben, 'spam');
+
+    -- Ben blocks Cleo: no friends any more, on either side, and the open question is answered.
+    perform pg_temp.sign_in(ben);
+    r := public.shelfmark_block(cleo);
+    assert (r ->> 'ok')::boolean and r ->> 'code' <> old_code, 'block, with a new code';
+    assert public.shelfmark_block(cleo) ->> 'code' = r ->> 'code', 'blocking again changes nothing';
+    old_code := r ->> 'code';
+    r := public.shelfmark_sync();
+    assert jsonb_array_length(r -> 'friends') = 0, 'blocked is no friend';
+    assert jsonb_array_length(r -> 'blocked') = 1 and r -> 'blocked' -> 0 ->> 'name' = 'Cleo' and r -> 'blocked' -> 0 ->> 'id' = cleo::text, 'the list of blocked people';
+    -- The book in Cleo's hands is still a loan. Nothing Cleo wrote is in it.
+    select value into r from jsonb_array_elements(r -> 'loans') where value ->> 'id' = loan::text;
+    assert r ->> 'state' = 'handed' and r ->> 'note' = '' and r ->> 'peerName' = 'Cleo', 'a running loan goes on without words';
+
+    -- Cleo is not told, cannot come back, and a new name does not get through.
+    perform pg_temp.sign_in(cleo);
+    perform public.shelfmark_hello('Something rude');
+    r := public.shelfmark_sync();
+    assert jsonb_array_length(r -> 'friends') = 0 and r -> 'blocked' = '[]'::jsonb, 'the blocked side sees no friend and no block';
+    assert (select value ->> 'state' from jsonb_array_elements(r -> 'loans') where value ->> 'id' = other::text) = 'declined', 'an open question ends with the block';
+    failed := false;
+    begin
+        perform public.shelfmark_add_friend(old_code);
+    exception when others then
+        failed := sqlerrm = 'shelfmark:unknown_code';
+    end;
+    assert failed, 'a blocked person finds no such code';
+    failed := false;
+    begin
+        perform public.shelfmark_loan_ask(ben, 71, '{"title":"Krabat"}');
+    exception when others then
+        failed := sqlerrm = 'shelfmark:not_friends';
+    end;
+    assert failed, 'a blocked person cannot ask for a book';
+    perform public.shelfmark_loan_act(loan, 'receive');
+    cleo_code := public.shelfmark_hello() ->> 'code';
+    perform pg_temp.sign_in(ben);
+    r := public.shelfmark_sync();
+    assert (select value ->> 'state' from jsonb_array_elements(r -> 'loans') where value ->> 'id' = loan::text) = 'on_loan', 'the loan still moves';
+    assert (select value ->> 'peerName' from jsonb_array_elements(r -> 'loans') where value ->> 'id' = loan::text) = 'Cleo', 'the name from before the block';
+    -- Ben is told why their code does not work, and can take the block back.
+    failed := false;
+    begin
+        perform public.shelfmark_add_friend(cleo_code);
+    exception when others then
+        failed := sqlerrm = 'shelfmark:blocked';
+    end;
+    assert failed, 'adding somebody one has blocked';
+    perform public.shelfmark_unblock(cleo);
+    r := public.shelfmark_sync();
+    assert r -> 'blocked' = '[]'::jsonb and jsonb_array_length(r -> 'friends') = 0, 'unblocked, and no friends by that alone';
+    r := public.shelfmark_add_friend(cleo_code);
+    assert r ->> 'name' = 'Something rude', 'friends again with a code';
+    r := public.shelfmark_sync();
+    assert (select value ->> 'note' from jsonb_array_elements(r -> 'loans') where value ->> 'id' = loan::text) = 'A rude note', 'without a block the words are back';
+    perform public.shelfmark_loan_act(loan, 'close');
+    perform public.shelfmark_remove_friend(cleo);
+
     -- Deleting the account removes every trace, the sign-in included.
     perform pg_temp.sign_in(cleo);
     perform public.shelfmark_add_friend(anna_code);
@@ -451,9 +575,58 @@ begin
     r := public.shelfmark_sync();
     assert jsonb_array_length(r -> 'friends') = 0, 'deleted account is no friend';
 
+    perform pg_temp.sign_in(null);
+end
+$$;
+
+reset role;
+
+-- What the reports hold, seen as the people who run the server see it.
+do $$
+declare
+    ben constant uuid := '22222222-2222-4222-8222-222222222222';
+    cleo constant uuid := '33333333-3333-4333-8333-333333333333';
+    r jsonb;
+begin
+    assert (select count(*) from shelfmark.reports) = 4, 'one report for each thing';
+    assert exists (
+        select 1 from shelfmark.reports
+        where reporter_id = ben and person_id = cleo and kind = 'loan' and reason = 'hate' and words = 'Second thought'
+          and seen ->> 'note' = 'A rude note' and seen ->> 'askedBy' = 'person' and seen ->> 'name' = 'Cleo'
+    ), 'a report about a loan, the second one in place of the first';
+    assert exists (
+        select 1 from shelfmark.reports
+        where reporter_id = cleo and kind = 'book' and ref = '71' and seen ->> 'review' = 'Words of Ben' and seen ->> 'title' = 'Krabat'
+    ), 'a report about a book, with the words the server has';
+    assert exists (select 1 from shelfmark.reports where kind = 'book' and ref = '4711' and seen = '{"name":"Ben"}'), 'a book that is gone';
+    -- Whoever runs the server is told how many are waiting, and nobody else.
+    insert into shelfmark.operators (user_id) values (ben);
+    perform pg_temp.sign_in(ben);
+    assert (public.shelfmark_sync() ->> 'reports')::int = 4, 'reports are waiting';
+    update shelfmark.reports set closed_at = now() where reporter_id = cleo;
+    assert (public.shelfmark_sync() ->> 'reports')::int = 1, 'reports that were dealt with are not waiting';
+    perform pg_temp.sign_in(cleo);
+    assert not public.shelfmark_sync() ? 'reports', 'nobody else is told';
+    -- 90 days after it was dealt with, a report is gone. An open one stays.
+    update shelfmark.reports set closed_at = now() - interval '91 days' where closed_at is not null;
+    update shelfmark.reports set created_at = now() - interval '400 days' where closed_at is null;
+    perform public.shelfmark_ping();
+    assert (select count(*) from shelfmark.reports) = 1, 'old reports are tidied away';
+end
+$$;
+
+set role authenticated;
+
+do $$
+declare
+    ben constant uuid := '22222222-2222-4222-8222-222222222222';
+    cleo constant uuid := '33333333-3333-4333-8333-333333333333';
+begin
+    perform pg_temp.sign_in(cleo);
+    perform public.shelfmark_delete_account();
     perform pg_temp.sign_in(ben);
     perform public.shelfmark_delete_account();
-    perform pg_temp.sign_in(cleo);
+    perform pg_temp.sign_in('55555555-5555-4555-8555-555555555555');
     perform public.shelfmark_delete_account();
     perform pg_temp.sign_in(null);
     raise notice 'all server checks passed';
@@ -462,13 +635,16 @@ $$;
 
 reset role;
 
--- What the three accounts left behind: nothing.
+-- What the accounts left behind: nothing.
 do $$
 begin
     assert (select count(*) from shelfmark.profiles) = 0, 'profiles left';
     assert (select count(*) from shelfmark.vaults) = 0, 'vaults left';
     assert (select count(*) from shelfmark.vault_history) = 0, 'earlier versions left';
     assert (select count(*) from shelfmark.loans) = 0, 'loans left';
+    assert (select count(*) from shelfmark.blocks) = 0, 'blocks left';
+    assert (select count(*) from shelfmark.reports) = 0, 'reports left';
+    assert (select count(*) from shelfmark.operators) = 0, 'operators left';
     assert (select count(*) from auth.users where email like '%@example.org') = 0, 'sign-ins left';
 end
 $$;

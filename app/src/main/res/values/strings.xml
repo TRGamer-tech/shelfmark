@@ -69,9 +69,11 @@
     <string name="book_delete_title">Delete this book?</string>
     <string name="book_face_out">Show the cover on the shelf</string>
     <string name="book_face_out_back">Show the spine on the shelf</string>
-    <string name="book_face_out_hint">In the spine view this book stands with its cover to the front, the others keep their spines.</string>
+    <string name="book_face_out_hint">In the spine view this book stands with its cover to the front. Every shelf has a say of its own.</string>
     <string name="book_face_out_off">Turned back to its spine</string>
+    <string name="book_face_out_off_shelf">Shows its spine in “%1$s”</string>
     <string name="book_face_out_on">Turned to show its cover</string>
+    <string name="book_face_out_on_shelf">Shows its cover in “%1$s”</string>
     <string name="book_favorite">Favourite</string>
     <string name="book_finished">Finished</string>
     <string name="book_lendable">Friends may ask to borrow it</string>
@@ -595,6 +597,42 @@
     <string name="decorate_tab_mood">Mood</string>
     <string name="decorate_which_shelf">Which shelf</string>
     <string name="decorate_nothing_here">Nothing stands here yet. Tap something below.</string>
+    <string name="friends_block">Block</string>
+    <string name="friends_block_text">Your connection ends, and %1$s cannot connect with you again. You get a new friend code for that. You no longer see anything %1$s writes. %1$s is not told. A book that is on loan stays on loan.</string>
+    <string name="friends_block_title">Block %1$s?</string>
+    <string name="friends_blocked">%1$s is blocked.</string>
+    <string name="friends_blocked_hint">These people cannot connect with you.</string>
+    <string name="friends_blocked_title">Blocked</string>
+    <string name="friends_unblock">Unblock</string>
+    <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
+    <string name="report_about">What is it about?</string>
+    <string name="report_action">Report</string>
+    <string name="report_block_too">Block %1$s as well</string>
+    <string name="report_reason_abuse">Insults or harassment</string>
+    <string name="report_reason_hate">Hate or threats</string>
+    <string name="report_reason_impostor">Pretends to be somebody else</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_reason_sexual">Sexual content</string>
+    <string name="report_reason_spam">Spam or fraud</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sent">Thank you. We will look into it.</string>
+    <string name="report_text">Your report goes to the person who runs Shelfmark, together with what you see here. %1$s is not told.</string>
+    <string name="report_title_book">Report “%1$s” on the shelf of %2$s</string>
+    <string name="report_title_loan">Report the loan with %1$s</string>
+    <string name="report_title_person">Report %1$s</string>
+    <string name="report_words">What happened? (optional)</string>
+    <string name="reports_waiting_text">You find it in Supabase, table shelfmark.reports.</string>
+    <string name="rules_account">With an account you accept the house rules. They say what has no place among friends.</string>
+    <string name="rules_friends">Among friends the house rules apply.</string>
+    <string name="rules_read">Read the house rules</string>
+    <string name="rules_title">House rules</string>
+    <string name="select_all">All</string>
+    <string name="select_books">Select several</string>
+    <string name="select_delete_text">They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone.</string>
+    <string name="select_end">End selection</string>
+    <string name="select_none">None</string>
+    <string name="server_error_blocked">You have blocked this person. Take that back first, further down on this page.</string>
+    <string name="server_error_unknown_person">You have nothing to do with this person any more. They cannot reach you.</string>
     <string name="wall_papers">Wallpaper</string>
     <string name="wall_others">Other walls</string>
     <string name="wall_colour">Colour</string>
@@ -761,6 +799,46 @@
     <plurals name="reading_days">
         <item quantity="one">%d reading day</item>
         <item quantity="other">%d reading days</item>
+    </plurals>
+    <plurals name="reports_waiting">
+        <item quantity="one">%1$d report is waiting</item>
+        <item quantity="other">%1$d reports are waiting</item>
+    </plurals>
+    <plurals name="select_delete_title">
+        <item quantity="one">Delete %1$d book?</item>
+        <item quantity="other">Delete %1$d books?</item>
+    </plurals>
+    <plurals name="select_deleted">
+        <item quantity="one">Deleted %1$d book.</item>
+        <item quantity="other">Deleted %1$d books.</item>
+    </plurals>
+    <plurals name="select_favourite_off">
+        <item quantity="one">%1$d book is no longer a favourite.</item>
+        <item quantity="other">%1$d books are no longer favourites.</item>
+    </plurals>
+    <plurals name="select_favourite_on">
+        <item quantity="one">%1$d book is a favourite now.</item>
+        <item quantity="other">%1$d books are favourites now.</item>
+    </plurals>
+    <plurals name="select_left_alone">
+        <item quantity="one">%1$d is on loan right now and stayed as it was.</item>
+        <item quantity="other">%1$d are on loan right now and stayed as they were.</item>
+    </plurals>
+    <plurals name="select_lists_changed">
+        <item quantity="one">Changed the lists of %1$d book.</item>
+        <item quantity="other">Changed the lists of %1$d books.</item>
+    </plurals>
+    <plurals name="select_moved">
+        <item quantity="one">Moved %1$d book to “%2$s”.</item>
+        <item quantity="other">Moved %1$d books to “%2$s”.</item>
+    </plurals>
+    <plurals name="select_owned">
+        <item quantity="one">%1$d book: %2$s</item>
+        <item quantity="other">%1$d books: %2$s</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">Read %d time</item>

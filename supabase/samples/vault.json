@@ -97,11 +97,13 @@
   "links": [
     {
       "bookId": 1,
-      "shelfId": 1
+      "shelfId": 1,
+      "faceOut": false
     },
     {
       "bookId": 3,
-      "shelfId": 1
+      "shelfId": 1,
+      "faceOut": true
     }
   ],
   "quotes": [

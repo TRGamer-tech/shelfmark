@@ -20,6 +20,9 @@
 --     and the loans between friends: one record per loan that both sides read, so that
 --     lender and borrower always see the same state of it. And up to ten earlier versions
 --     of the library, which only the owner can list and bring back.
+--   * Between friends people can read each other's words. So everybody can block somebody
+--     and report what they saw. A report is kept for the people who run the server: the
+--     table shelfmark.reports, and see "Blocking and reporting" in README.md.
 
 create schema if not exists shelfmark;
 
@@ -156,6 +159,43 @@ create table if not exists shelfmark.vault_history (
     primary key (owner_id, revision)
 );
 
+-- Who does not want to hear from whom: a row per person somebody blocked. Only the one who
+-- blocked sees it, the other one is never told.
+create table if not exists shelfmark.blocks (
+    user_id uuid not null references shelfmark.profiles (id) on delete cascade,
+    blocked_id uuid not null references shelfmark.profiles (id) on delete cascade,
+    -- Their name at that moment. Whatever they call themselves later does not get through.
+    name text not null default '',
+    created_at timestamptz not null default now(),
+    primary key (user_id, blocked_id)
+);
+
+-- What somebody reported about somebody else. Nobody reads this through the apps: it is for
+-- the people who run the server, in the dashboard. It goes when either account goes.
+create table if not exists shelfmark.reports (
+    id uuid primary key default gen_random_uuid(),
+    reporter_id uuid not null references shelfmark.profiles (id) on delete cascade,
+    person_id uuid not null references shelfmark.profiles (id) on delete cascade,
+    -- What it is about: the person, a book on their shelf (its id there) or a loan (its id).
+    kind text not null check (kind in ('person', 'book', 'loan')),
+    ref text not null default '',
+    reason text not null check (reason in ('abuse', 'hate', 'sexual', 'spam', 'impostor', 'other')),
+    -- What the reporter wrote about it.
+    words text not null default '',
+    -- What there was to see at that moment. The server copies it itself, so nobody can put
+    -- words into somebody else's mouth.
+    seen jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now(),
+    -- Set by hand once it has been dealt with. 90 days later the report is deleted.
+    closed_at timestamptz
+);
+create unique index if not exists reports_open on shelfmark.reports (reporter_id, person_id, kind, ref) where closed_at is null;
+
+-- The accounts of the people who run the server. Their apps say when a report is waiting.
+create table if not exists shelfmark.operators (
+    user_id uuid primary key references auth.users (id) on delete cascade
+);
+
 -- A single row that the daily check of the apps writes to. Free projects are paused
 -- when the database sees no activity for a week, and this is that activity.
 create table if not exists shelfmark.heartbeat (
@@ -173,6 +213,9 @@ alter table shelfmark.loans enable row level security;
 alter table shelfmark.vaults enable row level security;
 alter table shelfmark.vault_history enable row level security;
 alter table shelfmark.heartbeat enable row level security;
+alter table shelfmark.blocks enable row level security;
+alter table shelfmark.reports enable row level security;
+alter table shelfmark.operators enable row level security;
 
 revoke all on schema shelfmark from public;
 revoke all on all tables in schema shelfmark from public;
@@ -251,6 +294,24 @@ as $$
     select floor(extract(epoch from p_time) * 1000)::bigint;
 $$;
 
+-- Whether two people have anything to do with each other: friends, the two sides of a loan,
+-- or one of them blocked the other. Nobody can block or report a stranger by guessing an id.
+create or replace function shelfmark.knows(p_me uuid, p_person uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+    select p_me is distinct from p_person and (
+        exists (select 1 from shelfmark.friendships where user_id = p_me and friend_id = p_person)
+        or exists (select 1 from shelfmark.blocks where user_id = p_me and blocked_id = p_person)
+        or exists (
+            select 1 from shelfmark.loans
+            where (lender_id = p_me and borrower_id = p_person) or (lender_id = p_person and borrower_id = p_me)
+        )
+    )
+$$;
+
 -- ---------------------------------------------------------------------------------
 -- What the apps call
 -- ---------------------------------------------------------------------------------
@@ -266,7 +327,9 @@ begin
     update shelfmark.heartbeat set pinged_at = now(), pings = pings + 1 where id = 1;
     -- Housekeeping on the way: loans that are over and that both sides have put away.
     delete from shelfmark.loans where hidden_by_lender and hidden_by_borrower;
-    return jsonb_build_object('ok', true, 'schema', 4, 'time', shelfmark.millis(now()));
+    -- And reports that were dealt with a while ago.
+    delete from shelfmark.reports where closed_at < now() - interval '90 days';
+    return jsonb_build_object('ok', true, 'schema', 5, 'time', shelfmark.millis(now()));
 end
 $$;
 
@@ -323,6 +386,15 @@ begin
     if friend.id = me then
         raise exception 'shelfmark:own_code';
     end if;
+    -- Whoever blocked the caller cannot be found by them, and that looks like a code nobody
+    -- has: the caller is not told.
+    if exists (select 1 from shelfmark.blocks where user_id = friend.id and blocked_id = me) then
+        raise exception 'shelfmark:unknown_code';
+    end if;
+    -- The other way round it is said, so that nobody is unblocked by accident.
+    if exists (select 1 from shelfmark.blocks where user_id = me and blocked_id = friend.id) then
+        raise exception 'shelfmark:blocked';
+    end if;
     if (select count(*) from shelfmark.friendships where user_id = me) >= 500 then
         raise exception 'shelfmark:full';
     end if;
@@ -352,6 +424,114 @@ begin
         closed_at = shelfmark.millis(now()), updated_at = shelfmark.millis(now()), updated_by = me
     where state = 'asked'
       and ((lender_id = me and borrower_id = p_friend) or (lender_id = p_friend and borrower_id = me));
+    return jsonb_build_object('ok', true);
+end
+$$;
+
+-- Blocks somebody the caller has to do with. The friendship ends for both, as with
+-- shelfmark_remove_friend, neither can come back by a code, and nothing they write is shown
+-- to the caller any more. A book that is on loan stays a loan, without their words. The
+-- caller gets a new friend code, so that the old one does not let them in with another account.
+create or replace function public.shelfmark_block(p_person uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    me uuid := shelfmark.me();
+    fresh text;
+begin
+    if p_person is null or not shelfmark.knows(me, p_person) then
+        raise exception 'shelfmark:unknown_person';
+    end if;
+    insert into shelfmark.blocks (user_id, blocked_id, name)
+    select me, id, name from shelfmark.profiles where id = p_person
+    on conflict (user_id, blocked_id) do nothing;
+    -- Asked a second time, because the first answer got lost: nothing left to do.
+    if found then
+        perform public.shelfmark_remove_friend(p_person);
+        fresh := shelfmark.new_code();
+        update shelfmark.profiles set code = fresh where id = me;
+    end if;
+    return jsonb_build_object('ok', true, 'code', (select code from shelfmark.profiles where id = me));
+end
+$$;
+
+-- Takes a block back. They are no friends again by that, for this it takes a code as always.
+create or replace function public.shelfmark_unblock(p_person uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    me uuid := shelfmark.me();
+begin
+    delete from shelfmark.blocks where user_id = me and blocked_id = p_person;
+    return jsonb_build_object('ok', true);
+end
+$$;
+
+-- Reports somebody, or one thing of theirs: p_book is the id of a book on their shelf, p_loan
+-- a loan between the two. p_reason is abuse, hate, sexual, spam, impostor or other, p_words
+-- what the caller has to say about it. Reporting the same thing again replaces the open report.
+create or replace function public.shelfmark_report(p_person uuid, p_reason text, p_words text default '', p_book bigint default null, p_loan uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    me uuid := shelfmark.me();
+    what text := 'person';
+    which text := '';
+    seen jsonb;
+    book jsonb;
+    loan shelfmark.loans;
+begin
+    if p_person is null or not shelfmark.knows(me, p_person) then
+        raise exception 'shelfmark:unknown_person';
+    end if;
+    if p_reason is null or p_reason not in ('abuse', 'hate', 'sexual', 'spam', 'impostor', 'other') then
+        raise exception 'shelfmark:invalid';
+    end if;
+    select jsonb_build_object('name', name) into seen from shelfmark.profiles where id = p_person;
+    if p_loan is not null then
+        select * into loan from shelfmark.loans
+        where id = p_loan
+          and ((lender_id = me and borrower_id = p_person) or (lender_id = p_person and borrower_id = me));
+        if not found then
+            raise exception 'shelfmark:unknown_loan';
+        end if;
+        what := 'loan';
+        which := p_loan::text;
+        seen := seen || jsonb_build_object('title', loan.book ->> 'title', 'note', loan.note, 'reason', loan.reason, 'askedBy', case when loan.borrower_id = me then 'reporter' else 'person' end);
+    elsif p_book is not null then
+        what := 'book';
+        which := p_book::text;
+        select b into book
+        from shelfmark.libraries l,
+             jsonb_array_elements(case when jsonb_typeof(l.payload #> '{library,books}') = 'array' then l.payload #> '{library,books}' else '[]'::jsonb end) b
+        where l.owner_id = p_person and b ->> 'id' = which
+        limit 1;
+        -- A book that is gone by now is still reported, with its number only.
+        if book is not null then
+            seen := seen || jsonb_build_object(
+                'title', left(book ->> 'title', 300), 'authors', left(book ->> 'authors', 300),
+                'review', left(book ->> 'review', 5000), 'coverUrl', left(book ->> 'coverUrl', 600)
+            );
+        end if;
+    end if;
+    if (select count(*) from shelfmark.reports where reporter_id = me and closed_at is null) >= 50
+        and not exists (select 1 from shelfmark.reports where reporter_id = me and person_id = p_person and kind = what and ref = which and closed_at is null)
+    then
+        raise exception 'shelfmark:full';
+    end if;
+    insert into shelfmark.reports (reporter_id, person_id, kind, ref, reason, words, seen)
+    values (me, p_person, what, which, p_reason, left(btrim(coalesce(p_words, '')), 1000), jsonb_strip_nulls(seen))
+    on conflict (reporter_id, person_id, kind, ref) where closed_at is null
+    do update set reason = excluded.reason, words = excluded.words, seen = excluded.seen, created_at = now();
     return jsonb_build_object('ok', true);
 end
 $$;
@@ -394,7 +574,8 @@ begin
 end
 $$;
 
--- A loan as one of its two sides sees it.
+-- A loan as one of its two sides sees it. Of somebody that side blocked, nothing they wrote
+-- is in it: not the note, not the reason, and their name is the one from before the block.
 create or replace function shelfmark.loan_json(p_loan shelfmark.loans, p_me uuid)
 returns jsonb
 language sql
@@ -404,17 +585,14 @@ set search_path = ''
 as $$
     select jsonb_build_object(
         'id', p_loan.id,
-        'role', case when p_loan.lender_id = p_me then 'lender' else 'borrower' end,
-        'peer', case when p_loan.lender_id = p_me then p_loan.borrower_id else p_loan.lender_id end,
-        'peerName', coalesce((
-            select name from shelfmark.profiles
-            where id = case when p_loan.lender_id = p_me then p_loan.borrower_id else p_loan.lender_id end
-        ), ''),
+        'role', case when side.lender then 'lender' else 'borrower' end,
+        'peer', side.peer,
+        'peerName', coalesce(block.name, (select name from shelfmark.profiles where id = side.peer), ''),
         'bookId', p_loan.book_id,
         'book', p_loan.book,
-        'note', p_loan.note,
+        'note', case when block.user_id is not null and side.lender then '' else p_loan.note end,
         'state', p_loan.state,
-        'reason', p_loan.reason,
+        'reason', case when block.user_id is not null and not side.lender and p_loan.reason <> 'taken' then '' else p_loan.reason end,
         'dueOn', p_loan.due_on,
         'askedAt', p_loan.asked_at,
         'agreedAt', p_loan.agreed_at,
@@ -426,6 +604,11 @@ as $$
         -- Whether the last step was the caller's own. News is what the other side did.
         'byMe', p_loan.updated_by is not distinct from p_me
     )
+    from (
+        select p_loan.lender_id = p_me as lender,
+               case when p_loan.lender_id = p_me then p_loan.borrower_id else p_loan.lender_id end as peer
+    ) side
+    left join shelfmark.blocks block on block.user_id = p_me and block.blocked_id = side.peer
 $$;
 
 -- Asks a friend for a book. p_book is the id of the book in the friend's library, p_info
@@ -597,9 +780,10 @@ end
 $$;
 
 -- Everything about friends in one call: who they are, their libraries that changed since
--- the versions the caller already has (p_known maps friend id to a timestamp), and every
--- loan the caller is part of and has not put away. p_ack and "messages" are leftovers of
--- the mailbox: the first is ignored, the second is always empty.
+-- the versions the caller already has (p_known maps friend id to a timestamp), every
+-- loan the caller is part of and has not put away, and whom the caller blocked. Whoever runs
+-- the server also gets the number of reports that are waiting. p_ack and "messages" are
+-- leftovers of the mailbox: the first is ignored, the second is always empty.
 create or replace function public.shelfmark_sync(p_known jsonb default '{}'::jsonb, p_ack uuid[] default '{}'::uuid[])
 returns jsonb
 language plpgsql
@@ -635,8 +819,17 @@ begin
             from shelfmark.loans l
             where (l.lender_id = me and not l.hidden_by_lender) or (l.borrower_id = me and not l.hidden_by_borrower)
         ), '[]'::jsonb),
+        'blocked', coalesce((
+            select jsonb_agg(jsonb_build_object('id', b.blocked_id, 'name', b.name, 'at', shelfmark.millis(b.created_at)) order by b.name, b.blocked_id)
+            from shelfmark.blocks b
+            where b.user_id = me
+        ), '[]'::jsonb),
         'messages', '[]'::jsonb
-    );
+    ) || case
+        when exists (select 1 from shelfmark.operators where user_id = me)
+        then jsonb_build_object('reports', (select count(*) from shelfmark.reports where closed_at is null))
+        else '{}'::jsonb
+    end;
 end
 $$;
 
@@ -799,7 +992,7 @@ end
 $$;
 
 -- Deletes the caller's account and everything that belongs to it: library, shared
--- snapshot, friendships, loans, and the sign-in itself.
+-- snapshot, friendships, loans, blocks, reports, and the sign-in itself.
 create or replace function public.shelfmark_delete_account()
 returns jsonb
 language plpgsql

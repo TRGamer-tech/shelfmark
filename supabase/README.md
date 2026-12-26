@@ -22,12 +22,15 @@ caller only. A refusal is HTTP 400 with `{"code": "P0001", "message": "shelfmark
 | `shelfmark_ping` | none | `{ok, schema, time}` | none. Works without signing in. The daily check |
 | `shelfmark_hello` | `p_name?` | `{id, code, name}` | Creates the profile on first use, sets the name when given |
 | `shelfmark_new_code` | none | `{code}` | |
-| `shelfmark_add_friend` | `p_code` | `{id, name}` | `unknown_code`, `own_code`, `full` |
+| `shelfmark_add_friend` | `p_code` | `{id, name}` | `unknown_code`, `own_code`, `blocked`, `full` |
 | `shelfmark_remove_friend` | `p_friend` | `{ok}` | |
+| `shelfmark_block` | `p_person` | `{ok, code}` | `unknown_person` |
+| `shelfmark_unblock` | `p_person` | `{ok}` | |
+| `shelfmark_report` | `p_person`, `p_reason`, `p_words?`, `p_book?`, `p_loan?` | `{ok}` | `unknown_person`, `unknown_loan`, `invalid`, `full` |
 | `shelfmark_publish` | `p_library` | `{at}` | `bad_request`, `too_large` |
 | `shelfmark_loan_ask` | `p_friend`, `p_book`, `p_info?`, `p_note?` | a loan | `not_friends`, `invalid`, `taken`, `full` |
 | `shelfmark_loan_act` | `p_loan`, `p_action`, `p_due?`, `p_reason?` | a loan | `unknown_loan`, `not_allowed`, `taken`, `invalid` |
-| `shelfmark_sync` | `p_known?` | `{id, code, name, time, friends, libraries, loans, messages}` | |
+| `shelfmark_sync` | `p_known?` | `{id, code, name, time, friends, libraries, loans, blocked, messages, reports?}` | |
 | `shelfmark_send` | | | always `outdated` |
 | `shelfmark_vault_pull` | `p_known?` | `{revision, at, payload}` | |
 | `shelfmark_vault_push` | `p_payload`, `p_expected?` | `{revision, at}` | `conflict`, `bad_request`, `too_large` |
@@ -53,6 +56,10 @@ is accepted in any case and with any punctuation.
   See [Friends who join](#friends-who-join).
 - `loans`: every loan the caller is part of and has not put away, the newest question
   first. See [Loans](#loans).
+- `blocked`: `[{id, name, at}]`, whom the caller has blocked. See
+  [Blocking and reporting](#blocking-and-reporting).
+- `reports`: how many reports are waiting, only for whoever runs the server. Everybody else
+  does not get the field at all.
 - `messages`: always `[]`. A leftover of the mailbox that borrow requests used to travel
   through, like `p_ack`, which is ignored, and `shelfmark_send`, which only says `outdated`
   so that a version of the app from before explains itself.
@@ -214,9 +221,27 @@ and no loan of it is `agreed`, `handed`, `on_loan` or `given_back`. A client pub
 ## Face out
 
 In the spine view every book shows its spine. A book can be turned to show its **cover**
-instead, the way a bookshop puts a book it likes face out between the others: `faceOut`
-on the book (`true`, default `false`, left out when `false`). With `prefs.faceOutReading`
-every book that is `READING` stands face out as well, whatever its own `faceOut` says.
+instead, the way a bookshop puts a book it likes face out between the others. A book stands
+on more than one shelf: on the one of its status, and on every list of one's own it is on.
+**Each of these places has a say of its own**, so a book can show its cover among the unread
+ones and its spine on the list "Fantasy":
+
+- `faceOut` on the **book** is about the shelf of its status (`true`, default `false`, left
+  out when `false`). With `prefs.faceOutReading` every book that is `READING` stands face out
+  on the shelf "Reading" as well, whatever its own `faceOut` says.
+- `faceOut` on the **link** (`links[]`, a book on a list) is about that list: `true` or
+  `false`, both written out. A link without it was made before lists had a say, or by an
+  older version of the app: there the book stands as it does on the shelf of its status.
+
+Turning a book changes one place and no other. So before `faceOut` of a book changes, every
+link of it that has none gets the value that is shown at that moment (the shelf of its status,
+`prefs.faceOutReading` included), and only then the book is turned. A book that is put on a list starts
+there with its spine: the new link says `false`. Where books are shown without a shelf (the
+results of a search, the books that are lent out), they stand as on the shelf of their status.
+A book is moved to another status with its `faceOut`.
+
+`prefs.faceOutReading` cannot be overruled by turning the book on the shelf "Reading": there it
+is not on offer. On a list of one's own it always is.
 
 - A book that stands face out takes the width of its cover on the shelf and does not lean;
   the books next to it keep their spines and lean as before.
@@ -224,9 +249,10 @@ every book that is `READING` stands face out as well, whatever its own `faceOut`
   of its list, and away when it is away.
 - Only the spine view knows it. The cover view shows every book face out anyway, the list
   shows none.
-- The reader turns a book on its page ("Show the cover on the shelf") and, in the app, by
-  a long press on the spine or the cover on the shelf; the website offers the same from the
-  book's spine with the context key and in its menu.
+- The reader turns a book on its page ("Show the cover on the shelf": one switch, or one per
+  shelf when the book is on lists as well) and, in the app, by a long press on the spine or the
+  cover on the shelf, for the shelf it stands on; the website offers the same from the book's
+  spine with the context key and in its menu.
 
 ## The festive season
 
@@ -314,11 +340,63 @@ not seen before is news ("Anna is now your friend", with the hint that she can b
 The one who typed the code is not told, they did it themselves. As with loans, the first
 look after signing in tells no news: everybody who is there then is taken as seen.
 
+## Blocking and reporting
+
+Friends read each other's words: a name, the names of lists, reviews, the note of a question
+for a book and the reason of a no. What has no place there is written down in the house rules
+of the website (`/rules`, `/de/regeln`), which come with an account. Whoever meets it can do two
+things, both on the friends page, at a book on a friend's shelf and at a loan. Neither works
+for a friend whose library came as a file: there is nobody on the server to act on, and
+removing them is enough.
+
+**Blocking** (`shelfmark_block`) ends the friendship for both sides like
+`shelfmark_remove_friend`, and keeps it ended:
+
+- Neither can add the other by a code. The one who was blocked gets `unknown_code`, as if
+  nobody had that code, and is told nothing. The one who blocked gets `blocked`.
+- The caller gets a new friend code (`code` in the answer), so that the old one does not let
+  the same person in with another account.
+- A loan that is `agreed`, `handed`, `on_loan` or `given_back` goes on, because a book is in
+  somebody's hands. In what the caller gets of it (`shelfmark_sync`, `shelfmark_loan_act`) the
+  words of the blocked person are empty, and their name is the one from before the block.
+- The client removes their shelf from the device, like after removing a friend.
+- `blocked` in the answer of `shelfmark_sync` lists them. The friends page shows that list, and
+  offers to take a block back (`shelfmark_unblock`). After that it takes a code to be friends again.
+
+**Reporting** (`shelfmark_report`) hands something to the person who runs the server. `p_reason`
+is one of `abuse`, `hate`, `sexual`, `spam`, `impostor`, `other`, `p_words` what the reporter
+writes about it (at most 1000 characters). It is about the person, or with `p_book` about a book
+on their shelf (its id in their library), or with `p_loan` about a loan between the two. The
+server notes down by itself what there was to see: the name, the review, the note. The one who
+is reported is not told. The same thing reported twice is one report. Clients offer to block the
+person in the same go: first the report, then the block.
+
+**For whoever runs the server.** Reports are rows of `shelfmark.reports`, to be read in the
+dashboard (Table Editor, schema `shelfmark`) or with
+
+```sql
+select r.created_at, r.kind, r.reason, r.words, r.seen, r.person_id, u.email
+from shelfmark.reports r join auth.users u on u.id = r.person_id
+where r.closed_at is null order by r.created_at;
+```
+
+To be told by the app and the website when one is waiting, enter your own account once:
+
+```sql
+insert into shelfmark.operators (user_id) select id from auth.users where email = 'you@example.org' on conflict do nothing;
+```
+
+An account that breaks the rules is deleted under Authentication, Users: everything it wrote goes
+with it. When a report is dealt with, close it: `update shelfmark.reports set closed_at = now()
+where id = '...';`. The daily check deletes it 90 days later. A report also goes when the account of
+either side is deleted.
+
 ## Notifications
 
 There is no push service. The Android app looks for news every minute while it is open
 and about every quarter of an hour in the background (Android decides when exactly), and
-shows a notification for loan news, for a book that is due and for a friend who joined.
+shows a notification for loan news, for a book that is due and for a friend who joined, and for
+reports that are waiting if the account runs the server.
 The website looks every minute while a tab is open, and, if the reader allowed it, shows
 the same news as a notification of the browser while the tab is not the one in front.
 With no tab open the website tells nothing until it is opened again.
@@ -327,7 +405,8 @@ With no tab open the website tells nothing until it is opened again.
 
 A loan is one record on the server that lender and borrower both read. Neither keeps a
 copy that could differ: what a client shows is what the last `shelfmark_sync` said.
-`shelfmark_ping` answers `schema: 3` on a server that has loans.
+`shelfmark_ping` answers `schema: 3` or higher on a server that has loans, and 5 on one that knows
+blocking and reporting.
 
 ```json
 { "id": "uuid", "role": "lender | borrower", "peer": "uuid", "peerName": "Anna",
