@@ -77,8 +77,7 @@ class ShowcaseTest : ShelfScreenTest() {
 
     @Test fun theSameWhileTheWallIsChosen() {
         open("ember")
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        waitFor { compose.onAllNodesWithTag("menuDecorate").fetchSemanticsNodes().isNotEmpty() }
+        pullCard()
         compose.onNodeWithTag("menuDecorate").performClick()
         waitFor { compose.onAllNodesWithTag("wall_cubes").fetchSemanticsNodes().isNotEmpty() }
         lit()

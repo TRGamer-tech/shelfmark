@@ -745,6 +745,9 @@ private const val SHADE_GOES_ON = 20f
 /** It is there in full once so much of the page has gone below it. */
 private const val SHADE_COMES_WITHIN = 24f
 
+/** Once so much of a page is scrolled away, words pass where the tails of the ribbon hang: then it winds itself up. */
+private const val RIBBON_WINDS_FROM = 48f
+
 /** Under the status bar lies a shade of the room, dark in a [dark] one, so that the clock can be read when papers pass below it. It comes with them: at rest it is not there. */
 @Composable
 private fun StatusShade(dark: Boolean, high: Dp, scroll: SceneScroll, modifier: Modifier = Modifier) {
@@ -924,7 +927,11 @@ private fun ScenePage(
         if (lamp) Lamp(Modifier.matchParentSize())
         StatusShade(dark, above, scroll)
         // First the way back and the name of the page, as they stood in the bar, then the page.
-        if (back != null) Ribbon(back, Modifier.offset(x = 4.dp, y = above).semantics { traversalIndex = -2f })
+        if (back != null) {
+            val under = LocalDensity.current.density * RIBBON_WINDS_FROM
+            val wound by remember(scroll, under) { derivedStateOf { scroll.gone >= under } }
+            Ribbon(back, Modifier.offset(x = 4.dp, y = above).semantics { traversalIndex = -2f }, wound)
+        }
         if (!titled) Spacer(Modifier.offset(y = above).size(1.dp).semantics { heading(); text = AnnotatedString(title); traversalIndex = -1f })
         // Above the keyboard while one is open.
         val foot = when {

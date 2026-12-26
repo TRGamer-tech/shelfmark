@@ -398,10 +398,10 @@ fun Stamp(text: String, modifier: Modifier = Modifier, colour: Color = inks().st
         if (boxed) {
             Text(
                 text.uppercase(), color = ink, style = Label(size, size, bold = true, spacing = 1.6f), maxLines = 1, softWrap = false,
-                modifier = Modifier.border(2.2.dp, ink, RoundedCornerShape(4.dp)).padding(start = 9.dp, end = 9.dp, top = 6.dp, bottom = 5.5.dp),
+                modifier = Modifier.saidAs(text).border(2.2.dp, ink, RoundedCornerShape(4.dp)).padding(start = 9.dp, end = 9.dp, top = 6.dp, bottom = 5.5.dp),
             )
         } else {
-            Text(text.uppercase(), color = ink, style = Typed(size, size * 1.2f, bold = true, spacing = if (size < 14f) -0.3f else 0.2f), maxLines = 1, softWrap = false)
+            Text(text.uppercase(), Modifier.saidAs(text), color = ink, style = Typed(size, size * 1.2f, bold = true, spacing = if (size < 14f) -0.3f else 0.2f), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -415,7 +415,7 @@ fun ExLibris(name: String, modifier: Modifier = Modifier, colour: Color = inks()
             Modifier.size(122.dp, 64.dp).drawBehind { drawOval(ink, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(2.dp.toPx())) }.padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.ex_libris).uppercase(), color = ink, style = Print(9.5f, 12f, weight = 600, spacing = 2.4f), maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ex_libris).uppercase(), Modifier.saidAs(stringResource(R.string.ex_libris)), color = ink, style = Print(9.5f, 12f, weight = 600, spacing = 2.4f), maxLines = 1, softWrap = false)
             Text(name, Modifier.fitted(), color = ink, style = Cover(21f, 21f), maxLines = 1)
         }
     }
@@ -682,6 +682,9 @@ private fun FoilPiece(foil: Foil, given: Float, size: Dp, says: String, tag: Str
 /** How a [tier] is written on its seal: with a thin gap from ten thousand on. */
 internal fun tierText(tier: Int): String = if (tier < 10_000) tier.toString() else "${tier / 1000}\u202F${(tier % 1000).toString().padStart(3, '0')}"
 
+/** The foil of a seal does not fill its place of 58: a little is free around it. */
+private const val SEAL_IN_PLACE = 0.91f
+
 /** A milestone of this [tier]: pressed in gold foil once it is [reached], before that into the paper without any. */
 @Composable
 fun Seal(tier: Int, reached: Boolean, modifier: Modifier = Modifier, scale: Float = 1f) {
@@ -693,8 +696,9 @@ fun Seal(tier: Int, reached: Boolean, modifier: Modifier = Modifier, scale: Floa
         4 -> 13.5f
         else -> 12f
     }
-    Box(modifier.clearAndSetSemantics { contentDescription = says }, contentAlignment = Alignment.Center) {
-        Piece(if (reached) "seal" else "blind", scale = scale)
+    val place = Parts.getValue("seal").width * scale
+    Box(modifier.clearAndSetSemantics { contentDescription = says }.size(place.dp), contentAlignment = Alignment.Center) {
+        Piece(if (reached) "seal" else "blind", scale = scale * SEAL_IN_PLACE)
         OnFurniture(scale) {
             Text(
                 text, color = if (reached) Color(0xFF5B3507) else Color(110, 92, 70).copy(alpha = 0.62f), style = Cover(size, size * 1.2f), maxLines = 1, softWrap = false,

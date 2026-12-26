@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +38,7 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.components.WallpaperPicker
 import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
 import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.RuledSlider
 import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.theme.Wall
@@ -157,11 +157,11 @@ fun ColourPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
             Column {
                 Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)))
                 Text(stringResource(R.string.theme_hue), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
-                Slider(hue, { hue = it; sync() }, valueRange = 0f..360f, modifier = Modifier.testTag("sliderHue"))
+                RuledSlider(hue, { hue = it; sync() }, valueRange = 0f..360f, modifier = Modifier.testTag("sliderHue"))
                 Text(stringResource(R.string.theme_saturation), style = MaterialTheme.typography.labelMedium)
-                Slider(saturation, { saturation = it; sync() }, modifier = Modifier.testTag("sliderSaturation"))
+                RuledSlider(saturation, { saturation = it; sync() }, modifier = Modifier.testTag("sliderSaturation"))
                 Text(stringResource(R.string.theme_brightness), style = MaterialTheme.typography.labelMedium)
-                Slider(value, { value = it; sync() }, modifier = Modifier.testTag("sliderBrightness"))
+                RuledSlider(value, { value = it; sync() }, modifier = Modifier.testTag("sliderBrightness"))
                 RuledField(
                     value = hex,
                     onValueChange = { typed ->

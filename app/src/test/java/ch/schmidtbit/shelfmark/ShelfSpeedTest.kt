@@ -227,9 +227,7 @@ class ShelfSpeedTest {
         open()
         val walls = WallTiles.kept
         val before = Counts()
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        // The menu unfolds from its upper edge. Its last entry comes a long way down, and can be tapped once it is there.
-        play(320)
+        tap("tabLibrary")
         tap("menuDecorate")
         waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 22 }
         listOf("decorateTab_MOOD", "decorateTab_WALL", "decorateClose").forEach { tap(it) }
@@ -242,7 +240,7 @@ class ShelfSpeedTest {
 
     @Test fun choosingABookTouchesThatBookAlone() {
         open()
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        tap("tabLibrary")
         val begins = Counts()
         tap("menuSelect")
         play(640)

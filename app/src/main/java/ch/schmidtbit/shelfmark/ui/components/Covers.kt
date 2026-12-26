@@ -254,9 +254,11 @@ private fun partedWord(word: String, hyphens: Int, fits: (String) -> Boolean): S
 }
 
 private const val VOWELS = "aeiouyäöüàâáéèêëíîïóôúûæœ"
-private val OneSound = listOf("sch", "ch", "ck", "ph", "th", "sh")
+private val OneSound = listOf(
+    "schl", "schm", "schn", "schr", "schw", "sch", "spr", "str", "bl", "br", "ch", "ck", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "kl", "kr", "pf", "ph", "pl", "pr", "sh", "th", "tr",
+)
 
-/** Where a word may be parted: before the last consonant in front of a vowel, or before those that are one sound together. At least two letters stay on each side. */
+/** Where a word may be parted: before the last consonant in front of a vowel, or before those that are spoken together. At least two letters stay on each side. */
 internal fun syllables(word: String): List<Int> {
     val low = word.lowercase()
     return (2 until low.length).mapNotNull { vowel ->

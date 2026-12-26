@@ -293,7 +293,7 @@ private fun Modifier.tightTop(by: Dp): Modifier = layout { measurable, constrain
 @Composable
 private fun Day(label: String, day: Long?, tag: String, onClick: () -> Unit) {
     Column(Modifier.testTag(tag).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.action_edit), onClick = onClick)) {
-        SmallHeading(label, Modifier.saidAs(label))
+        SmallHeading(label)
         if (day != null) Stamp(stampDay(day, appLanguage()), Modifier.onlySaidAs(Dates.format(day)).padding(top = 9.dp), size = 16f)
         else Text(stringResource(R.string.date_not_set), Modifier.padding(top = 7.dp), color = inks().faint, style = Typed(14f, 19f))
     }
