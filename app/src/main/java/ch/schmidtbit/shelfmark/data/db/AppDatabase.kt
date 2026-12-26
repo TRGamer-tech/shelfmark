@@ -7,6 +7,7 @@ import androidx.room.DeleteTable
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Friend
@@ -24,17 +25,19 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
     entities = [
         Book::class, Shelf::class, BookShelf::class, Quote::class, ReadingSession::class, Note::class, Goal::class,
         Purchase::class, Ornament::class,
-        Friend::class, FriendBook::class, Loan::class,
+        Friend::class, FriendBook::class, Loan::class, Blocked::class,
     ],
     // Every change to the tables gets a new version and a migration, so an update of the
     // app keeps the library. The schema of each version is kept in app/schemas.
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = AppDatabase.LoansReplaceRequests::class),
         // Version 5: a book can stand face out in the spine view.
         AutoMigration(from = 4, to = 5),
+        // Version 6: it can on each of its shelves by itself, and the people somebody blocked are remembered.
+        AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,
 )

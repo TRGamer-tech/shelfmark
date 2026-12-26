@@ -22,12 +22,16 @@ import ch.schmidtbit.shelfmark.util.Dates
 
 /**
  * Tells the reader what a friend did: a step of a loan, a book that should be back, and
- * somebody who became a friend by typing in the reader's code.
+ * somebody who became a friend by typing in the reader's code. Whoever runs the server is also told
+ * that reports are waiting.
  */
 object Notifier {
     const val CHANNEL = "friends"
     const val ACTION_OPEN_LOANS = "ch.schmidtbit.shelfmark.OPEN_LOANS"
     const val ACTION_OPEN_FRIENDS = "ch.schmidtbit.shelfmark.OPEN_FRIENDS"
+
+    /** The one notification about reports. The others have an id made of what they are about. */
+    private const val REPORTS = 1
 
     /** What keeps notifications from being shown, and with it what the reader can do about it. */
     enum class Block {
@@ -138,6 +142,11 @@ object Notifier {
             // One per friend. The reader was not asked, so the text says where to undo it.
             val name = friend.name.ifBlank { context.getString(R.string.friends_someone) }
             show(("friend:" + friend.id).hashCode(), context.getString(R.string.notify_friend_joined, name), context.getString(R.string.notify_friend_joined_text), friends)
+        }
+        news.reports?.let { waiting ->
+            // For whoever runs the server. One notification, however many are waiting, and none once some of them were dealt with.
+            if (waiting == 0) manager.cancel(REPORTS)
+            else show(REPORTS, resources.getQuantityString(R.plurals.reports_waiting, waiting, waiting), context.getString(R.string.reports_waiting_text), friends)
         }
         return shown
     }

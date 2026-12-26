@@ -70,9 +70,7 @@
     <string name="book_face_out">Show the cover on the shelf</string>
     <string name="book_face_out_back">Show the spine on the shelf</string>
     <string name="book_face_out_hint">In the spine view this book stands with its cover to the front. Every shelf has a say of its own.</string>
-    <string name="book_face_out_off">Turned back to its spine</string>
     <string name="book_face_out_off_shelf">Shows its spine in “%1$s”</string>
-    <string name="book_face_out_on">Turned to show its cover</string>
     <string name="book_face_out_on_shelf">Shows its cover in “%1$s”</string>
     <string name="book_favorite">Favourite</string>
     <string name="book_finished">Finished</string>
@@ -867,8 +865,8 @@
         <item quantity="other">%1$d with friends</item>
     </plurals>
     <plurals name="slip_here">
-        <item quantity="one">%1$d with you</item>
-        <item quantity="other">%1$d with you</item>
+        <item quantity="one">%1$d book with you</item>
+        <item quantity="other">%1$d books with you</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">Read %d time</item>

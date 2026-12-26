@@ -371,7 +371,7 @@ internal object ShelfStats {
     @Volatile var lightsDrawn = 0
     @Volatile var strengthsSet = 0
 
-    /** How often a compartment, a spine or an ornament was composed. */
+    /** How often a compartment, a spine, a cover or an ornament was composed. */
     @Volatile var composed = 0
 
     /** How many line calls the fireworks took in one frame, at the most. */

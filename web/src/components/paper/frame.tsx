@@ -1,0 +1,527 @@
+"use client";
+
+// The way around (tools/render/reference/PAGES.md, sections 1 to 3 and 8). No page has a bar. Five index cards
+// stand in a box at the lower edge, and the card of the open page can be pulled up: on it stands what the bars
+// used to hold. A page behind one of the five has a ribbon in its place, and in a wide window the box as well.
+// The page itself lies on the desk or hangs on the wall.
+
+import Link from "next/link";
+import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, CSSProperties, HTMLAttributes, InputHTMLAttributes, ReactNode, RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
+import type { IndexColour } from "@/lib/paper";
+import { KEEP } from "@/lib/paper";
+import type { IconName } from "../icons";
+import { Icon } from "../icons";
+import { useI18n } from "../i18n";
+import { Fitted, SmallHeading } from "./light";
+import { Press, Ribbon } from "./press";
+import type { Pressable } from "./press";
+import { THROWN, usePull } from "./pull";
+
+/** From this width on the card index stands on every page, with the names of all five. */
+export const WIDE = "(min-width: 840px)";
+
+export function useWide(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+}
+
+// ---- the card index ----
+
+export interface IndexTab {
+  key: string;
+  href: string;
+  icon: IconName;
+  label: string;
+  colour: IndexColour;
+  /** What waits there, on a small flag: how many, and in words for those who cannot see it. */
+  flag?: { count: number; label: string; icon?: IconName; testId?: string } | null;
+  testId?: string;
+}
+
+/** What a page lays into the index. */
+interface Laid {
+  label?: string;
+  icon?: IconName;
+  colour?: IndexColour;
+  standing: boolean;
+  onEnd?: () => void;
+  endLabel?: string;
+  testId?: string;
+}
+
+interface Index {
+  /** Where the page puts what stands on its card. Null while nothing is there to be seen. */
+  slot: HTMLElement | null;
+  up: boolean;
+  lay: (card: RefObject<Laid>, key: string) => () => void;
+  push: (then?: () => void) => void;
+}
+
+const IndexContext = createContext<Index>({ slot: null, up: false, lay: () => () => undefined, push: (then) => then?.() });
+
+/**
+ * The card a page has pulled up: whether it is up, and [push], which pushes it back. What is to happen once it is
+ * down can be handed over, for something that goes on in the history of the browser as the card does.
+ */
+export function useIndexCard(): { up: boolean; push: (then?: () => void) => void } {
+  const { up, push } = useContext(IndexContext);
+  return { up, push };
+}
+
+export interface CardIndexProps {
+  tabs: IndexTab[];
+  /** The tab of the open page, or of the one it stands behind. */
+  current: string | null;
+  /** The open page stands behind one of the five: it has a ribbon, and on a phone no index. */
+  behind?: boolean;
+  /** What it is called to a screen reader. */
+  label: string;
+  /** A strip of paper behind the tabs: the book that is being timed (TimedStrip). */
+  strip?: ReactNode;
+  /** The pages. */
+  children: ReactNode;
+}
+
+/** So much of a card stands behind the edges of the others and the rim of the box. */
+const BEHIND = 20;
+
+/**
+ * The box with the five cards, around the pages. A tap on the tab of the open page or a swipe up from it pulls up
+ * its card (IndexCard). It goes back with the same tab, a swipe down, a tap beside it, Back and Escape. The key
+ * "/" pulls it up with the cursor in its search line.
+ */
+export function CardIndex({ tabs, current, behind = false, label, strip, children }: CardIndexProps) {
+  const { t } = useI18n();
+  const wide = useWide();
+  const id = useId();
+  const [paper, setPaper] = useState<HTMLElement | null>(null);
+  const [laid, setLaid] = useState<{ card: RefObject<Laid>; key: string } | null>(null);
+  const [up, setUp] = useState(false);
+  /** Whether what stands on the card is there: from the first pull until it is down again. */
+  const [shown, setShown] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const tab = useRef<HTMLButtonElement | null>(null);
+  const then = useRef<(() => void) | null>(null);
+
+  const card = laid?.card.current ?? null;
+  const standing = card?.standing ?? false;
+
+  // ---- how it moves ----
+  // Only two lengths change: how far the card comes up at most (--rise), and how far it is up (--lift).
+  const measure = useCallback(() => {
+    const index = root.current;
+    if (!index || !paper) return 0;
+    const rise = Math.max(0, paper.offsetHeight - BEHIND);
+    index.style.setProperty("--rise", `${rise}px`);
+    const [on, row] = [tab.current, tab.current?.offsetParent];
+    if (on && row instanceof HTMLElement) index.style.setProperty("--tab-at", `${row.offsetLeft + on.offsetLeft + on.offsetWidth / 2}px`);
+    const inside = paper.firstElementChild;
+    paper.toggleAttribute("data-fits", !inside || inside.scrollHeight <= inside.clientHeight + 1);
+    return rise;
+  }, [paper]);
+  /** Does something to its place at once, without the way there being seen. */
+  const still = useCallback(
+    (act: () => void) => {
+      const index = root.current;
+      if (!index) return;
+      index.dataset.pulled = "";
+      act();
+      void paper?.offsetHeight;
+      delete index.dataset.pulled;
+    },
+    [paper],
+  );
+  const go = useCallback(
+    (to: boolean) => {
+      const index = root.current;
+      if (!index || !paper) return;
+      if (to) {
+        flushSync(() => setShown(true));
+        let rise = 0;
+        still(() => (rise = measure()));
+        index.style.setProperty("--lift", `${rise}px`);
+      } else {
+        index.style.setProperty("--lift", "0px");
+        // At once where nothing moves.
+        void Promise.allSettled(paper.getAnimations().map((movement) => movement.finished)).then(() => {
+          if (index.style.getPropertyValue("--lift") === "0px") setShown(false);
+        });
+        if (index.contains(document.activeElement) && document.activeElement !== tab.current) tab.current?.focus({ preventScroll: true });
+      }
+      delete index.dataset.pulled;
+      setUp(to);
+    },
+    [paper, measure, still],
+  );
+  const push = useCallback(
+    (after?: () => void) => {
+      if (!root.current || root.current.style.getPropertyValue("--lift") === "0px" || root.current.style.getPropertyValue("--lift") === "") return after?.();
+      then.current = after ?? null;
+      go(false);
+    },
+    [go],
+  );
+
+  const pull = usePull({
+    begin: (by) => {
+      if (standing || !card || (!up && by > 0)) return false;
+      if (!shown) {
+        flushSync(() => setShown(true));
+        still(measure);
+      }
+      if (root.current) root.current.dataset.pulled = "";
+    },
+    move: (by) => {
+      const rise = measure();
+      root.current?.style.setProperty("--lift", `${Math.min(rise, Math.max(1, (up ? rise : 0) - by))}px`);
+    },
+    end: (by, speed) => {
+      const rise = measure();
+      const at = Math.min(rise, Math.max(0, (up ? rise : 0) - by));
+      go(speed === null ? up : speed < -THROWN ? true : speed > THROWN ? false : at > rise / 2);
+    },
+  });
+  // A finger can take hold of the card anywhere on it, as long as there is nothing on it to scroll.
+  const grip = usePull({
+    begin: (by) => {
+      if (by < 0 || !up || standing || !paper?.hasAttribute("data-fits")) return false;
+      if (root.current) root.current.dataset.pulled = "";
+    },
+    move: (by) => root.current?.style.setProperty("--lift", `${Math.max(1, measure() - Math.max(0, by))}px`),
+    end: (by, speed) => go(speed === null || (speed <= THROWN && by < measure() / 3)),
+  }, true);
+  // What stands on the card belongs to the page, and React hands on to the page what happens there. The browser hands it to the card.
+  const grab = useRef(grip.onPointerDown);
+  grab.current = grip.onPointerDown;
+  useEffect(() => {
+    if (!paper) return;
+    const down = (event: PointerEvent) => grab.current(event);
+    paper.addEventListener("pointerdown", down);
+    return () => paper.removeEventListener("pointerdown", down);
+  }, [paper]);
+
+  // As high as what is on it, also when that changes.
+  useEffect(() => {
+    if (!paper || !shown) return;
+    const watch = new ResizeObserver(() => {
+      const index = root.current;
+      const [before, rise] = [index?.style.getPropertyValue("--rise"), `${Math.max(0, paper.offsetHeight - BEHIND)}px`];
+      if (!index || rise === before) return;
+      still(() => {
+        measure();
+        if (index.style.getPropertyValue("--lift") === before) index.style.setProperty("--lift", rise);
+      });
+    });
+    watch.observe(paper);
+    return () => watch.disconnect();
+  }, [paper, shown, measure, still]);
+
+  // ---- what lies in it ----
+  const lay = useCallback((of: RefObject<Laid>, key: string) => {
+    setLaid({ card: of, key });
+    return () => setLaid((now) => (now?.card === of ? null : now));
+  }, []);
+  const latest = useRef({ go, up });
+  latest.current = { go, up };
+  // A card that has to stand is up by itself, and one whose page is gone is down.
+  useLayoutEffect(() => {
+    if (!paper) return;
+    if (!standing) return void (latest.current.up && latest.current.go(false));
+    const frame = requestAnimationFrame(() => latest.current.go(true));
+    return () => cancelAnimationFrame(frame);
+  }, [paper, standing, laid?.card]);
+
+  // Back pushes it back: while it is up there is one more step in the history, on the same page. Where the
+  // page has gone on to another address meanwhile, that step is the reader's own and stays.
+  useEffect(() => {
+    if (!up || standing) return;
+    const at = window.location.href;
+    let back = false;
+    const scrolls = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    window.history.pushState({ card: true }, "");
+    const popped = () => {
+      back = true;
+      latest.current.go(false);
+    };
+    window.addEventListener("popstate", popped);
+    return () => {
+      window.removeEventListener("popstate", popped);
+      const next = then.current;
+      then.current = null;
+      const done = () => {
+        window.history.scrollRestoration = scrolls;
+        next?.();
+      };
+      if (back || window.location.href !== at) return done();
+      window.addEventListener("popstate", done, { once: true });
+      window.history.back();
+    };
+  }, [up, standing]);
+
+  useEffect(() => {
+    if (!card) return;
+    const pressed = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const at = event.target instanceof Element ? event.target : null;
+      const writing = at?.matches("input, textarea, select, [contenteditable]") ?? false;
+      if (event.key === "Escape" && !document.querySelector(".menu")) {
+        // A field somewhere else on the page has a use for it.
+        if (writing && !paper?.contains(at)) return;
+        if (standing) card.onEnd?.();
+        else if (up) latest.current.go(false);
+        else return;
+        event.preventDefault();
+      } else if (event.key === "/" && !writing && !standing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (!up) latest.current.go(true);
+        (paper?.querySelector<HTMLElement>('input[type="search"]') ?? paper)?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("keydown", pressed);
+    return () => document.removeEventListener("keydown", pressed);
+  }, [card, paper, standing, up]);
+  // Whoever leaves it with the keyboard, for the page or a dialog, has left it.
+  useEffect(() => {
+    if (!paper || !up || standing) return;
+    const left = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !root.current?.contains(event.relatedTarget)) latest.current.go(false);
+    };
+    paper.addEventListener("focusout", left);
+    return () => paper.removeEventListener("focusout", left);
+  }, [paper, up, standing]);
+
+  // ---- what is seen of it ----
+  const here = tabs.find((each) => each.key === current) ?? null;
+  const alone = card !== null && (standing || (card.label !== undefined && behind && !wide));
+  const there = !behind || wide || alone;
+  const colour = card?.colour ?? here?.colour ?? "cream";
+  const dye = (of: IndexColour) => ({ "--paper": `var(--paper-${of})`, "--dye": `var(--dye-${of})`, "--keep": `${KEEP[of]}%` }) as CSSProperties;
+
+  const flagOf = (each: IndexTab) =>
+    each.flag && each.flag.count > 0 ? (
+      <>
+        <span className="index-flag" aria-hidden="true" title={each.flag.label} data-testid={each.flag.testId}>
+          {each.flag.icon ? <Icon name={each.flag.icon} size={11} /> : null}
+          {each.flag.count}
+        </span>
+        <span className="sr-only">{each.flag.label}</span>
+      </>
+    ) : null;
+  const opened = (name: string, icon: IconName | undefined, testId: string | undefined, flag?: ReactNode) => (
+    <button
+      ref={tab}
+      type="button"
+      className="index-tab"
+      style={dye(colour)}
+      data-on=""
+      aria-expanded={up}
+      aria-controls={`${id}-card`}
+      aria-current={alone ? undefined : "page"}
+      title={t(up ? "card_push" : "card_pull")}
+      onPointerDown={pull.onPointerDown}
+      onClick={(event) => {
+        if (pull.wasPull(event)) return;
+        go(!up);
+        // With a key one goes on from the card.
+        if (!up && event.detail === 0) paper?.focus({ preventScroll: true });
+      }}
+      data-testid={testId}
+    >
+      {icon ? <Icon name={icon} size={21} /> : null}
+      <Fitted className="index-name">{name}</Fitted>
+      <Icon name="left" size={17} className="index-arrow" />
+      {flag}
+    </button>
+  );
+
+  const value = useMemo<Index>(() => ({ slot: shown ? paper : null, up, lay, push }), [shown, paper, up, lay, push]);
+  return (
+    <IndexContext.Provider value={value}>
+      {children}
+      <div className="index-shade" data-up={up && !standing ? "" : undefined} onClick={() => go(false)} data-testid="index-shade" />
+      <div ref={root} className="index" data-dock={there ? "" : undefined} data-up={up ? "" : undefined} data-shown={shown ? "" : undefined} hidden={!there}>
+        <div className="index-box">
+          {strip && there && !standing ? <div className="index-strip">{strip}</div> : null}
+          <nav className={alone ? "index-tabs index-tabs-alone" : "index-tabs"} aria-label={label} data-named={wide && !alone ? "" : undefined}>
+            {standing && card ? (
+              <div className="index-tab" style={dye(colour)} data-on="">
+                {card.icon ? <Icon name={card.icon} size={21} /> : null}
+                <Fitted className="index-name" aria-live="polite" data-testid={card.testId}>
+                  {card.label}
+                </Fitted>
+                {card.onEnd ? (
+                  <button type="button" className="index-end" aria-label={card.endLabel ?? t("action_close")} title={card.endLabel ?? t("action_close")} onClick={card.onEnd} data-testid="selectEnd">
+                    <Icon name="close" size={19} />
+                  </button>
+                ) : null}
+              </div>
+            ) : alone && card ? (
+              opened(card.label ?? "", card.icon, card.testId)
+            ) : (
+              tabs.map((each) => {
+                if (each === here && card) return <Fragment key={each.key}>{opened(card.label ?? each.label, card.icon ?? each.icon, each.testId, flagOf(each))}</Fragment>;
+                const on = each === here;
+                return (
+                  <Link key={each.key} href={each.href} replace={up} className="index-tab" style={dye(each.colour)} data-on={on ? "" : undefined} aria-current={on ? "page" : undefined} title={each.label} data-testid={each.testId}>
+                    <Icon name={each.icon} size={on ? 21 : 22} />
+                    {on || wide ? <Fitted className="index-name">{each.label}</Fitted> : <span className="sr-only">{each.label}</span>}
+                    {flagOf(each)}
+                  </Link>
+                );
+              })
+            )}
+          </nav>
+          <div ref={setPaper} id={`${id}-card`} className="index-card on-paper" style={dye(colour)} role="region" aria-label={card?.label ?? here?.label} tabIndex={-1} data-testid="index-card" />
+          <div className="index-edges" />
+        </div>
+        <div className="index-rim" />
+      </div>
+    </IndexContext.Provider>
+  );
+}
+
+interface IndexCardProps {
+  children: ReactNode;
+  /** A card of its own, with this on its tab: the name of a friend, or how many books are chosen. Without it, it is the card of the open page. */
+  label?: string;
+  icon?: IconName;
+  colour?: IndexColour;
+  /** It stands for as long as it is there and cannot be pushed back: the card for several books. The cross on its tab ends it. */
+  standing?: boolean;
+  onEnd?: () => void;
+  /** What the cross does. */
+  endLabel?: string;
+  testId?: string;
+}
+
+/** What a page has on its card of the index. It stands wherever the page likes: it is drawn on the card, and only while that is up. */
+export function IndexCard({ children, label, icon, colour, standing = false, onEnd, endLabel, testId }: IndexCardProps) {
+  const { slot, lay } = useContext(IndexContext);
+  const card = useRef<Laid>({ standing });
+  card.current = { label, icon, colour, standing, onEnd, endLabel, testId };
+  useLayoutEffect(() => lay(card, `${label ?? ""} ${standing}`), [lay, label, icon, colour, standing]);
+  return slot ? createPortal(<div className="index-card-inside">{children}</div>, slot) : null;
+}
+
+/** The book that is being timed, on a strip of paper behind the tabs: its title and the running time. */
+export function TimedStrip({ title, clock, className, ...rest }: { title: string; clock: ReactNode; href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "title" | "href">) {
+  return (
+    <Link className={`timed-strip on-paper ${className ?? ""}`} {...rest}>
+      <Icon name="timer" size={18} />
+      <Fitted>{title}</Fitted>
+      <span>{clock}</span>
+    </Link>
+  );
+}
+
+// ---- what stands on a card ----
+
+/** A small heading on a card. */
+export function CardHeading({ children, ...rest }: HTMLAttributes<HTMLElement>) {
+  return (
+    <SmallHeading card {...rest}>
+      {children}
+    </SmallHeading>
+  );
+}
+
+/** The search line of a card. */
+export function CardSearch({ label, value, onClear, testId, ...rest }: { label: string; value: string; onClear?: () => void; testId?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "value">) {
+  const { t } = useI18n();
+  return (
+    <div className="card-search" role="search">
+      <Icon name="search" size={21} />
+      <input type="search" aria-label={label} placeholder={label} value={value} data-testid={testId} {...rest} />
+      {onClear && value !== "" ? (
+        <button type="button" className="card-clear" aria-label={t("action_clear")} title={t("action_clear")} onClick={onClear}>
+          <Icon name="close" size={18} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The things to do on a card, below a red line. */
+export function CardLines({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={className ? `card-lines ${className}` : "card-lines"} {...rest} />;
+}
+
+/** One of them: a line with an icon to tap. One that leads to another page takes the place of the card in the history, so that Back leads to the page and not to a card that is no longer up. */
+export function CardLine({ icon, hint, children, className, ...rest }: { icon?: IconName; hint?: ReactNode } & Pressable) {
+  const link = rest.href === undefined ? {} : { replace: true };
+  return (
+    <Press className={className ? `card-line ${className}` : "card-line"} {...link} {...rest}>
+      {icon ? <Icon name={icon} size={21} /> : null}
+      <span className="card-line-words">
+        {children}
+        {hint ? <span className="card-line-hint">{hint}</span> : null}
+      </span>
+    </Press>
+  );
+}
+
+/** A few things to do beside each other, an icon over its word: what can be done with several books. */
+export function CardDeeds({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
+  return (
+    <div className="card-deeds" role="group" aria-label={label} data-testid={testId}>
+      {children}
+    </div>
+  );
+}
+
+export function CardDeed({ icon, children, ...rest }: { icon: IconName } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...rest}>
+      <Icon name={icon} />
+      <span>{children}</span>
+    </button>
+  );
+}
+
+// ---- the pages ----
+
+interface PageProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+  /** What the page is. It is a heading that is only read out, unless the page has it at the head of its first slip ([titled], TitleSlip). */
+  title: string;
+  titled?: boolean;
+  /** Where the ribbon leads to. A main page has none. */
+  back?: string;
+  /** The main action. It hangs over the lower right corner of the window. */
+  action?: ReactNode;
+  /** How wide its content may get, 460 if nothing else is said. */
+  width?: number;
+  testId?: string;
+}
+
+function ScenePage({ scene, lamp = true, title, titled = false, back, action, width, testId, className, style, children, ...rest }: PageProps & { scene: string; lamp?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className={["scene-page", scene, back ? "scene-behind" : "", className ?? ""].filter(Boolean).join(" ")} style={{ ...(width === undefined ? {} : { "--page-width": `${width}px` }), ...style } as CSSProperties} data-testid={testId} {...rest}>
+      {back ? <Ribbon href={back} label={t("action_back")} data-testid="back" /> : null}
+      {titled ? null : <h1 className="sr-only">{title}</h1>}
+      <div className="scene-content">{children}</div>
+      {lamp ? <div className="page-lamp" aria-hidden="true" /> : null}
+      {action ? <div className="page-action">{action}</div> : null}
+    </div>
+  );
+}
+
+/** A page on the desk: papers that lie on its wood and scroll with it, below the light of the room. */
+export function DeskPage(props: PageProps) {
+  return <ScenePage scene="desk-top" {...props} />;
+}
+
+/** A page in front of the wall the reader chose, which scrolls with the furniture before it. */
+export function WallPage(props: PageProps & { /** The shelf has a light of its own. */ lamp?: boolean }) {
+  return <ScenePage scene="wall-front" {...props} />;
+}

@@ -5,6 +5,7 @@ import type { CustomTheme } from "./model.ts";
 import { CUSTOM_THEME_PREFIX } from "./model.ts";
 import { FIREWORK_COLOURS, FIREWORK_NAMES } from "./festive.ts";
 import { CEILING, ROOM_LIGHT, WALL_NIGHT, roomLight } from "./light.ts";
+import { bindingOf } from "./paper.ts";
 import type { WallKey, WallLook } from "./walls.ts";
 import { WALL_EXTREMES, isWallKey, isWallKind, wallLook } from "./walls.ts";
 
@@ -392,6 +393,8 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
   out["--dim-night"] = String(Math.round((1 - ROOM_LIGHT.newYear) * 100) / 100);
   out["--plate-alpha"] = `${Math.round(plate * 100)}%`;
   out["--pages"] = dark ? "#cfc4ac" : "#efe6d2";
+  // The colour of leather and ribbon on the pages of paper (paper.css).
+  out["--binding"] = cssOf(bindingOf(p));
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }

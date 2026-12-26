@@ -526,9 +526,10 @@ internal class LightDrawing(private val row: LitRow?, private val width: Float, 
      * faces, the books from the outside towards the middle, and the edge of the board. Laid over the
      * finished compartment it brightens each thing by the light that falls on it. An ornament has
      * its light already (see [OrnamentView]), so it keeps this one off: [silhouette] is its shape. The
-     * light of a burst on the [wall] is laid there before (see [Fireworks]), under its stars.
+     * light of a burst on the [wall] is laid there before (see [Fireworks]), under its stars. The
+     * light on a book that is [pulled] out goes with it.
      */
-    fun draw(canvas: Canvas, eye: Eye, set: LightSet, wall: Boolean, silhouette: (Standing) -> Bitmap?) {
+    fun draw(canvas: Canvas, eye: Eye, set: LightSet, wall: Boolean, silhouette: (Standing) -> Bitmap?, pulled: Pulled? = null) {
         val shape = CaseShape(eye, width, floor)
         val saved = canvas.save()
         canvas.clipRect(BOARD_INSET_DP, 0f, width - BOARD_INSET_DP, floor)
@@ -542,7 +543,7 @@ internal class LightDrawing(private val row: LitRow?, private val width: Float, 
         if (shape.floorShows) lit(set.floor, wide, CASE_DEPTH, shape.floorFace)
         lit(set.left, CASE_DEPTH, floor, shape.leftFace)
         lit(set.right, CASE_DEPTH, floor, shape.rightFace)
-        if (row != null) things(canvas, row, shape, set, silhouette)
+        if (row != null) things(canvas, row, shape, set, silhouette, pulled)
         canvas.restoreToCount(saved)
         if (set.board != null) picture(canvas, set.board, BOARD_INSET_DP, floor, width - BOARD_INSET_DP, height)
     }
@@ -555,7 +556,7 @@ internal class LightDrawing(private val row: LitRow?, private val width: Float, 
     /** From the outside towards the middle: what is nearer to the eye covers what is further away. */
     private val order: List<Int> = row?.items?.indices?.sortedByDescending { abs(row.items[it].middle - width / 2f) }.orEmpty()
 
-    private fun things(canvas: Canvas, row: LitRow, shape: CaseShape, set: LightSet, silhouette: (Standing) -> Bitmap?) {
+    private fun things(canvas: Canvas, row: LitRow, shape: CaseShape, set: LightSet, silhouette: (Standing) -> Bitmap?, pulled: Pulled?) {
         val foot = floor - shape.lift
         for (i in order) {
             val item = row.items[i]
@@ -568,10 +569,12 @@ internal class LightDrawing(private val row: LitRow?, private val width: Float, 
             }
             val lit = set.things.getOrNull(i) ?: continue
             val saved = canvas.save()
+            val out = pulled?.by(i) ?: 0f
+            if (out != 0f) canvas.translate(0f, -out)
             if (item.lean != 0f) canvas.rotate(-item.lean, item.x, foot)
             val top = foot - item.h
             if (!item.away) {
-                val block = BlockShape(shape.eye, item.x, top, item.w, item.h, item.deep)
+                val block = BlockShape(shape.eye.copy(y = shape.eye.y + out), item.x, top, item.w, item.h, item.deep)
                 flat.color = lit.side
                 canvas.drawPath(outline.around(block.side), flat)
                 if (block.topShows) {

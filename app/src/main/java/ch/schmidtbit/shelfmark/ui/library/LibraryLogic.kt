@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.ui.library
 
+import androidx.compose.ui.state.ToggleableState
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Ownership
@@ -22,10 +23,15 @@ data class DecoratedShelf(val key: String, val name: String, val books: Int)
 
 /** The filter that shows the shelf with this [key] by itself. */
 private fun filterOf(key: String): LibraryFilter =
-    key.removePrefix("list_").toLongOrNull()?.let { LibraryFilter.OnShelf(it) } ?: LibraryFilter.Status(ReadingStatus.valueOf(key))
+    listIdOf(key)?.let { LibraryFilter.OnShelf(it) } ?: LibraryFilter.Status(ReadingStatus.valueOf(key))
 
 /** The key of the shelf of a list of one's own, as its ornaments know it. */
-internal fun listKey(shelfId: Long): String = "list_$shelfId"
+internal fun listKey(shelfId: Long): String = LIST + shelfId
+
+/** The list of one's own whose shelf has this [key], or null for any other shelf. */
+internal fun listIdOf(key: String): Long? = if (key.startsWith(LIST)) key.removePrefix(LIST).toLongOrNull() else null
+
+private const val LIST = "list_"
 
 /** All shelves that can be decorated, from the top of the bookcase to its foot, [names] being those of the built-in ones. */
 internal fun LibraryState.toDecorate(names: Map<ReadingStatus, String>): List<DecoratedShelf> {
@@ -36,6 +42,32 @@ internal fun LibraryState.toDecorate(names: Map<ReadingStatus, String>): List<De
 
 /** Whether the shelf with this [key] is on the screen, among all of them or by itself. */
 internal fun LibraryState.shows(key: String): Boolean = query.isBlank() && (filter == LibraryFilter.All || filter == filterOf(key))
+
+/** The chosen books that are still in the library. One that is gone meanwhile, deleted on another device say, is not chosen any more. */
+internal fun LibraryState.chosenBooks(chosen: Set<Long>): List<Book> = all.filter { it.id in chosen }
+
+/** What all of these books have in common, or null where they differ. */
+internal fun <T : Any> List<Book>.shared(of: (Book) -> T): T? = mapTo(HashSet(), of).singleOrNull()
+
+/** Whether all of the [books] are on the list [shelfId] of the reader's own, only some of them, or none. */
+internal fun LibraryState.onList(shelfId: Long, books: List<Book>): ToggleableState {
+    val members = links.filter { it.shelfId == shelfId }.mapTo(HashSet()) { it.bookId }
+    return when (books.count { it.id in members }) {
+        0 -> ToggleableState.Off
+        books.size -> ToggleableState.On
+        else -> ToggleableState.Indeterminate
+    }
+}
+
+/**
+ * What a tap makes of the box of a list that is [now] so and was [before] so. A half box gets all of
+ * the books, then none of them, and then it is half again and changes nothing.
+ */
+internal fun nextTick(before: ToggleableState, now: ToggleableState): ToggleableState = when {
+    now == ToggleableState.On -> ToggleableState.Off
+    now == ToggleableState.Off && before == ToggleableState.Indeterminate -> ToggleableState.Indeterminate
+    else -> ToggleableState.On
+}
 
 object LibraryLogic {
     fun matches(book: Book, filter: LibraryFilter, shelfMembers: Set<Long>): Boolean = when (filter) {
