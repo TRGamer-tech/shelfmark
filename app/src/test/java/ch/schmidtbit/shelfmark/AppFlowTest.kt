@@ -1629,9 +1629,8 @@ class AppFlowTest {
             assertTrue(hasTag("friendBookSheet"))
             closeSheet()
 
-            // From the menu at the top of his library it is about him. This time he is blocked as well, and his library is left.
-            tap("friendMenu")
-            settle()
+            // From the card of his library it is about him. This time he is blocked as well, and his library is left.
+            pullCard("friendTab")
             tap("friendReport")
             settle()
             waitInDialog { hasText("Ben melden") }

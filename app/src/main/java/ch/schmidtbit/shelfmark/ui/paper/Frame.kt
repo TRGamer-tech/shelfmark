@@ -833,7 +833,7 @@ private const val ACTION_ROOM = 66f
 /** The title of a page that has one of its own, printed in green. */
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.semantics { heading() }, color = inks().green, style = Cover(27f, 34f))
+    Text(text, modifier.semantics { heading() }.wholeWords(), color = inks().green, style = Cover(27f, 34f))
 }
 
 /** On a wide screen a column of slips is no wider than this. */

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +79,7 @@ import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.circled
+import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
@@ -334,7 +336,10 @@ private fun Swatch(preset: ThemePreset, other: ThemePreset?, name: String, key: 
                 }
             },
         )
-        Text(name, Modifier.padding(top = 5.dp).circled(selected, high = 25.dp), color = inks().ink, style = Print(15.5f, 21f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            name, Modifier.padding(top = 5.dp).circled(selected, high = 25.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).fitted(0.55f),
+            color = inks().ink, style = Print(15.5f, 21f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

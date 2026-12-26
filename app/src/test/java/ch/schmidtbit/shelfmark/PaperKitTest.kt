@@ -377,7 +377,8 @@ class PaperKitTest {
         compose.waitForIdle()
         assertEquals("Ivy", text)
         assertEquals("Ivy", config("field")[SemanticsProperties.EditableText].text)
-        assertTrue(config("field")[SemanticsProperties.Text].any { it.text == "NAME" })
+        // Its label is printed in capitals and heard as it is written.
+        assertTrue(config("field")[SemanticsProperties.Text].any { it.text == "Name" })
     }
 
     @Test fun starsAndChilliesSayAndDoWhatTheyDidBefore() {

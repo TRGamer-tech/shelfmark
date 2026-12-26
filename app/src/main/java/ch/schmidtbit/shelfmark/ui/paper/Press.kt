@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -135,6 +136,26 @@ fun Modifier.fitted(smallest: Float = SMALLEST): Modifier = layout { measurable,
         }
     }
 }
+
+/** With very large letters a long word may not fit on a line of its own. Rather than breaking it, all of these words get smaller, down to half their size. */
+fun Modifier.wholeWords(): Modifier = layout { measurable, constraints ->
+    val longest = if (constraints.hasBoundedWidth) measurable.minIntrinsicWidth(constraints.maxHeight) else 0
+    val scale = if (longest <= constraints.maxWidth) 1f else (constraints.maxWidth / longest.toFloat()).coerceAtLeast(HALF)
+    if (scale == 1f) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = ceil(constraints.maxWidth / scale).toInt(), minHeight = 0))
+    layout((placeable.width * scale).roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth), (placeable.height * scale).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
+
+private const val HALF = 0.5f
 
 /** On a label the reader's letter size counts up to a certain point: the label is as large as it is. */
 @Composable
@@ -426,7 +447,7 @@ fun Word(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OnThing(if (quiet) inks.soft else inks.red, Print(16f, 20f, weight = 600)) {
-            Row(Modifier.underlined(on = !quiet), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+            Row(Modifier.wholeWords().underlined(on = !quiet), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
         }
     }
 }
@@ -463,7 +484,7 @@ fun Choice(
             .selectable(selected, interactionSource = null, indication = null, enabled = enabled, role = if (several) Role.Checkbox else Role.RadioButton, onClick = onClick)
             .heightIn(min = 29.dp)
             .alpha(if (enabled) 1f else ASLEEP)
-            .circled(selected),
+            .circled(selected, high = 29.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {

@@ -49,7 +49,6 @@ import ch.schmidtbit.shelfmark.ui.theme.Serif
 import coil3.compose.AsyncImage
 import kotlin.math.abs
 import kotlin.math.absoluteValue
-import kotlin.math.ceil
 
 /** Cloth and leather tones for books that have no cover picture. */
 internal val BookColors = listOf(
@@ -187,15 +186,21 @@ private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasur
         val largest = between(SMALL_TITLE, LARGE_TITLE)
         val whole = measure(title, titled(largest), lines(largest))
         // Nearly every title fits as it is.
-        if (ceil(whole.multiParagraph.minIntrinsicWidth) <= across) whole
+        if (!whole.breaksAWord()) whole
         else {
             val words = HashMap<String, Float>()
             fun wide(word: String, size: Float) = words.getOrPut(word) { measurer.measure(AnnotatedString(word), titled(largest), density = density).size.width / dp } * size / largest
-            // A width is not quite proportional to the size of the type: a hair of room is left for that.
+            // A width is not quite proportional to the size of the type: a hair of room is left for that, and it is looked at once more.
             val (text, size) = coverTitle(title, room - 0.7f, largest, ::wide)
-            measure(text, titled(size), lines(size))
+            generateSequence(size) { it - 0.5f }.map { measure(text, titled(it), lines(it)) to it }.first { (print, at) -> at < SMALLEST_TITLE || !print.breaksAWord() }.first
         }
     }
+    /** Whether one of the lines ends in the middle of a word, without a hyphen. */
+    private fun TextLayoutResult.breaksAWord(): Boolean {
+        val text = layoutInput.text
+        return (0 until lineCount - 1).any { line -> getLineEnd(line).let { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() } }
+    }
+
     private val line = top + this.title.size.height / dp + 4f
     private val authors: TextLayoutResult? = if (authors.isBlank()) null
     else measure(authors, TextStyle(ink.copy(alpha = 0.85f), between(7.5f, 9f).sp, fontFamily = Sans, textAlign = TextAlign.Center, lineHeight = between(9f, 11f).sp), 2).takeIf { line + 4f + it.size.height / dp + between(6f, 10f) <= h }

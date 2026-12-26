@@ -338,11 +338,12 @@ class DecorateTest : ShelfScreenTest() {
         waitForTag("decorateView")
         lit()
         val panel = bounds("decorateView")
-        assertEquals(2 * 380f, panel.width, 1f)
-        assertEquals(2 * 800f, panel.height, 1f)
-        assertEquals(2 * 1280f, panel.right, 1f)
+        // A card that stands 6 dp from the edge, in a place of 380.
+        assertEquals(2 * 374f, panel.width, 1f)
+        assertEquals(2 * 790f, panel.height, 1f)
+        assertEquals(2 * 1274f, panel.right, 1f)
         // The bookcase makes room.
-        assertEquals(wide.right, panel.right, 1f)
+        assertEquals(wide.right, 2 * 1280f, 1f)
         assertEquals(panel.left, bounds("spineShelf").right, 1f)
         shot("174_decorate_wide")
         back()
