@@ -82,6 +82,9 @@ export function Slip({ kind = "white", title, tilt = 0, corner, tack, cut, over,
   );
 }
 
+/** What was a titled card, by the name the app has for it: a Slip with a [title]. */
+export const SlipSection = Slip;
+
 /** The first slip of a page without a picture of its own: it carries the [title] of the page, printed in green, clear of the ribbon. The page is then [titled] (DeskPage). */
 export function TitleSlip({ title, children, className, ...rest }: Omit<SlipProps, "title"> & { title: ReactNode }) {
   return (
