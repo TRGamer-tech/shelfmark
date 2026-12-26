@@ -100,8 +100,8 @@ pockets; a tile of 360 by 400) multiplied with a colour:
 | ink | day | night | for |
 |---|---|---|---|
 | `ink` | `#241c16` | `#241c16` | print |
-| `soft` | `#54463a` | `#514438` | second line |
-| `faint` | `#75604b` | `#544333` | small headings, labels |
+| `soft` | `#54463a` | `#3c3027` | second line |
+| `faint` | `#75604b` | `#423429` | small headings, labels. By night both are darker than in the pictures: the light of the room dims the lower right of a page |
 | `cardHead` | `#8a5a3c` | `#623f29` | headings and icons on cards |
 | `hand` | `#1f3566` | `#1f3566` | written with a pen |
 | `handOld` | `#59657e` | `#414655` | the same, last year |

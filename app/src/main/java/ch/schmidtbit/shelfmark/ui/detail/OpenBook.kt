@@ -183,15 +183,19 @@ private fun PageTab(tab: BookTab, name: String, count: Int, open: Boolean, onCli
     ) {
         // A tab is as large as it is: large letters count up to a certain point, and long words get smaller.
         OnFurniture(1f) {
+            // By night the paper is darker, and what is printed on it has to be as well.
+            val night = byNight()
+            val ink = if (night) TabInkByNight else TabInk
             Row(Modifier.fitted(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(name, Modifier.alignByBaseline(), color = TabInk, style = Label(12f, 14f, bold = true, spacing = 0f), maxLines = 1, softWrap = false)
-                if (count > 0) Text(count.toString(), Modifier.alignByBaseline(), color = TabInk.copy(alpha = 0.8f), style = Typed(11f, 14f, spacing = -0.3f), maxLines = 1, softWrap = false)
+                Text(name, Modifier.alignByBaseline(), color = ink, style = Label(12f, 14f, bold = true, spacing = 0f), maxLines = 1, softWrap = false)
+                if (count > 0) Text(count.toString(), Modifier.alignByBaseline(), color = if (night) ink else ink.copy(alpha = 0.87f), style = Typed(11f, 14f, spacing = -0.3f), maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
 private val TabInk = Color(0xFF2F261F)
+private val TabInkByNight = Color(0xFF19120E)
 
 /** At the head of the pages behind the first one stands which book this is, as in every book. */
 @Composable

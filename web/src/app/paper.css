@@ -172,8 +172,8 @@
 
 :root[data-light="night"],
 [data-light="night"] {
-  --ink-soft: #514438;
-  --ink-faint: #544333;
+  --ink-soft: #3c3027;
+  --ink-faint: #423429;
   --ink-card-head: #623f29;
   --ink-hand-old: #414655;
   --ink-red: #7f2918;

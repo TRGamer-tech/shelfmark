@@ -43,7 +43,13 @@ import { paperTests } from "./paper.mjs";
 
 const { chromium } = loadPlaywright();
 const stamp = Date.now();
-const account = (name) => ({ name, email: `${name.toLowerCase()}.${stamp}@example.org`, password: `pw-${name.toLowerCase()}-123` });
+const namesakes = new Map();
+/** Somebody new. Tests that know nothing of each other like the same names, so a namesake gets an address of their own. */
+const account = (name) => {
+  const before = namesakes.get(name) ?? 0;
+  namesakes.set(name, before + 1);
+  return { name, email: `${name.toLowerCase()}${before === 0 ? "" : before + 1}.${stamp}@example.org`, password: `pw-${name.toLowerCase()}-123` };
+};
 const anna = account("Anna");
 const ben = account("Ben");
 const carl = account("Carl");
@@ -1603,8 +1609,8 @@ async function main() {
       const emma = bookOf((await vaultOf(anna)).vault, "Emma");
       await page.goto(`${WEB}/book?id=${emma.id}`);
       await page.getByTestId("book-page").waitFor();
-      equal(await page.locator('[data-testid="book-page"] .book-head [data-testid="cover-image"]').count(), 0, "pictures on a book that has only a photo on the phone");
-      assert((await page.locator('[data-testid="book-page"] .book-head .cover-title').innerText()).includes("Emma"), "the drawn cover carries the title");
+      equal(await page.locator('[data-testid="book-page"] [data-testid="cover-image"]').count(), 0, "pictures on a book that has only a photo on the phone");
+      assert((await page.locator('[data-testid="book-page"] .cloth-plate-title').innerText()).includes("Emma"), "the drawn cover carries the title");
       // Correcting something else about that book leaves its photo alone.
       await page.goto(`${WEB}/book/edit?id=${emma.id}`);
       await page.getByTestId("book-form").waitFor();
@@ -2994,7 +3000,8 @@ async function main() {
       await its.setViewportSize({ width: 1280, height: 900 });
       await openPage(its, "/lists", "lists-page");
       const tops = await its.getByTestId("open-list").evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().top)));
-      equal(tops.filter((top) => top === tops[0]).length, 4, `drawers beside each other in a wide window (${tops.join(", ")})`);
+      // They lie between two pixels, so one or the other is rounded up.
+      equal(tops.filter((top) => Math.abs(top - tops[0]) <= 1).length, 4, `drawers beside each other in a wide window (${tops.join(", ")})`);
       deepAudit(await audit(its), "the lists in a wide window");
       await context.close();
     },
@@ -6836,7 +6843,7 @@ async function main() {
         const line = getComputedStyle(probe).color;
         probe.remove();
         const style = getComputedStyle(element);
-        const picture = element.querySelector(".spine-body, .cover");
+        const picture = element.querySelector(".spine-body, .cover, .cloth-plate");
         return {
           away: element.classList.contains("away"),
           words: element.getAttribute("data-away"),

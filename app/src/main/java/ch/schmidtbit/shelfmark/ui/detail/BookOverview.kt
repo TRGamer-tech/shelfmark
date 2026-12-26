@@ -421,12 +421,15 @@ private const val BLURB_LINES = 6
 @Composable
 private fun Blurb(text: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    /** Whether the first lines are not all of it. That depends on the window and the size of the letters, so it is measured. */
+    var cut by remember(text) { mutableStateOf(false) }
     PageSection(stringResource(R.string.book_section_blurb)) {
         Text(
             text, Modifier.padding(top = 4.dp).testTag("blurb").clickable(interactionSource = null, indication = null) { expanded = !expanded },
             color = inks().ink, style = Print(16.5f, 22f), maxLines = if (expanded) Int.MAX_VALUE else BLURB_LINES, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) cut = it.hasVisualOverflow },
         )
-        if (!expanded && text.length > 300) RedWord(stringResource(R.string.action_show_more), "blurbMore") { expanded = true }
+        if (!expanded && cut) RedWord(stringResource(R.string.action_show_more), "blurbMore") { expanded = true }
     }
 }
 

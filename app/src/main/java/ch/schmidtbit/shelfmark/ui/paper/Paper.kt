@@ -124,7 +124,7 @@ internal val DayInks = Inks(
 )
 
 internal val NightInks = Inks(
-    ink = Color(0xFF241C16), soft = Color(0xFF514438), faint = Color(0xFF544333), cardHead = Color(0xFF623F29),
+    ink = Color(0xFF241C16), soft = Color(0xFF3C3027), faint = Color(0xFF423429), cardHead = Color(0xFF623F29),
     hand = Color(0xFF1F3566), handOld = Color(0xFF414655),
     red = Color(0xFF7F2918), pencil = Color(0xFFA32A20).copy(alpha = 0.9f), green = Color(0xFF1B4F41),
     stamp = Color(0xFF5A2D86), stampRed = Color(0xFF891E15), stampBlue = Color(0xFF284773), lead = Color(0xFF48464E),
