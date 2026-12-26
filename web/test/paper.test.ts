@@ -14,8 +14,8 @@ function colours(selector: string): Record<string, string> {
   assert.ok(start >= 0, `no rule for ${selector}`);
   return Object.fromEntries(Array.from(css.slice(start, css.indexOf("\n}", start)).matchAll(/(--[a-z-]+): (#[0-9a-f]{6});/g), (match) => [match[1], match[2]]));
 }
-const day = colours(":root");
-const LIGHTS = { day, night: { ...day, ...colours(':root[data-light="night"]') } };
+const day = colours('[data-light="day"]');
+const LIGHTS = { day, night: { ...day, ...colours('[data-light="night"]') } };
 const INDEX = Object.keys(KEEP) as IndexColour[];
 
 // ---- the binding ----

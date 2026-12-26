@@ -51,8 +51,8 @@ export function Engraved({ name, size }: { name: IconName; size: number }) {
   );
 }
 
-/** The main action of a page or a form: the title label of a spine, in the leather of the theme, with its words in gold. */
-export function LeatherButton({ icon, wide, className, style, children, ...rest }: { icon?: IconName; wide?: boolean } & Pressable) {
+/** The main action of a page or a form: the title label of a spine, in the leather of the theme, with its words in gold. A small paper [flag] can stick to its corner (IndexFlag). */
+export function LeatherButton({ icon, wide, flag, className, style, children, ...rest }: { icon?: IconName; wide?: boolean; flag?: ReactNode } & Pressable) {
   const light = useLight();
   const colour = finished("leather", light, useBinding());
   const leather = useTinted("leather", light, colour);
@@ -63,6 +63,7 @@ export function LeatherButton({ icon, wide, className, style, children, ...rest 
       <span className="leather-gold" aria-hidden="true" />
       {icon ? <Icon name={icon} size={22} /> : null}
       <Fitted>{children}</Fitted>
+      {flag}
     </Press>
   );
 }

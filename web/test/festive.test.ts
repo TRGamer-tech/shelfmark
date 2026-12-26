@@ -158,7 +158,6 @@ test("the bulbs breathe slowly in two groups that are never in step, and light t
 
 test("the snow can be seen on every wall in every theme, white on a dark wall and a cool grey on a light one", () => {
   for (const preset of THEME_PRESETS) {
-    const page = rgbOfCss(paletteOf(preset)["--bg"]);
     for (const look of allWalls()) {
       const palette = paletteOf(preset, look);
       // On the wall the wall decides, not the theme ("The wall" in the contract).
@@ -172,20 +171,9 @@ test("the snow can be seen on every wall in every theme, white on a dark wall an
       assert.ok(seen >= 3, `${preset.key} on ${look.id}: a flake on the wall is ${seen.toFixed(2)}`);
       assert.ok(wallGrounds(look, 0).length >= 2);
     }
-    const palette = paletteOf(preset);
-    // In the list the snow falls on the page, and the page decides.
-    assert.equal(palette["--snow-page"], isDark(preset) ? "244, 247, 251" : "143, 163, 184", preset.key);
-    assert.equal(palette["--snow-page-alpha"], isDark(preset) ? "0.65" : "0.5", preset.key);
-    const flake = palette["--snow-page"].split(",").map(Number) as [number, number, number];
-    const seen = contrast(mix(page, flake, Number(palette["--snow-page-alpha"])), page);
-    if (isDark(preset)) assert.ok(seen >= 3, `${preset.key}: a flake on the page is ${seen.toFixed(2)}`);
-    else assert.ok(seen >= 1.4 && seen < 3, `${preset.key}: a flake on the page is ${seen.toFixed(2)}`);
-    assert.ok(seen < contrast(rgbOfCss(palette["--text"]), page), `${preset.key}: the snow is quieter than the words`);
   }
   const css = stylesheet();
-  assert.match(css, /\.snow \{\s*--flake: var\(--snow-page\);\s*--flake-alpha: var\(--snow-page-alpha\);/);
-  assert.match(css, /\.snow-wall \{\s*--flake: var\(--snow\);\s*--flake-alpha: var\(--snow-alpha\);/);
-  assert.match(css, /\.flake \{[^}]*background: rgba\(var\(--flake\), var\(--flake-alpha\)\);/);
+  assert.match(css, /\.flake \{[^}]*background: rgba\(var\(--snow\), var\(--snow-alpha\)\);/);
 });
 
 test("the decoration keeps still where no movement is wanted, and stays out of the way", () => {
@@ -208,7 +196,7 @@ test("the decoration keeps still where no movement is wanted, and stays out of t
   assert.match(shelves, /className="fairy-lights" aria-hidden="true"/);
   assert.match(shelves, /className="confetti"[^>]*aria-hidden="true"/);
   const page = read("../src/components/ShelfPage.tsx");
-  assert.match(page, /className=\{wall \? "snow snow-wall" : "snow"\} aria-hidden="true"/);
+  assert.match(page, /className="snow snow-wall" aria-hidden="true"/);
   assert.match(page, /<ShelfWall \/>/);
   assert.match(read("../src/components/Space.tsx"), /className="shelf-wall" aria-hidden="true"/);
   // The fireworks are where the wall is, and only on New Year's Eve and New Year's Day; the lights until 26 December.

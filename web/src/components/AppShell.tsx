@@ -1,6 +1,9 @@
 "use client";
 
-import Link from "next/link";
+// The frame around the pages of the library (tools/render/reference/PAGES.md, sections 1 to 3 and 8): the card
+// index is the way around, and there are no bars. What the bars held stands on the card of each page, which the
+// page lays there itself (IndexCard in components/paper/frame.tsx).
+
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -8,28 +11,25 @@ import { waitingCount } from "@/lib/loans";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { useAuth } from "./auth";
 import { useCart } from "./cart";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
+import { useReducedMotion } from "./motion";
+import type { IndexTab } from "./paper/frame";
+import { CardIndex, DeskPage } from "./paper/frame";
+import { TitleSlip } from "./paper/papers";
+import { LeatherButton, Word } from "./paper/press";
 import { Splash } from "./Providers";
 import { TimerLine, useTimedBook } from "./timer";
-import { Button } from "./ui";
 
-interface NavItem {
-  href: string;
-  icon: IconName;
-  label: string;
-  /** Paths that belong to this entry, besides its own. */
-  also?: string[];
-}
+/** Paths that belong to a tab besides its own. The settings belong to none: every card leads to them. */
+const BEHIND: Record<string, string[]> = { "/": ["/book", "/add"] };
 
-function isActive(item: NavItem, pathname: string): boolean {
-  const roots = [item.href, ...(item.also ?? [])];
+function isAt(tab: IndexTab, pathname: string): boolean {
+  const roots = [tab.href, ...(BEHIND[tab.href] ?? [])];
   return roots.some((root) => (root === "/" ? pathname === "/" : pathname === root || pathname.startsWith(root + "/")));
 }
 
-/** The small word that says whether what the reader did is safe on the server. */
+/** The small word that says whether what the reader did is safe on the server, on a tag that hangs from the upper edge of the window. */
 export function SaveState() {
   const { t } = useI18n();
   const { status, problem, retry, pending } = useLibrary();
@@ -46,25 +46,16 @@ export function SaveState() {
   const state = status === "error" ? "error" : status === "saving" || pending > 0 ? "saving" : status === "saved" ? "saved" : "idle";
   const quiet = state === "idle" || (state === "saved" && !fresh);
   return (
-    <div className={`save-state save-${state} ${quiet ? "save-quiet" : ""}`} data-testid="save-state" data-state={state} role="status" aria-live="polite">
+    <div className={`save-state save-${state} ${quiet ? "save-quiet" : ""} on-paper`} data-testid="save-state" data-state={state} role="status" aria-live="polite">
       {state === "saving" ? (
-        <>
-          <span className="save-dot" aria-hidden="true" />
-          <span>{t("web_saving")}</span>
-        </>
+        <span>{t("web_saving")}</span>
       ) : state === "error" ? (
         <>
-          <Icon name="warning" size={18} />
           <span title={problem ? t(serverProblemKey(problem), problem) : undefined}>{t("web_save_failed")}</span>
-          <button type="button" className="save-retry" onClick={retry}>
-            {t("action_retry")}
-          </button>
+          <Word onClick={retry}>{t("action_retry")}</Word>
         </>
       ) : (
-        <>
-          <Icon name="done" size={18} />
-          <span>{t("web_saved")}</span>
-        </>
+        <span>{t("web_saved")}</span>
       )}
     </div>
   );
@@ -89,99 +80,88 @@ function Welcome() {
   return null;
 }
 
+const PEEPED_KEY = "shelfmark.card";
+/** This visit has been counted: whoever comes back to the shelf has not opened the site again. */
+let counted = false;
+
+/**
+ * The first two times the site is opened the card of the shelf looks out of the index for a moment: what used to
+ * stand in bars is on it. This browser keeps the count. Not where nothing is to move.
+ */
+function usePeep(wanted: boolean): boolean {
+  const [peeps, setPeeps] = useState(false);
+  useEffect(() => {
+    if (!wanted || counted) return;
+    counted = true;
+    try {
+      const before = Number(window.localStorage.getItem(PEEPED_KEY) ?? 0);
+      if (before >= 2) return;
+      window.localStorage.setItem(PEEPED_KEY, String(before + 1));
+      setPeeps(true);
+    } catch {
+      // A browser that keeps nothing would show it every time. Then rather never.
+    }
+  }, [wanted]);
+  return peeps && wanted;
+}
+
+/** Fetched but not understood is another matter than not fetched: the library is not opened, and nothing is written over it until it can be read. */
+function LoadFailed() {
+  const { t } = useI18n();
+  const { signOut } = useAuth();
+  const { problem, retry } = useLibrary();
+  const title = t(problem === "newer" || problem === "unreadable" ? "web_library_closed" : "web_load_failed");
+  return (
+    <main id="content" className="content" data-testid="load-failed" data-problem={problem ?? ""}>
+      <DeskPage title={title} titled>
+        <TitleSlip title={title}>
+          <p data-testid="load-problem">{t(serverProblemKey(problem ?? ""), problem ?? "")}</p>
+          <div className="deeds">
+            <Word onClick={() => void signOut()}>{t("account_sign_out")}</Word>
+            <LeatherButton onClick={retry}>{t("action_retry")}</LeatherButton>
+          </div>
+        </TitleSlip>
+      </DeskPage>
+    </main>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, plural } = useI18n();
-  const { signOut } = useAuth();
-  const { status, problem, retry, loans } = useLibrary();
+  const { status, loans, prefs } = useLibrary();
   const { count: carted } = useCart();
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/(.)\/+$/, "$1");
   const timed = useTimedBook() !== null;
+  const still = useReducedMotion() || !prefs.motion;
+  const opened = status !== "loading" && status !== "failed";
+  const peeps = usePeep(opened && !still && pathname === "/");
 
   if (status === "loading") return <Splash text={t("web_loading")} />;
-  if (status === "failed") {
-    // Fetched but not understood is another matter than not fetched: the library is not
-    // opened, and nothing is written over it until it can be read.
-    const unread = problem === "newer" || problem === "unreadable";
-    return (
-      <main className="plain-page" data-testid="load-failed" data-problem={problem ?? ""}>
-        <h1>Shelfmark</h1>
-        <h2>{t(unread ? "web_library_closed" : "web_load_failed")}</h2>
-        <p data-testid="load-problem">{t(serverProblemKey(problem ?? ""), problem ?? "")}</p>
-        <div className="row">
-          <Button onClick={retry}>{t("action_retry")}</Button>
-          <Button variant="text" onClick={() => void signOut()}>
-            {t("account_sign_out")}
-          </Button>
-        </div>
-      </main>
-    );
-  }
+  if (status === "failed") return <LoadFailed />;
 
-  // Loans that wait for the reader's own word: a question to answer, a hand-over or a return to confirm.
+  // Loans that wait for the reader's own word: a question to answer, a hand-over or a return to confirm. They are
+  // counted on the way to the friends, and books on the cart on the way to the shelf, where the add page is.
   const waiting = waitingCount(loans);
-  const items: NavItem[] = [
-    { href: "/", icon: "book", label: t("tab_library"), also: ["/book", "/add"] },
-    { href: "/lists", icon: "bookmarks", label: t("tab_lists") },
-    { href: "/stats", icon: "chart", label: t("tab_stats") },
-    { href: "/quotes", icon: "quote", label: t("tab_quotes") },
-    { href: "/friends", icon: "people", label: t("tab_friends") },
+  const tabs: IndexTab[] = [
+    { key: "shelf", href: "/", icon: "book", label: t("tab_library"), colour: "cream", testId: "nav-shelf", flag: carted > 0 ? { count: carted, icon: "cart", label: plural("cart_count", carted), testId: "nav-cart-count" } : null },
+    { key: "lists", href: "/lists", icon: "bookmarks", label: t("tab_lists"), colour: "sage", testId: "nav-lists" },
+    { key: "stats", href: "/stats", icon: "chart", label: t("tab_stats"), colour: "blue", testId: "nav-stats" },
+    { key: "quotes", href: "/quotes", icon: "quote", label: t("tab_quotes"), colour: "ochre", testId: "nav-quotes" },
+    { key: "friends", href: "/friends", icon: "people", label: t("tab_friends"), colour: "rose", testId: "nav-friends", flag: waiting > 0 ? { count: waiting, label: t("loans_waiting"), testId: "nav-waiting" } : null },
   ];
-  const settings: NavItem = { href: "/settings", icon: "settings", label: t("settings_title") };
-
-  const link = (item: NavItem) => {
-    const active = isActive(item, pathname);
-    // Loans that wait are counted on the way to the friends. Books on the cart are counted
-    // on the way to the shelf, where the add page is, so that a full cart is not forgotten.
-    const waits = item.href === "/friends" ? waiting : 0;
-    const cart = item.href === "/" ? carted : 0;
-    return (
-      <Link key={item.href} href={item.href} className={`nav-link ${active ? "nav-on" : ""}`} aria-current={active ? "page" : undefined} data-testid={`nav-${item.href === "/" ? "shelf" : item.href.slice(1)}`}>
-        <span className="nav-icon">
-          <Icon name={item.icon} />
-          {waits > 0 ? <span className="nav-badge">{waits}</span> : null}
-        </span>
-        <span className="nav-label">{item.label}</span>
-        {cart > 0 ? (
-          <span className="nav-cart" data-testid="nav-cart-count" title={plural("cart_count", cart)} aria-hidden="true">
-            <Icon name="cart" size={14} />
-            {cart}
-          </span>
-        ) : null}
-        {waits > 0 ? <span className="sr-only">{t("loans_waiting")}</span> : null}
-        {cart > 0 ? <span className="sr-only">{plural("cart_count", cart)}</span> : null}
-      </Link>
-    );
-  };
 
   return (
-    <div className={timed ? "shell shell-timer" : "shell"}>
+    <>
       <a className="skip-link" href="#content">
         {t("web_skip")}
       </a>
-      <nav className="sidebar" aria-label={t("web_menu")}>
-        <Link href="/" className="brand">
-          Shelfmark
-        </Link>
-        <div className="sidebar-links">{items.map((item) => link(item))}</div>
-        <div className="sidebar-foot">
-          <TimerLine />
-          {link(settings)}
-          <SaveState />
-        </div>
-      </nav>
-      <main id="content" className="content" tabIndex={-1}>
-        <Welcome />
-        {children}
-      </main>
-      <div className="save-float">
+      <CardIndex tabs={tabs} current={tabs.find((tab) => isAt(tab, pathname))?.key ?? null} behind={!tabs.some((tab) => tab.href === pathname)} label={t("web_menu")} strip={timed ? <TimerLine /> : null} peeps={peeps}>
+        <main id="content" className="content" tabIndex={-1}>
+          <Welcome />
+          {children}
+        </main>
         <SaveState />
-      </div>
-      <div className="timer-float">
-        <TimerLine />
-      </div>
-      <nav className="bottombar" aria-label={t("web_menu")}>
-        {items.map((item) => link(item))}
-      </nav>
-    </div>
+      </CardIndex>
+    </>
   );
 }

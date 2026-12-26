@@ -24,8 +24,9 @@ import type { SaveStatus } from "@/lib/sync";
 import { ServerError, VaultStore, reasonOf } from "@/lib/sync";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
+import { PassingSlips } from "./paper/slips";
 import type { Telling } from "./telling";
-import { Notices, useTelling } from "./telling";
+import { useTelling } from "./telling";
 import { useAppliedTheme } from "./theme";
 
 const REFRESH_MS = 60_000;
@@ -605,7 +606,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={value}>
       {children}
-      <Notices notices={telling.notices} onFollow={telling.dismiss} />
+      <PassingSlips notices={telling.notices} onFollow={telling.dismiss} />
     </Context.Provider>
   );
 }
