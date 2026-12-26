@@ -1,79 +1,109 @@
 "use client";
 
-// Reading goals (ui/stats/GoalsScreen.kt).
+// Reading goals (ui/stats/GoalsScreen.kt): each on a card of its own, with tally marks for what is done.
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useGoalTitle } from "@/components/Charts";
 import { useI18n } from "@/components/i18n";
+import { Icon } from "@/components/icons";
 import { goalUnitKey, repeatKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
-import { Button, Card, Chip, ConfirmDialog, Dialog, EmptyHint, Field, IconButton, PageHead, digits } from "@/components/ui";
+import { SlipColumns, useColumnsWidth } from "@/components/paper/columns";
+import { DeskPage, useWide } from "@/components/paper/frame";
+import { Hand, Print, SmallHeading } from "@/components/paper/light";
+import { PageBar, Stamp, Tally } from "@/components/paper/marks";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { Choice, Choices, LeatherButton, RuledField, Word } from "@/components/paper/press";
+import { PaperConfirm, PaperDialog } from "@/components/paper/slips";
+import { digits } from "@/components/ui";
 import { formatDay, fromEpochDay, fromIsoDate, toEpochDay, toIsoDate, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { goalMark, spaced } from "@/lib/ledger";
 import type { Goal, GoalKind, GoalRepeat } from "@/lib/model";
 import { GOAL_KINDS, GOAL_REPEATS, goalCodec } from "@/lib/model";
 import { deleteGoal, saveGoal } from "@/lib/mutations";
 import type { GoalProgress } from "@/lib/stats";
 import { goalProgress } from "@/lib/stats";
 
-function Ring({ fraction, good }: { fraction: number; good: boolean }) {
-  const radius = 30;
-  const around = 2 * Math.PI * radius;
+/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. */
+function GoalStamp({ progress }: { progress: GoalProgress }) {
+  const { t } = useI18n();
+  const [words, ink] = progress.reached
+    ? (["goal_reached", "violet"] as const)
+    : progress.daysLeft <= 0
+      ? (["goal_over", "red"] as const)
+      : progress.ahead
+        ? (["goal_ahead", "blue"] as const)
+        : (["goal_behind", "red"] as const);
   return (
-    <div className="ring">
-      <svg viewBox="0 0 68 68" aria-hidden="true">
-        <circle cx="34" cy="34" r={radius} fill="none" stroke="var(--tile)" strokeWidth="7" />
-        <circle cx="34" cy="34" r={radius} fill="none" stroke={good ? "var(--good)" : "var(--accent-text)"} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${around * fraction} ${around}`} />
-      </svg>
-      <span>{Math.floor(fraction * 100)}%</span>
-    </div>
+    <Stamp boxed ink={ink} size={11.5} data-testid="goal-stamp">
+      {t(words)}
+    </Stamp>
   );
 }
 
+/** A goal: what it is, how far one is, and stamped on it whether that is enough. All of the card opens it. */
 function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEdit: () => void; onDelete: () => void }) {
   const { t, plural, locale } = useI18n();
-  const goalTitle = useGoalTitle();
-  const goal = progress.goal;
+  const { goal, done, fraction, perDay, daysLeft, remaining } = progress;
+  const title = useGoalTitle()(goal);
   const unit = (count: number) => plural(goalUnitKey(goal.kind), count);
-  const status = progress.reached ? t("goal_reached") : progress.daysLeft <= 0 ? t("goal_over") : t(progress.ahead ? "goal_ahead" : "goal_behind");
+  const mark = goalMark(progress);
   let hint: string | null = null;
-  if (progress.perDay !== null) {
-    if (goal.kind === "BOOKS" && progress.perDay < 1) {
+  if (perDay !== null) {
+    if (goal.kind === "BOOKS" && perDay < 1) {
       // "A book every N days" reads better than "0.07 books a day".
-      hint = t("goal_hint_book_every", Math.max(1, Math.floor(progress.daysLeft / Math.max(1, progress.remaining))));
+      hint = t("goal_hint_book_every", Math.max(1, Math.floor(daysLeft / Math.max(1, remaining))));
     } else {
-      const amount = Math.ceil(progress.perDay);
+      const amount = Math.ceil(perDay);
       hint = t("goal_hint_per_day", amount, unit(amount));
     }
   }
   return (
-    <Card testId="goal-card">
-      <div className="goal-card">
-        <Ring fraction={progress.fraction} good={progress.reached} />
-        <button type="button" className="entry-button grow" onClick={onEdit} aria-label={`${t("goal_edit")}: ${goalTitle(goal)}`}>
-          <span className="strong" style={{ display: "block" }}>
-            {goalTitle(goal)}
-          </span>
-          <span style={{ display: "block" }} data-testid="goal-done">
-            {t("goal_done_of", progress.done, goal.target, unit(goal.target))}
-          </span>
-          <span className={progress.reached || progress.ahead ? "status-good" : "status-bad"} style={{ display: "block" }}>
-            {status}
-          </span>
-          {hint ? <span className="small muted" style={{ display: "block" }}>{hint}</span> : null}
-          <span className="small muted" style={{ display: "block" }}>
-            {t("goal_period", formatDay(progress.start, locale), formatDay(progress.end, locale)) + " · " + plural("days_left", progress.daysLeft)}
-          </span>
+    <Slip kind="card" inside="14px 18px 16px" className="goal-paper" testId="goal-card">
+      <Print as="h2" size={19} weight={600} className="goal-name">
+        <button type="button" className="entry-button" onClick={onEdit} aria-label={`${t("goal_edit")}: ${title}`}>
+          {title}
         </button>
-        <IconButton icon="delete" label={`${t("action_delete")}: ${goalTitle(goal)}`} className="muted" onClick={onDelete} />
+      </Print>
+      <button type="button" className="icon-btn goal-away" aria-label={`${t("action_delete")}: ${title}`} title={t("action_delete")} onClick={onDelete} data-testid="goal-delete">
+        <Icon name="delete" size={21} />
+      </button>
+      {/* The marks are for the eye: the words below them say the same. */}
+      <div className="goal-marks" aria-hidden="true">
+        {mark === "STROKES" ? (
+          <Tally count={done} id={goal.id} />
+        ) : mark === "NUMBER" ? (
+          <Hand size={25} weight={600}>
+            {spaced(done)}
+          </Hand>
+        ) : (
+          <PageBar value={fraction} label={title} />
+        )}
       </div>
-    </Card>
+      <div className="goal-stands">
+        <Print size={17}>
+          <span data-testid="goal-done">{t("goal_done_of", spaced(done), spaced(goal.target), unit(goal.target))}</span>
+          {`\u00a0· ${Math.floor(fraction * 100)}\u00a0%`}
+        </Print>
+        <GoalStamp progress={progress} />
+      </div>
+      {hint ? (
+        <Hand as="p" size={20} className="goal-hint">
+          {hint}
+        </Hand>
+      ) : null}
+      <Print size={14} ink="soft">
+        {t("goal_period", formatDay(progress.start, locale), formatDay(progress.end, locale)) + " · " + plural("days_left", daysLeft)}
+      </Print>
+    </Slip>
   );
 }
 
 function GoalDialog({ goal, isNew, onClose }: { goal: Goal; isNew: boolean; onClose: () => void }) {
   const { t, plural } = useI18n();
   const { mutate } = useLibrary();
+  const id = useId();
   const [name, setName] = useState(goal.name);
   const [kind, setKind] = useState<GoalKind>(goal.kind);
   const [target, setTarget] = useState(String(goal.target));
@@ -93,51 +123,67 @@ function GoalDialog({ goal, isNew, onClose }: { goal: Goal; isNew: boolean; onCl
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t(isNew ? "goal_new" : "goal_edit")}
       onClose={onClose}
+      keep={name !== goal.name || target !== String(goal.target)}
       testId="goal-dialog"
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={save} disabled={!valid} data-testid="goal-save">
+          </Word>
+          <Word type="submit" form={`${id}-form`} disabled={!valid} data-testid="goal-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
-      <p className="label-small">{t("goal_what")}</p>
-      <div className="chips">
-        {GOAL_KINDS.map((k) => (
-          <Chip key={k} selected={kind === k} onClick={() => setKind(k)} data-testid={`goal-kind-${k}`}>
-            {capital(plural(goalUnitKey(k), 2))}
-          </Chip>
-        ))}
-      </div>
-      <Field label={t("goal_target")} inputMode="numeric" value={target} onChange={(event) => setTarget(digits(event.target.value))} data-testid="goal-target" />
-      <p className="label-small">{t("goal_when")}</p>
-      <div className="chips">
-        {GOAL_REPEATS.map((r) => (
-          <Chip key={r} selected={repeat === r} onClick={() => setRepeat(r)} data-testid={`goal-repeat-${r}`}>
-            {t(repeatKey(r))}
-          </Chip>
-        ))}
-      </div>
-      {repeat === "ONCE" ? (
-        <div className="field-row">
-          <Field label={t("goal_from", "").trim()} type="date" value={start} onChange={(event) => setStart(event.target.value)} />
-          <Field label={t("goal_until", "").trim()} type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
-        </div>
-      ) : null}
-      <Field label={t("goal_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 60))} />
-    </Dialog>
+      <form
+        id={`${id}-form`}
+        className="goal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <SmallHeading as="h3" id={`${id}-what`}>
+          {t("goal_what")}
+        </SmallHeading>
+        <Choices aria-labelledby={`${id}-what`}>
+          {GOAL_KINDS.map((k) => (
+            <Choice key={k} selected={kind === k} onClick={() => setKind(k)} data-testid={`goal-kind-${k}`}>
+              {capital(plural(goalUnitKey(k), 2))}
+            </Choice>
+          ))}
+        </Choices>
+        <RuledField label={t("goal_target")} inputMode="numeric" value={target} onChange={(event) => setTarget(digits(event.target.value))} data-testid="goal-target" />
+        <SmallHeading as="h3" id={`${id}-when`}>
+          {t("goal_when")}
+        </SmallHeading>
+        <Choices aria-labelledby={`${id}-when`}>
+          {GOAL_REPEATS.map((r) => (
+            <Choice key={r} selected={repeat === r} onClick={() => setRepeat(r)} data-testid={`goal-repeat-${r}`}>
+              {t(repeatKey(r))}
+            </Choice>
+          ))}
+        </Choices>
+        {repeat === "ONCE" ? (
+          <div className="field-row">
+            <RuledField label={t("goal_from", "").trim()} type="date" value={start} onChange={(event) => setStart(event.target.value)} data-testid="goal-from" />
+            <RuledField label={t("goal_until", "").trim()} type="date" value={end} onChange={(event) => setEnd(event.target.value)} data-testid="goal-until" />
+          </div>
+        ) : null}
+        <RuledField byHand label={t("goal_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 60))} data-testid="goal-name" />
+      </form>
+    </PaperDialog>
   );
 }
 
 export default function GoalsPage() {
   const { t } = useI18n();
+  const wide = useWide();
+  const width = useColumnsWidth();
   const { vault, mutate } = useLibrary();
   const [editing, setEditing] = useState<{ goal: Goal; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
@@ -153,20 +199,38 @@ export default function GoalsPage() {
     });
   };
 
+  const title = (
+    <TitleSlip key="title" title={t("goals_title")}>
+      {progress.length === 0 ? (
+        <Print size={17} ink="soft">
+          {t("goals_empty")}
+        </Print>
+      ) : null}
+    </TitleSlip>
+  );
+  const cards = progress.map((item) => <GoalCard key={item.goal.id} progress={item} onEdit={() => setEditing({ goal: item.goal, isNew: false })} onDelete={() => setDeleting(item.goal)} />);
+  // In a wide window the second half of them lies beside the first, so that they still are read in their order.
+  const columns = wide && cards.length > 1;
+  const half = Math.floor(cards.length / 2);
+
   return (
-    <div className="page" data-testid="goals-page">
-      <PageHead title={t("goals_title")} back="/stats">
-        <Button icon="add" onClick={create} data-testid="new-goal">
+    <DeskPage
+      title={t("goals_title")}
+      titled
+      back="/stats"
+      width={columns ? width : undefined}
+      action={
+        <LeatherButton icon="add" onClick={create} data-testid="new-goal">
           {t("goal_new")}
-        </Button>
-      </PageHead>
-      {progress.length === 0 ? <EmptyHint>{t("goals_empty")}</EmptyHint> : null}
-      {progress.map((item) => (
-        <GoalCard key={item.goal.id} progress={item} onEdit={() => setEditing({ goal: item.goal, isNew: false })} onDelete={() => setDeleting(item.goal)} />
-      ))}
+        </LeatherButton>
+      }
+      className="goals-page"
+      testId="goals-page"
+    >
+      <SlipColumns>{columns ? [[title, ...cards.slice(0, half)], cards.slice(half)] : [[title, ...cards]]}</SlipColumns>
       {editing ? <GoalDialog goal={editing.goal} isNew={editing.isNew} onClose={() => setEditing(null)} /> : null}
       {deleting ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("web_delete_goal_title")}
           confirm={t("action_delete")}
           danger
@@ -177,6 +241,6 @@ export default function GoalsPage() {
           }}
         />
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

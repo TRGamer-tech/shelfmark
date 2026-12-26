@@ -1341,3 +1341,242 @@ a.journey-line:hover > span:first-child > span:first-child {
     margin-top: 28px;
   }
 }
+
+/* ---- slips in columns (columns.tsx) ---- */
+
+.slip-columns {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+}
+
+.slip-column {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ---- pages out of a diary (stats/recap) ---- */
+
+/* The circle around the first word reaches a little out of it. */
+.recap-span {
+  padding-left: 9px;
+}
+
+.recap-turn {
+  display: flex;
+  align-items: center;
+  margin: 4px -9px 0;
+}
+
+.recap-turn > h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* One long word: it grows with the reader's letters as long as it has a line. */
+.reader-type {
+  margin: 6px 0 2px;
+  font-size: min(calc(28rem / 16), 11.5vw, 48px);
+  line-height: 1.14;
+}
+
+.diary-numbers {
+  margin: 0;
+}
+
+/* A number that has no room beside its words, because the reader's letters are large, stands below them. */
+.diary-numbers > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 10px;
+  min-height: 31px;
+}
+
+.diary-numbers dd {
+  margin: 0 0 0 auto;
+  line-height: 1.27;
+  white-space: nowrap;
+}
+
+.diary-numbers > div + div,
+.diary-fact + .diary-fact {
+  border-top: 1px solid var(--rule-blue);
+}
+
+.diary-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 48px;
+  padding: 6px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.diary-fact > span:first-child {
+  flex: 1 1 9em;
+  min-width: 0;
+}
+
+.diary-fact > span:first-child > span {
+  display: block;
+  line-height: 1.28;
+}
+
+a.diary-fact:hover > span:first-child > span:last-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* ---- covers stuck into a diary (Album.tsx) ---- */
+
+.album {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 17px 22px;
+  margin: 3px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.album a {
+  position: relative;
+  display: block;
+  width: 76px;
+}
+
+.album .cover {
+  border-radius: 1px;
+  box-shadow: 0 0 1.5px rgba(40, 20, 5, 0.6);
+}
+
+/* Four corners of dark paper hold it, each with the light on its slanting fold. */
+.album a::after {
+  --fold: #4a3527 calc(50% - 0.4px), #8a786b calc(50% - 0.4px) calc(50% + 0.4px), rgba(74, 53, 39, 0) calc(50% + 0.4px);
+  content: "";
+  position: absolute;
+  inset: -2.5px;
+  background:
+    linear-gradient(135deg, var(--fold)) 0 0,
+    linear-gradient(225deg, var(--fold)) 100% 0,
+    linear-gradient(315deg, var(--fold)) 100% 100%,
+    linear-gradient(45deg, var(--fold)) 0 100%;
+  background-size: 13px 13px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.album-more {
+  display: flex;
+  width: fit-content;
+  margin: 8px auto -6px;
+}
+
+/* ---- goals (stats/goals) ---- */
+
+/* The first slip often has nothing but the title on it. */
+.goals-page .page-title:last-child {
+  margin-bottom: 0;
+}
+
+.goal-name {
+  margin: 0;
+  padding-right: 38px;
+  line-height: 1.26;
+}
+
+/* All of the card opens the goal, but for the bin in its corner. */
+.goal-name > button {
+  color: inherit;
+  font: inherit;
+}
+
+.goal-name > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.goal-paper:hover .goal-name > button {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.goal-name > button:focus-visible {
+  outline: none;
+}
+
+.goal-name > button:focus-visible::after {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.goal-away {
+  position: absolute;
+  right: 8px;
+  top: 4px;
+  z-index: 1;
+  color: var(--ink-card-head);
+}
+
+.goal-marks {
+  margin: 9px 0 0;
+}
+
+.goal-marks > .tally {
+  display: block;
+  max-width: 100%;
+}
+
+/* The stamp stays at the right, and the words beside it take two lines if they have to. */
+.goal-stands > .print {
+  flex: 1 1 8em;
+}
+
+.goal-stands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 7px 0 5px;
+}
+
+.goal-hint {
+  margin: 0 0 4px;
+  line-height: 1.15;
+}
+
+.goal-form > .choices {
+  padding-left: 9px;
+}
+
+.goal-form > .small-heading {
+  margin: 18px 0 4px;
+}
+
+.goal-form > .small-heading:first-child {
+  margin-top: 0;
+}
+
+.goal-form > .ruled {
+  margin-top: 14px;
+}
+
+.goal-form > .field-row {
+  margin-top: 12px;
+}
