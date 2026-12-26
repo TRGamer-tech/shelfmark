@@ -2912,10 +2912,9 @@ img {
   background: var(--rule-red);
 }
 
-/* A sheet as long as this is only worked out where it is seen. */
+/* All of them are laid out at once. Worked out line by line as they come into sight (content-visibility), a frame
+   took three times as long while scrolling. */
 .book-list > li {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
   padding: 2px 7px;
   border-bottom: 1px solid var(--rule-blue);
 }
@@ -3020,7 +3019,7 @@ img {
   outline-offset: 2px;
 }
 
-/* A line of the list is cut off at its own edge (content-visibility), so its ring stays inside. */
+/* On its line the ring stays between the two rules. */
 .book-row:focus-visible {
   outline-offset: -1px;
 }

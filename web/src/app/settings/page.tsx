@@ -16,7 +16,7 @@ import { CardLine, DeskPage } from "@/components/paper/frame";
 import { Print, SmallHeading, Typed } from "@/components/paper/light";
 import { PencilCircle } from "@/components/paper/marks";
 import { Slip, TitleSlip } from "@/components/paper/papers";
-import { Choice, Choices, TickLine, Word } from "@/components/paper/press";
+import { Choice, Choices, RuledSlider, TickLine, Word } from "@/components/paper/press";
 import { PaperConfirm, PaperDialog } from "@/components/paper/slips";
 import { ThemeEditor } from "@/components/ThemeEditor";
 import { IconButton } from "@/components/ui";
@@ -256,7 +256,7 @@ export default function SettingsPage() {
             <label htmlFor="speed" className="print">
               {t("settings_speed_hint")}
             </label>
-            <input id="speed" type="range" min={0.3} max={10} step={0.1} value={speed} onChange={(event) => setSpeed(Math.min(10, Math.max(0.3, Number(event.target.value))))} data-testid="speed" />
+            <RuledSlider id="speed" min={0.3} max={10} step={0.1} value={speed} onChange={(event) => setSpeed(Math.min(10, Math.max(0.3, Number(event.target.value))))} data-testid="speed" />
             <Typed as="p" size={13}>
               {t("web_speed_value", new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(speed))}
               {` · ${t("settings_speed_pph", Math.round(60 / speed))}`}
