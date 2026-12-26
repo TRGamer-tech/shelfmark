@@ -33,12 +33,3 @@ internal fun Milestone.seals(): List<Seal> {
     val from = (reached - SEALS_IN_A_ROW + 1).coerceIn(0, tiers.size - SEALS_IN_A_ROW)
     return List(SEALS_IN_A_ROW) { Seal(tiers[from + it], gold = from + it < reached) }
 }
-
-/** How large the number on a seal is set, in dp. Long ones are smaller, so that they stay within the rings. */
-internal fun sealSize(number: String): Float = when (number.length) {
-    0, 1, 2 -> 20f
-    3 -> 17f
-    4 -> 13.5f
-    5, 6 -> 12f
-    else -> 10f
-}
