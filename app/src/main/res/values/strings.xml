@@ -63,6 +63,7 @@
     <string name="book_away_lent">Lent to %1$s</string>
     <string name="book_away_returned">Given back to %1$s, not finished</string>
     <string name="book_borrowed_from">Borrowed from</string>
+    <string name="book_cover_shown">Show the cover</string>
     <string name="book_delete">Delete book</string>
     <string name="book_delete_loan">This book is part of a loan. End the loan first, then the book can be removed.</string>
     <string name="book_delete_text">“%1$s” will be removed together with its quotes, notes and reading sessions.</string>
@@ -551,6 +552,9 @@
     <string name="server_friend_online">Connected through the server</string>
     <string name="server_last_sync">Up to date as of %1$s</string>
     <string name="server_never_synced">Not synced yet</string>
+    <string name="server_new_code">New code</string>
+    <string name="server_new_code_text">The code you have now stops working for people who still hold it. The friends you already have stay.</string>
+    <string name="server_new_code_title">Get a new friend code?</string>
     <string name="server_share_code">Share code</string>
     <string name="server_sync_now">Sync now</string>
     <string name="server_syncing">Looking for news ...</string>
@@ -815,6 +819,10 @@
     <plurals name="pages_count">
         <item quantity="one">%d page</item>
         <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="quote_count">
+        <item quantity="one">%d quote</item>
+        <item quantity="other">%d quotes</item>
     </plurals>
     <plurals name="reading_days">
         <item quantity="one">%d reading day</item>

@@ -256,6 +256,8 @@ data class QuoteWithBook(
     @Embedded val quote: Quote,
     val bookTitle: String,
     val bookAuthors: String,
+    /** As the book says it. The hyphens of a passage follow it. */
+    val bookLanguage: String,
 )
 
 /** Someone whose shared library snapshot was imported. The id is their Shelfmark profile id. */

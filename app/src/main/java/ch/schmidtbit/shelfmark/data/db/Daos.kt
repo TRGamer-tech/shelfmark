@@ -98,7 +98,7 @@ interface ShelfDao {
 @Dao
 interface QuoteDao {
     @Query(
-        "SELECT q.*, b.title AS bookTitle, b.authors AS bookAuthors FROM quotes q " +
+        "SELECT q.*, b.title AS bookTitle, b.authors AS bookAuthors, b.language AS bookLanguage FROM quotes q " +
             "JOIN books b ON b.id = q.bookId ORDER BY q.createdAt DESC, q.id DESC",
     )
     fun observeAll(): Flow<List<QuoteWithBook>>

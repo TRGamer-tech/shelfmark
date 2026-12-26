@@ -62,6 +62,7 @@
     <string name="book_away_lent">Verliehen an %1$s</string>
     <string name="book_away_returned">An %1$s zurückgegeben, nicht fertig gelesen</string>
     <string name="book_borrowed_from">Ausgeliehen von</string>
+    <string name="book_cover_shown">Cover zeigen</string>
     <string name="book_delete">Buch löschen</string>
     <string name="book_delete_loan">Dieses Buch gehört zu einer Ausleihe. Schliesse zuerst die Ausleihe ab, dann kann das Buch entfernt werden.</string>
     <string name="book_delete_text">«%1$s» wird mit allen Zitaten, Notizen und Lesesitzungen entfernt.</string>
@@ -550,6 +551,9 @@
     <string name="server_friend_online">Über den Server verbunden</string>
     <string name="server_last_sync">Stand: %1$s</string>
     <string name="server_never_synced">Noch nicht abgeglichen</string>
+    <string name="server_new_code">Neuer Code</string>
+    <string name="server_new_code_text">Dein jetziger Code funktioniert danach nicht mehr für Leute, die ihn noch haben. Die Freunde, die du schon hast, bleiben.</string>
+    <string name="server_new_code_title">Neuen Freundescode holen?</string>
     <string name="server_share_code">Code teilen</string>
     <string name="server_sync_now">Jetzt abgleichen</string>
     <string name="server_syncing">Suche nach Neuigkeiten ...</string>
@@ -814,6 +818,10 @@
     <plurals name="pages_count">
         <item quantity="one">%d Seite</item>
         <item quantity="other">%d Seiten</item>
+    </plurals>
+    <plurals name="quote_count">
+        <item quantity="one">%d Zitat</item>
+        <item quantity="other">%d Zitate</item>
     </plurals>
     <plurals name="reading_days">
         <item quantity="one">%d Lesetag</item>
