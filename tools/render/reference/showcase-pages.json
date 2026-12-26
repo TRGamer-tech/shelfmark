@@ -1,0 +1,3176 @@
+{
+ "exportedAt": 1798290000000,
+ "books": [
+  {
+   "id": 1,
+   "title": "Der Vorleser",
+   "authors": "Bernhard Schlink",
+   "pageCount": 206,
+   "format": "HARDCOVER",
+   "status": "READING",
+   "addedAt": 1735932600000,
+   "updatedAt": 1797795001000,
+   "currentPage": 68,
+   "startedOn": 20788,
+   "genres": "Roman"
+  },
+  {
+   "id": 2,
+   "title": "Dune",
+   "authors": "Frank Herbert",
+   "pageCount": 896,
+   "format": "HARDCOVER",
+   "status": "READING",
+   "addedAt": 1736019000000,
+   "updatedAt": 1797795002000,
+   "currentPage": 301,
+   "startedOn": 20792,
+   "faceOut": true,
+   "favorite": true,
+   "rating": 4.0,
+   "spice": 2,
+   "publisher": "Heyne",
+   "publishedYear": "1965",
+   "language": "de",
+   "isbn": "9783453317178",
+   "genres": "Science-Fiction, Klassiker",
+   "tags": "Wüste",
+   "series": "Der Wüstenplanet",
+   "seriesPosition": 1.0,
+   "review": "Wüste, Politik, Würmer. Nochmal lesen, aber diesmal mit der Karte daneben. Und mit mehr Wasser.",
+   "description": "Auf dem Wüstenplaneten Arrakis wird das Kostbarste gewonnen, was es im Universum gibt. Als die Familie Atreides ihn übernimmt, ahnt nur einer, was das kosten wird."
+  },
+  {
+   "id": 3,
+   "title": "Middlemarch",
+   "authors": "George Eliot",
+   "pageCount": 904,
+   "format": "HARDCOVER",
+   "status": "READING",
+   "addedAt": 1736105400000,
+   "updatedAt": 1797795003000,
+   "currentPage": 301,
+   "startedOn": 20792,
+   "genres": "Klassiker"
+  },
+  {
+   "id": 4,
+   "title": "Emma",
+   "authors": "Jane Austen",
+   "pageCount": 474,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736191800000,
+   "updatedAt": 1797795004000,
+   "finishedOn": 20464,
+   "currentPage": 474,
+   "readCount": 1,
+   "rating": 4.5,
+   "genres": "Klassiker",
+   "startedOn": 20454
+  },
+  {
+   "id": 5,
+   "title": "Krabat",
+   "authors": "Otfried Preussler",
+   "pageCount": 256,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736278200000,
+   "updatedAt": 1797795005000,
+   "finishedOn": 20477,
+   "currentPage": 256,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Fantasy",
+   "favorite": true,
+   "startedOn": 20469
+  },
+  {
+   "id": 6,
+   "title": "Momo",
+   "authors": "Michael Ende",
+   "pageCount": 304,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1736364600000,
+   "updatedAt": 1797795006000,
+   "finishedOn": 20499,
+   "currentPage": 304,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Fantasy",
+   "favorite": true,
+   "startedOn": 20488
+  },
+  {
+   "id": 7,
+   "title": "Solaris",
+   "authors": "Stanislaw Lem",
+   "pageCount": 238,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736451000000,
+   "updatedAt": 1797795007000,
+   "finishedOn": 20516,
+   "currentPage": 238,
+   "readCount": 1,
+   "rating": 3.5,
+   "genres": "Science-Fiction",
+   "startedOn": 20510
+  },
+  {
+   "id": 8,
+   "title": "Effi Briest",
+   "authors": "Theodor Fontane",
+   "pageCount": 350,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736537400000,
+   "updatedAt": 1797795008000,
+   "finishedOn": 20528,
+   "currentPage": 350,
+   "readCount": 1,
+   "rating": 3.0,
+   "genres": "Klassiker",
+   "startedOn": 20520
+  },
+  {
+   "id": 9,
+   "title": "Der Steppenwolf",
+   "authors": "Hermann Hesse",
+   "pageCount": 278,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1736623800000,
+   "updatedAt": 1797795009000,
+   "finishedOn": 20540,
+   "currentPage": 278,
+   "readCount": 1,
+   "rating": 4.0,
+   "genres": "Klassiker",
+   "startedOn": 20532
+  },
+  {
+   "id": 10,
+   "title": "Babel",
+   "authors": "R. F. Kuang",
+   "pageCount": 560,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736710200000,
+   "updatedAt": 1797795010000,
+   "finishedOn": 20562,
+   "currentPage": 560,
+   "readCount": 1,
+   "rating": 4.5,
+   "spice": 1,
+   "genres": "Fantasy",
+   "startedOn": 20547
+  },
+  {
+   "id": 11,
+   "title": "Tintenherz",
+   "authors": "Cornelia Funke",
+   "pageCount": 576,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736796600000,
+   "updatedAt": 1797795011000,
+   "finishedOn": 20582,
+   "currentPage": 576,
+   "readCount": 1,
+   "rating": 4.0,
+   "genres": "Fantasy",
+   "startedOn": 20565
+  },
+  {
+   "id": 12,
+   "title": "Frankenstein",
+   "authors": "Mary Shelley",
+   "pageCount": 280,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1736883000000,
+   "updatedAt": 1797795012000,
+   "finishedOn": 20596,
+   "currentPage": 280,
+   "readCount": 1,
+   "rating": 4.5,
+   "genres": "Klassiker",
+   "startedOn": 20589
+  },
+  {
+   "id": 13,
+   "title": "Die Wand",
+   "authors": "Marlen Haushofer",
+   "pageCount": 285,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1736969400000,
+   "updatedAt": 1797795013000,
+   "finishedOn": 20610,
+   "currentPage": 285,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Roman",
+   "favorite": true,
+   "startedOn": 20603
+  },
+  {
+   "id": 14,
+   "title": "Medea",
+   "authors": "Christa Wolf",
+   "pageCount": 236,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737055800000,
+   "updatedAt": 1797795014000,
+   "finishedOn": 20618,
+   "currentPage": 236,
+   "readCount": 1,
+   "rating": 3.5,
+   "genres": "Roman",
+   "startedOn": 20612
+  },
+  {
+   "id": 15,
+   "title": "Tschick",
+   "authors": "Wolfgang Herrndorf",
+   "pageCount": 256,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1737142200000,
+   "updatedAt": 1797795015000,
+   "finishedOn": 20631,
+   "currentPage": 256,
+   "readCount": 1,
+   "rating": 4.5,
+   "genres": "Roman",
+   "startedOn": 20623
+  },
+  {
+   "id": 16,
+   "title": "Ulysses",
+   "authors": "James Joyce",
+   "pageCount": 987,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737228600000,
+   "updatedAt": 1797795016000,
+   "finishedOn": 20663,
+   "currentPage": 987,
+   "readCount": 1,
+   "rating": 2.5,
+   "genres": "Klassiker",
+   "review": "Geschafft. Fragt nicht.",
+   "startedOn": 20635
+  },
+  {
+   "id": 17,
+   "title": "Moby-Dick",
+   "authors": "Herman Melville",
+   "pageCount": 720,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737315000000,
+   "updatedAt": 1797795017000,
+   "finishedOn": 20678,
+   "currentPage": 720,
+   "readCount": 1,
+   "rating": 4.0,
+   "genres": "Klassiker",
+   "startedOn": 20656
+  },
+  {
+   "id": 18,
+   "title": "Darkmouth",
+   "authors": "Shane Hegarty",
+   "pageCount": 400,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1737401400000,
+   "updatedAt": 1797795018000,
+   "finishedOn": 20684,
+   "currentPage": 400,
+   "readCount": 1,
+   "rating": 3.0,
+   "genres": "Fantasy",
+   "startedOn": 20670
+  },
+  {
+   "id": 19,
+   "title": "Walden",
+   "authors": "Henry David Thoreau",
+   "pageCount": 352,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737487800000,
+   "updatedAt": 1797795019000,
+   "finishedOn": 20690,
+   "currentPage": 352,
+   "readCount": 1,
+   "rating": 3.5,
+   "genres": "Klassiker",
+   "startedOn": 20680
+  },
+  {
+   "id": 20,
+   "title": "Faust",
+   "authors": "Johann Wolfgang von Goethe",
+   "pageCount": 160,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737574200000,
+   "updatedAt": 1797795020000,
+   "finishedOn": 20696,
+   "currentPage": 160,
+   "readCount": 1,
+   "rating": 4.0,
+   "genres": "Klassiker",
+   "startedOn": 20693
+  },
+  {
+   "id": 21,
+   "title": "Der Prozess",
+   "authors": "Franz Kafka",
+   "pageCount": 288,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1737660600000,
+   "updatedAt": 1797795021000,
+   "finishedOn": 20708,
+   "currentPage": 288,
+   "readCount": 1,
+   "rating": 4.5,
+   "genres": "Klassiker",
+   "startedOn": 20703
+  },
+  {
+   "id": 22,
+   "title": "Persuasion",
+   "authors": "Jane Austen",
+   "pageCount": 272,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737747000000,
+   "updatedAt": 1797795022000,
+   "finishedOn": 20722,
+   "currentPage": 272,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Klassiker",
+   "favorite": true,
+   "review": "Der Brief. Mehr sage ich nicht.",
+   "startedOn": 20714
+  },
+  {
+   "id": 23,
+   "title": "The Hobbit",
+   "authors": "J. R. R. Tolkien",
+   "pageCount": 310,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1737833400000,
+   "updatedAt": 1797795023000,
+   "finishedOn": 20743,
+   "currentPage": 310,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Fantasy",
+   "favorite": true,
+   "startedOn": 20736
+  },
+  {
+   "id": 24,
+   "title": "Jane Eyre",
+   "authors": "Charlotte Brontë",
+   "pageCount": 624,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1737919800000,
+   "updatedAt": 1797795024000,
+   "finishedOn": 20771,
+   "currentPage": 624,
+   "readCount": 1,
+   "rating": 5.0,
+   "genres": "Klassiker",
+   "startedOn": 20750
+  },
+  {
+   "id": 25,
+   "title": "Carmilla",
+   "authors": "Sheridan Le Fanu",
+   "pageCount": 144,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738006200000,
+   "updatedAt": 1797795025000,
+   "finishedOn": 20779,
+   "currentPage": 144,
+   "readCount": 1,
+   "rating": 4.0,
+   "spice": 2,
+   "genres": "Klassiker",
+   "startedOn": 20777
+  },
+  {
+   "id": 26,
+   "title": "Die Verwandlung",
+   "authors": "Franz Kafka",
+   "pageCount": 80,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738092600000,
+   "updatedAt": 1797795026000,
+   "finishedOn": 20802,
+   "startedOn": 20802,
+   "currentPage": 80,
+   "readCount": 1,
+   "rating": 4.0,
+   "genres": "Klassiker",
+   "review": "Montag halt."
+  },
+  {
+   "id": 27,
+   "title": "Wuthering Heights",
+   "authors": "Emily Brontë",
+   "pageCount": 416,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1738179000000,
+   "updatedAt": 1797795027000,
+   "finishedOn": 20128,
+   "currentPage": 416,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 4.0,
+   "startedOn": 20118
+  },
+  {
+   "id": 28,
+   "title": "Heidi",
+   "authors": "Johanna Spyri",
+   "pageCount": 240,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738265400000,
+   "updatedAt": 1797795028000,
+   "finishedOn": 20148,
+   "currentPage": 240,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 4.5,
+   "startedOn": 20143
+  },
+  {
+   "id": 29,
+   "title": "Dracula",
+   "authors": "Bram Stoker",
+   "pageCount": 488,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738351800000,
+   "updatedAt": 1797795029000,
+   "finishedOn": 20190,
+   "currentPage": 488,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 4.0,
+   "startedOn": 20175
+  },
+  {
+   "id": 30,
+   "title": "Siddhartha",
+   "authors": "Hermann Hesse",
+   "pageCount": 136,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1738438200000,
+   "updatedAt": 1797795030000,
+   "finishedOn": 20212,
+   "currentPage": 136,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 3.5,
+   "startedOn": 20209
+  },
+  {
+   "id": 31,
+   "title": "Homo faber",
+   "authors": "Max Frisch",
+   "pageCount": 203,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738524600000,
+   "updatedAt": 1797795031000,
+   "finishedOn": 20233,
+   "currentPage": 203,
+   "readCount": 1,
+   "genres": "Klassiker",
+   "rating": 4.0,
+   "startedOn": 20229
+  },
+  {
+   "id": 32,
+   "title": "Pride and Prejudice",
+   "authors": "Jane Austen",
+   "pageCount": 432,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738611000000,
+   "updatedAt": 1797795032000,
+   "finishedOn": 20288,
+   "currentPage": 432,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 5.0,
+   "startedOn": 20275
+  },
+  {
+   "id": 33,
+   "title": "Der Besuch der alten Dame",
+   "authors": "Friedrich Dürrenmatt",
+   "pageCount": 155,
+   "format": "PAPERBACK",
+   "status": "READ",
+   "addedAt": 1738697400000,
+   "updatedAt": 1797795033000,
+   "finishedOn": 20330,
+   "currentPage": 155,
+   "readCount": 1,
+   "genres": "Klassiker",
+   "rating": 4.5,
+   "startedOn": 20327
+  },
+  {
+   "id": 34,
+   "title": "The Name of the Wind",
+   "authors": "Patrick Rothfuss",
+   "pageCount": 662,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738783800000,
+   "updatedAt": 1797795034000,
+   "finishedOn": 20379,
+   "currentPage": 662,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 4.5,
+   "startedOn": 20359
+  },
+  {
+   "id": 35,
+   "title": "Das Parfum",
+   "authors": "Patrick Süskind",
+   "pageCount": 320,
+   "format": "HARDCOVER",
+   "status": "READ",
+   "addedAt": 1738870200000,
+   "updatedAt": 1797795035000,
+   "finishedOn": 20414,
+   "currentPage": 320,
+   "readCount": 1,
+   "genres": "Roman",
+   "rating": 4.0,
+   "startedOn": 20405
+  },
+  {
+   "id": 36,
+   "title": "Der Richter und sein Henker",
+   "authors": "Friedrich Dürrenmatt",
+   "pageCount": 118,
+   "format": "PAPERBACK",
+   "status": "NONE",
+   "addedAt": 1738956600000,
+   "updatedAt": 1797795036000
+  },
+  {
+   "id": 37,
+   "title": "Der Zauberberg",
+   "authors": "Thomas Mann",
+   "pageCount": 1008,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1739043000000,
+   "updatedAt": 1797795037000
+  },
+  {
+   "id": 38,
+   "title": "Die unendliche Geschichte",
+   "authors": "Michael Ende",
+   "pageCount": 480,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1739129400000,
+   "updatedAt": 1797795038000
+  },
+  {
+   "id": 39,
+   "title": "Sense and Sensibility",
+   "authors": "Jane Austen",
+   "pageCount": 409,
+   "format": "PAPERBACK",
+   "status": "NONE",
+   "addedAt": 1739215800000,
+   "updatedAt": 1797795039000
+  },
+  {
+   "id": 40,
+   "title": "Schachnovelle",
+   "authors": "Stefan Zweig",
+   "pageCount": 110,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1739302200000,
+   "updatedAt": 1797795040000
+  },
+  {
+   "id": 41,
+   "title": "The Left Hand of Darkness",
+   "authors": "Ursula K. Le Guin",
+   "pageCount": 304,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1739388600000,
+   "updatedAt": 1797795041000
+  },
+  {
+   "id": 42,
+   "title": "Stiller",
+   "authors": "Max Frisch",
+   "pageCount": 448,
+   "format": "PAPERBACK",
+   "status": "NONE",
+   "addedAt": 1739475000000,
+   "updatedAt": 1797795042000
+  },
+  {
+   "id": 43,
+   "title": "Northanger Abbey",
+   "authors": "Jane Austen",
+   "pageCount": 256,
+   "format": "HARDCOVER",
+   "status": "NONE",
+   "addedAt": 1739561400000,
+   "updatedAt": 1797795043000
+  },
+  {
+   "id": 44,
+   "title": "King of Greed",
+   "authors": "Ana Huang",
+   "pageCount": 400,
+   "format": "HARDCOVER",
+   "status": "WISHLIST",
+   "addedAt": 1739647800000,
+   "updatedAt": 1797795044000,
+   "ownership": "NOT_OWNED"
+  },
+  {
+   "id": 45,
+   "title": "The Dispossessed",
+   "authors": "Ursula K. Le Guin",
+   "pageCount": 387,
+   "format": "PAPERBACK",
+   "status": "WISHLIST",
+   "addedAt": 1739734200000,
+   "updatedAt": 1797795045000,
+   "ownership": "NOT_OWNED"
+  },
+  {
+   "id": 46,
+   "title": "Mansfield Park",
+   "authors": "Jane Austen",
+   "pageCount": 507,
+   "format": "HARDCOVER",
+   "status": "WISHLIST",
+   "addedAt": 1739820600000,
+   "updatedAt": 1797795046000,
+   "ownership": "NOT_OWNED"
+  },
+  {
+   "id": 47,
+   "title": "Piranesi",
+   "authors": "Susanna Clarke",
+   "pageCount": 272,
+   "format": "HARDCOVER",
+   "status": "WISHLIST",
+   "addedAt": 1739907000000,
+   "updatedAt": 1797795047000,
+   "ownership": "NOT_OWNED"
+  },
+  {
+   "id": 48,
+   "title": "Finnegans Wake",
+   "authors": "James Joyce",
+   "pageCount": 628,
+   "format": "PAPERBACK",
+   "status": "ABANDONED",
+   "addedAt": 1739993400000,
+   "updatedAt": 1797795048000,
+   "currentPage": 17,
+   "startedOn": 20666,
+   "rating": 1.0
+  }
+ ],
+ "shelves": [
+  {
+   "id": 100,
+   "name": "Fantasy",
+   "position": 0,
+   "createdAt": 1735759800000
+  },
+  {
+   "id": 101,
+   "name": "Ferienlektüre",
+   "position": 1,
+   "createdAt": 1735759800000
+  },
+  {
+   "id": 102,
+   "name": "Lieblinge",
+   "position": 2,
+   "createdAt": 1735759800000
+  },
+  {
+   "id": 103,
+   "name": "Geschenkt",
+   "position": 3,
+   "createdAt": 1735759800000
+  },
+  {
+   "id": 104,
+   "name": "Klassiker",
+   "position": 4,
+   "createdAt": 1735759800000
+  },
+  {
+   "id": 105,
+   "name": "Nochmals",
+   "position": 5,
+   "createdAt": 1735759800000
+  }
+ ],
+ "links": [
+  {
+   "bookId": 5,
+   "shelfId": 100,
+   "faceOut": false
+  },
+  {
+   "bookId": 6,
+   "shelfId": 100,
+   "faceOut": false
+  },
+  {
+   "bookId": 10,
+   "shelfId": 100,
+   "faceOut": false
+  },
+  {
+   "bookId": 11,
+   "shelfId": 100,
+   "faceOut": false
+  },
+  {
+   "bookId": 23,
+   "shelfId": 100,
+   "faceOut": false
+  },
+  {
+   "bookId": 22,
+   "shelfId": 101,
+   "faceOut": false
+  },
+  {
+   "bookId": 15,
+   "shelfId": 101,
+   "faceOut": false
+  },
+  {
+   "bookId": 34,
+   "shelfId": 101,
+   "faceOut": false
+  },
+  {
+   "bookId": 2,
+   "shelfId": 102,
+   "faceOut": true
+  },
+  {
+   "bookId": 5,
+   "shelfId": 102,
+   "faceOut": false
+  },
+  {
+   "bookId": 6,
+   "shelfId": 102,
+   "faceOut": false
+  },
+  {
+   "bookId": 13,
+   "shelfId": 102,
+   "faceOut": false
+  },
+  {
+   "bookId": 22,
+   "shelfId": 102,
+   "faceOut": true
+  },
+  {
+   "bookId": 23,
+   "shelfId": 102,
+   "faceOut": false
+  },
+  {
+   "bookId": 24,
+   "shelfId": 102,
+   "faceOut": false
+  },
+  {
+   "bookId": 11,
+   "shelfId": 103,
+   "faceOut": false
+  },
+  {
+   "bookId": 47,
+   "shelfId": 103,
+   "faceOut": false
+  },
+  {
+   "bookId": 4,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 8,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 20,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 17,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 21,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 24,
+   "shelfId": 104,
+   "faceOut": false
+  },
+  {
+   "bookId": 2,
+   "shelfId": 105,
+   "faceOut": false
+  },
+  {
+   "bookId": 7,
+   "shelfId": 105,
+   "faceOut": false
+  },
+  {
+   "bookId": 9,
+   "shelfId": 105,
+   "faceOut": false
+  },
+  {
+   "bookId": 31,
+   "shelfId": 105,
+   "faceOut": false
+  }
+ ],
+ "quotes": [
+  {
+   "id": 4,
+   "bookId": 21,
+   "text": "Jemand musste Josef K. verleumdet haben, denn ohne dass er etwas Böses getan hätte, wurde er eines Morgens verhaftet.",
+   "page": 7,
+   "note": "Bester erster Satz überhaupt!",
+   "createdAt": 1797795000000
+  },
+  {
+   "id": 1,
+   "bookId": 27,
+   "text": "He’s more myself than I am. Whatever our souls are made of, his and mine are the same.",
+   "page": 82,
+   "note": "Gänsehaut.",
+   "createdAt": 1797708600000
+  },
+  {
+   "id": 2,
+   "bookId": 17,
+   "text": "It is not down in any map; true places never are.",
+   "page": 61,
+   "createdAt": 1797622200000
+  },
+  {
+   "id": 3,
+   "bookId": 26,
+   "text": "Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheueren Ungeziefer verwandelt.",
+   "page": 5,
+   "note": "Montag halt.",
+   "createdAt": 1797535800000
+  }
+ ],
+ "sessions": [
+  {
+   "id": 184,
+   "bookId": 27,
+   "startedAt": 1738272600000,
+   "startPage": 0,
+   "endPage": 54,
+   "minutes": 50.0
+  },
+  {
+   "id": 185,
+   "bookId": 27,
+   "startedAt": 1738348200000,
+   "startPage": 54,
+   "endPage": 85,
+   "minutes": 32.0
+  },
+  {
+   "id": 186,
+   "bookId": 27,
+   "startedAt": 1738438200000,
+   "startPage": 85,
+   "endPage": 149,
+   "minutes": 65.0
+  },
+  {
+   "id": 187,
+   "bookId": 27,
+   "startedAt": 1738528200000,
+   "startPage": 149,
+   "endPage": 187,
+   "minutes": 41.0
+  },
+  {
+   "id": 188,
+   "bookId": 27,
+   "startedAt": 1738618200000,
+   "startPage": 187,
+   "endPage": 236,
+   "minutes": 50.0
+  },
+  {
+   "id": 189,
+   "bookId": 27,
+   "startedAt": 1738693800000,
+   "startPage": 236,
+   "endPage": 282,
+   "minutes": 50.0
+  },
+  {
+   "id": 190,
+   "bookId": 27,
+   "startedAt": 1738870200000,
+   "startPage": 282,
+   "endPage": 329,
+   "minutes": 45.0
+  },
+  {
+   "id": 191,
+   "bookId": 27,
+   "startedAt": 1738960200000,
+   "startPage": 329,
+   "endPage": 373,
+   "minutes": 48.0
+  },
+  {
+   "id": 192,
+   "bookId": 27,
+   "startedAt": 1739136600000,
+   "startPage": 373,
+   "endPage": 416,
+   "minutes": 41.0
+  },
+  {
+   "id": 193,
+   "bookId": 28,
+   "startedAt": 1740421800000,
+   "startPage": 0,
+   "endPage": 51,
+   "minutes": 55.0
+  },
+  {
+   "id": 194,
+   "bookId": 28,
+   "startedAt": 1740511800000,
+   "startPage": 51,
+   "endPage": 103,
+   "minutes": 52.0
+  },
+  {
+   "id": 195,
+   "bookId": 28,
+   "startedAt": 1740601800000,
+   "startPage": 103,
+   "endPage": 151,
+   "minutes": 51.0
+  },
+  {
+   "id": 196,
+   "bookId": 28,
+   "startedAt": 1740778200000,
+   "startPage": 151,
+   "endPage": 197,
+   "minutes": 44.0
+  },
+  {
+   "id": 197,
+   "bookId": 28,
+   "startedAt": 1740853800000,
+   "startPage": 197,
+   "endPage": 240,
+   "minutes": 42.0
+  },
+  {
+   "id": 198,
+   "bookId": 29,
+   "startedAt": 1743190200000,
+   "startPage": 0,
+   "endPage": 40,
+   "minutes": 42.0
+  },
+  {
+   "id": 199,
+   "bookId": 29,
+   "startedAt": 1743280200000,
+   "startPage": 40,
+   "endPage": 99,
+   "minutes": 65.0
+  },
+  {
+   "id": 200,
+   "bookId": 29,
+   "startedAt": 1743456600000,
+   "startPage": 99,
+   "endPage": 122,
+   "minutes": 23.0
+  },
+  {
+   "id": 201,
+   "bookId": 29,
+   "startedAt": 1743532200000,
+   "startPage": 122,
+   "endPage": 181,
+   "minutes": 65.0
+  },
+  {
+   "id": 202,
+   "bookId": 29,
+   "startedAt": 1743622200000,
+   "startPage": 181,
+   "endPage": 225,
+   "minutes": 42.0
+  },
+  {
+   "id": 203,
+   "bookId": 29,
+   "startedAt": 1743798600000,
+   "startPage": 225,
+   "endPage": 259,
+   "minutes": 32.0
+  },
+  {
+   "id": 204,
+   "bookId": 29,
+   "startedAt": 1743888600000,
+   "startPage": 259,
+   "endPage": 308,
+   "minutes": 53.0
+  },
+  {
+   "id": 205,
+   "bookId": 29,
+   "startedAt": 1744050600000,
+   "startPage": 308,
+   "endPage": 362,
+   "minutes": 54.0
+  },
+  {
+   "id": 206,
+   "bookId": 29,
+   "startedAt": 1744227000000,
+   "startPage": 362,
+   "endPage": 399,
+   "minutes": 39.0
+  },
+  {
+   "id": 207,
+   "bookId": 29,
+   "startedAt": 1744403400000,
+   "startPage": 399,
+   "endPage": 451,
+   "minutes": 57.0
+  },
+  {
+   "id": 208,
+   "bookId": 29,
+   "startedAt": 1744493400000,
+   "startPage": 451,
+   "endPage": 488,
+   "minutes": 36.0
+  },
+  {
+   "id": 209,
+   "bookId": 30,
+   "startedAt": 1746124200000,
+   "startPage": 0,
+   "endPage": 47,
+   "minutes": 50.0
+  },
+  {
+   "id": 210,
+   "bookId": 30,
+   "startedAt": 1746214200000,
+   "startPage": 47,
+   "endPage": 89,
+   "minutes": 39.0
+  },
+  {
+   "id": 211,
+   "bookId": 30,
+   "startedAt": 1746390600000,
+   "startPage": 89,
+   "endPage": 136,
+   "minutes": 52.0
+  },
+  {
+   "id": 212,
+   "bookId": 31,
+   "startedAt": 1747863000000,
+   "startPage": 0,
+   "endPage": 53,
+   "minutes": 54.0
+  },
+  {
+   "id": 213,
+   "bookId": 31,
+   "startedAt": 1747938600000,
+   "startPage": 53,
+   "endPage": 108,
+   "minutes": 55.0
+  },
+  {
+   "id": 214,
+   "bookId": 31,
+   "startedAt": 1748115000000,
+   "startPage": 108,
+   "endPage": 162,
+   "minutes": 57.0
+  },
+  {
+   "id": 215,
+   "bookId": 31,
+   "startedAt": 1748205000000,
+   "startPage": 162,
+   "endPage": 203,
+   "minutes": 43.0
+  },
+  {
+   "id": 216,
+   "bookId": 32,
+   "startedAt": 1751837400000,
+   "startPage": 0,
+   "endPage": 59,
+   "minutes": 60.0
+  },
+  {
+   "id": 217,
+   "bookId": 32,
+   "startedAt": 1751999400000,
+   "startPage": 59,
+   "endPage": 95,
+   "minutes": 38.0
+  },
+  {
+   "id": 218,
+   "bookId": 32,
+   "startedAt": 1752175800000,
+   "startPage": 95,
+   "endPage": 143,
+   "minutes": 51.0
+  },
+  {
+   "id": 219,
+   "bookId": 32,
+   "startedAt": 1752352200000,
+   "startPage": 143,
+   "endPage": 197,
+   "minutes": 52.0
+  },
+  {
+   "id": 220,
+   "bookId": 32,
+   "startedAt": 1752442200000,
+   "startPage": 197,
+   "endPage": 238,
+   "minutes": 40.0
+  },
+  {
+   "id": 221,
+   "bookId": 32,
+   "startedAt": 1752517800000,
+   "startPage": 238,
+   "endPage": 299,
+   "minutes": 65.0
+  },
+  {
+   "id": 222,
+   "bookId": 32,
+   "startedAt": 1752694200000,
+   "startPage": 299,
+   "endPage": 343,
+   "minutes": 44.0
+  },
+  {
+   "id": 223,
+   "bookId": 32,
+   "startedAt": 1752784200000,
+   "startPage": 343,
+   "endPage": 393,
+   "minutes": 54.0
+  },
+  {
+   "id": 224,
+   "bookId": 32,
+   "startedAt": 1752960600000,
+   "startPage": 393,
+   "endPage": 432,
+   "minutes": 37.0
+  },
+  {
+   "id": 225,
+   "bookId": 33,
+   "startedAt": 1756319400000,
+   "startPage": 0,
+   "endPage": 59,
+   "minutes": 56.0
+  },
+  {
+   "id": 226,
+   "bookId": 33,
+   "startedAt": 1756495800000,
+   "startPage": 59,
+   "endPage": 103,
+   "minutes": 47.0
+  },
+  {
+   "id": 227,
+   "bookId": 33,
+   "startedAt": 1756585800000,
+   "startPage": 103,
+   "endPage": 155,
+   "minutes": 57.0
+  },
+  {
+   "id": 228,
+   "bookId": 34,
+   "startedAt": 1759095000000,
+   "startPage": 0,
+   "endPage": 44,
+   "minutes": 45.0
+  },
+  {
+   "id": 229,
+   "bookId": 34,
+   "startedAt": 1759257000000,
+   "startPage": 44,
+   "endPage": 93,
+   "minutes": 51.0
+  },
+  {
+   "id": 230,
+   "bookId": 34,
+   "startedAt": 1759433400000,
+   "startPage": 93,
+   "endPage": 153,
+   "minutes": 56.0
+  },
+  {
+   "id": 231,
+   "bookId": 34,
+   "startedAt": 1759523400000,
+   "startPage": 153,
+   "endPage": 181,
+   "minutes": 27.0
+  },
+  {
+   "id": 232,
+   "bookId": 34,
+   "startedAt": 1759699800000,
+   "startPage": 181,
+   "endPage": 239,
+   "minutes": 65.0
+  },
+  {
+   "id": 233,
+   "bookId": 34,
+   "startedAt": 1759861800000,
+   "startPage": 239,
+   "endPage": 295,
+   "minutes": 55.0
+  },
+  {
+   "id": 234,
+   "bookId": 34,
+   "startedAt": 1760038200000,
+   "startPage": 295,
+   "endPage": 337,
+   "minutes": 42.0
+  },
+  {
+   "id": 235,
+   "bookId": 34,
+   "startedAt": 1760214600000,
+   "startPage": 337,
+   "endPage": 367,
+   "minutes": 32.0
+  },
+  {
+   "id": 236,
+   "bookId": 34,
+   "startedAt": 1760304600000,
+   "startPage": 367,
+   "endPage": 424,
+   "minutes": 61.0
+  },
+  {
+   "id": 237,
+   "bookId": 34,
+   "startedAt": 1760380200000,
+   "startPage": 424,
+   "endPage": 466,
+   "minutes": 39.0
+  },
+  {
+   "id": 238,
+   "bookId": 34,
+   "startedAt": 1760470200000,
+   "startPage": 466,
+   "endPage": 525,
+   "minutes": 57.0
+  },
+  {
+   "id": 239,
+   "bookId": 34,
+   "startedAt": 1760560200000,
+   "startPage": 525,
+   "endPage": 560,
+   "minutes": 35.0
+  },
+  {
+   "id": 240,
+   "bookId": 34,
+   "startedAt": 1760736600000,
+   "startPage": 560,
+   "endPage": 619,
+   "minutes": 59.0
+  },
+  {
+   "id": 241,
+   "bookId": 34,
+   "startedAt": 1760812200000,
+   "startPage": 619,
+   "endPage": 662,
+   "minutes": 40.0
+  },
+  {
+   "id": 242,
+   "bookId": 35,
+   "startedAt": 1763062200000,
+   "startPage": 0,
+   "endPage": 47,
+   "minutes": 44.0
+  },
+  {
+   "id": 243,
+   "bookId": 35,
+   "startedAt": 1763238600000,
+   "startPage": 47,
+   "endPage": 90,
+   "minutes": 41.0
+  },
+  {
+   "id": 244,
+   "bookId": 35,
+   "startedAt": 1763415000000,
+   "startPage": 90,
+   "endPage": 136,
+   "minutes": 50.0
+  },
+  {
+   "id": 245,
+   "bookId": 35,
+   "startedAt": 1763490600000,
+   "startPage": 136,
+   "endPage": 178,
+   "minutes": 44.0
+  },
+  {
+   "id": 246,
+   "bookId": 35,
+   "startedAt": 1763580600000,
+   "startPage": 178,
+   "endPage": 226,
+   "minutes": 52.0
+  },
+  {
+   "id": 247,
+   "bookId": 35,
+   "startedAt": 1763670600000,
+   "startPage": 226,
+   "endPage": 282,
+   "minutes": 57.0
+  },
+  {
+   "id": 248,
+   "bookId": 35,
+   "startedAt": 1763847000000,
+   "startPage": 282,
+   "endPage": 320,
+   "minutes": 36.0
+  },
+  {
+   "id": 1,
+   "bookId": 4,
+   "startedAt": 1767292200000,
+   "startPage": 0,
+   "endPage": 42,
+   "minutes": 40.0
+  },
+  {
+   "id": 2,
+   "bookId": 4,
+   "startedAt": 1767382200000,
+   "startPage": 42,
+   "endPage": 100,
+   "minutes": 55.0
+  },
+  {
+   "id": 3,
+   "bookId": 4,
+   "startedAt": 1767472200000,
+   "startPage": 100,
+   "endPage": 139,
+   "minutes": 40.0
+  },
+  {
+   "id": 4,
+   "bookId": 4,
+   "startedAt": 1767562200000,
+   "startPage": 139,
+   "endPage": 197,
+   "minutes": 58.0
+  },
+  {
+   "id": 5,
+   "bookId": 4,
+   "startedAt": 1767637800000,
+   "startPage": 197,
+   "endPage": 227,
+   "minutes": 29.0
+  },
+  {
+   "id": 6,
+   "bookId": 4,
+   "startedAt": 1767814200000,
+   "startPage": 227,
+   "endPage": 290,
+   "minutes": 65.0
+  },
+  {
+   "id": 7,
+   "bookId": 4,
+   "startedAt": 1767904200000,
+   "startPage": 290,
+   "endPage": 333,
+   "minutes": 44.0
+  },
+  {
+   "id": 8,
+   "bookId": 4,
+   "startedAt": 1767994200000,
+   "startPage": 333,
+   "endPage": 373,
+   "minutes": 39.0
+  },
+  {
+   "id": 9,
+   "bookId": 4,
+   "startedAt": 1768069800000,
+   "startPage": 373,
+   "endPage": 434,
+   "minutes": 56.0
+  },
+  {
+   "id": 10,
+   "bookId": 4,
+   "startedAt": 1768159800000,
+   "startPage": 434,
+   "endPage": 474,
+   "minutes": 38.0
+  },
+  {
+   "id": 11,
+   "bookId": 5,
+   "startedAt": 1768595400000,
+   "startPage": 0,
+   "endPage": 43,
+   "minutes": 40.0
+  },
+  {
+   "id": 12,
+   "bookId": 5,
+   "startedAt": 1768771800000,
+   "startPage": 43,
+   "endPage": 88,
+   "minutes": 50.0
+  },
+  {
+   "id": 13,
+   "bookId": 5,
+   "startedAt": 1768847400000,
+   "startPage": 88,
+   "endPage": 124,
+   "minutes": 40.0
+  },
+  {
+   "id": 14,
+   "bookId": 5,
+   "startedAt": 1768937400000,
+   "startPage": 124,
+   "endPage": 160,
+   "minutes": 38.0
+  },
+  {
+   "id": 15,
+   "bookId": 5,
+   "startedAt": 1769113800000,
+   "startPage": 160,
+   "endPage": 220,
+   "minutes": 67.0
+  },
+  {
+   "id": 16,
+   "bookId": 5,
+   "startedAt": 1769290200000,
+   "startPage": 220,
+   "endPage": 256,
+   "minutes": 35.0
+  },
+  {
+   "id": 17,
+   "bookId": 6,
+   "startedAt": 1770229800000,
+   "startPage": 0,
+   "endPage": 42,
+   "minutes": 41.0
+  },
+  {
+   "id": 18,
+   "bookId": 6,
+   "startedAt": 1770406200000,
+   "startPage": 42,
+   "endPage": 89,
+   "minutes": 43.0
+  },
+  {
+   "id": 19,
+   "bookId": 6,
+   "startedAt": 1770582600000,
+   "startPage": 89,
+   "endPage": 140,
+   "minutes": 55.0
+  },
+  {
+   "id": 20,
+   "bookId": 6,
+   "startedAt": 1770759000000,
+   "startPage": 140,
+   "endPage": 170,
+   "minutes": 33.0
+  },
+  {
+   "id": 21,
+   "bookId": 6,
+   "startedAt": 1770921000000,
+   "startPage": 170,
+   "endPage": 206,
+   "minutes": 38.0
+  },
+  {
+   "id": 22,
+   "bookId": 6,
+   "startedAt": 1771097400000,
+   "startPage": 206,
+   "endPage": 270,
+   "minutes": 66.0
+  },
+  {
+   "id": 23,
+   "bookId": 6,
+   "startedAt": 1771187400000,
+   "startPage": 270,
+   "endPage": 304,
+   "minutes": 36.0
+  },
+  {
+   "id": 24,
+   "bookId": 7,
+   "startedAt": 1772141400000,
+   "startPage": 0,
+   "endPage": 59,
+   "minutes": 59.0
+  },
+  {
+   "id": 25,
+   "bookId": 7,
+   "startedAt": 1772303400000,
+   "startPage": 59,
+   "endPage": 103,
+   "minutes": 45.0
+  },
+  {
+   "id": 26,
+   "bookId": 7,
+   "startedAt": 1772393400000,
+   "startPage": 103,
+   "endPage": 136,
+   "minutes": 31.0
+  },
+  {
+   "id": 27,
+   "bookId": 7,
+   "startedAt": 1772569800000,
+   "startPage": 136,
+   "endPage": 180,
+   "minutes": 48.0
+  },
+  {
+   "id": 28,
+   "bookId": 7,
+   "startedAt": 1772659800000,
+   "startPage": 180,
+   "endPage": 238,
+   "minutes": 55.0
+  },
+  {
+   "id": 29,
+   "bookId": 8,
+   "startedAt": 1772994600000,
+   "startPage": 0,
+   "endPage": 45,
+   "minutes": 46.0
+  },
+  {
+   "id": 30,
+   "bookId": 8,
+   "startedAt": 1773084600000,
+   "startPage": 45,
+   "endPage": 97,
+   "minutes": 49.0
+  },
+  {
+   "id": 31,
+   "bookId": 8,
+   "startedAt": 1773174600000,
+   "startPage": 97,
+   "endPage": 142,
+   "minutes": 50.0
+  },
+  {
+   "id": 32,
+   "bookId": 8,
+   "startedAt": 1773264600000,
+   "startPage": 142,
+   "endPage": 181,
+   "minutes": 40.0
+  },
+  {
+   "id": 33,
+   "bookId": 8,
+   "startedAt": 1773340200000,
+   "startPage": 181,
+   "endPage": 216,
+   "minutes": 38.0
+  },
+  {
+   "id": 34,
+   "bookId": 8,
+   "startedAt": 1773430200000,
+   "startPage": 216,
+   "endPage": 266,
+   "minutes": 51.0
+  },
+  {
+   "id": 35,
+   "bookId": 8,
+   "startedAt": 1773606600000,
+   "startPage": 266,
+   "endPage": 302,
+   "minutes": 37.0
+  },
+  {
+   "id": 36,
+   "bookId": 8,
+   "startedAt": 1773696600000,
+   "startPage": 302,
+   "endPage": 350,
+   "minutes": 47.0
+  },
+  {
+   "id": 37,
+   "bookId": 9,
+   "startedAt": 1774031400000,
+   "startPage": 0,
+   "endPage": 57,
+   "minutes": 60.0
+  },
+  {
+   "id": 38,
+   "bookId": 9,
+   "startedAt": 1774121400000,
+   "startPage": 57,
+   "endPage": 88,
+   "minutes": 34.0
+  },
+  {
+   "id": 39,
+   "bookId": 9,
+   "startedAt": 1774211400000,
+   "startPage": 88,
+   "endPage": 136,
+   "minutes": 53.0
+  },
+  {
+   "id": 40,
+   "bookId": 9,
+   "startedAt": 1774387800000,
+   "startPage": 136,
+   "endPage": 185,
+   "minutes": 50.0
+  },
+  {
+   "id": 41,
+   "bookId": 9,
+   "startedAt": 1774549800000,
+   "startPage": 185,
+   "endPage": 225,
+   "minutes": 38.0
+  },
+  {
+   "id": 42,
+   "bookId": 9,
+   "startedAt": 1774726200000,
+   "startPage": 225,
+   "endPage": 278,
+   "minutes": 57.0
+  },
+  {
+   "id": 43,
+   "bookId": 10,
+   "startedAt": 1775334600000,
+   "startPage": 0,
+   "endPage": 54,
+   "minutes": 53.0
+  },
+  {
+   "id": 44,
+   "bookId": 10,
+   "startedAt": 1775424600000,
+   "startPage": 54,
+   "endPage": 97,
+   "minutes": 48.0
+  },
+  {
+   "id": 45,
+   "bookId": 10,
+   "startedAt": 1775586600000,
+   "startPage": 97,
+   "endPage": 140,
+   "minutes": 46.0
+  },
+  {
+   "id": 46,
+   "bookId": 10,
+   "startedAt": 1775676600000,
+   "startPage": 140,
+   "endPage": 179,
+   "minutes": 41.0
+  },
+  {
+   "id": 47,
+   "bookId": 10,
+   "startedAt": 1775766600000,
+   "startPage": 179,
+   "endPage": 233,
+   "minutes": 52.0
+  },
+  {
+   "id": 48,
+   "bookId": 10,
+   "startedAt": 1775856600000,
+   "startPage": 233,
+   "endPage": 275,
+   "minutes": 43.0
+  },
+  {
+   "id": 49,
+   "bookId": 10,
+   "startedAt": 1775932200000,
+   "startPage": 275,
+   "endPage": 330,
+   "minutes": 56.0
+  },
+  {
+   "id": 50,
+   "bookId": 10,
+   "startedAt": 1776108600000,
+   "startPage": 330,
+   "endPage": 369,
+   "minutes": 40.0
+  },
+  {
+   "id": 51,
+   "bookId": 10,
+   "startedAt": 1776198600000,
+   "startPage": 369,
+   "endPage": 420,
+   "minutes": 48.0
+  },
+  {
+   "id": 52,
+   "bookId": 10,
+   "startedAt": 1776375000000,
+   "startPage": 420,
+   "endPage": 470,
+   "minutes": 54.0
+  },
+  {
+   "id": 53,
+   "bookId": 10,
+   "startedAt": 1776450600000,
+   "startPage": 470,
+   "endPage": 513,
+   "minutes": 44.0
+  },
+  {
+   "id": 54,
+   "bookId": 10,
+   "startedAt": 1776627000000,
+   "startPage": 513,
+   "endPage": 560,
+   "minutes": 45.0
+  },
+  {
+   "id": 55,
+   "bookId": 11,
+   "startedAt": 1776889800000,
+   "startPage": 0,
+   "endPage": 49,
+   "minutes": 47.0
+  },
+  {
+   "id": 56,
+   "bookId": 11,
+   "startedAt": 1777066200000,
+   "startPage": 49,
+   "endPage": 84,
+   "minutes": 34.0
+  },
+  {
+   "id": 57,
+   "bookId": 11,
+   "startedAt": 1777228200000,
+   "startPage": 84,
+   "endPage": 129,
+   "minutes": 50.0
+  },
+  {
+   "id": 58,
+   "bookId": 11,
+   "startedAt": 1777318200000,
+   "startPage": 129,
+   "endPage": 181,
+   "minutes": 54.0
+  },
+  {
+   "id": 59,
+   "bookId": 11,
+   "startedAt": 1777408200000,
+   "startPage": 181,
+   "endPage": 220,
+   "minutes": 40.0
+  },
+  {
+   "id": 60,
+   "bookId": 11,
+   "startedAt": 1777584600000,
+   "startPage": 220,
+   "endPage": 265,
+   "minutes": 48.0
+  },
+  {
+   "id": 61,
+   "bookId": 11,
+   "startedAt": 1777660200000,
+   "startPage": 265,
+   "endPage": 299,
+   "minutes": 37.0
+  },
+  {
+   "id": 62,
+   "bookId": 11,
+   "startedAt": 1777750200000,
+   "startPage": 299,
+   "endPage": 361,
+   "minutes": 57.0
+  },
+  {
+   "id": 63,
+   "bookId": 11,
+   "startedAt": 1777840200000,
+   "startPage": 361,
+   "endPage": 405,
+   "minutes": 45.0
+  },
+  {
+   "id": 64,
+   "bookId": 11,
+   "startedAt": 1778016600000,
+   "startPage": 405,
+   "endPage": 446,
+   "minutes": 38.0
+  },
+  {
+   "id": 65,
+   "bookId": 11,
+   "startedAt": 1778092200000,
+   "startPage": 446,
+   "endPage": 495,
+   "minutes": 55.0
+  },
+  {
+   "id": 66,
+   "bookId": 11,
+   "startedAt": 1778182200000,
+   "startPage": 495,
+   "endPage": 541,
+   "minutes": 45.0
+  },
+  {
+   "id": 67,
+   "bookId": 11,
+   "startedAt": 1778358600000,
+   "startPage": 541,
+   "endPage": 576,
+   "minutes": 33.0
+  },
+  {
+   "id": 68,
+   "bookId": 12,
+   "startedAt": 1778967000000,
+   "startPage": 0,
+   "endPage": 39,
+   "minutes": 40.0
+  },
+  {
+   "id": 69,
+   "bookId": 12,
+   "startedAt": 1779042600000,
+   "startPage": 39,
+   "endPage": 96,
+   "minutes": 64.0
+  },
+  {
+   "id": 70,
+   "bookId": 12,
+   "startedAt": 1779219000000,
+   "startPage": 96,
+   "endPage": 136,
+   "minutes": 37.0
+  },
+  {
+   "id": 71,
+   "bookId": 12,
+   "startedAt": 1779395400000,
+   "startPage": 136,
+   "endPage": 186,
+   "minutes": 56.0
+  },
+  {
+   "id": 72,
+   "bookId": 12,
+   "startedAt": 1779485400000,
+   "startPage": 186,
+   "endPage": 241,
+   "minutes": 51.0
+  },
+  {
+   "id": 73,
+   "bookId": 12,
+   "startedAt": 1779561000000,
+   "startPage": 241,
+   "endPage": 280,
+   "minutes": 40.0
+  },
+  {
+   "id": 74,
+   "bookId": 13,
+   "startedAt": 1780169400000,
+   "startPage": 0,
+   "endPage": 57,
+   "minutes": 60.0
+  },
+  {
+   "id": 75,
+   "bookId": 13,
+   "startedAt": 1780259400000,
+   "startPage": 57,
+   "endPage": 86,
+   "minutes": 30.0
+  },
+  {
+   "id": 76,
+   "bookId": 13,
+   "startedAt": 1780349400000,
+   "startPage": 86,
+   "endPage": 139,
+   "minutes": 56.0
+  },
+  {
+   "id": 77,
+   "bookId": 13,
+   "startedAt": 1780425000000,
+   "startPage": 139,
+   "endPage": 198,
+   "minutes": 55.0
+  },
+  {
+   "id": 78,
+   "bookId": 13,
+   "startedAt": 1780601400000,
+   "startPage": 198,
+   "endPage": 239,
+   "minutes": 45.0
+  },
+  {
+   "id": 79,
+   "bookId": 13,
+   "startedAt": 1780777800000,
+   "startPage": 239,
+   "endPage": 285,
+   "minutes": 50.0
+  },
+  {
+   "id": 80,
+   "bookId": 14,
+   "startedAt": 1780954200000,
+   "startPage": 0,
+   "endPage": 54,
+   "minutes": 51.0
+  },
+  {
+   "id": 81,
+   "bookId": 14,
+   "startedAt": 1781116200000,
+   "startPage": 54,
+   "endPage": 100,
+   "minutes": 50.0
+  },
+  {
+   "id": 82,
+   "bookId": 14,
+   "startedAt": 1781206200000,
+   "startPage": 100,
+   "endPage": 139,
+   "minutes": 39.0
+  },
+  {
+   "id": 83,
+   "bookId": 14,
+   "startedAt": 1781296200000,
+   "startPage": 139,
+   "endPage": 189,
+   "minutes": 48.0
+  },
+  {
+   "id": 84,
+   "bookId": 14,
+   "startedAt": 1781472600000,
+   "startPage": 189,
+   "endPage": 236,
+   "minutes": 44.0
+  },
+  {
+   "id": 85,
+   "bookId": 15,
+   "startedAt": 1781893800000,
+   "startPage": 0,
+   "endPage": 51,
+   "minutes": 51.0
+  },
+  {
+   "id": 86,
+   "bookId": 15,
+   "startedAt": 1782070200000,
+   "startPage": 51,
+   "endPage": 94,
+   "minutes": 44.0
+  },
+  {
+   "id": 87,
+   "bookId": 15,
+   "startedAt": 1782160200000,
+   "startPage": 94,
+   "endPage": 131,
+   "minutes": 39.0
+  },
+  {
+   "id": 88,
+   "bookId": 15,
+   "startedAt": 1782336600000,
+   "startPage": 131,
+   "endPage": 178,
+   "minutes": 45.0
+  },
+  {
+   "id": 89,
+   "bookId": 15,
+   "startedAt": 1782498600000,
+   "startPage": 178,
+   "endPage": 221,
+   "minutes": 40.0
+  },
+  {
+   "id": 90,
+   "bookId": 15,
+   "startedAt": 1782588600000,
+   "startPage": 221,
+   "endPage": 256,
+   "minutes": 34.0
+  },
+  {
+   "id": 91,
+   "bookId": 16,
+   "startedAt": 1782937800000,
+   "startPage": 0,
+   "endPage": 44,
+   "minutes": 44.0
+  },
+  {
+   "id": 92,
+   "bookId": 16,
+   "startedAt": 1783114200000,
+   "startPage": 44,
+   "endPage": 103,
+   "minutes": 58.0
+  },
+  {
+   "id": 93,
+   "bookId": 16,
+   "startedAt": 1783189800000,
+   "startPage": 103,
+   "endPage": 140,
+   "minutes": 37.0
+  },
+  {
+   "id": 94,
+   "bookId": 16,
+   "startedAt": 1783366200000,
+   "startPage": 140,
+   "endPage": 183,
+   "minutes": 48.0
+  },
+  {
+   "id": 95,
+   "bookId": 16,
+   "startedAt": 1783456200000,
+   "startPage": 183,
+   "endPage": 238,
+   "minutes": 52.0
+  },
+  {
+   "id": 96,
+   "bookId": 16,
+   "startedAt": 1783546200000,
+   "startPage": 238,
+   "endPage": 283,
+   "minutes": 47.0
+  },
+  {
+   "id": 97,
+   "bookId": 16,
+   "startedAt": 1783708200000,
+   "startPage": 283,
+   "endPage": 332,
+   "minutes": 46.0
+  },
+  {
+   "id": 98,
+   "bookId": 16,
+   "startedAt": 1783798200000,
+   "startPage": 332,
+   "endPage": 367,
+   "minutes": 33.0
+  },
+  {
+   "id": 99,
+   "bookId": 16,
+   "startedAt": 1783888200000,
+   "startPage": 367,
+   "endPage": 414,
+   "minutes": 51.0
+  },
+  {
+   "id": 100,
+   "bookId": 16,
+   "startedAt": 1783978200000,
+   "startPage": 414,
+   "endPage": 474,
+   "minutes": 55.0
+  },
+  {
+   "id": 101,
+   "bookId": 16,
+   "startedAt": 1784053800000,
+   "startPage": 474,
+   "endPage": 517,
+   "minutes": 43.0
+  },
+  {
+   "id": 102,
+   "bookId": 16,
+   "startedAt": 1784230200000,
+   "startPage": 517,
+   "endPage": 567,
+   "minutes": 55.0
+  },
+  {
+   "id": 103,
+   "bookId": 16,
+   "startedAt": 1784320200000,
+   "startPage": 567,
+   "endPage": 602,
+   "minutes": 37.0
+  },
+  {
+   "id": 104,
+   "bookId": 16,
+   "startedAt": 1784410200000,
+   "startPage": 602,
+   "endPage": 667,
+   "minutes": 71.0
+  },
+  {
+   "id": 105,
+   "bookId": 16,
+   "startedAt": 1784485800000,
+   "startPage": 667,
+   "endPage": 707,
+   "minutes": 38.0
+  },
+  {
+   "id": 106,
+   "bookId": 16,
+   "startedAt": 1784575800000,
+   "startPage": 707,
+   "endPage": 750,
+   "minutes": 48.0
+  },
+  {
+   "id": 107,
+   "bookId": 16,
+   "startedAt": 1784665800000,
+   "startPage": 750,
+   "endPage": 803,
+   "minutes": 57.0
+  },
+  {
+   "id": 112,
+   "bookId": 17,
+   "startedAt": 1784755800000,
+   "startPage": 0,
+   "endPage": 37,
+   "minutes": 38.0
+  },
+  {
+   "id": 113,
+   "bookId": 17,
+   "startedAt": 1784831400000,
+   "startPage": 37,
+   "endPage": 90,
+   "minutes": 57.0
+  },
+  {
+   "id": 108,
+   "bookId": 16,
+   "startedAt": 1784842200000,
+   "startPage": 803,
+   "endPage": 850,
+   "minutes": 46.0
+  },
+  {
+   "id": 109,
+   "bookId": 16,
+   "startedAt": 1785004200000,
+   "startPage": 850,
+   "endPage": 890,
+   "minutes": 45.0
+  },
+  {
+   "id": 114,
+   "bookId": 17,
+   "startedAt": 1785007800000,
+   "startPage": 90,
+   "endPage": 133,
+   "minutes": 44.0
+  },
+  {
+   "id": 115,
+   "bookId": 17,
+   "startedAt": 1785097800000,
+   "startPage": 133,
+   "endPage": 184,
+   "minutes": 54.0
+  },
+  {
+   "id": 110,
+   "bookId": 16,
+   "startedAt": 1785180600000,
+   "startPage": 890,
+   "endPage": 943,
+   "minutes": 55.0
+  },
+  {
+   "id": 116,
+   "bookId": 17,
+   "startedAt": 1785187800000,
+   "startPage": 184,
+   "endPage": 233,
+   "minutes": 46.0
+  },
+  {
+   "id": 117,
+   "bookId": 17,
+   "startedAt": 1785349800000,
+   "startPage": 233,
+   "endPage": 266,
+   "minutes": 36.0
+  },
+  {
+   "id": 111,
+   "bookId": 16,
+   "startedAt": 1785357000000,
+   "startPage": 943,
+   "endPage": 987,
+   "minutes": 45.0
+  },
+  {
+   "id": 118,
+   "bookId": 17,
+   "startedAt": 1785526200000,
+   "startPage": 266,
+   "endPage": 309,
+   "minutes": 42.0
+  },
+  {
+   "id": 119,
+   "bookId": 17,
+   "startedAt": 1785702600000,
+   "startPage": 309,
+   "endPage": 350,
+   "minutes": 45.0
+  },
+  {
+   "id": 120,
+   "bookId": 17,
+   "startedAt": 1785879000000,
+   "startPage": 350,
+   "endPage": 395,
+   "minutes": 49.0
+  },
+  {
+   "id": 121,
+   "bookId": 17,
+   "startedAt": 1785954600000,
+   "startPage": 395,
+   "endPage": 448,
+   "minutes": 53.0
+  },
+  {
+   "id": 128,
+   "bookId": 18,
+   "startedAt": 1785965400000,
+   "startPage": 0,
+   "endPage": 37,
+   "minutes": 34.0
+  },
+  {
+   "id": 129,
+   "bookId": 18,
+   "startedAt": 1786041000000,
+   "startPage": 37,
+   "endPage": 79,
+   "minutes": 39.0
+  },
+  {
+   "id": 122,
+   "bookId": 17,
+   "startedAt": 1786044600000,
+   "startPage": 448,
+   "endPage": 498,
+   "minutes": 46.0
+  },
+  {
+   "id": 130,
+   "bookId": 18,
+   "startedAt": 1786217400000,
+   "startPage": 79,
+   "endPage": 124,
+   "minutes": 50.0
+  },
+  {
+   "id": 123,
+   "bookId": 17,
+   "startedAt": 1786221000000,
+   "startPage": 498,
+   "endPage": 550,
+   "minutes": 52.0
+  },
+  {
+   "id": 124,
+   "bookId": 17,
+   "startedAt": 1786311000000,
+   "startPage": 550,
+   "endPage": 575,
+   "minutes": 25.0
+  },
+  {
+   "id": 125,
+   "bookId": 17,
+   "startedAt": 1786386600000,
+   "startPage": 575,
+   "endPage": 631,
+   "minutes": 52.0
+  },
+  {
+   "id": 131,
+   "bookId": 18,
+   "startedAt": 1786393800000,
+   "startPage": 124,
+   "endPage": 182,
+   "minutes": 62.0
+  },
+  {
+   "id": 126,
+   "bookId": 17,
+   "startedAt": 1786563000000,
+   "startPage": 631,
+   "endPage": 679,
+   "minutes": 47.0
+  },
+  {
+   "id": 132,
+   "bookId": 18,
+   "startedAt": 1786570200000,
+   "startPage": 182,
+   "endPage": 217,
+   "minutes": 37.0
+  },
+  {
+   "id": 133,
+   "bookId": 18,
+   "startedAt": 1786645800000,
+   "startPage": 217,
+   "endPage": 256,
+   "minutes": 44.0
+  },
+  {
+   "id": 127,
+   "bookId": 17,
+   "startedAt": 1786653000000,
+   "startPage": 679,
+   "endPage": 720,
+   "minutes": 41.0
+  },
+  {
+   "id": 137,
+   "bookId": 19,
+   "startedAt": 1786818600000,
+   "startPage": 0,
+   "endPage": 34,
+   "minutes": 34.0
+  },
+  {
+   "id": 134,
+   "bookId": 18,
+   "startedAt": 1786822200000,
+   "startPage": 256,
+   "endPage": 305,
+   "minutes": 53.0
+  },
+  {
+   "id": 138,
+   "bookId": 19,
+   "startedAt": 1786995000000,
+   "startPage": 34,
+   "endPage": 96,
+   "minutes": 67.0
+  },
+  {
+   "id": 135,
+   "bookId": 18,
+   "startedAt": 1786998600000,
+   "startPage": 305,
+   "endPage": 362,
+   "minutes": 61.0
+  },
+  {
+   "id": 139,
+   "bookId": 19,
+   "startedAt": 1787085000000,
+   "startPage": 96,
+   "endPage": 142,
+   "minutes": 48.0
+  },
+  {
+   "id": 136,
+   "bookId": 18,
+   "startedAt": 1787175000000,
+   "startPage": 362,
+   "endPage": 400,
+   "minutes": 41.0
+  },
+  {
+   "id": 140,
+   "bookId": 19,
+   "startedAt": 1787175000000,
+   "startPage": 142,
+   "endPage": 170,
+   "minutes": 30.0
+  },
+  {
+   "id": 141,
+   "bookId": 19,
+   "startedAt": 1787337000000,
+   "startPage": 170,
+   "endPage": 211,
+   "minutes": 41.0
+  },
+  {
+   "id": 142,
+   "bookId": 19,
+   "startedAt": 1787513400000,
+   "startPage": 211,
+   "endPage": 268,
+   "minutes": 61.0
+  },
+  {
+   "id": 143,
+   "bookId": 19,
+   "startedAt": 1787603400000,
+   "startPage": 268,
+   "endPage": 319,
+   "minutes": 50.0
+  },
+  {
+   "id": 144,
+   "bookId": 19,
+   "startedAt": 1787693400000,
+   "startPage": 319,
+   "endPage": 352,
+   "minutes": 33.0
+  },
+  {
+   "id": 145,
+   "bookId": 20,
+   "startedAt": 1787941800000,
+   "startPage": 0,
+   "endPage": 47,
+   "minutes": 51.0
+  },
+  {
+   "id": 146,
+   "bookId": 20,
+   "startedAt": 1788118200000,
+   "startPage": 47,
+   "endPage": 118,
+   "minutes": 67.0
+  },
+  {
+   "id": 147,
+   "bookId": 20,
+   "startedAt": 1788208200000,
+   "startPage": 118,
+   "endPage": 160,
+   "minutes": 47.0
+  },
+  {
+   "id": 148,
+   "bookId": 21,
+   "startedAt": 1788816600000,
+   "startPage": 0,
+   "endPage": 54,
+   "minutes": 55.0
+  },
+  {
+   "id": 149,
+   "bookId": 21,
+   "startedAt": 1788892200000,
+   "startPage": 54,
+   "endPage": 94,
+   "minutes": 42.0
+  },
+  {
+   "id": 150,
+   "bookId": 21,
+   "startedAt": 1788982200000,
+   "startPage": 94,
+   "endPage": 151,
+   "minutes": 61.0
+  },
+  {
+   "id": 151,
+   "bookId": 21,
+   "startedAt": 1789072200000,
+   "startPage": 151,
+   "endPage": 203,
+   "minutes": 51.0
+  },
+  {
+   "id": 152,
+   "bookId": 21,
+   "startedAt": 1789162200000,
+   "startPage": 203,
+   "endPage": 241,
+   "minutes": 37.0
+  },
+  {
+   "id": 153,
+   "bookId": 21,
+   "startedAt": 1789237800000,
+   "startPage": 241,
+   "endPage": 288,
+   "minutes": 44.0
+  },
+  {
+   "id": 154,
+   "bookId": 22,
+   "startedAt": 1789759800000,
+   "startPage": 0,
+   "endPage": 49,
+   "minutes": 49.0
+  },
+  {
+   "id": 155,
+   "bookId": 22,
+   "startedAt": 1789849800000,
+   "startPage": 49,
+   "endPage": 91,
+   "minutes": 44.0
+  },
+  {
+   "id": 156,
+   "bookId": 22,
+   "startedAt": 1789939800000,
+   "startPage": 91,
+   "endPage": 139,
+   "minutes": 52.0
+  },
+  {
+   "id": 157,
+   "bookId": 22,
+   "startedAt": 1790101800000,
+   "startPage": 139,
+   "endPage": 192,
+   "minutes": 49.0
+  },
+  {
+   "id": 158,
+   "bookId": 22,
+   "startedAt": 1790278200000,
+   "startPage": 192,
+   "endPage": 225,
+   "minutes": 32.0
+  },
+  {
+   "id": 159,
+   "bookId": 22,
+   "startedAt": 1790454600000,
+   "startPage": 225,
+   "endPage": 272,
+   "minutes": 45.0
+  },
+  {
+   "id": 160,
+   "bookId": 23,
+   "startedAt": 1791667800000,
+   "startPage": 0,
+   "endPage": 41,
+   "minutes": 44.0
+  },
+  {
+   "id": 161,
+   "bookId": 23,
+   "startedAt": 1791743400000,
+   "startPage": 41,
+   "endPage": 79,
+   "minutes": 42.0
+  },
+  {
+   "id": 162,
+   "bookId": 23,
+   "startedAt": 1791919800000,
+   "startPage": 79,
+   "endPage": 139,
+   "minutes": 63.0
+  },
+  {
+   "id": 163,
+   "bookId": 23,
+   "startedAt": 1792009800000,
+   "startPage": 139,
+   "endPage": 175,
+   "minutes": 34.0
+  },
+  {
+   "id": 164,
+   "bookId": 23,
+   "startedAt": 1792099800000,
+   "startPage": 175,
+   "endPage": 221,
+   "minutes": 51.0
+  },
+  {
+   "id": 165,
+   "bookId": 23,
+   "startedAt": 1792175400000,
+   "startPage": 221,
+   "endPage": 259,
+   "minutes": 40.0
+  },
+  {
+   "id": 166,
+   "bookId": 23,
+   "startedAt": 1792265400000,
+   "startPage": 259,
+   "endPage": 310,
+   "minutes": 56.0
+  },
+  {
+   "id": 167,
+   "bookId": 24,
+   "startedAt": 1792873800000,
+   "startPage": 0,
+   "endPage": 34,
+   "minutes": 32.0
+  },
+  {
+   "id": 168,
+   "bookId": 24,
+   "startedAt": 1792963800000,
+   "startPage": 34,
+   "endPage": 99,
+   "minutes": 68.0
+  },
+  {
+   "id": 169,
+   "bookId": 24,
+   "startedAt": 1793039400000,
+   "startPage": 99,
+   "endPage": 139,
+   "minutes": 44.0
+  },
+  {
+   "id": 170,
+   "bookId": 24,
+   "startedAt": 1793129400000,
+   "startPage": 139,
+   "endPage": 180,
+   "minutes": 39.0
+  },
+  {
+   "id": 171,
+   "bookId": 24,
+   "startedAt": 1793219400000,
+   "startPage": 180,
+   "endPage": 216,
+   "minutes": 36.0
+  },
+  {
+   "id": 172,
+   "bookId": 24,
+   "startedAt": 1793395800000,
+   "startPage": 216,
+   "endPage": 272,
+   "minutes": 55.0
+  },
+  {
+   "id": 173,
+   "bookId": 24,
+   "startedAt": 1793557800000,
+   "startPage": 272,
+   "endPage": 321,
+   "minutes": 49.0
+  },
+  {
+   "id": 174,
+   "bookId": 24,
+   "startedAt": 1793734200000,
+   "startPage": 321,
+   "endPage": 356,
+   "minutes": 34.0
+  },
+  {
+   "id": 175,
+   "bookId": 24,
+   "startedAt": 1793824200000,
+   "startPage": 356,
+   "endPage": 407,
+   "minutes": 57.0
+  },
+  {
+   "id": 176,
+   "bookId": 24,
+   "startedAt": 1794000600000,
+   "startPage": 407,
+   "endPage": 445,
+   "minutes": 39.0
+  },
+  {
+   "id": 177,
+   "bookId": 24,
+   "startedAt": 1794162600000,
+   "startPage": 445,
+   "endPage": 485,
+   "minutes": 40.0
+  },
+  {
+   "id": 178,
+   "bookId": 24,
+   "startedAt": 1794339000000,
+   "startPage": 485,
+   "endPage": 535,
+   "minutes": 49.0
+  },
+  {
+   "id": 179,
+   "bookId": 24,
+   "startedAt": 1794515400000,
+   "startPage": 535,
+   "endPage": 577,
+   "minutes": 43.0
+  },
+  {
+   "id": 180,
+   "bookId": 24,
+   "startedAt": 1794691800000,
+   "startPage": 577,
+   "endPage": 624,
+   "minutes": 47.0
+  },
+  {
+   "id": 181,
+   "bookId": 25,
+   "startedAt": 1795199400000,
+   "startPage": 0,
+   "endPage": 55,
+   "minutes": 52.0
+  },
+  {
+   "id": 182,
+   "bookId": 25,
+   "startedAt": 1795289400000,
+   "startPage": 55,
+   "endPage": 95,
+   "minutes": 41.0
+  },
+  {
+   "id": 183,
+   "bookId": 25,
+   "startedAt": 1795379400000,
+   "startPage": 95,
+   "endPage": 144,
+   "minutes": 47.0
+  },
+  {
+   "id": 249,
+   "bookId": 1,
+   "startedAt": 1796149800000,
+   "startPage": 0,
+   "endPage": 22,
+   "minutes": 21.0
+  },
+  {
+   "id": 250,
+   "bookId": 1,
+   "startedAt": 1796239800000,
+   "startPage": 22,
+   "endPage": 46,
+   "minutes": 26.0
+  },
+  {
+   "id": 251,
+   "bookId": 1,
+   "startedAt": 1796329800000,
+   "startPage": 46,
+   "endPage": 68,
+   "minutes": 23.0
+  },
+  {
+   "id": 252,
+   "bookId": 3,
+   "startedAt": 1796506200000,
+   "startPage": 0,
+   "endPage": 38,
+   "minutes": 36.0
+  },
+  {
+   "id": 253,
+   "bookId": 3,
+   "startedAt": 1796581800000,
+   "startPage": 38,
+   "endPage": 80,
+   "minutes": 40.0
+  },
+  {
+   "id": 254,
+   "bookId": 3,
+   "startedAt": 1796758200000,
+   "startPage": 80,
+   "endPage": 116,
+   "minutes": 38.0
+  },
+  {
+   "id": 255,
+   "bookId": 3,
+   "startedAt": 1796848200000,
+   "startPage": 116,
+   "endPage": 146,
+   "minutes": 33.0
+  },
+  {
+   "id": 256,
+   "bookId": 2,
+   "startedAt": 1797024600000,
+   "startPage": 0,
+   "endPage": 62,
+   "minutes": 66.0
+  },
+  {
+   "id": 257,
+   "bookId": 2,
+   "startedAt": 1797100200000,
+   "startPage": 62,
+   "endPage": 120,
+   "minutes": 58.0
+  },
+  {
+   "id": 258,
+   "bookId": 2,
+   "startedAt": 1797190200000,
+   "startPage": 120,
+   "endPage": 180,
+   "minutes": 65.0
+  },
+  {
+   "id": 259,
+   "bookId": 26,
+   "startedAt": 1797366600000,
+   "startPage": 0,
+   "endPage": 80,
+   "minutes": 85.0
+  },
+  {
+   "id": 260,
+   "bookId": 2,
+   "startedAt": 1797543000000,
+   "startPage": 180,
+   "endPage": 221,
+   "minutes": 40.0
+  },
+  {
+   "id": 261,
+   "bookId": 2,
+   "startedAt": 1797705000000,
+   "startPage": 221,
+   "endPage": 264,
+   "minutes": 40.0
+  },
+  {
+   "id": 262,
+   "bookId": 2,
+   "startedAt": 1797795000000,
+   "startPage": 264,
+   "endPage": 301,
+   "minutes": 40.0
+  },
+  {
+   "id": 263,
+   "bookId": 3,
+   "startedAt": 1797971400000,
+   "startPage": 146,
+   "endPage": 177,
+   "minutes": 33.0
+  },
+  {
+   "id": 264,
+   "bookId": 3,
+   "startedAt": 1798061400000,
+   "startPage": 177,
+   "endPage": 206,
+   "minutes": 29.0
+  },
+  {
+   "id": 265,
+   "bookId": 3,
+   "startedAt": 1798137000000,
+   "startPage": 206,
+   "endPage": 240,
+   "minutes": 32.0
+  },
+  {
+   "id": 266,
+   "bookId": 3,
+   "startedAt": 1798227000000,
+   "startPage": 240,
+   "endPage": 276,
+   "minutes": 33.0
+  },
+  {
+   "id": 267,
+   "bookId": 3,
+   "startedAt": 1798317000000,
+   "startPage": 276,
+   "endPage": 301,
+   "minutes": 27.0
+  }
+ ],
+ "notes": [
+  {
+   "id": 1,
+   "bookId": 2,
+   "title": "Wer ist wer",
+   "text": "Leto Vater, Jessica Mutter, Paul Sohn. Harkonnen: die anderen.",
+   "page": 34,
+   "createdAt": 1797017400000
+  },
+  {
+   "id": 2,
+   "bookId": 2,
+   "text": "Karte vorne im Buch benutzen!",
+   "createdAt": 1797103800000
+  }
+ ],
+ "goals": [
+  {
+   "id": 1,
+   "target": 24,
+   "startDay": 20454,
+   "endDay": 20818,
+   "repeat": "YEARLY",
+   "createdAt": 1767295800000
+  }
+ ],
+ "purchases": [
+  {
+   "id": 1,
+   "bookId": 2,
+   "day": 20785,
+   "price": 24.9,
+   "currency": "CHF",
+   "store": "Orell Füssli"
+  }
+ ],
+ "ornaments": [
+  {
+   "id": 1,
+   "shelfKey": "READING",
+   "kind": "CANDLE",
+   "position": 1
+  },
+  {
+   "id": 2,
+   "shelfKey": "READING",
+   "kind": "GLOBE",
+   "position": 3
+  },
+  {
+   "id": 3,
+   "shelfKey": "NONE",
+   "kind": "LAMP",
+   "position": 2
+  },
+  {
+   "id": 4,
+   "shelfKey": "NONE",
+   "kind": "CAT",
+   "position": 4
+  },
+  {
+   "id": 5,
+   "shelfKey": "NONE",
+   "kind": "CLOCK",
+   "position": 6
+  },
+  {
+   "id": 6,
+   "shelfKey": "READ",
+   "kind": "COMPUTER",
+   "position": 3
+  },
+  {
+   "id": 7,
+   "shelfKey": "READ",
+   "kind": "VASE",
+   "position": 5
+  },
+  {
+   "id": 8,
+   "shelfKey": "READ",
+   "kind": "CANDLE",
+   "position": 7
+  },
+  {
+   "id": 9,
+   "shelfKey": "READ",
+   "kind": "HOURGLASS",
+   "position": 10
+  },
+  {
+   "id": 10,
+   "shelfKey": "WISHLIST",
+   "kind": "CRYSTAL",
+   "position": 2
+  },
+  {
+   "id": 11,
+   "shelfKey": "WISHLIST",
+   "kind": "CRANE",
+   "position": 2
+  }
+ ],
+ "prefs": {
+  "profileName": "Ivy",
+  "theme": "ember",
+  "viewMode": "SPINES",
+  "sort": "ADDED",
+  "motion": true,
+  "faceOutReading": false,
+  "festive": false,
+  "wallpaper": ""
+ }
+}
