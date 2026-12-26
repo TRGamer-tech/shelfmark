@@ -79,7 +79,7 @@ test("the view has the measures of the app: a sheet over 46 percent, pulled up 8
   assert.match(css, /\.decorate \{[^}]*height: 46svh;/);
   assert.match(css, /\.decorate\[data-high\] \{[^}]*height: 88svh;/);
   assert.match(css, /@media \(min-width: 900px\) \{\s*\.decorate,\s*\.decorate\[data-high\] \{[^}]*width: 380px;/);
-  assert.match(css, /:root\[data-decorating\] \.content \{\s*margin-right: 380px;/);
+  assert.match(css, /:root\[data-decorating\] \.shelf-page \{\s*padding-right: 380px;/);
   assert.match(view, /SHEET_SHARE = 0\.46;/);
   assert.match(view, /SHEET_PULLED_UP = 0\.88;/);
   assert.match(view, /PANEL_FROM = "\(min-width: 900px\)"/);

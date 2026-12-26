@@ -11,10 +11,15 @@ import { BookCover } from "@/components/BookCover";
 import { ListChoice } from "@/components/BookForm";
 import { CartBar, useCart } from "@/components/cart";
 import { useI18n } from "@/components/i18n";
-import { Icon } from "@/components/icons";
 import { formatKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
-import { Button, Dialog, PageHead } from "@/components/ui";
+import { DeskPage } from "@/components/paper/frame";
+import { Print, Typed } from "@/components/paper/light";
+import { PencilPlus } from "@/components/paper/marks";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { BrassPlate, LeatherButton, RuledField, Word } from "@/components/paper/press";
+import { PulledCard } from "@/components/paper/slips";
+import { Waiting } from "@/components/paper/Waiting";
 import { chosenWhereFound } from "@/lib/cart";
 import type { RemoteBook } from "@/lib/catalogue/remoteBook";
 import { authorLine, fillFrom, normalise, remoteBook, toBook } from "@/lib/catalogue/remoteBook";
@@ -66,9 +71,9 @@ function existingId(record: RemoteBook, library: Book[]): number | null {
 }
 
 /**
- * The one button of a search result that puts the book on the cart, and takes it off
- * again. It says which of the two it is, and with the title of the book, for whoever
- * hears the list button by button.
+ * The one button of a search result: a plus in red pencil that puts the book on the cart, and a
+ * tick once it is there, which takes it off again. It says which of the two it is, and with the
+ * title of the book, for whoever hears the list button by button.
  */
 function CartToggle({ record }: { record: RemoteBook }) {
   const { t } = useI18n();
@@ -76,17 +81,8 @@ function CartToggle({ record }: { record: RemoteBook }) {
   const on = entryOf({ title: record.title, authors: authorLine(record), isbn: record.isbn }) !== undefined;
   const label = t(on ? "cart_on" : "cart_put");
   return (
-    <button
-      type="button"
-      className={`result-cart ${on ? "result-cart-on" : ""}`}
-      aria-pressed={on}
-      aria-label={`${label}: ${record.title}`}
-      title={on ? t("cart_take_off") : label}
-      onClick={() => toggle(toBook(record))}
-      data-testid="cart-toggle"
-    >
-      <Icon name={on ? "check" : "cart"} size={20} />
-      <span className="result-cart-label">{label}</span>
+    <button type="button" className="hit-cart" aria-pressed={on} aria-label={`${label}: ${record.title}`} title={on ? t("cart_take_off") : label} onClick={() => toggle(toBook(record))} data-testid="cart-toggle">
+      <PencilPlus size={30} done={on} />
     </button>
   );
 }
@@ -229,94 +225,113 @@ export default function AddPage() {
   const previewCarted = preview ? entryOf({ title: preview.title, authors: authorLine(preview), isbn: preview.isbn }) : undefined;
 
   return (
-    <div className="page" data-testid="add-page">
-      <PageHead title={t("add_book")} back="/" />
-      <form className="row" onSubmit={submit} role="search" style={{ alignItems: "flex-end" }}>
-        <div className="field grow">
-          <label htmlFor="book-search">{t("add_search_hint")}</label>
-          <input id="book-search" type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={t("search_hint")} autoFocus autoComplete="off" data-testid="search-field" />
-        </div>
-        <Button type="submit" icon="search" disabled={query.trim() === ""} data-testid="search-submit">
-          {t("web_add_search")}
-        </Button>
-      </form>
-      <div style={{ height: 4, margin: "8px 0" }}>{loading ? <div className="busy-line" role="status" aria-label={t("server_syncing")} /> : null}</div>
-
-      <div data-testid="search-results" aria-live="polite">
-        {results.length > 0 ? (
-          <div className="row-between">
-            <p className="label-small" data-testid="results-heading">
-              {t(suggestions ? "search_suggestions" : "search_results")}
+    <DeskPage title={t("add_book")} titled back="/" width={1230} className="add-page" testId="add-page" action={<CartBar />}>
+      <TitleSlip title={t("add_book")}>
+        <form className="line-and-word" onSubmit={submit} role="search">
+          {/* While the catalogues are asked the line is drawn again and again. */}
+          <RuledField
+            className={loading ? "ruled-busy" : undefined}
+            label={t("add_search_hint")}
+            type="search"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={t("search_hint")}
+            autoFocus
+            autoComplete="off"
+            data-testid="search-field"
+          />
+          <Word type="submit" disabled={query.trim() === ""} data-testid="search-submit">
+            {t("web_add_search")}
+          </Word>
+        </form>
+        <span className="sr-only" role="status">
+          {loading ? t("server_syncing") : ""}
+        </span>
+        <div className="add-words">
+          {failed ? (
+            <p className="problem" role="alert" data-testid="search-failed">
+              {t("search_failed")}
             </p>
+          ) : searched && results.length === 0 && !loading ? (
+            <Print data-testid="search-nothing">{t("search_nothing")}</Print>
+          ) : results.length === 0 && !loading ? (
+            <Print ink="soft">{t("search_intro")}</Print>
+          ) : null}
+          {/* Old editions without a catalogue entry can always be typed in. */}
+          <Word icon="edit" onClick={() => manual(newBook({ title: Isbn.to13(query) === null ? query.trim() : "", isbn: Isbn.to13(query) ?? "" }))} data-testid="manual-entry">
+            {t("search_manual")}
+          </Word>
+        </div>
+      </TitleSlip>
+
+      <div className="hits" data-testid="search-results" aria-live="polite">
+        {results.length > 0 ? (
+          <div className="on-wood">
+            <h2 data-testid="results-heading">{t(suggestions ? "search_suggestions" : "search_results")}</h2>
             {suggestions ? (
-              <Button variant="text" onClick={() => submit()} data-testid="show-all">
+              <BrassPlate onClick={() => submit()} data-testid="show-all">
                 {t("search_show_all")}
-              </Button>
+              </BrassPlate>
             ) : null}
           </div>
+        ) : loading ? (
+          <Waiting className="on-wood-waiting" />
         ) : null}
         {results.map((book, index) => (
-          <div key={`${index}-${book.title}-${book.isbn}`} className="result-row" data-testid="result-row">
-            <button type="button" className="result" onClick={() => open(book)} data-testid="search-result">
+          <Slip key={`${index}-${book.title}-${book.isbn}`} as="div" kind="card" read inside="8px 6px 8px 12px" className="hit" testId="result-row">
+            <button type="button" className="hit-book" onClick={() => open(book)} data-testid="search-result">
               {/* Result lists load the medium sized cover, the large one is kept for the library. */}
-              <BookCover title={book.title} authors={authorLine(book)} url={book.coverUrl !== "" ? book.coverUrl.replace("-L.jpg", "-M.jpg") : null} tiny />
-              <span className="grow">
-                <span className="book-row-title">{book.title}</span>
-                {book.authors.length > 0 ? <span className="book-row-authors">{authorLine(book)}</span> : null}
-                {metaLine(book) !== "" ? <span className="small muted book-row-authors">{metaLine(book)}</span> : null}
+              <BookCover title={book.title} authors={authorLine(book)} url={book.coverUrl !== "" ? book.coverUrl.replace("-L.jpg", "-M.jpg") : null} width={44} />
+              <span className="hit-words">
+                <span className="hit-title">{book.title}</span>
+                {book.authors.length > 0 ? <span className="hit-authors">{authorLine(book)}</span> : null}
+                {metaLine(book) !== "" ? <span className="hit-meta">{metaLine(book)}</span> : null}
                 {existingId(book, vault.books) !== null ? (
-                  <span className="status-word" data-testid="already-owned">
+                  <span className="hit-here" data-testid="already-owned">
                     {t("add_already_in_library")}
                   </span>
                 ) : null}
               </span>
             </button>
             <CartToggle record={book} />
-          </div>
+          </Slip>
         ))}
       </div>
 
-      <div className="stack" style={{ alignItems: "center", padding: 24, textAlign: "center" }}>
-        {failed ? (
-          <p className="problem" role="alert" data-testid="search-failed">
-            {t("search_failed")}
-          </p>
-        ) : searched && results.length === 0 && !loading ? (
-          <p data-testid="search-nothing">{t("search_nothing")}</p>
-        ) : results.length === 0 && !loading ? (
-          <p className="muted">{t("search_intro")}</p>
-        ) : null}
-        {/* Old editions without a catalogue entry can always be typed in. */}
-        <Button
-          variant="outline"
-          onClick={() => manual(newBook({ title: Isbn.to13(query) === null ? query.trim() : "", isbn: Isbn.to13(query) ?? "" }))}
-          data-testid="manual-entry"
-        >
-          {t("search_manual")}
-        </Button>
-      </div>
-
-      <CartBar />
-
       {preview ? (
-        <Dialog
-          title={t(previewExisting !== null ? "add_already_in_library" : "add_book")}
-          onClose={() => setPreview(null)}
-          wide
-          testId="preview"
-          actions={
-            previewExisting !== null ? (
-              <Button onClick={() => router.push(`/book?id=${previewExisting}`)} data-testid="open-existing">
+        <PulledCard title={t(previewExisting !== null ? "add_already_in_library" : "add_book")} onClose={() => setPreview(null)} testId="preview">
+          <div className="book-in-hand">
+            <BookCover title={preview.title} authors={authorLine(preview)} url={preview.coverUrl !== "" ? preview.coverUrl : null} />
+            <div>
+              <Print as="h3" size={21} weight={600} data-testid="preview-title">
+                {preview.title}
+              </Print>
+              {preview.subtitle.trim() !== "" ? <Print ink="soft">{preview.subtitle}</Print> : null}
+              {preview.authors.length > 0 ? <Print italic>{authorLine(preview)}</Print> : null}
+              <Typed as="p" size={12.5} ink="soft">
+                {metaLine(preview)}
+              </Typed>
+              {preview.isbn.trim() !== "" ? (
+                <Typed as="p" size={12.5} ink="soft">
+                  ISBN {preview.isbn}
+                </Typed>
+              ) : null}
+            </div>
+          </div>
+          {preview.description.trim() !== "" ? <p className="blurb blurb-clamped">{preview.description}</p> : null}
+          {previewExisting === null ? <ListChoice card status={status} onStatus={setStatus} listIds={listIds} onLists={setListIds} /> : null}
+          <div className="deeds">
+            {previewExisting !== null ? (
+              <LeatherButton onClick={() => router.push(`/book?id=${previewExisting}`)} data-testid="open-existing">
                 {t("add_open_existing")}
-              </Button>
+              </LeatherButton>
             ) : (
               <>
-                <Button variant="outline" onClick={() => manual(toBook(preview))} data-testid="edit-first">
+                <Word onClick={() => manual(toBook(preview))} data-testid="edit-first">
                   {t("add_edit_first")}
-                </Button>
+                </Word>
                 {previewCarted ? (
-                  <Button
-                    variant="outline"
+                  <Word
                     icon="check"
                     onClick={() => {
                       takeOff(previewCarted.key);
@@ -325,37 +340,20 @@ export default function AddPage() {
                     data-testid="preview-cart"
                   >
                     {t("cart_take_off")}
-                  </Button>
+                  </Word>
                 ) : (
-                  <Button variant="tonal" icon="cart" onClick={() => toCart(preview)} data-testid="preview-cart">
+                  <Word icon="cart" onClick={() => toCart(preview)} data-testid="preview-cart">
                     {t("cart_put")}
-                  </Button>
+                  </Word>
                 )}
-                <Button onClick={() => add(preview)} data-testid="confirm-add">
+                <LeatherButton onClick={() => add(preview)} data-testid="confirm-add">
                   {t("add_confirm")}
-                </Button>
+                </LeatherButton>
               </>
-            )
-          }
-        >
-          <div className="preview-head">
-            <BookCover title={preview.title} authors={authorLine(preview)} url={preview.coverUrl !== "" ? preview.coverUrl : null} />
-            <div>
-              <h3 style={{ fontSize: "1.3rem" }} data-testid="preview-title">
-                {preview.title}
-              </h3>
-              {preview.subtitle.trim() !== "" ? <p className="muted">{preview.subtitle}</p> : null}
-              {preview.authors.length > 0 ? <p className="book-author">{authorLine(preview)}</p> : null}
-              <p className="small muted" style={{ marginTop: 6 }}>
-                {metaLine(preview)}
-              </p>
-              {preview.isbn.trim() !== "" ? <p className="small muted">ISBN {preview.isbn}</p> : null}
-            </div>
+            )}
           </div>
-          {preview.description.trim() !== "" ? <p className="blurb blurb-clamped">{preview.description}</p> : null}
-          {previewExisting === null ? <ListChoice status={status} onStatus={setStatus} listIds={listIds} onLists={setListIds} /> : null}
-        </Dialog>
+        </PulledCard>
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

@@ -8,9 +8,9 @@ import { useAuth } from "@/components/auth";
 import { FrontDesk, LangButtons } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
 import { RulesLine } from "@/components/LegalLinks";
-import { OrnamentView } from "@/components/Ornaments";
-import { ShelfBoard } from "@/components/Shelves";
-import { Button, Chip, Field } from "@/components/ui";
+import { LibraryCard } from "@/components/paper/librarycard";
+import { Print } from "@/components/paper/light";
+import { Choice, Choices, LeatherButton, RuledField, Word } from "@/components/paper/press";
 import { LEGAL_PATHS } from "@/lib/legal";
 import { authProblem } from "@/lib/supabase/errors";
 
@@ -127,56 +127,39 @@ export default function LoginPage() {
   const [beforeLink, afterLink] = t("web_signup_privacy", "\n").split("\n");
 
   return (
-    <FrontDesk aside={<LangButtons />}>
-      <div className="entry">
-        <div className="entry-words">
-          <h1>{t(mode === "up" ? "account_sign_up" : mode === "forgot" ? "account_forgot" : "account_sign_in")}</h1>
-          <p>{t("web_login_intro")}</p>
-          <div className="entry-shelf" aria-hidden="true">
-            <div className="login-shelf">
-              <OrnamentView kind="BOOKSTACK" decorative />
-              <OrnamentView kind="CANDLE" decorative />
-              <OrnamentView kind="CAT" decorative />
-            </div>
-            <ShelfBoard plain />
-          </div>
-        </div>
-
-        <div className="entry-form paper">
-        <form className="card stack" onSubmit={submit} data-testid="login-form" noValidate>
+    <FrontDesk wood aside={<LangButtons />}>
+      {/* The form for a library card: whoever has one signs in with it, everybody else fills one in. */}
+      <LibraryCard read className="sign-card" inside={0}>
+        <form className="sign-form" onSubmit={submit} data-testid="login-form" noValidate>
+          <h1 className="page-title">{t(mode === "up" ? "account_sign_up" : mode === "forgot" ? "account_forgot" : "account_sign_in")}</h1>
+          <Print ink="soft">{t(mode === "forgot" ? "web_forgot_text" : "web_login_intro")}</Print>
           {mode !== "forgot" ? (
-            <div className="chips" role="group" aria-label={t("account_title")}>
-              <Chip selected={mode === "in"} onClick={() => choose("in")} data-testid="mode-in">
+            <Choices label={t("account_title")}>
+              <Choice selected={mode === "in"} onClick={() => choose("in")} data-testid="mode-in">
                 {t("web_account_have_one")}
-              </Chip>
-              <Chip selected={mode === "up"} onClick={() => choose("up")} data-testid="mode-up">
+              </Choice>
+              <Choice selected={mode === "up"} onClick={() => choose("up")} data-testid="mode-up">
                 {t("web_account_new_here")}
-              </Chip>
-            </div>
-          ) : (
-            <p className="muted">{t("web_forgot_text")}</p>
-          )}
+              </Choice>
+            </Choices>
+          ) : null}
 
           {confirming ? (
-            <div className="notice stack-tight" role="status" data-testid="confirm-notice">
-              <strong>{t("web_confirm_title")}</strong>
-              <span>{t("web_confirm_text", confirming)}</span>
-              <span>
-                <Button variant="text" onClick={() => void resend()}>
-                  {t("web_confirm_resend")}
-                </Button>
-              </span>
+            <div className="said" role="status" data-testid="confirm-notice">
+              <Print weight={600}>{t("web_confirm_title")}</Print>
+              <Print>{t("web_confirm_text", confirming)}</Print>
+              <Word onClick={() => void resend()}>{t("web_confirm_resend")}</Word>
             </div>
           ) : null}
           {notice ? (
-            <p className="notice" role="status" data-testid="login-notice">
+            <Print className="said" role="status" data-testid="login-notice">
               {notice}
-            </p>
+            </Print>
           ) : null}
 
-          <Field label={t("account_email")} type="email" name="email" autoComplete="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} required data-testid="email" />
+          <RuledField label={t("account_email")} type="email" name="email" autoComplete="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} required data-testid="email" />
           {mode !== "forgot" ? (
-            <Field
+            <RuledField
               label={mode === "up" ? t("account_password") : t("web_password")}
               type="password"
               name="password"
@@ -188,10 +171,10 @@ export default function LoginPage() {
               data-testid="password"
             />
           ) : null}
-          {mode === "up" ? <Field label={t("web_account_name")} name="name" autoComplete="given-name" value={name} onChange={(event) => setName(event.target.value.slice(0, 60))} hint={t("settings_profile_hint")} data-testid="name" /> : null}
+          {mode === "up" ? <RuledField byHand label={t("web_account_name")} name="name" autoComplete="given-name" value={name} onChange={(event) => setName(event.target.value.slice(0, 60))} hint={t("settings_profile_hint")} data-testid="name" /> : null}
 
           {mode === "up" ? (
-            <p className="small muted" data-testid="signup-privacy">
+            <p className="small-print" data-testid="signup-privacy">
               {beforeLink}
               {/* In a window of its own, so that what was typed in so far is still there afterwards. */}
               <a href={LEGAL_PATHS[lang].privacy} target="_blank" rel="noopener" aria-label={`${t("web_signup_privacy_link")} (${t("web_new_window")})`} data-testid="signup-privacy-link">
@@ -208,22 +191,20 @@ export default function LoginPage() {
             </p>
           ) : null}
 
-          <Button type="submit" wide disabled={busy || email.trim() === "" || (mode !== "forgot" && password === "")} data-testid="submit">
+          <LeatherButton type="submit" wide disabled={busy || email.trim() === "" || (mode !== "forgot" && password === "")} data-testid="submit">
             {mode === "in" ? t("account_sign_in") : mode === "up" ? t("account_sign_up") : t("web_forgot_send")}
-          </Button>
+          </LeatherButton>
           {mode === "in" ? (
-            <Button variant="text" onClick={() => choose("forgot")} data-testid="forgot">
+            <Word wide onClick={() => choose("forgot")} data-testid="forgot">
               {t("account_forgot")}
-            </Button>
+            </Word>
           ) : mode === "forgot" ? (
-            <Button variant="text" onClick={() => choose("in")}>
+            <Word wide onClick={() => choose("in")}>
               {t("web_sign_in_back")}
-            </Button>
+            </Word>
           ) : null}
         </form>
-
-        </div>
-      </div>
+      </LibraryCard>
     </FrontDesk>
   );
 }

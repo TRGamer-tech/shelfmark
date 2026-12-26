@@ -2,8 +2,7 @@
 
 // The form for typing in a book by hand or correcting one (ui/edit/EditScreen.kt).
 
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { chosenWhereFound } from "@/lib/cart";
 import type { RemoteBook } from "@/lib/catalogue/remoteBook";
@@ -20,45 +19,53 @@ import { coverAddressOf } from "@/lib/shelf";
 import { ownCoverFile, removeCover, uploadCover } from "@/lib/supabase/covers";
 import { useAuth } from "./auth";
 import { BookCover } from "./BookCover";
-import { CartBar, useCart } from "./cart";
+import { useCart } from "./cart";
 import { useI18n } from "./i18n";
 import { formatKey, statusKey } from "./labels";
 import { useLibrary } from "./library";
-import { Button, Chip, Dialog, Field, IconLink, TextArea, digits } from "./ui";
+import { DeskPage } from "./paper/frame";
+import { Print, SmallHeading } from "./paper/light";
+import { Slip, TitleSlip } from "./paper/papers";
+import { Choice, Choices, LeatherButton, RuledArea, RuledField, TickWord, Word } from "./paper/press";
+import { PaperDialog } from "./paper/slips";
+import { Waiting } from "./paper/Waiting";
+import { digits } from "./ui";
 
 const FORMATS: BookFormat[] = ["HARDCOVER", "PAPERBACK", "EBOOK", "AUDIOBOOK", "OTHER"];
 export const ADD_STATUSES: ReadingStatus[] = ["NONE", "WISHLIST", "READING", "READ", "ABANDONED"];
 
-/** The five built-in lists as a row of chips, and the reader's own lists below them. */
-export function ListChoice({ status, onStatus, listIds, onLists }: { status: ReadingStatus; onStatus: (status: ReadingStatus) => void; listIds: number[]; onLists: (ids: number[]) => void }) {
+/** The five built-in lists as words to choose from, and the reader's own lists below them. On a [card] its headings are those of a card. */
+export function ListChoice({ status, onStatus, listIds, onLists, card = false }: { status: ReadingStatus; onStatus: (status: ReadingStatus) => void; listIds: number[]; onLists: (ids: number[]) => void; card?: boolean }) {
   const { t } = useI18n();
   const { vault } = useLibrary();
+  const id = useId();
   return (
-    <>
-      <p className="label-small">{t("edit_add_to")}</p>
-      <div className="chips">
+    <div className="choice-stack">
+      <SmallHeading card={card} as="h3" id={`${id}-status`}>
+        {t("edit_add_to")}
+      </SmallHeading>
+      <Choices aria-labelledby={`${id}-status`}>
         {ADD_STATUSES.map((choice) => (
-          <Chip key={choice} selected={status === choice} onClick={() => onStatus(choice)} data-testid={`pick-${choice}`}>
+          <Choice key={choice} selected={status === choice} onClick={() => onStatus(choice)} data-testid={`pick-${choice}`}>
             {t(statusKey(choice))}
-          </Chip>
+          </Choice>
         ))}
-      </div>
+      </Choices>
       {vault.shelves.length > 0 ? (
         <>
-          <p className="label-small">{t("web_add_lists")}</p>
-          <div className="chips">
-            {vault.shelves.map((shelf) => {
-              const on = listIds.includes(shelf.id);
-              return (
-                <Chip key={shelf.id} selected={on} onClick={() => onLists(on ? listIds.filter((id) => id !== shelf.id) : [...listIds, shelf.id])} data-testid={`pick-list-${shelf.id}`}>
-                  {shelf.name}
-                </Chip>
-              );
-            })}
+          <SmallHeading card={card} as="h3" id={`${id}-lists`}>
+            {t("web_add_lists")}
+          </SmallHeading>
+          <div role="group" aria-labelledby={`${id}-lists`} className="tick-words">
+            {vault.shelves.map((shelf) => (
+              <TickWord key={shelf.id} checked={listIds.includes(shelf.id)} onChange={(on) => onLists(on ? [...listIds, shelf.id] : listIds.filter((each) => each !== shelf.id))} testId={`pick-list-${shelf.id}`}>
+                {shelf.name}
+              </TickWord>
+            ))}
           </div>
         </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -75,14 +82,14 @@ function CoverPicker({ title, authors, isbn, onPick, onClose }: { title: string;
     };
   }, [title, authors, isbn, lang]);
   return (
-    <Dialog title={t("cover_search")} onClose={onClose} wide testId="cover-picker">
+    <PaperDialog title={t("cover_search")} onClose={onClose} wide testId="cover-picker">
       {covers === null ? (
-        <div className="busy-line" role="status" aria-label={t("cover_search")} />
+        <Waiting text={t("cover_search")} />
       ) : covers.length === 0 ? (
         <p data-testid="no-covers">{t("web_cover_none")}</p>
       ) : (
         <>
-          <p className="muted">{t("cover_pick")}</p>
+          <Print ink="soft">{t("cover_pick")}</Print>
           <div className="cover-choices">
             {covers.map((url, index) => (
               <button key={url} type="button" className="cover-choice" onClick={() => onPick(url)} aria-label={`${t("web_cover_title")} ${index + 1}`} data-testid="cover-choice">
@@ -92,7 +99,7 @@ function CoverPicker({ title, authors, isbn, onPick, onClose }: { title: string;
           </div>
         </>
       )}
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -124,10 +131,10 @@ interface Props {
 }
 
 export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props) {
-  const { t, lang } = useI18n();
+  const { t, plural, lang } = useI18n();
   const { config, client, user } = useAuth();
   const { mutate, notify } = useLibrary();
-  const { entryOf, put } = useCart();
+  const { count, entryOf, put } = useCart();
   const [book, setBook] = useState<Book>(initial);
   const [seriesPosition, setSeriesPosition] = useState(initial.seriesPosition > 0 ? String(initial.seriesPosition) : "");
   const [status, setStatus] = useState<ReadingStatus>(isNew ? "NONE" : initial.status);
@@ -258,46 +265,65 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
     onCarted?.();
   };
 
+  const nameless = book.title.trim() === "";
+  // What else can be done, at the end of the form. Saving hangs over all of it, in leather.
+  const deeds = (
+    <div className="deeds">
+      <Word quiet href={backHref}>
+        {t("action_cancel")}
+      </Word>
+      {isNew && onCarted ? (
+        <Word icon={carted ? "check" : "cart"} disabled={nameless || uploading || carted !== undefined} onClick={toCart} data-testid="manual-cart">
+          {t(carted ? "cart_on" : "cart_put")}
+        </Word>
+      ) : null}
+      {isNew && count > 0 ? (
+        <Word href="/add/cart" data-testid="cart-open">
+          {plural("cart_count", count)}
+        </Word>
+      ) : null}
+    </div>
+  );
   return (
-    <form className="page" onSubmit={save} data-testid="book-form">
-      <header className="page-head">
-        <IconLink href={backHref} icon="back" label={t("action_back")} />
-        <div className="page-head-text">
-          <h1>{t(isNew ? "edit_title_new" : "edit_title")}</h1>
-        </div>
-        <Button type="submit" disabled={book.title.trim() === "" || uploading} data-testid="save-book">
-          {t("action_save")}
-        </Button>
-      </header>
-
-      <div className="card">
-        <h2 className="card-title">{t("web_cover_title")}</h2>
-        <div className="edit-cover">
-          <BookCover title={book.title.trim() !== "" ? book.title : t("field_title")} authors={book.authors} url={cover} />
-          <div className="stack-tight grow">
-            <div className="row">
-              <Button variant="outline" icon="search" onClick={() => setPicking(true)} disabled={book.title.trim() === "" && book.isbn.trim() === ""} data-testid="search-cover">
-                {t("cover_search")}
-              </Button>
-              <Button variant="outline" icon="upload" onClick={() => fileInput.current?.click()} disabled={uploading} data-testid="upload-cover">
-                {uploading ? t("web_cover_uploading") : t("web_cover_upload")}
-              </Button>
-              <input ref={fileInput} type="file" accept="image/*" hidden onChange={(event) => void upload(event.target.files?.[0])} data-testid="cover-file" />
-              {book.coverUrl.trim() !== "" || book.coverPath.trim() !== "" ? (
-                <Button variant="text" icon="delete" onClick={() => setCover("")} data-testid="remove-cover">
-                  {t("edit_cover_remove")}
-                </Button>
-              ) : null}
+    <form onSubmit={save} data-testid="book-form">
+      <DeskPage
+        title={t(isNew ? "edit_title_new" : "edit_title")}
+        titled
+        back={backHref}
+        action={
+          <LeatherButton type="submit" disabled={nameless || uploading} data-testid="save-book">
+            {t("action_save")}
+          </LeatherButton>
+        }
+      >
+        <div className="slips">
+          <TitleSlip title={t(isNew ? "edit_title_new" : "edit_title")}>
+            <SmallHeading>{t("web_cover_title")}</SmallHeading>
+            <div className="book-in-hand">
+              <BookCover title={nameless ? t("field_title") : book.title} authors={book.authors} url={cover} />
+              <div>
+                <Word icon="search" onClick={() => setPicking(true)} disabled={nameless && book.isbn.trim() === ""} data-testid="search-cover">
+                  {t("cover_search")}
+                </Word>
+                <Word icon="upload" onClick={() => fileInput.current?.click()} disabled={uploading} data-testid="upload-cover">
+                  {uploading ? t("web_cover_uploading") : t("web_cover_upload")}
+                </Word>
+                <input ref={fileInput} type="file" accept="image/*" hidden onChange={(event) => void upload(event.target.files?.[0])} data-testid="cover-file" />
+                {book.coverUrl.trim() !== "" || book.coverPath.trim() !== "" ? (
+                  <Word icon="delete" onClick={() => setCover("")} data-testid="remove-cover">
+                    {t("edit_cover_remove")}
+                  </Word>
+                ) : null}
+              </div>
             </div>
             {coverProblem ? (
               <p className="problem" role="alert" data-testid="cover-problem">
                 {coverProblem}
               </p>
             ) : null}
-            <div className="row" style={{ alignItems: "flex-end" }}>
-              <Field className="grow" label={t("web_cover_address")} type="url" inputMode="url" value={address} onChange={(event) => setAddress(event.target.value)} data-testid="cover-address" />
-              <Button
-                variant="outline"
+            <div className="line-and-word">
+              <RuledField label={t("web_cover_address")} type="url" inputMode="url" value={address} onChange={(event) => setAddress(event.target.value)} data-testid="cover-address" />
+              <Word
                 disabled={!/^https?:\/\/\S+$/i.test(address.trim())}
                 onClick={() => {
                   setCover(address);
@@ -306,66 +332,57 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
                 data-testid="cover-address-use"
               >
                 {t("web_cover_address_use")}
-              </Button>
+              </Word>
             </div>
-          </div>
-        </div>
-      </div>
+          </TitleSlip>
 
-      <div className="card stack">
-        <Field label={t("field_title")} value={book.title} onChange={(event) => set({ title: event.target.value })} required autoFocus={isNew} data-testid="field-title" />
-        <Field label={t("field_subtitle")} value={book.subtitle} onChange={(event) => set({ subtitle: event.target.value })} data-testid="field-subtitle" />
-        <Field label={t("field_authors")} value={book.authors} onChange={(event) => set({ authors: event.target.value })} hint={t("field_authors_hint")} data-testid="field-authors" />
-        <div>
-          <p className="label-small" style={{ marginBottom: 6 }}>
-            {t("field_format")}
-          </p>
-          <div className="chips">
-            {FORMATS.map((format) => (
-              <Chip key={format} selected={book.format === format} onClick={() => set({ format: book.format === format ? "UNKNOWN" : format })} data-testid={`format-${format}`}>
-                {t(formatKey(format))}
-              </Chip>
-            ))}
-          </div>
-        </div>
-        <div className="field-row">
-          <Field
-            label={t(isAudio(book) ? "field_minutes" : "field_pages")}
-            inputMode="numeric"
-            value={book.pageCount > 0 ? String(book.pageCount) : ""}
-            onChange={(event) => set({ pageCount: Number(digits(event.target.value, 5)) || 0 })}
-            data-testid="field-pages"
-          />
-          <Field label={t("field_year")} inputMode="numeric" value={book.publishedYear} onChange={(event) => set({ publishedYear: event.target.value.slice(0, 10) })} data-testid="field-year" />
-        </div>
-        <Field label={t("field_isbn")} inputMode="numeric" value={book.isbn} onChange={(event) => set({ isbn: event.target.value.slice(0, 17) })} data-testid="field-isbn" />
-        <Field label={t("field_publisher")} value={book.publisher} onChange={(event) => set({ publisher: event.target.value })} data-testid="field-publisher" />
-        <Field label={t("field_language")} value={book.language} onChange={(event) => set({ language: event.target.value })} data-testid="field-language" />
-        <div className="field-row field-row-3">
-          <Field label={t("field_series")} value={book.series} onChange={(event) => set({ series: event.target.value })} data-testid="field-series" />
-          <Field label={t("field_series_position")} inputMode="decimal" value={seriesPosition} onChange={(event) => setSeriesPosition(event.target.value.slice(0, 5))} data-testid="field-series-position" />
-        </div>
-        <Field label={t("field_genres")} value={book.genres} onChange={(event) => set({ genres: event.target.value })} hint={t("field_comma_hint")} data-testid="field-genres" />
-        <Field label={t("field_tags")} value={book.tags} onChange={(event) => set({ tags: event.target.value })} hint={t("field_comma_hint")} data-testid="field-tags" />
-        <TextArea label={t("field_description")} rows={5} value={book.description} onChange={(event) => set({ description: event.target.value })} data-testid="field-description" />
-        {isNew ? <ListChoice status={status} onStatus={setStatus} listIds={listIds} onLists={setListIds} /> : null}
-      </div>
+          <Slip read className="ruled-lines">
+            <RuledField label={t("field_title")} value={book.title} onChange={(event) => set({ title: event.target.value })} required autoFocus={isNew} data-testid="field-title" />
+            <RuledField label={t("field_subtitle")} value={book.subtitle} onChange={(event) => set({ subtitle: event.target.value })} data-testid="field-subtitle" />
+            <RuledField label={t("field_authors")} value={book.authors} onChange={(event) => set({ authors: event.target.value })} hint={t("field_authors_hint")} data-testid="field-authors" />
+            <div className="choice-stack">
+              <SmallHeading as="h2" id="field-format">
+                {t("field_format")}
+              </SmallHeading>
+              <Choices aria-labelledby="field-format">
+                {FORMATS.map((format) => (
+                  <Choice key={format} selected={book.format === format} onClick={() => set({ format: book.format === format ? "UNKNOWN" : format })} data-testid={`format-${format}`}>
+                    {t(formatKey(format))}
+                  </Choice>
+                ))}
+              </Choices>
+            </div>
+            <div className="field-row">
+              <RuledField
+                label={t(isAudio(book) ? "field_minutes" : "field_pages")}
+                inputMode="numeric"
+                value={book.pageCount > 0 ? String(book.pageCount) : ""}
+                onChange={(event) => set({ pageCount: Number(digits(event.target.value, 5)) || 0 })}
+                data-testid="field-pages"
+              />
+              <RuledField label={t("field_year")} inputMode="numeric" value={book.publishedYear} onChange={(event) => set({ publishedYear: event.target.value.slice(0, 10) })} data-testid="field-year" />
+            </div>
+            <RuledField label={t("field_isbn")} inputMode="numeric" value={book.isbn} onChange={(event) => set({ isbn: event.target.value.slice(0, 17) })} data-testid="field-isbn" />
+            <RuledField label={t("field_publisher")} value={book.publisher} onChange={(event) => set({ publisher: event.target.value })} data-testid="field-publisher" />
+            <RuledField label={t("field_language")} value={book.language} onChange={(event) => set({ language: event.target.value })} data-testid="field-language" />
+            <div className="field-row field-row-3">
+              <RuledField label={t("field_series")} value={book.series} onChange={(event) => set({ series: event.target.value })} data-testid="field-series" />
+              <RuledField label={t("field_series_position")} inputMode="decimal" value={seriesPosition} onChange={(event) => setSeriesPosition(event.target.value.slice(0, 5))} data-testid="field-series-position" />
+            </div>
+            <RuledField label={t("field_genres")} value={book.genres} onChange={(event) => set({ genres: event.target.value })} hint={t("field_comma_hint")} data-testid="field-genres" />
+            <RuledField label={t("field_tags")} value={book.tags} onChange={(event) => set({ tags: event.target.value })} hint={t("field_comma_hint")} data-testid="field-tags" />
+            <RuledArea byHand={false} label={t("field_description")} rows={5} value={book.description} onChange={(event) => set({ description: event.target.value })} data-testid="field-description" />
+            {isNew ? null : deeds}
+          </Slip>
 
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <Link href={backHref} className="btn btn-text">
-          {t("action_cancel")}
-        </Link>
-        {isNew && onCarted ? (
-          <Button variant="tonal" icon={carted ? "check" : "cart"} disabled={book.title.trim() === "" || uploading || carted !== undefined} onClick={toCart} data-testid="manual-cart">
-            {t(carted ? "cart_on" : "cart_put")}
-          </Button>
-        ) : null}
-        <Button type="submit" disabled={book.title.trim() === "" || uploading}>
-          {t("action_save")}
-        </Button>
-      </div>
-
-      {isNew ? <CartBar /> : null}
+          {isNew ? (
+            <Slip as="div" read>
+              <ListChoice status={status} onStatus={setStatus} listIds={listIds} onLists={setListIds} />
+              {deeds}
+            </Slip>
+          ) : null}
+        </div>
+      </DeskPage>
 
       {picking ? (
         <CoverPicker

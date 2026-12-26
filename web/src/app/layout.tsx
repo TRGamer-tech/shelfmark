@@ -6,6 +6,7 @@ import { THEME_SCRIPT } from "@/components/theme";
 import { VISITOR_SCRIPT } from "@/lib/visitor";
 import "./globals.css";
 import "./front.css";
+import "./paper.css";
 
 export const metadata: Metadata = {
   metadataBase: siteAddress(),

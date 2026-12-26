@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { LANGS } from "@/i18n/index";
 import { useI18n } from "./i18n";
 import { LegalLinks } from "./LegalLinks";
+import { Room } from "./paper/light";
 
 /** The choice of language, where the front page has it: at the top, on the right. */
 export function LangButtons() {
@@ -25,10 +26,11 @@ export function LangButtons() {
   );
 }
 
-export function FrontDesk({ children, testId, aside }: { children: ReactNode; testId?: string; aside?: ReactNode }) {
+/** The frame. With [wood] the page lies on the desk of the library, by night under a lamp: a form to fill in, or a slip that was handed over it. */
+export function FrontDesk({ children, testId, aside, wood = false }: { children: ReactNode; testId?: string; aside?: ReactNode; wood?: boolean }) {
   const { lang } = useI18n();
   return (
-    <div className="front desk" data-testid={testId}>
+    <Room light="night" binding="#7e1d19" className={wood ? "front desk desk-top" : "front desk"} data-testid={testId}>
       <header className="front-head">
         {/* A plain link: the front page is a page of its own, drawn by the server. */}
         <a className="wordmark" href="/">
@@ -40,6 +42,6 @@ export function FrontDesk({ children, testId, aside }: { children: ReactNode; te
       <footer className="desk-foot">
         <LegalLinks lang={lang} />
       </footer>
-    </div>
+    </Room>
   );
 }

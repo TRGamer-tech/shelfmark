@@ -3,18 +3,23 @@
 // Settings: language, theme, reading speed, backup and the account. How the shelf looks is chosen at
 // the shelf (DecorateView.tsx).
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useAuth } from "@/components/auth";
 import { AutoSaveField } from "@/components/AutoSave";
 import { HistoryCard } from "@/components/HistoryCard";
 import { useI18n } from "@/components/i18n";
-import { Icon } from "@/components/icons";
 import { ImportCard, ImportFlow } from "@/components/ImportCard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { useLibrary } from "@/components/library";
+import { CardLine, DeskPage } from "@/components/paper/frame";
+import { Print, SmallHeading, Typed } from "@/components/paper/light";
+import { PencilCircle } from "@/components/paper/marks";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { Choice, Choices, RuledSlider, TickLine, Word } from "@/components/paper/press";
+import { PaperConfirm, PaperDialog } from "@/components/paper/slips";
 import { ThemeEditor } from "@/components/ThemeEditor";
-import { Button, Card, Chip, ConfirmDialog, Dialog, IconButton, PageHead } from "@/components/ui";
+import { IconButton } from "@/components/ui";
 import { LANGS } from "@/i18n/index";
 import type { ImportPlan } from "@/lib/csvImport";
 import { decodeText, isZip, parseImport } from "@/lib/csvImport";
@@ -26,21 +31,38 @@ import { removeAllCovers } from "@/lib/supabase/covers";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
-import { THEME_PRESETS, cssOf, presetOfCustom } from "@/lib/theme";
+import { THEME_PRESETS, cssOf, presetFor, presetOfCustom } from "@/lib/theme";
 
-function Swatch({ preset, selected, onPick, label, testId }: { preset: ThemePreset | null; selected: boolean; onPick: () => void; label: string; testId: string }) {
+/** The outline of a sample cut with pinking shears: small teeth all around, 2 deep and about 6 wide on a sample of 88 by 46. */
+const PINKED = (() => {
+  const [across, down, deep] = [15, 8, "2px"];
+  const at = (i: number, of: number) => `${((i / of) * 100).toFixed(2)}%`;
+  const teeth = (of: number, point: (near: string, between: string) => string[]) => Array.from({ length: of }, (_, i) => point(at(i, of), at(i + 0.5, of))).flat();
+  return `polygon(${[
+    ...teeth(across, (x, between) => [`${x} 0`, `${between} ${deep}`]),
+    ...teeth(down, (y, between) => [`100% ${y}`, `calc(100% - ${deep}) ${between}`]),
+    ...teeth(across, (x, between) => [`calc(100% - ${x}) 100%`, `calc(100% - ${between}) calc(100% - ${deep})`]),
+    ...teeth(down, (y, between) => [`0 calc(100% - ${y})`, `${deep} calc(100% - ${between})`]),
+  ].join(",")})`;
+})();
+
+/** A theme as a bookbinder shows it: a sample of cloth in the colour of its pages, with a seal in its accent. With [night] it is sewn together from two, corner to corner. The name of the chosen one is circled. */
+function Swatch({ preset, night, selected, onPick, label, testId }: { preset: ThemePreset; night?: ThemePreset; selected: boolean; onPick: () => void; label: string; testId: string }) {
+  const colours = {
+    "--cloth": cssOf(preset.background),
+    "--seal": cssOf(preset.accent),
+    ...(night ? { "--cloth-night": cssOf(night.background), "--seal-night": cssOf(night.accent) } : {}),
+    "--pinked": PINKED,
+  } as CSSProperties;
   return (
-    <button type="button" className="theme-swatch" aria-pressed={selected} onClick={onPick} data-testid={testId}>
-      {preset ? (
-        <span className="theme-preview" style={{ background: cssOf(preset.background) }}>
-          <span style={{ background: cssOf(preset.card), height: "100%" }} />
-          <span style={{ background: cssOf(preset.accent), height: "70%" }} />
-          <span style={{ background: cssOf(preset.text), height: "45%" }} />
-        </span>
-      ) : (
-        <span className="theme-preview theme-system" />
-      )}
-      <span>{label}</span>
+    <button type="button" className="cloth-sample" aria-pressed={selected} onClick={onPick} data-testid={testId}>
+      <span className="cloth" style={colours} aria-hidden="true">
+        <span className={night ? "cloth-cut cloth-both" : "cloth-cut"} />
+      </span>
+      <span className="cloth-name circled">
+        {selected ? <PencilCircle /> : null}
+        {label}
+      </span>
     </button>
   );
 }
@@ -186,125 +208,126 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="page" data-testid="settings-page">
-      <PageHead title={t("settings_title")} back="/" />
+    <DeskPage title={t("settings_title")} titled back="/" width={802} testId="settings-page">
+      <div className="two-columns">
+        <div className="slips">
+          <TitleSlip title={t("settings_title")}>
+            <SmallHeading id="language">{t("settings_language")}</SmallHeading>
+            <Choices aria-labelledby="language">
+              {LANGS.map((code) => (
+                <Choice key={code} selected={lang === code} onClick={() => setLang(code)} lang={code} data-testid={`lang-${code}`}>
+                  {t(`web_language_${code}`)}
+                </Choice>
+              ))}
+            </Choices>
+          </TitleSlip>
 
-      <Card title={t("settings_language")}>
-        <div className="chips" role="group" aria-label={t("settings_language")}>
-          {LANGS.map((code) => (
-            <Chip key={code} selected={lang === code} onClick={() => setLang(code)} lang={code} data-testid={`lang-${code}`}>
-              {t(`web_language_${code}`)}
-            </Chip>
-          ))}
-        </div>
-      </Card>
-
-      <Card title={t("settings_theme")} testId="theme-card">
-        <div className="theme-grid">
-          <Swatch preset={null} selected={prefs.theme === THEME_SYSTEM} onPick={() => pickTheme(THEME_SYSTEM)} label={t("settings_theme_system")} testId="theme-system" />
-          {THEME_PRESETS.map((preset) => (
-            <Swatch key={preset.key} preset={preset} selected={prefs.theme === preset.key} onPick={() => pickTheme(preset.key)} label={preset.name} testId={`theme-${preset.key}`} />
-          ))}
-        </div>
-        <h2 className="card-title" style={{ marginTop: 16 }}>
-          {t("web_theme_custom")}
-        </h2>
-        <div className="theme-grid">
-          {prefs.customThemes.map((theme) => (
-            <div key={theme.id} style={{ position: "relative" }}>
-              <Swatch preset={presetOfCustom(theme)} selected={prefs.theme === CUSTOM_THEME_PREFIX + theme.id} onPick={() => pickTheme(CUSTOM_THEME_PREFIX + theme.id)} label={theme.name} testId={`theme-custom-${theme.id}`} />
-              <span style={{ position: "absolute", top: 2, right: 2 }}>
-                <IconButton icon="edit" size={18} label={`${t("theme_edit")}: ${theme.name}`} onClick={() => setEditing(theme)} style={{ background: "var(--card)", width: 34, height: 34 }} />
-              </span>
+          <Slip title={t("settings_theme")} testId="theme-card">
+            <div className="cloth-samples">
+              <Swatch preset={presetFor(THEME_SYSTEM, false, [])} night={presetFor(THEME_SYSTEM, true, [])} selected={prefs.theme === THEME_SYSTEM} onPick={() => pickTheme(THEME_SYSTEM)} label={t("settings_theme_system")} testId="theme-system" />
+              {THEME_PRESETS.map((preset) => (
+                <Swatch key={preset.key} preset={preset} selected={prefs.theme === preset.key} onPick={() => pickTheme(preset.key)} label={preset.name} testId={`theme-${preset.key}`} />
+              ))}
             </div>
-          ))}
+            <SmallHeading className="slip-next">{t("web_theme_custom")}</SmallHeading>
+            {prefs.customThemes.length > 0 ? (
+              <div className="cloth-samples">
+                {prefs.customThemes.map((theme) => (
+                  <div key={theme.id} className="cloth-own">
+                    <Swatch preset={presetOfCustom(theme)} selected={prefs.theme === CUSTOM_THEME_PREFIX + theme.id} onPick={() => pickTheme(CUSTOM_THEME_PREFIX + theme.id)} label={theme.name} testId={`theme-custom-${theme.id}`} />
+                    <IconButton icon="edit" size={17} label={`${t("theme_edit")}: ${theme.name}`} onClick={() => setEditing(theme)} />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <Word icon="add" onClick={() => setEditing("new")} data-testid="new-theme">
+              {t("theme_new")}
+            </Word>
+          </Slip>
+
+          {/* Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view. */}
+          <Slip as="div" inside="6px 18px">
+            <CardLine icon="flower" href="/?decorate" replace={false} hint={t("decorate_hint")} data-testid="open-decorate">
+              {t("decorate_title")}
+            </CardLine>
+          </Slip>
+
+          <Slip title={t("settings_speed")}>
+            <label htmlFor="speed" className="print">
+              {t("settings_speed_hint")}
+            </label>
+            <RuledSlider id="speed" min={0.3} max={10} step={0.1} value={speed} onChange={(event) => setSpeed(Math.min(10, Math.max(0.3, Number(event.target.value))))} data-testid="speed" />
+            <Typed as="p" size={13}>
+              {t("web_speed_value", new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(speed))}
+              {` · ${t("settings_speed_pph", Math.round(60 / speed))}`}
+            </Typed>
+          </Slip>
+
+          <Slip title={t("settings_profile")}>
+            <AutoSaveField value={prefs.profileName} label={t("settings_profile_name")} onSave={(name) => void mutate(setPrefs({ profileName: name.trim().slice(0, 60) }))} testId="profile-name-field" />
+            <Print size={13.5} ink="soft" className="below-line">
+              {t("settings_profile_hint")}
+            </Print>
+          </Slip>
         </div>
-        <div style={{ marginTop: 10 }}>
-          <Button variant="outline" icon="add" onClick={() => setEditing("new")} data-testid="new-theme">
-            {t("theme_new")}
-          </Button>
+
+        <div className="slips">
+          <Slip title={t("settings_backup")}>
+            <Print size={15.5}>{t("settings_backup_text")}</Print>
+            <div className="words">
+              <Word icon="download" onClick={download} data-testid="backup-download">
+                {t("settings_backup_export")}
+              </Word>
+              <Word icon="upload" onClick={() => fileInput.current?.click()} data-testid="backup-restore">
+                {t("web_backup_restore")}
+              </Word>
+              <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void chosen(event.target.files?.[0], "backup")} data-testid="backup-file" />
+            </div>
+            {backupProblem ? (
+              <p className="problem" role="alert" data-testid="backup-problem">
+                {backupProblem}
+              </p>
+            ) : null}
+          </Slip>
+
+          <HistoryCard />
+
+          <ImportCard problem={importProblem} onFile={(file) => void chosen(file, "import")} />
+
+          <Slip title={t("account_title")} testId="account-card">
+            <Print>{t("account_signed_in_as", user?.email ?? "")}</Print>
+            <Print size={15} ink="soft">
+              {t("account_everywhere")}
+            </Print>
+            <div className="words">
+              <Word icon="logout" onClick={() => void leave()} data-testid="sign-out">
+                {t("account_sign_out")}
+              </Word>
+              <Word
+                icon="delete"
+                onClick={() => {
+                  setUnderstood(false);
+                  setAccountProblem(null);
+                  setDeletingAccount(true);
+                }}
+                data-testid="delete-account"
+              >
+                {t("account_delete")}
+              </Word>
+            </div>
+          </Slip>
+
+          <Slip title={t("settings_about")}>
+            <Print size={15.5}>{t("settings_about_text")}</Print>
+            <Print size={15} ink="soft">
+              {t("web_about_app")}
+            </Print>
+            <p className="legal-row" data-testid="legal-row">
+              <LegalLinks lang={lang} />
+            </p>
+          </Slip>
         </div>
-      </Card>
-
-      {/* Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view. */}
-      <Link href="/?decorate" className="card card-link" data-testid="open-decorate">
-        <span>
-          {t("decorate_title")}
-          <span className="card-link-hint">{t("decorate_hint")}</span>
-        </span>
-        <Icon name="right" className="muted" />
-      </Link>
-
-      <Card title={t("settings_speed")}>
-        <div className="field">
-          <label htmlFor="speed">{t("settings_speed_hint")}</label>
-          <input id="speed" type="range" min={0.3} max={10} step={0.1} value={speed} onChange={(event) => setSpeed(Math.min(10, Math.max(0.3, Number(event.target.value))))} data-testid="speed" />
-        </div>
-        <p className="strong">
-          {t("web_speed_value", new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(speed))}
-          <span className="muted">{` · ${t("settings_speed_pph", Math.round(60 / speed))}`}</span>
-        </p>
-      </Card>
-
-      <Card title={t("settings_profile")}>
-        <AutoSaveField value={prefs.profileName} label={t("settings_profile_name")} onSave={(name) => void mutate(setPrefs({ profileName: name.trim().slice(0, 60) }))} testId="profile-name-field" />
-        <p className="field-hint">{t("settings_profile_hint")}</p>
-      </Card>
-
-      <Card title={t("settings_backup")}>
-        <p className="muted">{t("settings_backup_text")}</p>
-        <div className="row" style={{ marginTop: 10 }}>
-          <Button variant="outline" icon="download" onClick={download} data-testid="backup-download">
-            {t("settings_backup_export")}
-          </Button>
-          <Button variant="outline" icon="upload" onClick={() => fileInput.current?.click()} data-testid="backup-restore">
-            {t("web_backup_restore")}
-          </Button>
-          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void chosen(event.target.files?.[0], "backup")} data-testid="backup-file" />
-        </div>
-        {backupProblem ? (
-          <p className="problem" role="alert" data-testid="backup-problem">
-            {backupProblem}
-          </p>
-        ) : null}
-      </Card>
-
-      <HistoryCard />
-
-      <ImportCard problem={importProblem} onFile={(file) => void chosen(file, "import")} />
-
-      <Card title={t("account_title")} testId="account-card">
-        <p>{t("account_signed_in_as", user?.email ?? "")}</p>
-        <p className="small muted">{t("account_everywhere")}</p>
-        <div className="row" style={{ marginTop: 10 }}>
-          <Button variant="outline" icon="logout" onClick={() => void leave()} data-testid="sign-out">
-            {t("account_sign_out")}
-          </Button>
-          <Button
-            variant="text"
-            onClick={() => {
-              setUnderstood(false);
-              setAccountProblem(null);
-              setDeletingAccount(true);
-            }}
-            style={{ color: "var(--danger-text)" }}
-            data-testid="delete-account"
-          >
-            {t("account_delete")}
-          </Button>
-        </div>
-      </Card>
-
-      <Card title={t("settings_about")}>
-        <p>{t("settings_about_text")}</p>
-        <p className="small muted" style={{ marginTop: 6 }}>
-          {t("web_about_app")}
-        </p>
-      </Card>
-
-      <p className="legal-row" data-testid="legal-row">
-        <LegalLinks lang={lang} />
-      </p>
+      </div>
 
       {editing ? (
         <ThemeEditor
@@ -326,7 +349,7 @@ export default function SettingsPage() {
         />
       ) : null}
       {removing ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("web_delete_theme_title", removing.name)}
           confirm={t("action_delete")}
           danger
@@ -338,7 +361,7 @@ export default function SettingsPage() {
         />
       ) : null}
       {restoring ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("restore_title")}
           text={`${t("restore_text")} (${restoring.books.length})`}
           confirm={t("restore_confirm")}
@@ -354,34 +377,33 @@ export default function SettingsPage() {
       ) : null}
       <ImportFlow plan={importing} onClose={() => setImporting(null)} />
       {deletingAccount ? (
-        <Dialog
+        <PaperDialog
           title={t("account_delete")}
           onClose={() => setDeletingAccount(false)}
           testId="delete-account-dialog"
           actions={
             <>
-              <Button variant="text" onClick={() => setDeletingAccount(false)}>
+              <Word quiet onClick={() => setDeletingAccount(false)}>
                 {t("action_cancel")}
-              </Button>
-              <Button variant="danger" disabled={!understood || busy} onClick={() => void deleteAccount()} data-testid="delete-account-confirm">
+              </Word>
+              <Word disabled={!understood || busy} onClick={() => void deleteAccount()} data-testid="delete-account-confirm">
                 {t("account_delete_confirm")}
-              </Button>
+              </Word>
             </>
           }
         >
           <p>{t("account_delete_text")}</p>
-          <p className="strong">{user?.email}</p>
-          <label className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
-            <input type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} style={{ width: 20, height: 20, marginTop: 2, flex: "none" }} data-testid="delete-account-check" />
-            <span>{t("web_account_delete_check")}</span>
-          </label>
+          <Typed as="p" size={14} weight={700}>
+            {user?.email}
+          </Typed>
+          <TickLine label={t("web_account_delete_check")} checked={understood} onChange={setUnderstood} testId="delete-account-check" />
           {accountProblem ? (
             <p className="problem" role="alert">
               {accountProblem}
             </p>
           ) : null}
-        </Dialog>
+        </PaperDialog>
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

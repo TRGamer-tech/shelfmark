@@ -52,65 +52,6 @@ export function IconLink({ href, icon, label, testId }: { href: string; icon: Ic
   );
 }
 
-/** A menu below its button: whether it is open, and what closes it, which is Escape or a press anywhere else. [wrap] goes around both. */
-export function useMenu() {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !wrap.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-  /** Puts the keyboard on the button of the menu: what was chosen in it goes with it. */
-  const focusButton = (options?: FocusOptions) => wrap.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus(options);
-  return { open, setOpen, wrap, focusButton };
-}
-
-/** A few things that can be done, behind a button with three dots. */
-export function MoreMenu({ label, items, testId }: { label: string; items: { label: string; icon: IconName; onPick: () => void; testId: string }[]; testId: string }) {
-  const { open, setOpen, wrap, focusButton } = useMenu();
-  const menu = useRef<HTMLDivElement>(null);
-  // Below the last thing on a page there is no room for it: then it opens upwards, clear of the bar at the foot of a phone.
-  useLayoutEffect(() => {
-    const [box, bar] = [menu.current?.getBoundingClientRect(), document.querySelector(".bottombar")?.getBoundingClientRect()];
-    if (box) menu.current?.classList.toggle("menu-up", box.bottom > (bar && bar.height > 0 ? bar.top : window.innerHeight) && box.top > box.height);
-  }, [open]);
-  return (
-    <div className="menu-wrap" ref={wrap}>
-      <IconButton icon="more" label={label} aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} />
-      {open ? (
-        <div ref={menu} className="menu" role="group" aria-label={label}>
-          {items.map((item) => (
-            <button
-              key={item.testId}
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                focusButton();
-                setOpen(false);
-                item.onPick();
-              }}
-              data-testid={item.testId}
-            >
-              <span className="menu-check">
-                <Icon name={item.icon} size={22} />
-              </span>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   selected?: boolean;
   count?: number;

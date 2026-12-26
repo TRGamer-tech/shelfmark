@@ -2,13 +2,15 @@
 
 // Where the link of a "forgot password" mail leads: a new password is set here.
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth";
 import { FrontDesk } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
-import { Button, Field } from "@/components/ui";
+import { LibraryCard } from "@/components/paper/librarycard";
+import { Print } from "@/components/paper/light";
+import { LeatherButton, RuledField, Word } from "@/components/paper/press";
+import { Waiting } from "@/components/paper/Waiting";
 import { authProblem } from "@/lib/supabase/errors";
 
 export default function ResetPage() {
@@ -48,48 +50,46 @@ export default function ResetPage() {
   };
 
   return (
-    <FrontDesk>
-      <h1>{t("web_reset_title")}</h1>
-      <div className="entry-form entry-narrow paper">
-        <div className="card stack" data-testid="reset-box">
+    <FrontDesk wood>
+      <LibraryCard read className="sign-card" inside={0}>
+        <div className="sign-form" data-testid="reset-box">
+          <h1 className="page-title">{t("web_reset_title")}</h1>
           {done ? (
             <>
-              <p className="notice" role="status" data-testid="reset-done">
+              <Print role="status" data-testid="reset-done">
                 {t("web_reset_done")}
-              </p>
-              <Link href="/" className="btn btn-filled btn-wide">
+              </Print>
+              <LeatherButton wide href="/">
                 {t("web_to_shelf")}
-              </Link>
+              </LeatherButton>
             </>
           ) : status === "in" && user ? (
-            <form className="stack" onSubmit={submit} noValidate>
-              <p className="muted">{t("web_reset_text", user.email ?? "")}</p>
-              <Field label={t("web_password_new")} type="password" name="new-password" autoComplete="new-password" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} autoFocus data-testid="new-password" />
+            <form className="sign-lines" onSubmit={submit} noValidate>
+              <Print>{t("web_reset_text", user.email ?? "")}</Print>
+              <RuledField label={t("web_password_new")} type="password" name="new-password" autoComplete="new-password" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} autoFocus data-testid="new-password" />
               {problem ? (
                 <p className="problem" role="alert" data-testid="reset-problem">
                   {problem}
                 </p>
               ) : null}
-              <Button type="submit" wide disabled={busy || password.length < 6} data-testid="reset-save">
+              <LeatherButton type="submit" wide disabled={busy || password.length < 6} data-testid="reset-save">
                 {t("web_reset_save")}
-              </Button>
+              </LeatherButton>
             </form>
           ) : status === "loading" || !waited ? (
-            <p className="muted" role="status">
-              {t("web_reset_waiting")}
-            </p>
+            <Waiting text={t("web_reset_waiting")} />
           ) : (
             <>
               <p className="problem" role="alert" data-testid="reset-invalid">
                 {t("web_reset_invalid")}
               </p>
-              <Link href="/login" className="btn btn-outline btn-wide">
+              <Word wide href="/login">
                 {t("web_sign_in_back")}
-              </Link>
+              </Word>
             </>
           )}
         </div>
-      </div>
+      </LibraryCard>
     </FrontDesk>
   );
 }

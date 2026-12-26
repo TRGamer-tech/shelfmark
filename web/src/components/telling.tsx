@@ -5,7 +5,6 @@
 // reader allowed that. The rules are in lib/notices.ts, lib/news.ts and
 // lib/browserNotices.ts. This is where they meet the page and the browser.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NotificationMaker, NotifyState, Offer, Permission } from "@/lib/browserNotices";
@@ -248,47 +247,4 @@ export function useTelling(): Telling {
   }, [readState]);
 
   return { notices, notify, tell, unsay, dismiss, offer: offerOf(state, putAway), allowNotifications, putOfferAway, mayLook };
-}
-
-/** The notices at the foot of the page. One that leads somewhere is a link, one can carry a button to take back what it tells of, and either takes it away. */
-export function Notices({ notices, onFollow }: { notices: Notice[]; onFollow: (id: number) => void }) {
-  return (
-    <div className="toasts" role="status" aria-live="polite">
-      {notices.map((notice) => {
-        const body = (
-          <>
-            <span className="toast-text">{notice.text}</span>
-            {notice.detail ? <span className="toast-detail">{notice.detail}</span> : null}
-          </>
-        );
-        const { action } = notice;
-        if (action) {
-          return (
-            <div key={notice.id} className="toast toast-action" data-about={notice.about}>
-              <span>{body}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onFollow(notice.id);
-                  action.run();
-                }}
-                data-testid="notice-action"
-              >
-                {action.label}
-              </button>
-            </div>
-          );
-        }
-        return notice.href ? (
-          <Link key={notice.id} href={notice.href} className="toast toast-link" onClick={() => onFollow(notice.id)} data-about={notice.about}>
-            {body}
-          </Link>
-        ) : (
-          <div key={notice.id} className="toast" data-about={notice.about}>
-            {body}
-          </div>
-        );
-      })}
-    </div>
-  );
 }

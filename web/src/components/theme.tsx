@@ -23,6 +23,8 @@ export function useSystemDark(): boolean {
 function apply(palette: Record<string, string>): void {
   const style = document.documentElement.style;
   for (const [name, value] of Object.entries(palette)) style.setProperty(name, value);
+  // Paper, wood and brass come in two lights, and a dark theme is the night (paper.css).
+  document.documentElement.dataset.light = palette["color-scheme"] === "dark" ? "night" : "day";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette["--bg"]);
 }
 
@@ -105,4 +107,4 @@ export function RememberedTheme() {
  * dark shelf does not open with a white flash. Kept tiny and free of anything that
  * could fail loudly.
  */
-export const THEME_SCRIPT = `try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(PALETTE_KEY)})||"null");if(p){var s=document.documentElement.style;for(var k in p)s.setProperty(k,p[k])}}catch(e){}`;
+export const THEME_SCRIPT = `try{var r=document.documentElement,p=JSON.parse(localStorage.getItem(${JSON.stringify(PALETTE_KEY)})||"null");if(p){for(var k in p)r.style.setProperty(k,p[k])}r.dataset.light=(p?p["color-scheme"]=="dark":matchMedia("(prefers-color-scheme: dark)").matches)?"night":"day"}catch(e){}`;

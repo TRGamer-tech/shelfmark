@@ -4,7 +4,6 @@
 // in the storage of the browser, so that it survives a reload. It does not go to the
 // account. Signing out takes it along (components/auth.tsx).
 
-import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Cart, CartItem, CartSettings } from "@/lib/cart";
@@ -16,9 +15,10 @@ import type { Book } from "@/lib/model";
 import { fillCovers } from "@/lib/mutations";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import { useAuth } from "./auth";
-import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
+import { IndexFlag } from "./paper/frame";
+import { LeatherButton } from "./paper/press";
 
 interface CartContext {
   cart: Cart;
@@ -200,23 +200,14 @@ export function CartProvider({ userId, children }: { userId: string; children: R
   );
 }
 
-/**
- * The bar of the add pages while books wait on the cart: how many, and the way to it.
- * The number is told to a screen reader by the provider above, wherever it changes.
- */
+/** The way to the cart, on the pages that fill it: the leather label at the lower right with a flag that says how many books wait there. */
 export function CartBar() {
   const { t, plural } = useI18n();
   const { count } = useCart();
   if (count === 0) return null;
   return (
-    <div className="cart-bar" data-testid="cart-bar">
-      <Icon name="cart" />
-      <span className="grow" data-testid="cart-bar-count">
-        {plural("cart_count", count)}
-      </span>
-      <Link href="/add/cart" className="btn btn-filled" data-testid="cart-open">
-        <span>{t("cart_open")}</span>
-      </Link>
-    </div>
+    <LeatherButton icon="cart" href="/add/cart" flag={<IndexFlag count={count} label={plural("cart_count", count)} testId="cart-bar-count" />} data-testid="cart-open">
+      {t("cart_title")}
+    </LeatherButton>
   );
 }

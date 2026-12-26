@@ -87,11 +87,7 @@ html:not([data-visitor="in"]) .splash-home {
   --dim: 0.22;
   --dim-night: 0.52;
   --pages: #cfc4ac;
-  --plate-muted: #b5a89e;
-  --count: #b5a89e;
-  --snow-page: 244, 247, 251;
-  --snow-page-alpha: 0.65;
-  --plate-alpha: 88%;
+  --binding: #7e1d19;
 
   --gutter: clamp(20px, 5vw, 72px);
   background: var(--bg);
@@ -153,11 +149,7 @@ html:not([data-visitor="in"]) .splash-home {
   --dim: 0;
   --dim-night: 0.52;
   --pages: #efe6d2;
-  --plate-muted: #5d5b59;
-  --count: #5d5b59;
-  --snow-page: 143, 163, 184;
-  --snow-page-alpha: 0.5;
-  --plate-alpha: 88%;
+  --binding: #7e1d19;
 
   background: var(--bg);
   color: var(--text);
@@ -671,8 +663,8 @@ html:not(.js) .shelf-hint {
   min-height: 250px;
 }
 
-/* In the spine and the covers view the screen of each frame is one wall, light as the paper is, as
-   the library has it. The names of the shelves are on paper labels (globals.css). */
+/* The screen of each frame is one wall, light as the paper is, as the library has it. The names of the shelves are on
+   labels of brass (globals.css, paper.css). */
 .twin-screen.on-wall {
   position: relative;
   isolation: isolate;
@@ -682,8 +674,13 @@ html:not(.js) .shelf-hint {
   z-index: -1;
 }
 
-.twin-screen .book-row:hover {
-  background: none;
+/* In a frame the sheet has the wall to itself, and nothing on it leads anywhere. */
+.twin-screen .book-sheet {
+  margin: 14px;
+}
+
+.twin-screen .book-row:hover .book-row-title {
+  text-decoration: none;
 }
 
 .twin-controls {
@@ -1069,56 +1066,68 @@ html:not(.js) .twin-sample {
   text-align: center;
 }
 
-.front .entry {
-  width: min(960px, 100%);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
-  align-items: center;
+/* On the desk of the library, by night: the form for a library card, and slips that are handed over it. Its header and
+   foot are written on the wood itself. */
+.desk.desk-top {
+  background:
+    radial-gradient(130% 90% at 24% 6%, rgba(255, 196, 120, 0.1) 0%, rgba(20, 10, 4, 0) 38%, rgba(14, 8, 5, 0.17) 80%, rgba(10, 6, 4, 0.29) 100%) fixed,
+    var(--desk-veil),
+    var(--lib-desk) calc(50% + 145px) 0 / 720px 682.67px;
 }
 
-.entry-words h1 {
-  font-size: clamp(2.5rem, 6.4vw, 4.8rem);
-  line-height: 1;
-  letter-spacing: -0.024em;
+.desk-top :is(.front-head, .desk-foot) {
+  --text: #f6e3c6;
+  --muted: var(--wood-ink);
+  text-shadow: var(--wood-edge);
 }
 
-.entry-words p {
-  margin-top: 14px;
-  max-width: 26em;
-  color: var(--muted);
+.desk-top > .desk-main {
+  align-content: start;
+  padding: 6px 14px 48px;
 }
 
-.entry-shelf {
-  margin-top: 26px;
-  max-width: 420px;
+@media (min-width: 840px) and (min-height: 760px) {
+  .desk-top > .desk-main {
+    align-content: center;
+  }
 }
 
-.entry-shelf .login-shelf {
-  justify-content: flex-start;
-  padding-left: 18px;
-  margin-top: 0;
+.sign-card {
+  width: min(400px, 100%);
 }
 
-/* Only the form is paper, not what is around it. */
-.front .entry-form {
-  min-width: 0;
-  background: none;
+.sign-form {
+  padding: 16px 18px 18px;
 }
 
-.entry-form .card {
+.sign-form,
+.sign-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* What is printed at the head of a form. There is no ribbon beside it here. */
+.desk.desk-top .page-title {
   margin: 0;
-  background: var(--bg);
-  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.42);
+  padding: 0;
+  letter-spacing: 0;
 }
 
-.entry-narrow {
-  width: min(440px, 100%);
+.small-print {
+  margin: 0;
+  color: var(--ink-soft, var(--muted));
+  font: 500 calc(14rem / 16) / 1.35 var(--face-print);
 }
 
-/* What is typed into stands out from the paper it lies on. */
-.entry-form .field input {
-  background: #ffffff;
+.small-print a {
+  color: var(--ink-red, var(--accent-text));
+}
+
+/* Something the library has to say first, with a red line beside it. */
+.said {
+  padding-left: 12px;
+  border-left: 2px solid var(--ink-pencil);
 }
 
 /* A shelf whose spines spell a sentence, for a page that is not there. */
@@ -1136,13 +1145,6 @@ html:not(.js) .twin-sample {
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px 20px;
-}
-
-@media (min-width: 900px) {
-  .front .entry {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-    gap: clamp(40px, 7vw, 96px);
-  }
 }
 
 /* The way to the imprint and the privacy notice, small, under whatever the page is about. */
@@ -1167,29 +1169,21 @@ html:not(.js) .twin-sample {
 /* ---- the slip that says what the link of a confirmation mail did ---- */
 
 .receipt {
-  position: relative;
-  width: min(35rem, 100%);
-  padding: clamp(28px, 5vw, 44px) clamp(22px, 4.4vw, 42px) clamp(24px, 4vw, 34px);
-  border-radius: 3px;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.6) inset,
-    0 24px 50px rgba(0, 0, 0, 0.42);
+  width: min(460px, 100%);
 }
 
-.receipt h1 {
-  padding-bottom: 14px;
-  /* The ruled line of an index card, as on the cards of the front page. */
-  border-bottom: 2px solid rgba(176, 92, 39, 0.42);
-  font-size: clamp(1.85rem, 4.6vw, 2.6rem);
-  line-height: 1.1;
-  letter-spacing: -0.015em;
+.desk.desk-top .receipt > .page-title {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
 }
 
-.receipt-lead {
-  margin-top: 16px;
-  font-size: 1.1rem;
+.receipt .print {
   /* An e-mail address has no place to break by itself. */
   overflow-wrap: anywhere;
+}
+
+.receipt .print + .print {
+  margin-top: 8px;
 }
 
 .receipt-who {
@@ -1197,66 +1191,26 @@ html:not(.js) .twin-sample {
 }
 
 .receipt-action {
-  margin-top: 22px;
+  margin: 16px 0 10px -7px;
 }
 
-.receipt-action .btn {
-  min-height: 50px;
-  padding: 10px 30px;
-  font-size: 1.05rem;
-}
-
-.receipt-more {
-  margin-top: 22px;
-}
-
-.receipt-more p + p {
-  margin-top: 10px;
-}
-
-/* For those who made their account in the app: torn off the same slip, below a perforation. */
+/* For those who made their account in the app: to be torn off below a perforation. */
 .receipt-app {
-  margin-top: 26px;
-  padding-top: 18px;
-  border-top: 2px dashed rgba(43, 39, 35, 0.28);
+  margin: 18px -24px 0;
+  padding: 14px 24px 0;
+  border-top: 2px dashed rgba(90, 65, 40, 0.42);
 }
 
-.receipt-app h2 {
-  font-family: var(--sans);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-.receipt-app p {
-  margin-top: 4px;
-  color: var(--muted);
-}
-
-/* Stamped at the desk, like the day on the slip of the front page, in the green ink of "in order". */
-.receipt-stamp {
+/* Stamped at the desk on the day the link was opened, across the upper edge of the slip. */
+.receipt-stamp.stamp {
   position: absolute;
-  top: -19px;
-  right: 18px;
-  padding: 6px 12px 5px;
-  border: 2.5px solid var(--good-text);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--good-text);
-  font-weight: 700;
-  font-size: 0.95rem;
-  line-height: 1.15;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  rotate: 4deg;
+  right: 16px;
+  top: 12px;
+  font-size: calc(11.5rem / 16);
 }
 
-.receipt-stamp span {
-  display: block;
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
+.desk.desk-top .receipt:has(.receipt-stamp) > .page-title {
+  margin-top: 26px;
 }
 
 /* ---- the imprint and the privacy notice ---- */
@@ -1402,10 +1356,6 @@ html:not(.js) .twin-sample {
 
 html[data-world="front"] .splash {
   color: var(--night-ink);
-}
-
-html[data-world="front"] .splash-board {
-  background: linear-gradient(#b98862, #a86c48 42%, #6b4630);
 }
 
 /* ---- movement ---- */

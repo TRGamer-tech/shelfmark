@@ -14,6 +14,7 @@ import type { FestivePhase } from "@/lib/festive";
 import { BULB_COLOURS, CONFETTI_DEEP, FIREWORK_NAMES, bulbsFor, confettiFor, festivePhase } from "@/lib/festive";
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import { ornamentSpec } from "@/lib/ornaments";
+import { tiltOf } from "@/lib/paper";
 import type { Room, Standing } from "@/lib/room";
 import { BOOK_FACE_DEPTH, TUCKED, depthOf, eyeAcross, footprint, isBook, pulledOut, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
 import { TWINKLES, TWINKLE_PERIODS } from "@/lib/roomlights";
@@ -23,12 +24,12 @@ import type { CaseLayout } from "@/lib/wood";
 import { CASE, TIMBER, boardSeed, caseCount, caseWidth, casesFor, compartmentHeight, cutsOf, rowHeight, rowRoom } from "@/lib/wood";
 import { BookCover } from "./BookCover";
 import { ChosenMark, useChosen, useChosenAmong, useSelecting } from "./choosing";
-import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 import { measureSpine, useFontsReady } from "./measure";
 import { Flame, OrnamentView } from "./Ornaments";
+import { Slip } from "./paper/papers";
+import { BrassLabel, Knob } from "./paper/press";
 import { follow, twinkleFrames, useRoom, useSpace } from "./Space";
-import { IconButton } from "./ui";
 
 /** Anything that can stand on a shelf: one of my books or a friend's. */
 export interface ShelfItem {
@@ -348,7 +349,7 @@ function Depth({ room: still, books }: { room: Room; books: (number | null)[] })
 
 /**
  * One compartment of the bookcase: under the board above it (or the crown), its heading on a
- * paper label at the top left and the button to decorate it at the top right, the row of books
+ * label of brass at the top left and the knob that decorates it at the top right, the row of books
  * standing on the board below, and the front of that board. It is an open box as deep as the case,
  * with the wall at its back (globals.css, "the bookcase"; Space.tsx). [room] is its size and what
  * stands in it; it is as high as that says, so that everything about it is known before it is drawn.
@@ -359,6 +360,8 @@ function Compartment({ room, seed, books = NO_BOOKS, heading, rowClass, rowTestI
   useRoom(ref, room, seed);
   return (
     <div className="compartment" style={woodOf(room.number)}>
+      {/* Its frame reaches over the side panel of the bookcase, so it is not within the opening, which cuts off what does. */}
+      {heading}
       <div ref={ref} className="room" style={{ height: room.high, "--eye": px(room.eye) } as React.CSSProperties}>
         <div className="face face-wall" aria-hidden="true">
           <span className="wall-shade" />
@@ -377,7 +380,6 @@ function Compartment({ room, seed, books = NO_BOOKS, heading, rowClass, rowTestI
         {/* Only the side that faces the eye is ever seen: with two bookcases, one of them. */}
         {room.eye > 0 ? <div className="face face-left" data-light="left" aria-hidden="true" /> : null}
         {room.eye < room.wide ? <div className="face face-right" data-light="right" aria-hidden="true" /> : null}
-        {heading}
         <div className="stand">
           <Depth room={room} books={books} />
           <div className={`shelf-row ${rowClass}`} data-testid={rowTestId}>
@@ -455,35 +457,29 @@ export function compartmentOf(key: string, books: number): HTMLElement | null {
   return found;
 }
 
-/** While books are chosen neither this button nor the name of a shelf does anything: a tap that misses a book must not lead away. */
-function DecorateButton({ section }: { section: ShelfSection }) {
-  const { t } = useI18n();
-  return <IconButton icon="flower" label={`${t("ornament_title")}: ${section.title}`} onClick={section.onDecorate ?? undefined} disabled={useSelecting()} className="muted" data-testid={`decorate-${section.key}`} />;
-}
-
+/**
+ * The heading of a shelf: its name, how many books stand on it, and the knob that decorates it. The name is typed for a
+ * list that is always there, and written by hand for one of the reader's own. While books are chosen neither of the two
+ * does anything: a tap that misses a book must not lead away.
+ */
 function Heading({ section, decorate }: { section: ShelfSection; decorate: boolean }) {
+  const { t } = useI18n();
   const selecting = useSelecting();
   if (!section.title) return null;
-  const inner = (
-    <>
-      <span>{section.title}</span>
-      <span className="shelf-count">{section.items.length}</span>
-    </>
-  );
+  const knob = decorate && section.onDecorate ? section.onDecorate : null;
+  const label = { own: section.key.startsWith("list_"), count: section.items.length };
   return (
-    <div className={decorate && section.onDecorate ? "shelf-heading" : "shelf-heading shelf-heading-plain"} data-testid={`shelf-${section.key}`}>
-      <h2 className="plate">
+    <div className={knob ? "shelf-heading" : "shelf-heading shelf-heading-plain"} data-testid={`shelf-${section.key}`}>
+      <h2>
         {section.onOpen ? (
-          <button type="button" className="shelf-open" onClick={section.onOpen} disabled={selecting}>
-            {inner}
-            <Icon name="right" />
-          </button>
+          <BrassLabel {...label} onClick={section.onOpen} disabled={selecting}>
+            {section.title}
+          </BrassLabel>
         ) : (
-          <span className="shelf-open">{inner}</span>
+          <BrassLabel {...label}>{section.title}</BrassLabel>
         )}
       </h2>
-      <span className="grow" />
-      {decorate && section.onDecorate ? <DecorateButton section={section} /> : null}
+      {knob ? <Knob label={`${t("ornament_title")}: ${section.title}`} onClick={knob} disabled={selecting} data-testid={`decorate-${section.key}`} /> : null}
     </div>
   );
 }
@@ -680,7 +676,7 @@ function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, 
   return (
     <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
       {/* On a see-through book the ribbon can still be seen: it hangs over it, not on it. */}
-      <BookCover title={item.title} authors={item.authors} url={item.cover} at={at} ribbon={item.away ? null : item.ribbon} />
+      <BookCover title={item.title} authors={item.authors} url={item.cover} width={thing.w} height={thing.h} at={at} ribbon={item.away ? null : item.ribbon} />
       {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
@@ -838,14 +834,14 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
   );
 }
 
-/** The words of a shelf with nothing on it. On the wall they are on a paper label, where they can be read. */
+/** The words of a shelf with nothing on it, on a slip of paper that lies in it. */
 function EmptyCompartment({ section, place: { seed, ...place }, heading }: { section: ShelfSection; place: Place; heading: ReactNode }) {
   return (
     <Compartment room={{ ...place, things: [] }} seed={seed} heading={heading} rowClass="shelf-row-empty">
       {section.emptyHint ? (
-        <p className="plate muted" data-testid={`empty-shelf-${section.key}`}>
+        <Slip as="p" inside="9px 16px 11px" tilt={tiltOf(section.key)} className="empty-shelf-note" testId={`empty-shelf-${section.key}`}>
           {section.emptyHint}
-        </p>
+        </Slip>
       ) : null}
     </Compartment>
   );
@@ -896,7 +892,7 @@ function CoverCompartments({ laid, places, onClick }: { laid: Laid; places: Plac
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">
-                  <BookCover title={item.title} authors={item.authors} url={item.cover} at={column} ribbon={item.away ? null : item.ribbon} />
+                  <BookCover title={item.title} authors={item.authors} url={item.cover} width={w} at={column} ribbon={item.away ? null : item.ribbon} />
                 </Clickable>
                 {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
               </div>

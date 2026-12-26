@@ -5,6 +5,7 @@ import type { CustomTheme } from "./model.ts";
 import { CUSTOM_THEME_PREFIX } from "./model.ts";
 import { FIREWORK_COLOURS, FIREWORK_NAMES } from "./festive.ts";
 import { CEILING, ROOM_LIGHT, WALL_NIGHT, roomLight } from "./light.ts";
+import { bindingOf } from "./paper.ts";
 import type { WallKey, WallLook } from "./walls.ts";
 import { WALL_EXTREMES, isWallKey, isWallKind, wallLook } from "./walls.ts";
 
@@ -212,19 +213,15 @@ const lookOf = (wall: WallKey | WallLook): WallLook => (typeof wall === "string"
  */
 export const COMPARTMENT_SHADE = { dim: 0.12, top: 0.5, left: 0.32, right: 0.44, bottom: 0.42, reach: { top: 46, left: 32, right: 36, bottom: 18 } };
 
-/** How much darker the wall gets: nowhere (beside the bookcase), in the top corner of a compartment where its name is, and in the bottom corner where its books are. */
+/** How much darker the wall gets: nowhere (beside the bookcase), in the middle of a compartment, and in its bottom corner where its books are. */
 export const WALL_SHADES = {
   open: 0,
-  top: 1 - (1 - COMPARTMENT_SHADE.dim) * (1 - COMPARTMENT_SHADE.top) * (1 - COMPARTMENT_SHADE.right),
   dim: COMPARTMENT_SHADE.dim,
   bottom: 1 - (1 - COMPARTMENT_SHADE.dim) * (1 - COMPARTMENT_SHADE.bottom) * (1 - COMPARTMENT_SHADE.right),
 };
 
 /** The strip of the page's colour under the dashed outline of a book that is away, this opaque over the wall (globals.css, .spine.away). */
 export const AWAY_STRIP = 0.72;
-
-/** A paper label under words that stand on the wall: the page's colour, at least this opaque. */
-export const PLATE_ALPHA = 0.88;
 
 /** The night of New Year, over the wall. */
 const NIGHT: Rgb = [6, 7, 16];
@@ -242,31 +239,6 @@ export function wallGrounds(wall: WallKey | WallLook, shade: number): Rgb[] {
   const shaded = points.map((point) => mix(point, BLACK, shade));
   const lit = points.map((point) => point.map((c) => Math.min(255, c / (1 - CEILING))) as Rgb);
   return [...points.map((point): Rgb => [...point]), ...shaded, ...shaded.map((point) => mix(point, NIGHT, night)), ...(shade > 0 ? lit : [])];
-}
-
-/** What a paper label of [alpha] can look like at its worst: on the open wall, and in the top corner of a compartment. */
-export function plateGrounds(background: Rgb, wall: WallKey | WallLook, alpha = PLATE_ALPHA): Rgb[] {
-  return wallGrounds(wall, WALL_SHADES.top).map((ground) => mix(ground, background, alpha));
-}
-
-/**
- * How opaque the paper labels are in a theme on [wall]: PLATE_ALPHA, or more where the text
- * would not stay easy to read (4.5 to 1) on every point of the wall.
- */
-export function plateAlpha(p: ThemePreset, wall: WallKey | WallLook): number {
-  for (let alpha = PLATE_ALPHA; alpha < 1; alpha = Math.round((alpha + 0.02) * 100) / 100) {
-    if (plateGrounds(p.background, wall, alpha).every((ground) => contrast(p.text, ground) >= 4.6)) return alpha;
-  }
-  return 1;
-}
-
-/** [quiet], moved towards [text] as far as it takes to be read on [ground]. */
-export function countInk(quiet: Rgb, text: Rgb, ground: Rgb): Rgb {
-  for (let amount = 0; amount < 1; amount += 0.05) {
-    const ink = mix(quiet, text, amount);
-    if (contrast(ink, ground) >= 4.55) return ink;
-  }
-  return text;
 }
 
 /** The wood of the bookcase, the same in every dark and in every light theme, as the reference has it. */
@@ -306,16 +278,12 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
   const good: Rgb = dark ? [139, 200, 120] : [58, 150, 74];
   const shelfBack = dark ? mix(p.background, BLACK, 0.25) : mix(p.background, p.text, 0.07);
   const surfaceLow = mix(p.background, p.card, 0.6);
-  const plate = plateAlpha(p, wall);
   // The dashed outline of a book that is away (lib/away.ts). It is drawn on the page, on a
   // card, on a row under the pointer, and in a compartment of the bookcase on a strip of the
   // page's colour over the wall (AWAY_STRIP), down to its darkest corner. It has to be seen on
   // all of them, as a line and not as print: softer than the text, and three to one at the least.
   const inCompartment = [WALL_SHADES.dim, WALL_SHADES.bottom].flatMap((shade) => wallGrounds(wall, shade)).map((ground) => mix(ground, p.background, AWAY_STRIP));
   const away = [p.background, p.card, surfaceLow, shelfBack, mix(shelfBack, BLACK, 0.16), ...inCompartment].reduce((line, ground) => readable(line, ground, 3), mix(p.text, p.background, 0.3));
-  // Quieter words on a paper label on the wall: as the muted ink, nudged where a label over
-  // the darkest leaves would leave it a shade short of easy reading.
-  const plateInk = plateGrounds(p.background, wall, plate).reduce((ink, ground) => readable(ink, ground), mutedInk);
   const primaryContainer = mix(p.card, p.accent, dark ? 0.3 : 0.22);
   const secondaryContainer = mix(p.card, p.accent, dark ? 0.18 : 0.14);
   const colors: Record<string, Rgb> = {
@@ -355,22 +323,16 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
     "--spice": spice,
     "--good": good,
     "--good-text": readable(readable(good, p.card), p.background),
-    "--plate-muted": plateInk,
-    // The number beside the name of a shelf, on its own small ground: as quiet, and a little stronger only where it would be hard to read.
-    "--count": countInk(plateInk, p.text, tile),
     // The wood of the bookcase, lifted for the timber pictures it is multiplied with (globals.css, "the bookcase").
     "--timber": timberBase(wood.mid),
   };
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(colors)) out[name] = cssOf(value);
   out["--lamp"] = `${star[0]}, ${star[1]}, ${star[2]}`;
-  // The snow of the festive season (lib/festive.ts), as in the app: on the wall white on a dark
-  // wall, and on a light one, where white is lost, a cool grey that still reads as snow. The
-  // wall decides, not the theme, so that it always shows (supabase/README.md, "The wall"). In
-  // the list the snow falls on the page, and the page decides.
-  const flakes = (onDark: boolean) => (onDark ? ["244, 247, 251", "0.65"] : ["143, 163, 184", "0.5"]);
-  [out["--snow"], out["--snow-alpha"]] = flakes(wallDark);
-  [out["--snow-page"], out["--snow-page-alpha"]] = flakes(dark);
+  // The snow of the festive season (lib/festive.ts), as in the app: white on a dark wall, and on
+  // a light one, where white is lost, a cool grey that still reads as snow. The wall decides, not
+  // the theme, so that it always shows (supabase/README.md, "The wall").
+  [out["--snow"], out["--snow-alpha"]] = wallDark ? ["244, 247, 251", "0.65"] : ["143, 163, 184", "0.5"];
   // The confetti of New Year's Eve and New Year's Day (lib/festive.ts), as in the app: gold, rose,
   // teal and silver on a dark wall, deeper ones and slate on a light wall. White confetti is a
   // touch see-through on a dark wall and has a fine edge on a light one, where it would be lost.
@@ -382,16 +344,16 @@ export function paletteOf(p: ThemePreset, hangs: WallKey | WallLook = themeWall(
   // The wall behind the bookcase: the one that hangs, so that a browser only ever fetches the one
   // picture it shows. The room is darker behind a dark wall, and darkest at New Year, when the
   // night lies on the wall as well (lib/light.ts); the night sky takes neither night nor shade.
-  // The paper labels on it are the page's colour, as opaque as the wall needs. The pages of a book
-  // standing face out are cream, a darker cream in the dark.
+  // The pages of a book standing face out are cream, a darker cream in the dark.
   out["--wall"] = `url("${wall.picture}")`;
   out["--wall-tile"] = `${wall.tile}px`;
   out["--wall-shade"] = wall.open ? "0" : "1";
   out["--wall-night"] = wall.open ? "0" : String(WALL_NIGHT[tone]);
   out["--dim"] = String(Math.round((1 - roomLight(wallDark, false)) * 100) / 100);
   out["--dim-night"] = String(Math.round((1 - ROOM_LIGHT.newYear) * 100) / 100);
-  out["--plate-alpha"] = `${Math.round(plate * 100)}%`;
   out["--pages"] = dark ? "#cfc4ac" : "#efe6d2";
+  // The colour of leather and ribbon on the pages of paper (paper.css).
+  out["--binding"] = cssOf(bindingOf(p));
   out["color-scheme"] = dark ? "dark" : "light";
   return out;
 }
