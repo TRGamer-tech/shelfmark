@@ -1926,6 +1926,52 @@ class AppFlowTest {
         waitFor(20_000) { fakeServer.revisionOf(benEmail) > 0 && fakeServer.knows(benEmail) }
     }
 
+    /**
+     * Choosing a picture or a file is the work of another app, and a phone may have none: it can
+     * be switched off. That is said, wherever something is chosen or saved, and nothing crashes.
+     */
+    @Test fun aPhoneWithoutAnAppForFilesSaysSoInsteadOfCrashing() {
+        useServer()
+        start(onboarded = false)
+        // From here on nobody answers when another app is asked for.
+        shadowOf(app).checkActivities(true)
+        fun says(press: () -> Unit) {
+            org.robolectric.shadows.ShadowToast.reset()
+            press()
+            waitFor { latestToast() == "Auf diesem Handy gibt es keine App, um Dateien auszuwählen." }
+        }
+
+        // On the first start: a backup to begin with.
+        tap("onboardingNoAccount")
+        waitForText("Wie soll es aussehen?")
+        tap("onboardingNext")
+        says { tapText("Backup importieren") }
+        assertFalse(settingsNow().onboarded)
+        tap("startSamples")
+        waitFor { settingsNow().onboarded }
+
+        // A cover for a book, a page with a quote, the shelf of a friend.
+        tap("addBook")
+        tap("addManual")
+        says { tapText("Bild wählen") }
+        back()
+        tap("tabQuotes")
+        tap("newQuote")
+        says { tap("quoteImage") }
+        back()
+        tap("tabFriends")
+        scrollListTo("friends", "openFile")
+        says { tap("openFile") }
+
+        // And the settings: a backup to save, a backup to open, a list from another app.
+        tap("tabLibrary")
+        tap("openSettings")
+        for (tag in listOf("exportBackup", "importBackup", "importCsv")) {
+            scrollTo(tag)
+            says { tap(tag) }
+        }
+    }
+
     @Test fun signingInOnTheFirstStartBringsTheLibraryAndSkipsTheRest() {
         useServer()
         val anna = Phone(app, folder, "Anna", fakeServer, serverConfig)

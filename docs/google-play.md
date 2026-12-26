@@ -201,6 +201,9 @@ Friends see each other's reviews and can send a note with a loan request. For co
 it and to block people. A friend can be removed, and a new friend code keeps them out for good, but
 there is no button to report somebody yet.
 
+The console may also note that debug symbols are missing for the native code. That code belongs to
+Android's and Google's own libraries, and the note does not hold anything up.
+
 ## Every version after that
 
 Merging a higher `versionCode` into `main` publishes a release on GitHub with both files. Upload its

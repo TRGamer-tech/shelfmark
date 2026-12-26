@@ -476,7 +476,7 @@ fun BookRow(book: Book, cover: Any?, modifier: Modifier = Modifier, onClick: () 
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookCover(book.title, book.authors, cover, Modifier.width(52.dp).seeThrough { amount.value }, elevation = 2.dp)
+        BookCover(book.title, book.authors, cover, Modifier.width(52.dp).seeThrough { amount.value }, elevation = 2.dp, tiny = true)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +67,7 @@ fun Onboarding(settings: Settings) {
         // "Which library counts?" is asked on the main screen.
         if (livedIn || result is SyncResult.Choose) container.settings.setOnboarded() else page = 1
     }
+    val context = LocalContext.current
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             importer.open(uri)
@@ -134,7 +136,7 @@ fun Onboarding(settings: Settings) {
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = { finish(withSamples = true) }, modifier = Modifier.fillMaxWidth().testTag("startSamples")) { Text(stringResource(R.string.onboarding_start_samples)) }
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { openBackup.launch("*/*") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onboarding_start_import)) }
+                OutlinedButton(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onboarding_start_import)) }
                 Text(stringResource(R.string.settings_backup_import_hint), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }

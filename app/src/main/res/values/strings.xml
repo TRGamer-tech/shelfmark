@@ -379,6 +379,7 @@
     <string name="milestone_streak">Longest streak in days</string>
     <string name="milestones_journey">Your journey</string>
     <string name="milestones_title">Milestones</string>
+    <string name="no_file_app">There is no app on this phone to choose files with.</string>
     <string name="note_add">Add note</string>
     <string name="note_edit">Edit note</string>
     <string name="note_empty">No notes for this book yet.</string>

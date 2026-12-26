@@ -378,6 +378,7 @@
     <string name="milestone_streak">Längste Lesesträhne in Tagen</string>
     <string name="milestones_journey">Dein Weg</string>
     <string name="milestones_title">Meilensteine</string>
+    <string name="no_file_app">Auf diesem Handy gibt es keine App, um Dateien auszuwählen.</string>
     <string name="note_add">Notiz hinzufügen</string>
     <string name="note_edit">Notiz bearbeiten</string>
     <string name="note_empty">Noch keine Notizen zu diesem Buch.</string>

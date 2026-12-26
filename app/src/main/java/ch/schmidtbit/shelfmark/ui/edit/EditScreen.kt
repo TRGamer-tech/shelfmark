@@ -71,6 +71,7 @@ import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
 import ch.schmidtbit.shelfmark.ui.coverModel
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.Numbers
@@ -221,7 +222,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.edit_cover_camera))
                     }
-                    OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    OutlinedButton(onClick = { pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                         Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.edit_cover_gallery))

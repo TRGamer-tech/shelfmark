@@ -69,6 +69,7 @@ import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.friends.AccountForm
 import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
+import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
@@ -155,7 +156,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     modifier = Modifier.testTag("backupText"),
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { exported = null; saveBackup.launch("shelfmark-backup-${LocalDate.now()}.zip") }, modifier = Modifier.fillMaxWidth().testTag("exportBackup")) {
+                Button(onClick = { exported = null; saveBackup.launchOrSay(context, "shelfmark-backup-${LocalDate.now()}.zip") }, modifier = Modifier.fillMaxWidth().testTag("exportBackup")) {
                     Text(stringResource(R.string.settings_backup_export))
                 }
                 when (exported) {
@@ -164,7 +165,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     null -> Unit
                 }
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { openBackup.launch("*/*") }, modifier = Modifier.fillMaxWidth().testTag("importBackup")) {
+                OutlinedButton(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.fillMaxWidth().testTag("importBackup")) {
                     Text(stringResource(R.string.settings_backup_import))
                 }
                 Text(stringResource(R.string.settings_backup_import_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -190,7 +191,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
             SectionCard(stringResource(R.string.settings_import)) {
                 Text(stringResource(R.string.settings_import_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { openBackup.launch("*/*") }, modifier = Modifier.fillMaxWidth().testTag("importCsv")) {
+                OutlinedButton(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.fillMaxWidth().testTag("importCsv")) {
                     Text(stringResource(R.string.settings_import_button))
                 }
                 Spacer(Modifier.height(8.dp))

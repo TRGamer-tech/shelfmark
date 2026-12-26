@@ -163,6 +163,12 @@ jobs:
             echo "::error::$APK is a debug build."
             exit 1
           fi
+          # The optimiser once took the constructors the text recognition is made with. Such an
+          # app builds, starts and never finds a word on a page (app/proguard-rules.pro).
+          if ! grep -q "TextRegistrar: TextRegistrar()" app/build/outputs/mapping/release/seeds.txt; then
+            echo "::error::The optimised app cannot read text from pictures."
+            exit 1
+          fi
           # Notes written by hand live in docs/releases/<tag>.md.
           NOTES=(--generate-notes)
           if [ -f "docs/releases/$TAG.md" ]; then NOTES=(--notes-file "docs/releases/$TAG.md"); fi

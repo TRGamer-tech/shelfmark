@@ -76,6 +76,7 @@ import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
 import ch.schmidtbit.shelfmark.ui.detail.NumberField
+import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.util.OcrText
 import kotlinx.coroutines.launch
 
@@ -225,9 +226,10 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
                     modifier = Modifier.testTag("quoteCamera"),
                 )
                 AssistChip(
-                    onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onClick = { pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     label = { Text(stringResource(R.string.quote_from_image)) },
                     leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("quoteImage"),
                 )
                 AssistChip(
                     onClick = {

@@ -66,6 +66,7 @@ import ch.schmidtbit.shelfmark.ui.LocalImporter
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.components.SectionTitle
+import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.lists.NameDialog
 import java.text.DateFormat
 import java.util.Date
@@ -185,7 +186,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBoo
             item(key = "friendsTitle") {
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(stringResource(R.string.friends_libraries), Modifier.weight(1f))
-                    TextButton(onClick = { openFile.launch("*/*") }, modifier = Modifier.testTag("openFile")) {
+                    TextButton(onClick = { openFile.launchOrSay(context, "*/*") }, modifier = Modifier.testTag("openFile")) {
                         Icon(Icons.Rounded.FileOpen, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.friends_open_file))

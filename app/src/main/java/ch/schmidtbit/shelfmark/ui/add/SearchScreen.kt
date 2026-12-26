@@ -305,7 +305,7 @@ private fun ResultRow(book: RemoteBook, owned: Boolean, onCart: Boolean, onToggl
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Result lists load the medium sized cover, the large one is kept for the library.
-        BookCover(book.title, book.authorLine, book.coverUrl.replace("-L.jpg", "-M.jpg").ifBlank { null }, Modifier.width(52.dp), elevation = 2.dp)
+        BookCover(book.title, book.authorLine, book.coverUrl.replace("-L.jpg", "-M.jpg").ifBlank { null }, Modifier.width(52.dp), elevation = 2.dp, tiny = true)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

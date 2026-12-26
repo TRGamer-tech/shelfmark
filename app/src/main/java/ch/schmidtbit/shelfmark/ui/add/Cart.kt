@@ -278,7 +278,7 @@ private fun CartRow(
             .testTag("cartItem_${item.key}"),
         verticalAlignment = Alignment.Top,
     ) {
-        BookCover(item.book.title, item.book.authors, cover, Modifier.width(48.dp), elevation = 2.dp)
+        BookCover(item.book.title, item.book.authors, cover, Modifier.width(48.dp), elevation = 2.dp, tiny = true)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(item.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
