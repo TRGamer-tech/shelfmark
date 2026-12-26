@@ -11,7 +11,7 @@ import { useI18n } from "@/components/i18n";
 import { statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
 import { LoanView } from "@/components/Loans";
-import { CardHeading, CardLine, CardLines, IndexCard, WallPage } from "@/components/paper/frame";
+import { CardHeading, CardLine, CardLines, IndexCard, WallPage, useIndexCard } from "@/components/paper/frame";
 import { Hand, Print, SmallHeading, Typed } from "@/components/paper/light";
 import { Chillies, Stars } from "@/components/paper/marks";
 import { Choice, Choices, LeatherButton, RuledArea, Word } from "@/components/paper/press";
@@ -205,6 +205,13 @@ export default function FriendLibraryPage() {
   const router = useRouter();
   const friendId = useSearchParams().get("id") ?? "";
   const [filter, setFilter] = useState<FriendFilter>({ kind: "all" });
+  const { push } = useIndexCard();
+  // As on one's own shelf: the card goes back into its box, and what was asked for begins at its top.
+  const show = (next: FriendFilter) =>
+    push(() => {
+      setFilter(next);
+      window.scrollTo(0, 0);
+    });
   const [openId, setOpenId] = useState<number | null>(null);
   // A friend's books stand in a bookcase in front of the same wall as one's own, seen as one's own are.
   const look = wallLookFor(prefs, useSystemDark());
@@ -288,18 +295,18 @@ export default function FriendLibraryPage() {
                 </>
               )}
             </div>
-            {filter.kind === "all" ? null : <IconButton icon="close" size={20} label={t("library_show_all")} onClick={() => setFilter({ kind: "all" })} data-testid="show-all" />}
+            {filter.kind === "all" ? null : <IconButton icon="close" size={20} label={t("library_show_all")} onClick={() => show({ kind: "all" })} data-testid="show-all" />}
           </WallNote>
           {visible.length === 0 ? null : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
         </div>
       </ShelfSpace>
-      <IndexCard label={name} icon="person" colour="rose" testId="friend-card">
+      <IndexCard label={name} icon="person" colour="rose" testId="friend-tab">
         {entry ? (
           <>
             <CardHeading>{t("library_show")}</CardHeading>
             <Choices label={t("library_show")}>
               {chips.map((chip) => (
-                <Choice key={chip.key} selected={chip === chosen} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => setFilter(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
+                <Choice key={chip.key} selected={chip === chosen} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => show(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
                   {chip.label}
                 </Choice>
               ))}

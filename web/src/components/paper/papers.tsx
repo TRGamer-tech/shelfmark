@@ -27,12 +27,14 @@ export interface SlipProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   over?: ReactNode;
   /** How much is free inside of it, 18 all around if nothing else is said. */
   inside?: number | string;
+  /** There is much to read on it. The light then falls on the paper alone and not on what is written, whose small labels would get too pale. A slip with a [title] is one. */
+  read?: boolean;
   as?: ElementType;
   testId?: string;
 }
 
 /** A piece of paper with whatever is written on it. It takes the place of the old Card, with its title and its tag. */
-export function Slip({ kind = "white", title, tilt = 0, corner, tack, cut, over, inside, as: As = "section", testId, className, style, children, ...rest }: SlipProps) {
+export function Slip({ kind = "white", title, tilt = 0, corner, tack, cut, over, inside, read = !!title, as: As = "section", testId, className, style, children, ...rest }: SlipProps) {
   const face = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const paper = face.current;
@@ -47,7 +49,7 @@ export function Slip({ kind = "white", title, tilt = 0, corner, tack, cut, over,
     return () => watch.disconnect();
   }, [cut]);
 
-  const classes = ["paper-slip", "on-paper", kind === "white" ? "" : `slip-${kind}`, cut === undefined ? "" : "slip-cut", className ?? ""].filter(Boolean).join(" ");
+  const classes = ["paper-slip", "on-paper", kind === "white" ? "" : `slip-${kind}`, cut === undefined ? "" : "slip-cut", read ? "slip-read" : "", className ?? ""].filter(Boolean).join(" ");
   const own = {
     ...(tilt ? { "--tilt": `${tilt}deg` } : {}),
     ...(corner === undefined ? {} : { "--corner": `${corner}px` }),
@@ -88,7 +90,7 @@ export const SlipSection = Slip;
 /** The first slip of a page without a picture of its own: it carries the [title] of the page, printed in green, clear of the ribbon. The page is then [titled] (DeskPage). */
 export function TitleSlip({ title, children, className, ...rest }: Omit<SlipProps, "title"> & { title: ReactNode }) {
   return (
-    <Slip className={className ? `title-slip ${className}` : "title-slip"} {...rest}>
+    <Slip read className={className ? `title-slip ${className}` : "title-slip"} {...rest}>
       <PageTitle>{title}</PageTitle>
       {children}
     </Slip>

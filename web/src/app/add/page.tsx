@@ -278,10 +278,10 @@ export default function AddPage() {
           <Waiting className="on-wood-waiting" />
         ) : null}
         {results.map((book, index) => (
-          <Slip key={`${index}-${book.title}-${book.isbn}`} as="div" kind="card" inside="8px 6px 8px 12px" className="hit" testId="result-row">
+          <Slip key={`${index}-${book.title}-${book.isbn}`} as="div" kind="card" read inside="8px 6px 8px 12px" className="hit" testId="result-row">
             <button type="button" className="hit-book" onClick={() => open(book)} data-testid="search-result">
               {/* Result lists load the medium sized cover, the large one is kept for the library. */}
-              <BookCover title={book.title} authors={authorLine(book)} url={book.coverUrl !== "" ? book.coverUrl.replace("-L.jpg", "-M.jpg") : null} tiny />
+              <BookCover title={book.title} authors={authorLine(book)} url={book.coverUrl !== "" ? book.coverUrl.replace("-L.jpg", "-M.jpg") : null} width={44} />
               <span className="hit-words">
                 <span className="hit-title">{book.title}</span>
                 {book.authors.length > 0 ? <span className="hit-authors">{authorLine(book)}</span> : null}

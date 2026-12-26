@@ -115,6 +115,8 @@ export const HALF = "M4.2 10.4c2.7-.9 5.4-.9 8.2-1.1";
 /** A plus in a circle, in a box of 34: what is still missing goes here. */
 export const PLUS_CIRCLE = "M8 8C13 2 25 2 29 10c4 9-1 19-11 20C8 31 2 24 4 15c1-5 5-9 11-10";
 export const PLUS = "M17 10.5V24M10.3 17.3h13.6";
+/** A tick that stands in the circle of the plus. */
+export const PLUS_DONE = "M10.5 17.4c2 2 3.5 3.9 4.7 6.3 2.3-5 5.4-9.9 10.1-14";
 
 const at = (n: number) => String(Math.round(n * 100) / 100);
 

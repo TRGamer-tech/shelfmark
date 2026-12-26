@@ -1,8 +1,7 @@
 "use client";
 
 // Slips that come and go: a dialog, a card pulled up from below, a menu, and what is said in passing. They take
-// what the old ones took (Dialog, ConfirmDialog, NameDialog and MoreMenu in components/ui.tsx, Notices in
-// components/telling.tsx).
+// what the old ones take (Dialog, ConfirmDialog and NameDialog in components/ui.tsx).
 
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -72,7 +71,7 @@ export function PaperDialog({ title, onClose, children, actions, wide, keep, tes
   useModal(ref);
   return (
     <dialog ref={ref} className={wide ? "paper-dialog paper-dialog-wide" : "paper-dialog"} aria-labelledby={id} data-testid={testId} {...closing(ref, onClose, keep)}>
-      <div className="paper-slip on-paper paper-dialog-inside">
+      <div className="paper-slip slip-read on-paper paper-dialog-inside">
         <header className="paper-dialog-head">
           <h2 id={id}>{title}</h2>
           <IconButton icon="close" size={20} label={t("action_close")} onClick={onClose} />
@@ -272,13 +271,13 @@ export function PassingSlips({ notices, onFollow }: { notices: PassingNote[]; on
         const { action } = notice;
         if (notice.href && !action) {
           return (
-            <Link key={notice.id} href={notice.href} className="toast toast-link passing-slip paper-slip on-paper" onClick={() => onFollow(notice.id)} data-about={notice.about}>
+            <Link key={notice.id} href={notice.href} className="toast toast-link passing-slip paper-slip slip-read on-paper" onClick={() => onFollow(notice.id)} data-about={notice.about}>
               {body}
             </Link>
           );
         }
         return (
-          <div key={notice.id} className="toast passing-slip paper-slip on-paper" data-about={notice.about}>
+          <div key={notice.id} className="toast passing-slip paper-slip slip-read on-paper" data-about={notice.about}>
             {body}
             {action ? (
               <Word

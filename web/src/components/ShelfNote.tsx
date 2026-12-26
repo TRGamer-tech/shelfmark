@@ -70,7 +70,7 @@ export function GreetingNote({ greeting, books, current, away, asleep }: { greet
       </Typed>
       {current ? (
         <Link href={`/book?id=${current.id}`} className={away ? "note-book away" : "note-book"} aria-disabled={asleep || undefined} onClick={(event) => asleep && event.preventDefault()} data-testid="continue-reading" data-away={away ?? undefined}>
-          <BookCover title={current.title} authors="" url={coverAddressOf(current)} />
+          <BookCover title={current.title} authors="" url={coverAddressOf(current)} width={52} />
           <span className="note-book-words">
             <SmallHeading as="span" size={10.5} ink="red">
               {t("continue_reading")}

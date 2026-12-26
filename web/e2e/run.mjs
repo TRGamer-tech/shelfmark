@@ -142,9 +142,10 @@ const notified = (page, onlyOpen = false) =>
 
 /**
  * A browser of its own: own storage, own sign-in. Everything outside this machine is
- * kept out. [notifications] is what the reader said about notifications so far.
+ * kept out. [notifications] is what the reader said about notifications so far. With [peeps]
+ * the site has never been opened in it.
  */
-async function newContext({ viewport = DESKTOP, locale = "en-GB", colorScheme = "light", reducedMotion = "no-preference", notifications = "default", sharpness = 0.5, keepUp = true, deviceScaleFactor = 2 } = {}) {
+async function newContext({ viewport = DESKTOP, locale = "en-GB", colorScheme = "light", reducedMotion = "no-preference", notifications = "default", sharpness = 0.5, keepUp = true, deviceScaleFactor = 2, peeps = false } = {}) {
   const context = await browser.newContext({ viewport, locale, colorScheme, reducedMotion, deviceScaleFactor, timezoneId: "UTC", acceptDownloads: true });
   await context.addInitScript(standInForTheBrowser, notifications);
   // This machine has no graphics chip, the bookcase is drawn by the processor: coarse, but for the
@@ -157,6 +158,12 @@ async function newContext({ viewport = DESKTOP, locale = "en-GB", colorScheme = 
     },
     [sharpness, keepUp],
   );
+  // The first two times the site is opened the card of the shelf looks out of the index. Only the test about that has it so.
+  if (!peeps)
+    await context.addInitScript(() => {
+      // An empty page has no storage.
+      if (window.origin !== "null") window.localStorage.setItem("shelfmark.card", "2");
+    });
   await context.route(
     (url) => url.hostname !== "127.0.0.1" && url.hostname !== "localhost",
     (route) => {
@@ -202,10 +209,36 @@ async function sharply(page, body) {
 
 const shot = (page, name, options = {}) => sharply(page, () => page.screenshot({ path: `${SHOTS}${name}.png`, ...options }));
 
-/** Opens the view to decorate the shelf from the menu of the shelf, if it is not open, and turns it to one of its tabs. */
+/** Pulls up the card of the open page with a click on its tab, if it is not up already. */
+const cardUp = async (page) => {
+  if ((await page.locator(".index[data-up]").count()) === 0) await page.locator("button.index-tab").click();
+  await page.locator(".index[data-up] .index-card-inside").waitFor();
+};
+/** Pushes it back, if it did not go by itself, and waits until nothing of it is there any more, on the page and in the history. */
+const cardDown = async (page) => {
+  if ((await page.locator(".index[data-up]").count()) > 0) await page.locator("button.index-tab").click();
+  await page.locator(".index-card-inside").waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.history.state?.card !== true);
+};
+/** Does something on the card of the page, which then is down again. While several books are chosen it is done on their card, where it is unfolded for it. */
+const withCard = async (page, body) => {
+  const choosing = (await page.getByTestId("selectBar").count()) > 0;
+  const fold = page.getByTestId("selectShow");
+  if (!choosing) await cardUp(page);
+  else if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+  await body();
+  if (choosing) await fold.click();
+  else await cardDown(page);
+};
+/** Chooses something on it: "view-LIST", "sort-TITLE", "filter-READ". */
+const onCard = (page, entry) => withCard(page, () => page.getByTestId(entry).click());
+/** Searches the library, or with "" does so no longer. */
+const search = (page, words) => withCard(page, () => page.getByTestId("library-search").fill(words));
+
+/** Opens the view to decorate the shelf from the card of the shelf, if it is not open, and turns it to one of its tabs. */
 const decorate = async (page, tab) => {
   if ((await page.getByTestId("decorate-view").count()) === 0) {
-    await page.getByTestId("view-menu").click();
+    await cardUp(page);
     await page.getByTestId("menu-decorate").click();
   }
   await page.getByTestId(`decorate-tab-${tab}`).click();
@@ -215,10 +248,15 @@ const doneDecorating = async (page) => {
   await page.getByTestId("decorate-view").waitFor({ state: "detached" });
 };
 
-/** Opens the menu of a friend, on their card or in the title bar of their library, and picks an entry of it. */
+/** Opens the menu of a friend on their card and picks an entry of it. */
 const fromFriendMenu = async (where, entry) => {
   await where.getByTestId("friendMenu").click();
   await where.getByTestId(entry).click();
+};
+/** The same on the page of their library, where it stands on the card with their name. */
+const fromFriendCard = async (page, entry) => {
+  await cardUp(page);
+  await page.getByTestId("index-card").getByTestId(entry).click();
 };
 
 /**
@@ -231,8 +269,7 @@ const wallPlace = (on) =>
     const box = wall.getBoundingClientRect();
     const main = document.querySelector("main#content").getBoundingClientRect();
     const frames = (n) => new Promise((done) => (n > 0 ? requestAnimationFrame(() => frames(n - 1).then(done)) : done()));
-    const bar = document.querySelector(".bottombar");
-    const bottom = window.innerHeight - (getComputedStyle(bar).display === "none" ? 0 : bar.getBoundingClientRect().height);
+    const bottom = window.innerHeight;
     const scroller = document.scrollingElement;
     let covered = true;
     for (const at of [0, 200, 600, 300, 0]) {
@@ -769,8 +806,11 @@ async function main() {
       // Books here do nothing when clicked, so they are not buttons.
       equal(await frame("browser").locator("button, a").count(), 0, "things in the sample shelf that pretend to be clickable");
       equal((await titles("browser")).join(), (await titles("phone")).join(), "both shelves hold the same books in the same order");
+      // The signs of the shelves are those of the library, in the light of the frame, and there is nothing to decorate here.
+      equal(await frame("phone").locator(".shelf-heading .brass-label").count(), 2, "labels in brass on the sample shelf");
+      equal(await frame("phone").locator(".knob").count(), 0, "knobs on the sample shelf");
       // Side by side in the wide window, one under the other on the phone.
-      const tops = (device) => frame(device).locator(".shelf-heading").evaluateAll((all) => all.map((heading) => Math.round(heading.getBoundingClientRect().top)));
+      const tops = (device) => frame(device).locator(".shelf-heading .brass-label").evaluateAll((all) => all.map((heading) => Math.round(heading.getBoundingClientRect().top)));
       const [wideA, wideB] = await tops("browser");
       const [narrowA, narrowB] = await tops("phone");
       assert(wideA === wideB && narrowB > narrowA + 100, `shelves side by side in the browser (${wideA}, ${wideB}), stacked on the phone (${narrowA}, ${narrowB})`);
@@ -1248,12 +1288,10 @@ async function main() {
       await page.goto(`${WEB}/`);
       // A new library opens the way the app does: covers, recently added first.
       await page.getByTestId("cover-shelf").waitFor();
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-SPINES").click();
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await onCard(page, "view-SPINES");
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await untilVault(anna, (v) => v.prefs.viewMode === "SPINES", "the view in the settings of the library");
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("sort-TITLE").click();
+      await onCard(page, "sort-TITLE");
       await untilVault(anna, (v) => v.prefs.sort === "TITLE", "the sort order in the settings of the library");
       // Sorted by title, ignoring nothing here: Dracula, Emma, Faust stand in that order on the unread shelf.
       const unread = page.locator("section", { has: page.getByTestId("shelf-NONE") });
@@ -1274,11 +1312,9 @@ async function main() {
       await page.reload();
       await page.getByTestId("book-list").waitFor();
       equal(await page.evaluate(() => Object.keys(localStorage).filter((key) => /view|sort|motion/i.test(key)).length), 0, "nothing about view, sort or motion is kept in the browser");
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-SPINES").click();
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("sort-ADDED").click();
+      await onCard(page, "view-SPINES");
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
+      await onCard(page, "sort-ADDED");
       await untilVault(anna, (v) => v.prefs.viewMode === "SPINES" && !("sort" in v.prefs), "spines again, and the default order left out");
     },
     page,
@@ -1330,7 +1366,7 @@ async function main() {
       await page.getByTestId("motion").click();
       await untilVault(anna, (v) => v.prefs.motion === false, "motion switched off in the library");
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       equal(await page.evaluate(() => document.documentElement.dataset.motion), "off", "the page knows that motion is off");
       await lively(false, "the light of the candle stands still with motion switched off");
       equal(await page.locator("canvas.scene").count(), 0, "a scene that follows the reader, with motion switched off");
@@ -1387,8 +1423,7 @@ async function main() {
 
       // On the shelf, in every view that shows covers.
       await page.goto(`${WEB}/`);
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-COVERS").click();
+      await onCard(page, "view-COVERS");
       const onShelf = page.locator(`[data-testid="cover-shelf"] img[src="${uploaded}"]`).first();
       await onShelf.waitFor();
       await until(() => onShelf.evaluate((img) => img.complete && img.naturalWidth === 667), "the uploaded cover is drawn on the shelf");
@@ -1475,9 +1510,8 @@ async function main() {
       await until(async () => (await background()) === "#1f1a17", "Ember");
       await untilVault(anna, (v) => v.prefs.theme === "ember", "the theme in the library");
       await page.goto(`${WEB}/`);
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-SPINES").click();
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await onCard(page, "view-SPINES");
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await page.waitForTimeout(900);
       await shot(page, "shelf-dark");
       deepAudit(await audit(page), "shelf in the dark");
@@ -1486,7 +1520,7 @@ async function main() {
         page.evaluate(() => [...new Set(performance.getEntriesByType("resource").map((e) => e.name).filter((name) => name.includes("/shelf/wall-") && !name.includes("normal")).map((name) => name.replace(/^.*\/shelf\//, "")))].sort().join(" "));
       await until(async () => (await walls()) !== "", "the wall is loaded");
       equal(await walls(), "wall-cocoa.webp", "only the wall of Ember");
-      // One wall behind all of the main area, right of the sidebar, and the scene in front of it wherever the page is scrolled to.
+      // One wall behind all of the page, and the scene in front of it wherever the page is scrolled to.
       equal(JSON.stringify(await wallPlace(page)), JSON.stringify({ fills: true, live: true, covered: true }), "the wall behind the shelf page");
 
       // A theme of one's own, from four colours.
@@ -1507,7 +1541,7 @@ async function main() {
       equal(mine.accent, -8665985, "the accent as Android writes it");
       equal(vault.prefs.theme, `custom:${mine.id}`, "the key of the theme");
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await page.waitForTimeout(600);
       await shot(page, "shelf-own-theme");
 
@@ -1516,7 +1550,7 @@ async function main() {
       await until(async () => (await background()) === "#f5f1ea", "Paper");
       await untilVault(anna, (v) => v.prefs.theme === "paper", "Paper in the library");
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await page.waitForTimeout(900);
       await shot(page, "shelf-light");
       await until(async () => (await walls()) !== "", "the wall is loaded");
@@ -1660,7 +1694,7 @@ async function main() {
       const arrived = new Set();
       ivyPage.on("response", (answer) => arrived.add(new URL(answer.url()).pathname));
       await signInOnPage(ivyPage, ivy);
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await ivyPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await ivyPage.waitForTimeout(900);
       const build = () =>
         ivyPage.evaluate(() => {
@@ -1702,14 +1736,22 @@ async function main() {
       }
       assert(wide.timber, "the boards are the timber picture multiplied with the wood");
       await until(() => arrived.has("/shelf/timber-boards.webp"), "the timber picture is loaded");
-      // The heading of a compartment sits inside it, at the top left, on its paper label; the decorate button at the top right.
+      // The name of a shelf is on a label in a brass frame at the top left of its compartment, and the knob that decorates it at the
+      // top right, level with it. Each is in the middle 42 below the board above, and neither lies on a book.
       const heading = await ivyPage.evaluate(() => {
-        const room = document.querySelector('[data-testid="shelf-READ"]').closest(".compartment").getBoundingClientRect();
-        const label = document.querySelector('[data-testid="shelf-READ"] .plate').getBoundingClientRect();
-        const flower = document.querySelector('[data-testid="decorate-READ"]').getBoundingClientRect();
-        return { inside: label.top > room.top && label.left > room.left && flower.right < room.right, left: label.left - room.left < 40, right: room.right - flower.right < 40 };
+        const compartment = document.querySelector('[data-testid="shelf-READ"]').closest(".compartment");
+        const room = compartment.getBoundingClientRect();
+        const middle = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return [Math.round(box.left - room.left), Math.round(room.right - box.right), Math.round(box.top + box.height / 2 - room.top), box.bottom];
+        };
+        const label = middle('[data-testid="shelf-READ"] .brass-label');
+        const knob = middle('[data-testid="decorate-READ"]');
+        const books = Math.min(...Array.from(compartment.querySelectorAll(".spine, .face-out")).map((book) => book.getBoundingClientRect().top));
+        return { label: [label[0], label[2]], knob: [knob[1], knob[2]], free: books - label[3] > 20 && books - knob[3] > 20 };
       });
-      equal(JSON.stringify(heading), JSON.stringify({ inside: true, left: true, right: true }), "the heading and the decorate button in their compartment");
+      equal(JSON.stringify(heading), JSON.stringify({ label: [-1, 42], knob: [-4, 39], free: true }), "the label and the knob of a shelf");
+      equal(await ivyPage.locator('[data-testid="shelf-READ"] h2').innerText().then((words) => words.replace(/\s+/g, " ")), "Read 6", "what is on the label");
       // Every title is printed on its spine: nothing behind it has a colour, a jacket's least of all.
       const titles = await ivyPage.evaluate(() =>
         Array.from(document.querySelectorAll(".spine-title, .spine-title span, .spine-author")).filter((element) => {
@@ -1759,8 +1801,7 @@ async function main() {
       const seen = () =>
         ivyPage.evaluate(() => {
           const first = document.querySelector('[data-testid="shelf-READING"]').closest(".room");
-          const bar = document.querySelector(".bottombar");
-          const high = window.innerHeight - (getComputedStyle(bar).display === "none" ? 0 : bar.getBoundingClientRect().height);
+          const high = window.innerHeight;
           return Array.from(first.closest(".case").querySelectorAll(".room")).map((room) => {
             const stand = new DOMMatrix(getComputedStyle(room.querySelector(".stand")).transform);
             const below = room.getBoundingClientRect().bottom - (112 + 0.3 * (high - 112));
@@ -1787,7 +1828,7 @@ async function main() {
       const calm = await newContext({ reducedMotion: "reduce" });
       const calmPage = await calm.newPage();
       await signInOnPage(calmPage, ivy);
-      await calmPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await calmPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await calmPage.waitForTimeout(600);
       const still = () =>
         calmPage.evaluate(() => ({
@@ -1823,7 +1864,7 @@ async function main() {
       // In the dark, Ember with its own wall.
       await ivyPrefs({ theme: "ember" });
       await lookNow(ivyPage);
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await ivyPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-cocoa.webp")', "Ember's wall");
       await ivyPage.waitForTimeout(900);
       await shot(ivyPage, "bookcase-dark");
@@ -1832,7 +1873,7 @@ async function main() {
       const phone = await newContext({ viewport: PHONE, colorScheme: "dark" });
       const phonePage = await phone.newPage();
       await signInOnPage(phonePage, ivy);
-      await phonePage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await phonePage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await phonePage.waitForTimeout(900);
       const narrow = await phonePage.evaluate(() => Array.from(document.querySelectorAll(".bookcase .case")).map((element) => [Math.round(element.getBoundingClientRect().left), Math.round(element.getBoundingClientRect().right)]));
       equal(JSON.stringify(narrow), JSON.stringify([[6, 354]]), "one bookcase on a phone, 6 from either edge");
@@ -1860,7 +1901,7 @@ async function main() {
       await until(async () => (await hanging(ivyPage)) === 'url("/shelf/wall-sage.webp")', "Paper's wall");
       asked.length = 0;
       await ivyPage.reload();
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await ivyPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await decorate(ivyPage, "wall");
       // Two headings, one choice: four wallpapers and seven other walls, each named after itself.
       const walls = ivyPage.getByRole("radiogroup", { name: "Wall", exact: true });
@@ -1914,7 +1955,7 @@ async function main() {
       // On the shelf only that one wall is ever fetched, and it is still there after loading the page anew.
       await doneDecorating(ivyPage);
       await ivyPage.reload();
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await ivyPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await until(async () => (await wallsOf(ivyPage)) !== "", "the wall is loaded after a reload");
       equal(await wallsOf(ivyPage), "wall-cubes.webp", "the one wall the shelf loads");
       equal(await ivyPage.evaluate(() => Object.keys(localStorage).filter((key) => /wall/i.test(key)).length), 0, "nothing of the wall kept apart from the library");
@@ -2003,16 +2044,16 @@ async function main() {
       const phone = await phoneContext.newPage();
       decorated = phone;
       await signInOnPage(phone, ivy);
-      await phone.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await phone.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       const view = phone.getByTestId("decorate-view");
       const boxOf = (locator) => locator.evaluate((element) => { const { top, bottom, left, right, height } = element.getBoundingClientRect(); return { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left), right: Math.round(right), height: Math.round(height) }; });
       const low = Math.round(PHONE.height * 0.46);
       const high = Math.round(PHONE.height * 0.88);
       const isAt = (height, what) => until(async () => Math.abs((await boxOf(view)).height - height) <= 1, what);
 
-      // From the menu of the shelf, at the wall. It covers the lower 46 percent, and the shelf is as bright as before.
-      await phone.getByTestId("view-menu").click();
-      equal((await phone.locator(".menu button").allInnerTexts()).at(-1).trim(), "Decorate the shelf", "the last entry of the menu");
+      // From the card of the shelf, at the wall. It covers the lower 46 percent, and the shelf is as bright as before.
+      await cardUp(phone);
+      equal((await phone.locator(".index-card .card-line").allInnerTexts()).map((line) => line.trim()).join(", "), "Select several, Decorate the shelf, Settings", "what can be done, on the card of the shelf");
       await phone.getByTestId("menu-decorate").click();
       await view.waitFor();
       equal(phone.url(), `${WEB}/?decorate`, "the view is part of the address");
@@ -2079,7 +2120,7 @@ async function main() {
       await phone.waitForTimeout(300);
       await phone.goBack();
       await view.waitFor({ state: "detached" });
-      await until(async () => (await phone.evaluate(() => document.activeElement.dataset.testid)) === "view-menu", "the focus is back at the menu");
+      await until(async () => (await phone.evaluate(() => document.activeElement.dataset.testid)) === "nav-shelf", "the focus is back at the tab of the shelf");
       await phone.waitForTimeout(300);
       equal(`${phone.url()} ${await phone.evaluate(() => window.scrollY)}`, `${WEB}/ 500`, "Back closes the view and leaves the shelf where it is");
       assert(await phone.getByTestId("add-book").isVisible(), "the add button is back");
@@ -2095,7 +2136,7 @@ async function main() {
       // The things on a shelf. The shelf that is chosen is scrolled to where it can be seen.
       await phone.getByTestId("decorate-READING").click();
       assert(await phone.getByTestId("decorate-shelf-READING").isChecked(), "the shelf its button stands on");
-      equal((await phone.locator(".decorate-shelves .chip").allInnerTexts()).join(", "), "Reading, Unread, Read, Wishlist, Abandoned, Summer", "the shelves that can be decorated");
+      equal((await phone.locator(".decorate-shelves .pick").allInnerTexts()).join(", "), "Reading, Unread, Read, Wishlist, Abandoned, Summer", "the shelves that can be decorated");
       const free = PHONE.height - low;
       const inSight = (key, what) => until(async () => { const box = await boxOf(phone.getByTestId(`shelf-${key}`)); return box.top >= 0 && box.bottom <= free; }, what);
       await phone.getByTestId("decorate-shelf-list_31").check();
@@ -2145,7 +2186,7 @@ async function main() {
       await phone.waitForTimeout(700);
       await shot(phone, "decorate-wall-phone");
       // Whoever decorates a shelf that a filter hides sees all of them again.
-      await phone.getByTestId("filter-WISHLIST").click();
+      await phone.getByTestId("shelf-WISHLIST").getByRole("button", { name: /^Wishlist/ }).click();
       await until(() => phone.url() === `${WEB}/?status=WISHLIST&decorate`, "the view stays open over another list");
       await phone.getByTestId("decorate-tab-shelf").click();
       await phone.getByTestId("decorate-shelf-READ").click();
@@ -2155,16 +2196,14 @@ async function main() {
       await phone.keyboard.press("Escape");
       await view.waitFor({ state: "detached" });
       await phone.evaluate(() => window.scrollTo(0, 0));
-      await phone.getByTestId("view-menu").click();
-      await phone.getByTestId("view-LIST").click();
+      await onCard(phone, "view-LIST");
       await decorate(phone, "shelf");
       await phone.getByTestId("add-ornament-MUG").click();
       await untilVault(ivy, (v) => v.ornaments?.[0]?.kind === "MUG", "a mug, from the list");
       await phone.getByTestId("ornament-remove").click();
       await untilVault(ivy, (v) => (v.ornaments ?? []).length === 0, "the mug is gone");
       await doneDecorating(phone);
-      await phone.getByTestId("view-menu").click();
-      await phone.getByTestId("view-SPINES").click();
+      await onCard(phone, "view-SPINES");
       await untilVault(ivy, (v) => (v.prefs.viewMode ?? "SPINES") !== "LIST", "spines again");
       await phoneContext.close();
 
@@ -2173,8 +2212,8 @@ async function main() {
       const calm = await calmContext.newPage();
       decorated = calm;
       await signInOnPage(calm, ivy);
-      await calm.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
-      await calm.getByTestId("view-menu").click();
+      await calm.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
+      await cardUp(calm);
       const moving = await calm.evaluate(async () => {
         document.querySelector('[data-testid="menu-decorate"]').click();
         for (let i = 0; i < 60; i++) {
@@ -2190,7 +2229,7 @@ async function main() {
       // On a wide screen it is a panel of 380 at the right edge, and the bookcase makes room.
       decorated = ivyPage;
       await ivyPage.goto(`${WEB}/`);
-      await ivyPage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await ivyPage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       const wide = ivyPage.getByTestId("decorate-view");
       const before = await boxOf(ivyPage.locator(".bookcase"));
       await ivyPage.getByTestId("decorate-READ").click();
@@ -2200,6 +2239,8 @@ async function main() {
       assert(!(await ivyPage.getByTestId("decorate-handle").isVisible()), "nothing to pull");
       const beside = await boxOf(ivyPage.locator(".bookcase"));
       assert(beside.right <= DESKTOP.width - 380 && beside.left === before.left, `the bookcase beside the panel: ${JSON.stringify(beside)}`);
+      const index = await boxOf(ivyPage.locator(".index-tabs"));
+      assert(index.left > 0 && index.right < DESKTOP.width - 380, `the card index beside the panel: ${JSON.stringify(index)}`);
       deepAudit(await audit(ivyPage), "the things on a shelf, on a wide screen");
       await ivyPage.getByTestId("add-ornament-LAMP").click();
       await ivyPage.waitForTimeout(2500);
@@ -2215,15 +2256,15 @@ async function main() {
       const again = await boxOf(ivyPage.locator(".bookcase"));
       equal(`${again.left} ${again.right} ${again.height}`, `${before.left} ${before.right} ${before.height}`, "the bookcase has its place back");
       await untilVault(ivy, (v) => (v.ornaments ?? []).length === 0, "the lamp is gone");
-      // Where three do not fit beside each other, the menu at the left steps aside.
+      // Where there is little room, the card index gets narrower as well.
       await ivyPage.setViewportSize({ width: 960, height: 800 });
       await decorate(ivyPage, "wall");
-      assert(!(await ivyPage.locator(".sidebar").isVisible()), "the sidebar steps aside");
+      const narrower = await boxOf(ivyPage.locator(".index-tabs"));
+      assert(narrower.left >= 0 && narrower.right <= 960 - 380, `the card index in what room there is: ${JSON.stringify(narrower)}`);
       assert((await boxOf(ivyPage.locator(".bookcase"))).right <= 960 - 380 && (await boxOf(ivyPage.locator(".bookcase"))).left < 40, "the bookcase has all of the rest");
       await ivyPage.waitForTimeout(700);
       deepAudit(await audit(ivyPage), "the walls on a narrow wide screen");
       await doneDecorating(ivyPage);
-      assert(await ivyPage.locator(".sidebar").isVisible(), "the sidebar is back");
       await ivyPage.setViewportSize(DESKTOP);
     },
     () => decorated,
@@ -2246,7 +2287,7 @@ async function main() {
     if (burst) await context.addInitScript((held) => (window.__burst = held), burst);
     const its = await context.newPage();
     await signInOnPage(its, who);
-    await its.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+    await its.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
     return { who, context, page: its };
   };
   /** Lets the page believe it is [day] now. Only the date: its frames and timers stay the browser's own. */
@@ -2301,7 +2342,7 @@ async function main() {
         await litUp(its);
         const scrolled = await shot(its, `same-${theme}-scrolled`);
         // The top of a book that stands above the eye is not seen: beside its spine there is only its side.
-        const hobbit = await its.locator(".page-wide .spine", { hasText: "The Hobbit" }).boundingBox();
+        const hobbit = await its.locator(".shelf-page .spine", { hasText: "The Hobbit" }).boundingBox();
         assert(hobbit.y < 112 + 0.3 * (914 - 112 - 80), `the top of the book is above the eye: ${hobbit.y}`);
         const [[red, , blue]] = await coloursAt(its, scrolled, [[hobbit.x + hobbit.width + 3, hobbit.y + 6]]);
         assert(red > 2 * blue && red < 140, `the side of the red book is ${red} red and ${blue} blue`);
@@ -2366,7 +2407,7 @@ async function main() {
       lp0 = its;
       await counted(context);
       await its.reload();
-      await its.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await its.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await litUp(its);
       const asked = (on = its) => on.evaluate(() => window.__asked);
       /** Waits until all light is worked out, and says how often it was asked for. */
@@ -2421,7 +2462,7 @@ async function main() {
       lp0 = desk;
       await counted(broad);
       await desk.reload();
-      await desk.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await desk.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await litUp(desk);
       known = await calm(desk);
       await decorate(desk, "wall");
@@ -2544,7 +2585,7 @@ async function main() {
       lp0 = its;
       await litUp(its);
       const state = () => its.evaluate(() => ({ live: document.querySelector(".space").hasAttribute("data-live"), faces: getComputedStyle(document.querySelector(".face-wall")).display, lit: document.querySelectorAll(".bookcase .light").length > 0, seen: Array.from(document.querySelectorAll("canvas.scene")).filter((canvas) => canvas.getClientRects().length > 0).length }));
-      const places = () => its.evaluate(() => Array.from(document.querySelectorAll(".room, .board, .spine, .face-out, .plate, .case-crown")).map((e) => { const b = e.getBoundingClientRect(); return [e.className.split(" ")[0], Math.round(b.left), Math.round(b.width), Math.round(b.height)].join(" "); }).join("\n"));
+      const places = () => its.evaluate(() => Array.from(document.querySelectorAll(".room, .board, .spine, .face-out, .brass-label, .knob, .case-crown")).map((e) => { const b = e.getBoundingClientRect(); return [e.className.split(" ")[0], Math.round(b.left), Math.round(b.width), Math.round(b.height)].join(" "); }).join("\n"));
       equal(JSON.stringify(await state()), JSON.stringify({ live: true, faces: "none", lit: true, seen: 1 }), "the scene");
       const before = await places();
       // A phone takes the context away while the page is in the background, and gives it back.
@@ -2584,7 +2625,7 @@ async function main() {
       });
       await its.reload();
       await its.getByTestId("greeting").waitFor();
-      await its.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await its.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await litUp(its);
       const candle = await drawn(2000);
       assert(candle > 4 && candle <= 30, `the scene is drawn ${candle} times in two seconds for a flame`);
@@ -2605,7 +2646,7 @@ async function main() {
       await rpc(who.session.token, "shelfmark_vault_push", { p_payload: { ...dressed({ theme: "ember", festive: false }), ornaments: [{ id: 1, shelfKey: "READING", kind: "GLOBE", position: 1 }] }, p_expected: revision });
       await its.reload();
       await its.getByTestId("greeting").waitFor();
-      await its.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await its.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await until(() => its.evaluate(() => document.querySelector(".space").hasAttribute("data-live")), "the scene", 20);
       await its.waitForTimeout(2500);
       equal(await drawn(1500), 0, "drawn where nothing changes");
@@ -2628,7 +2669,7 @@ async function main() {
         const { revision: at } = await vaultOf(who);
         await rpc(who.session.token, "shelfmark_vault_push", { p_payload: dressed({ theme, festive: false }), p_expected: at });
         await signInOnPage(old, who);
-        await old.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await old.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         await until(() => old.evaluate(() => document.querySelectorAll(".face-wall .light").length > 0 && document.querySelectorAll(".spine-body > .light").length > 0), "light without WebGL", 20);
         equal(await old.evaluate(() => `${document.querySelectorAll("canvas.scene").length} ${getComputedStyle(document.querySelector(".face-wall")).display}`), "0 block", "the stylesheet's bookcase");
         await old.waitForTimeout(1200);
@@ -2752,11 +2793,10 @@ async function main() {
       await benPage.getByTestId("empty-library").waitFor();
       assert((await benPage.getByTestId("empty-library").innerText()).includes("Dein Regal ist noch leer"), "German on the empty shelf");
       equal(await benPage.evaluate(() => document.documentElement.lang), "de", "the language of the page");
-      // On a phone the five places are in a bar at the bottom, as in the app.
-      const bar = benPage.locator(".bottombar");
-      assert(await bar.isVisible(), "the bottom bar");
-      equal((await bar.innerText()).split("\n").filter(Boolean).join(", "), "Regal, Listen, Statistik, Zitate, Freunde", "the places in the bottom bar");
-      assert(!(await benPage.locator(".sidebar").isVisible()), "no sidebar on a phone");
+      // The five places are cards in a box at the lower edge, as in the app. On a phone only the open one shows its name.
+      const cards = benPage.locator(".index-tab");
+      equal((await cards.allTextContents()).join(", "), "Regal, Listen, Statistik, Zitate, Freunde", "the places in the card index");
+      equal((await Promise.all((await cards.all()).map((card) => card.locator(".index-name").count()))).join(""), "10000", "the names that are seen on a phone");
       deepAudit(await audit(benPage), "empty shelf on a phone");
 
       await addByHand(benPage, { title: "Momo", authors: "Michael Ende", pages: 304, status: "READ" });
@@ -2846,7 +2886,7 @@ async function main() {
 
       // Ben finds something waiting: on the Friends item of the bar, on the friends page, and on the page of the loans. In German.
       await benPage.goto(`${WEB}/friends`);
-      const badge = benPage.locator('.bottombar [data-testid="nav-friends"] .nav-badge');
+      const badge = benPage.locator('[data-testid="nav-waiting"]');
       await badge.waitFor();
       equal(await badge.innerText(), "1", "what waits for Ben, on the navigation");
       equal(await benPage.getByTestId("loans-waiting").innerText(), "1 Ausleihe wartet auf dich", "the same on the friends page");
@@ -2913,7 +2953,7 @@ async function main() {
       equal(await reserved.getByTestId("loan-hint").innerText(), "Arrange the handover between you. Ben confirms it first, then you.", "who confirms the handover first");
       // The lender says first that the book was handed over: until then there is nothing for Anna to confirm.
       equal((await reserved.locator(".loan-actions button").allInnerTexts()).join(" | "), "Take the question back", "what Anna can do while it is reserved");
-      equal(await page.locator('.sidebar [data-testid="nav-friends"] .nav-badge').count(), 0, "nothing waits for Anna");
+      equal(await page.locator('[data-testid="nav-waiting"]').count(), 0, "nothing waits for Anna");
       deepAudit(await audit(page), "a friend's book with a loan of mine");
       await page.waitForTimeout(300);
       await shot(page, "loan-reserved");
@@ -2942,7 +2982,7 @@ async function main() {
       // Now it is Anna's turn, and the site says so wherever she is.
       await page.goto(`${WEB}/friends`);
       await page.locator(".toast").filter({ hasText: "Ben says “Momo” was handed over to you" }).waitFor();
-      const annaBadge = page.locator('.sidebar [data-testid="nav-friends"] .nav-badge');
+      const annaBadge = page.locator('[data-testid="nav-waiting"]');
       await annaBadge.waitFor();
       equal(await annaBadge.innerText(), "1", "what waits for Anna, on the navigation");
       equal(await page.getByTestId("loans-waiting").innerText(), "1 loan waits for you", "the same on the friends page");
@@ -3032,8 +3072,9 @@ async function main() {
       await benPage.getByTestId("book-in-loan").waitFor({ state: "detached" });
       assert(bookOf((await vaultOf(ben)).vault, "Momo"), "the book is still in Ben's library");
       await benPage.goto(`${WEB}/`);
-      await benPage.getByTestId("filter-lent").waitFor();
-      assert((await benPage.getByTestId("filter-lent").innerText()).includes("Verliehen"), "a chip for what is lent out");
+      await cardUp(benPage);
+      assert((await benPage.getByTestId("filter-lent").innerText()).includes("Verliehen"), "a word for what is lent out");
+      await cardDown(benPage);
 
       // Ben changes the day: no fixed date after all. Anna is told.
       await benPage.goto(`${WEB}/book?id=${momo.id}`);
@@ -3089,7 +3130,7 @@ async function main() {
       await benPage.goto(`${WEB}/friends/loans`);
       await benPage.locator(".toast").filter({ hasText: "Anna sagt, «Momo» sei zurückgegeben" }).waitFor();
       await benPage.getByTestId("loans-todo").locator(`[data-loan="${loanId}"]`).waitFor();
-      equal(await benPage.locator('.bottombar [data-testid="nav-friends"] .nav-badge').innerText(), "1", "what waits for Ben");
+      equal(await benPage.locator('[data-testid="nav-waiting"]').innerText(), "1", "what waits for Ben");
       equal(await atBens("given_back").getByTestId("loan-standing").innerText(), "Anna sagt, das Buch sei zurückgegeben. Hast du es?", "the question to Ben");
       equal(await buttons(atBens("given_back")), "Ich habe es zurück | Ich habe es nicht zurückbekommen | Datum ändern", "what Ben can do now");
       await atBens("given_back").getByTestId("loan-not_returned").click();
@@ -3188,7 +3229,7 @@ async function main() {
       const withdrawnAtBens = benPage.getByTestId("loans-past").locator('[data-state="withdrawn"]');
       await withdrawnAtBens.waitFor();
       equal(await withdrawnAtBens.getByTestId("loan-standing").innerText(), "Anna hat die Anfrage zurückgezogen.", "the question taken back, at Ben's");
-      equal(await benPage.locator('.bottombar [data-testid="nav-friends"] .nav-badge').count(), 0, "nothing waits for Ben");
+      equal(await benPage.locator('[data-testid="nav-waiting"]').count(), 0, "nothing waits for Ben");
       await last.getByTestId("loan-hide").click();
       await last.waitFor({ state: "detached" });
 
@@ -3262,7 +3303,7 @@ async function main() {
       const annas = (await loansOf(anna))[0];
       const second = await ask(carl);
       await benPage.goto(`${WEB}/friends`);
-      const badge = benPage.locator('.bottombar [data-testid="nav-friends"] .nav-badge');
+      const badge = benPage.locator('[data-testid="nav-waiting"]');
       await badge.filter({ hasText: "2" }).waitFor();
       equal(await benPage.getByTestId("loans-waiting").innerText(), "2 Ausleihen warten auf dich", "two questions wait for Ben");
       await benPage.getByTestId("open-loans").click();
@@ -3277,7 +3318,7 @@ async function main() {
       const passedOver = benPage.getByTestId("loans-past").locator(`[data-loan="${annas.id}"][data-state="declined"]`);
       await passedOver.waitFor();
       equal(await passedOver.getByTestId("loan-standing").innerText(), "Es ging an jemand anderen, und Anna weiss Bescheid.", "what Ben reads about the question that lost out");
-      equal(await benPage.locator('.bottombar [data-testid="nav-friends"] .nav-badge').count(), 0, "nothing waits for Ben any more");
+      equal(await benPage.locator('[data-testid="nav-waiting"]').count(), 0, "nothing waits for Ben any more");
       await lookNow(page);
       await page.locator(".toast").filter({ hasText: "“Momo” went to somebody else" }).waitFor();
       await last.locator('[data-state="declined"]').waitFor();
@@ -3384,7 +3425,7 @@ async function main() {
       await carlCard.waitFor();
       assert((await carlCard.innerText()).includes("has not shared a library yet"), "a library under a false name counts for nobody");
       // The Friends item of the navigation and the friends page say that something waits.
-      const badge = page.locator('.sidebar [data-testid="nav-friends"] .nav-badge');
+      const badge = page.locator('[data-testid="nav-waiting"]');
       await badge.waitFor();
       equal(await badge.innerText(), "1", "what waits for Anna");
       equal(await page.getByTestId("loans-waiting").innerText(), "1 loan waits for you", "the waiting question is announced");
@@ -3550,7 +3591,7 @@ async function main() {
       await past.locator(`[data-loan="${his.id}"][data-state="declined"]`).waitFor();
       equal(await past.locator(`[data-loan="${his.id}"]`).getByTestId("loan-standing").innerText(), "You said no to Otto.", "what Nora reads about Otto's question");
       equal(await past.locator(`[data-loan="${hers.id}"]`).getByTestId("loan-standing").innerText(), "You took the question back.", "what Nora reads about her own");
-      equal(await np.locator('.sidebar [data-testid="nav-friends"] .nav-badge').count(), 0, "nothing waits for Nora");
+      equal(await np.locator('[data-testid="nav-waiting"]').count(), 0, "nothing waits for Nora");
 
       // The other way round. Paul ends the friendship while a question of his and one of Nora's are open:
       // his is taken back, hers is answered with a no, and Nora is told both.
@@ -3568,7 +3609,7 @@ async function main() {
       await np.locator(".toast").filter({ hasText: "Paul no longer asks for “Krabat”" }).waitFor();
       equal(await past.locator(`[data-loan="${noras.id}"]`).getByTestId("loan-standing").innerText(), "Paul said no.", "Nora's question after Paul ended the friendship");
       equal(await past.locator(`[data-loan="${pauls.id}"]`).getByTestId("loan-standing").innerText(), "Paul took the question back.", "Paul's question after he ended the friendship");
-      equal(await np.locator('.sidebar [data-testid="nav-friends"] .nav-badge').count(), 0, "nothing waits for Nora after that either");
+      equal(await np.locator('[data-testid="nav-waiting"]').count(), 0, "nothing waits for Nora after that either");
 
       // With the questions gone, the book can be deleted.
       await np.goto(`${WEB}/book?id=${krabat.id}`);
@@ -3619,7 +3660,7 @@ async function main() {
         for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("focus"));
       });
       await rp.getByTestId("sync-now").click();
-      await rp.locator('.sidebar [data-testid="nav-friends"]').click();
+      await rp.locator('[data-testid="nav-friends"]').click();
       await rp.getByTestId("open-loans").click();
       await card("agreed").waitFor();
       await lookNow(rp);
@@ -4120,7 +4161,7 @@ async function main() {
       equal((await all()).length, told, "notifications after two more looks");
 
       // A click on a notification leads to the page it is about, and closes it. Dan was on his shelf.
-      await dp.locator('.sidebar [data-testid="nav-shelf"]').click();
+      await dp.locator('[data-testid="nav-shelf"]').click();
       // The book he borrowed stands there: his copy of it came with the loan.
       await dp.getByTestId("greeting").waitFor();
       await click(`friend:${cleo.session.id}`);
@@ -4291,32 +4332,33 @@ async function main() {
     "search and filter within the library",
     async () => {
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
-      await page.getByTestId("filter-READ").click();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
+      await onCard(page, "filter-READ");
       await page.waitForURL(/status=READ/);
       equal(await page.locator('[data-testid="spine"], [data-testid="leaning"]').count(), 1, "books on the read list");
-      await page.getByTestId("filter-all").click();
+      await onCard(page, "filter-all");
       await page.getByTestId("greeting").waitFor();
       assert(/Anna/.test(await page.getByTestId("greeting").innerText()), "the greeting knows the name");
       assert((await page.getByTestId("greeting").innerText()).includes("4 books on your shelves"), "and how many books there are");
-      await page.getByTestId("toggle-search").click();
-      await page.getByTestId("library-search").fill("stoker");
+      await search(page, "stoker");
       equal(await page.getByTestId("book-count").innerText(), "1 book", "books that match the search");
-      await page.getByTestId("library-search").fill("nothing like this");
+      // While the card is down the note on the wall says what was searched for.
+      assert((await page.getByTestId("shelf-found").innerText()).includes("stoker"), "the words on the note");
+      await search(page, "nothing like this");
       await page.getByTestId("nothing-matches").waitFor();
-      await page.getByTestId("toggle-search").click();
+      // Its cross shows everything again, whatever was left out before.
+      await onCard(page, "filter-READ");
+      assert((await page.getByTestId("shelf-found").innerText()).includes("Read"), "the list on the note");
+      await page.getByTestId("show-all").click();
       await page.getByTestId("greeting").waitFor();
+      equal(page.url(), `${WEB}/`, "the address of all books");
       // Sorting by rating puts the best rated first.
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-LIST").click();
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("sort-RATING").click();
+      await onCard(page, "view-LIST");
+      await onCard(page, "sort-RATING");
       const best = (await vaultOf(anna)).vault.books.slice().sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0].title;
       await until(async () => (await page.getByTestId("book-row").first().innerText()).includes(best), `the best rated book first (${best})`);
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("sort-ADDED").click();
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId("view-SPINES").click();
+      await onCard(page, "sort-ADDED");
+      await onCard(page, "view-SPINES");
       await waitSaved(page);
     },
     page,
@@ -4381,7 +4423,7 @@ async function main() {
       }
       // The first stop of the Tab key is a way past the menu.
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await page.keyboard.press("Tab");
       equal(await page.evaluate(() => document.activeElement.className), "skip-link", "where the Tab key lands first");
       await page.keyboard.press("Tab");
@@ -4438,7 +4480,7 @@ async function main() {
       await page.getByTestId("submit").click();
       await page.getByTestId("greeting").waitFor();
       assert((await page.getByTestId("greeting").innerText()).includes("4 books on your shelves"), "the books are there");
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await page.getByTestId(`shelf-list_${holidayId}`).waitFor();
       equal(await page.locator('[data-ornament="CANDLE"]').count(), 1, "the candle is still on its shelf");
       await page.goto(`${WEB}/quotes`);
@@ -4460,12 +4502,12 @@ async function main() {
       const phone = await newContext({ viewport: PHONE });
       const phonePage = await phone.newPage();
       await signInOnPage(phonePage, anna);
-      await phonePage.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+      await phonePage.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
       await phonePage.waitForTimeout(900);
       await shot(phonePage, "shelf-mobile");
       await shot(phonePage, "shelf-mobile-full", { fullPage: true });
       deepAudit(await audit(phonePage), "shelf on a phone");
-      // The wall fills the screen above the bottom bar, and the scene covers it wherever the page is scrolled to.
+      // The wall fills the screen, and the scene covers it wherever the page is scrolled to.
       equal(JSON.stringify(await wallPlace(phonePage)), JSON.stringify({ fills: true, live: true, covered: true }), "the wall on a phone");
       // The spines are packed into rows that fit the narrow screen.
       const overflow = await phonePage.evaluate(() => Array.from(document.querySelectorAll(".shelf-row-spines")).filter((row) => row.scrollWidth > row.clientWidth + 1).length);
@@ -4483,11 +4525,10 @@ async function main() {
       await shot(phonePage, "book-mobile");
       await phone.close();
 
-      // And on a desktop the width is used: a sidebar, and shelves side by side.
+      // And on a desktop the width is used: all five names in the card index, and shelves side by side.
       await page.goto(`${WEB}/`);
-      await page.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
-      assert(await page.locator(".sidebar").isVisible(), "a sidebar on a desktop");
-      assert(!(await page.locator(".bottombar").isVisible()), "no bottom bar on a desktop");
+      await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
+      equal((await page.locator(".index-tab .index-name").allTextContents()).join(", "), "Shelf, Lists, Statistics, Quotes, Friends", "the names in the card index");
       const columns = await page.locator(".bookcase").evaluate((bookcase) => getComputedStyle(bookcase).gridTemplateColumns.split(" ").length);
       equal(columns, 2, "bays of the bookcase side by side");
       await page.waitForTimeout(600);
@@ -4607,7 +4648,7 @@ async function main() {
       assert(words.includes("Go back to the app. It signs you in by itself when you return. If it does not, tap “Sign in” there."), "and says what to do there");
       equal(await mail.getByTestId("confirmed-open").innerText(), "Open my shelf", "the one thing to do");
       equal(await mail.getByTestId("confirmed-sign-in").count(), 0, "sign-in buttons for somebody who is signed in");
-      equal(await mail.locator(".receipt .btn-filled").count(), 1, "primary actions on the slip");
+      equal(await mail.locator(".receipt .leather").count(), 1, "primary actions on the slip");
       equal(mail.url(), `${WEB}/confirmed`, "nothing of the link stays in the address");
       equal(await mail.evaluate(() => history.length), before + 1, "entries in the history after the click in the mail");
       const seen = await frontPageSeen(mail);
@@ -4775,7 +4816,7 @@ async function main() {
       assert(staleWords.includes("Were you after a new password? Choose “Forgot the password?” on the sign-in page for a fresh mail."), "and what to do when the link was one for a password");
       assert(!staleWords.includes("Your e-mail address is confirmed"), "no claim that this address is confirmed");
       equal(await stale.getByTestId("confirmed-sign-in").innerText(), "Sign in", "the one thing to do");
-      equal(await stale.locator(".receipt .btn-filled").count(), 1, "primary actions on the slip");
+      equal(await stale.locator(".receipt .leather").count(), 1, "primary actions on the slip");
       equal(await stale.locator(".receipt-stamp").count(), 0, "stamps on a slip that confirms nothing");
       equal(stale.url(), `${WEB}/confirmed`, "nothing of the link stays in the address");
       equal(await stale.title(), "This link does not work any more - Shelfmark", "the title of the page");
@@ -5197,9 +5238,7 @@ async function main() {
       await page.goto(`${WEB}/settings`);
       await page.getByTestId("settings-page").waitFor();
       equal(await footOf('[data-testid="legal-row"]'), "/imprint /privacy /rules", "the last row of the settings");
-      const lastCard = await page.locator('[data-testid="settings-page"] .card').last().evaluate((card) => card.getBoundingClientRect().bottom);
-      const row = await page.getByTestId("legal-row").evaluate((element) => element.getBoundingClientRect().top);
-      assert(row >= lastCard, "the row stands at the end of the settings");
+      equal(await page.getByTestId("legal-row").evaluate((row) => row.parentElement === Array.from(document.querySelectorAll('[data-testid="settings-page"] .paper-slip')).at(-1) && row.nextElementSibling === null), true, "the row stands at the end of the settings");
       await page.getByTestId("legal-row").getByTestId("link-privacy").click();
       await page.getByTestId("legal-privacy").waitFor();
       equal(page.url(), `${WEB}/privacy`, "where the settings lead");
@@ -6161,11 +6200,12 @@ async function main() {
       // The page shows the restored library at once, without a reload: the shelf is one click away.
       const restored = await untilVault(edda, (v) => v.books.length === 3, "three books on the server again");
       equal(restored.books.map((b) => b.title).join(", "), "Heidi, Krabat, Momo", "the library that is back");
-      await page.locator('.sidebar [data-testid="nav-shelf"]').click();
+      await page.locator('[data-testid="nav-shelf"]').click();
       await page.getByTestId("greeting").waitFor();
       assert((await page.getByTestId("greeting").innerText()).includes("3 books"), `the shelf after bringing back: ${await page.getByTestId("greeting").innerText()}`);
       // What she had before is kept in turn, with the book she added: nothing is lost by bringing something back.
-      await page.locator('.sidebar [data-testid="nav-settings"]').click();
+      await cardUp(page);
+      await page.getByTestId("index-card").getByRole("link", { name: "Settings" }).click();
       await until(async () => (await listed()) === "3:2 1:3", "the list after bringing back");
       equal(JSON.stringify((await history(edda)).map((v) => [v.revision, v.books])), "[[3,2],[1,3]]", "what the server keeps now");
 
@@ -6417,7 +6457,7 @@ async function main() {
         louContext = await newContext();
         lp = await louContext.newPage();
         await signInOnPage(lp, lou);
-        await lp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await lp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         // The first look at the server writes the loan on Lou's book.
         await untilVault(lou, (v) => bookOf(v, "Momo").lentTo === "Vera" && bookOf(v, "Momo").loanId === loan.id, "Momo lent to Vera by the loan");
         await awayIs(louSpine("Momo, Lent to Vera"), true, "Momo, out on a loan");
@@ -6435,7 +6475,7 @@ async function main() {
 
         // On the shelf: spines. Emma stands on the shelf of unread books and on Lou's own list, away on both.
         await lp.goto(`${WEB}/`);
-        await lp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await lp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         equal(await louSpine("Emma, Lent to Bo").count(), 2, "Emma, away on the shelf of her status and on the list Classics");
         for (let i = 0; i < 2; i++) await awayIs(louSpine("Emma, Lent to Bo").nth(i), true, `Emma on shelf ${i + 1}`);
         await awayIs(louSpine("Momo, Lent to Vera"), true, "Momo");
@@ -6448,16 +6488,14 @@ async function main() {
         assert((await lp.locator(".bookcase .spine-body").first().evaluate((element) => getComputedStyle(element).transitionProperty)).includes("opacity"), "the picture of a spine fades");
 
         // Covers.
-        await lp.getByTestId("view-menu").click();
-        await lp.getByTestId("view-COVERS").click();
+        await onCard(lp, "view-COVERS");
         await lp.getByTestId("cover-shelf").waitFor();
         await awayIs(louSpine("Momo, Lent to Vera"), true, "Momo's cover");
         await awayIs(louSpine("The Hobbit, Given back to Lena, not finished"), true, "the cover of The Hobbit");
         await awayIs(louSpine("Dune").first(), false, "Dune's cover");
 
         // The list: the cover is see-through, the words keep their full contrast.
-        await lp.getByTestId("view-menu").click();
-        await lp.getByTestId("view-LIST").click();
+        await onCard(lp, "view-LIST");
         await lp.getByTestId("book-list").waitFor();
         const row = (title) => lp.getByTestId("book-row").filter({ has: lp.locator(".book-row-title", { hasText: exactly(title) }) });
         for (const title of ["Momo", "Emma", "The Hobbit"]) await awayIs(row(title), true, `${title} in the list`);
@@ -6473,15 +6511,14 @@ async function main() {
         equal(words.text, "Lent to Vera", "the words in the row");
 
         // Search and filters.
-        await lp.getByTestId("toggle-search").click();
-        await lp.getByTestId("library-search").fill("emma");
+        await search(lp, "emma");
         await awayIs(row("Emma"), true, "Emma found by the search");
         equal(await lp.getByTestId("book-row").count(), 1, "rows the search found");
-        await lp.getByTestId("toggle-search").click();
-        await lp.getByTestId("filter-lent").click();
+        await search(lp, "");
+        await onCard(lp, "filter-lent");
         await lp.getByTestId("book-count").filter({ hasText: "2 books" }).waitFor();
         for (const title of ["Momo", "Emma"]) await awayIs(row(title), true, `${title} among the books lent out`);
-        await lp.getByTestId("filter-list_31").click();
+        await onCard(lp, "filter-list_31");
         await awayIs(row("Emma"), true, "Emma on the list Classics");
         await awayIs(row("Heidi"), false, "Heidi on the list Classics");
 
@@ -6518,26 +6555,19 @@ async function main() {
           for (const view of ["SPINES", "COVERS", "LIST"]) {
             await page.goto(`${WEB}/`);
             await page.getByTestId("greeting").waitFor();
-            await page.getByTestId("view-menu").click();
-            await page.getByTestId(`view-${view}`).click();
+            await onCard(page, `view-${view}`);
             await page.getByTestId(view === "SPINES" ? "spine-shelf" : view === "COVERS" ? "cover-shelf" : "book-list").waitFor();
             const momo = view === "LIST" ? page.getByTestId("book-row").filter({ has: page.locator(".book-row-title", { hasText: exactly("Momo") }) }) : page.locator('.bookcase [aria-label="Momo, Lent to Vera"]');
             await awayIs(momo, true, `Momo in the ${view.toLowerCase()} of the ${theme} theme`);
-            // The spine and the covers view hang on the painted wall, with the words on it on labels; the list keeps the plain page.
-            const onWall = await page.evaluate(() => ({
-              walls: document.querySelectorAll(".shelf-wall").length,
-              labelled: Array.from(document.querySelectorAll(".shelf-page .plate")).every((label) => getComputedStyle(label).backgroundColor !== "rgba(0, 0, 0, 0)"),
-            }));
-            equal(onWall.walls, view === "LIST" ? 0 : 1, `the wall in the ${view.toLowerCase()} of the ${theme} theme`);
-            equal(onWall.labelled, view !== "LIST", `labels under the words in the ${view.toLowerCase()} of the ${theme} theme`);
+            // All of them are in front of the painted wall: the bookcase, and the sheet of the list that is pinned to it.
+            equal(await page.locator(".shelf-wall").count(), 1, `the wall in the ${view.toLowerCase()} of the ${theme} theme`);
             await page.waitForTimeout(500);
             await shot(page, `away-${view.toLowerCase()}-${theme}`);
           }
         }
         // Less movement was asked for in the dark browser: the change between away and here does not fade there.
-        await dp.getByTestId("view-menu").click();
-        await dp.getByTestId("view-SPINES").click();
-        await dp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await onCard(dp, "view-SPINES");
+        await dp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         equal(await dp.locator(".bookcase .spine-body").first().evaluate((element) => getComputedStyle(element).transitionDuration), "0s", "how long the change of a spine takes with less movement");
         await dark.close();
       },
@@ -6559,9 +6589,8 @@ async function main() {
         // Vera gives it back. Until Lou says she has it, it is still lent on Lou's shelf.
         await act(vera, loan.id, "give_back");
         await lp.goto(`${WEB}/`);
-        await lp.getByTestId("view-menu").click();
-        await lp.getByTestId("view-SPINES").click();
-        await lp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await onCard(lp, "view-SPINES");
+        await lp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         await lookNow(lp);
         await lp.waitForTimeout(700);
         await awayIs(louSpine("Momo, Lent to Vera"), true, "Momo, given back but not yet taken back");
@@ -6645,27 +6674,27 @@ async function main() {
         equal(await cp.getByTestId("nav-cart-count").count(), 0, "a cart counted in the navigation while it is empty");
         await cp.getByTestId("add-book").click();
         await cp.getByTestId("add-page").waitFor();
-        equal(await cp.getByTestId("cart-bar").count(), 0, "the bar of the cart while it is empty");
+        equal(await cp.getByTestId("cart-open").count(), 0, "the bar of the cart while it is empty");
         await cp.getByTestId("search-field").fill("vorleser");
         await cp.getByTestId("search-submit").click();
         await cp.getByTestId("results-heading").filter({ hasText: "Results" }).waitFor();
-        const row = (title) => cp.getByTestId("result-row").filter({ has: cp.locator(".book-row-title", { hasText: exactly(title) }) });
+        const row = (title) => cp.getByTestId("result-row").filter({ has: cp.locator(".hit-title", { hasText: exactly(title) }) });
         const toggle = (title) => row(title).getByTestId("cart-toggle");
         const said = () => cp.getByTestId("cart-said").textContent();
 
         // Every result has the button, and it says what it does and to which book.
         equal(await cp.getByTestId("cart-toggle").count(), await cp.getByTestId("result-row").count(), "results with a button for the cart");
-        equal(await toggle("Der Vorleser").innerText(), "Put on the cart", "the button");
+        equal(await toggle("Der Vorleser").getAttribute("title"), "Put on the cart", "the button");
         equal(await toggle("Der Vorleser").getAttribute("aria-label"), "Put on the cart: Der Vorleser", "the button, as a screen reader hears it");
         await toggle("Der Vorleser").click();
         equal(await toggle("Der Vorleser").getAttribute("aria-pressed"), "true", "the button of a book on the cart");
-        equal(await toggle("Der Vorleser").innerText(), "On the cart", "what it says then");
+        equal(await toggle("Der Vorleser").getAttribute("aria-label"), "On the cart: Der Vorleser", "what it says then");
         equal(await said(), "1 book on the cart", "what a screen reader is told");
         // The same button takes it off, and puts it back.
         await toggle("Der Vorleser").click();
         equal(await toggle("Der Vorleser").getAttribute("aria-pressed"), "false", "the button once the book is off the cart");
         equal(await said(), "0 books on the cart", "what a screen reader is told then");
-        equal(await cp.getByTestId("cart-bar").count(), 0, "the bar of an empty cart");
+        equal(await cp.getByTestId("cart-open").count(), 0, "the bar of an empty cart");
         await toggle("Der Vorleser").click();
         // By keyboard.
         await toggle("Der Vorleser von Bernhard Schlink").focus();
@@ -6682,9 +6711,9 @@ async function main() {
         // A book that is on the shelf already goes onto the cart as well.
         await toggle("Altes Buch ohne Code").click();
         equal(await said(), "4 books on the cart", "what a screen reader is told");
-        equal(await cp.getByTestId("cart-bar-count").innerText(), "4 books on the cart", "the bar");
-        equal(await cp.locator('.sidebar [data-testid="nav-cart-count"]').innerText(), "4", "the count in the navigation");
-        assert((await cp.locator('.sidebar [data-testid="nav-shelf"]').textContent()).includes("4 books on the cart"), "the count in the navigation, in words");
+        equal(await cp.getByTestId("cart-bar-count").innerText(), "4", "the flag on the way to the cart");
+        assert((await cp.getByTestId("cart-open").textContent()).includes("4 books on the cart"), "and what it says to a screen reader");
+        equal(await cp.getByTestId("nav-cart-count").count(), 0, "the same count on the tab of the shelf, on the page that has it already");
         equal(saves.length, 0, "saves while books go onto the cart");
         deepAudit(await audit(cp), "the search with books on the cart");
         await shot(cp, "cart-search");
@@ -6704,7 +6733,7 @@ async function main() {
         await apart.getByTestId("cart-item-open").focus();
         await cp.keyboard.press("Enter");
         equal(await apart.getByTestId("cart-item-open").getAttribute("aria-expanded"), "true", "the book that was opened");
-        equal(await apart.getByTestId("cart-one-status-READ").getAttribute("aria-pressed"), "true", "an opened book starts from the settings for all");
+        equal(await apart.getByTestId("cart-one-status-READ").getAttribute("aria-checked"), "true", "an opened book starts from the settings for all");
         await apart.getByTestId("cart-one-status-READING").click();
         await apart.getByTestId("cart-one-own-BORROWED").click();
         await apart.getByTestId("cart-one-list-41").click();
@@ -6763,7 +6792,6 @@ async function main() {
         equal(new Set([vorleser.id, apartBook.id, guide.id]).size, 3, "every book its own id");
         // The cart is empty, and nothing counts it any more.
         equal(await cp.getByTestId("nav-cart-count").count(), 0, "the count in the navigation once the cart is shelved");
-        equal(await cp.getByTestId("fab-cart-count").count(), 0, "the count on the add button once the cart is shelved");
         // How the books were shelved is kept for the next pile, as on the phone.
         equal(JSON.stringify(await kept()), JSON.stringify({ forAll: { status: "READ", ownership: "OWNED", listIds: [41, 42] }, items: [] }), "what the browser keeps of a shelved cart");
         await cp.goto(`${WEB}/add/cart`);
@@ -6784,12 +6812,12 @@ async function main() {
         // Der Vorleser is on Cora's shelf since the cart. The search says so, and the cart takes it all the same.
         await cp.getByTestId("already-owned").waitFor();
         await cp.getByTestId("cart-toggle").first().click();
-        equal(await cp.getByTestId("cart-bar-count").innerText(), "1 book on the cart", "the bar after the ISBN");
+        equal(await cp.getByTestId("cart-bar-count").innerText(), "1", "the flag after the ISBN");
         // Typed in by hand, with a list chosen where it is typed in. The search is emptied first, or its ISBN would be the new book's.
         await cp.getByTestId("search-field").fill("");
         await cp.getByTestId("manual-entry").click();
         await cp.getByTestId("book-form").waitFor();
-        equal(await cp.getByTestId("cart-bar-count").innerText(), "1 book on the cart", "the bar on the page for typing a book in");
+        equal(await cp.getByTestId("cart-open").innerText(), "1 book on the cart", "the way to the cart on the page for typing a book in");
         await cp.getByTestId("field-title").fill("Ferientagebuch");
         await cp.getByTestId("field-authors").fill("Cora Example");
         await cp.getByTestId("field-pages").fill("120");
@@ -6799,18 +6827,20 @@ async function main() {
         // Back at the search, for the next book, and told where this one went.
         await cp.getByTestId("add-page").waitFor();
         await cp.locator(".toast").filter({ hasText: "On the cart: Ferientagebuch" }).waitFor();
-        equal(await cp.getByTestId("cart-bar-count").innerText(), "2 books on the cart", "the bar after typing a book in");
+        equal(await cp.getByTestId("cart-bar-count").innerText(), "2", "the flag after typing a book in");
         equal(await cp.getByTestId("cart-said").textContent(), "2 books on the cart", "what a screen reader is told");
         equal((await vaultOf(cora)).vault.books.length, 4, "books on the shelf while two wait on the cart");
 
-        // On the way to the add page: the navigation and the add button on the shelf count the cart. A reload changes nothing.
+        // On every other page the tab of the shelf counts the cart, on a flag. A reload changes nothing.
+        await cp.goto(`${WEB}/lists`);
+        equal(await cp.getByTestId("nav-cart-count").innerText(), "2", "the flag on the tab of the shelf");
+        assert((await cp.getByTestId("nav-shelf").textContent()).includes("2 books on the cart"), "the same in words");
         await cp.goto(`${WEB}/`);
         await cp.getByTestId("greeting").waitFor();
-        equal(await cp.getByTestId("fab-cart-count").innerText(), "2", "the count on the add button");
-        equal(await cp.locator('.sidebar [data-testid="nav-cart-count"]').innerText(), "2", "the count in the navigation");
+        equal(await cp.getByTestId("nav-cart-count").innerText(), "2", "the flag on the shelf");
         await cp.reload();
         await cp.getByTestId("greeting").waitFor();
-        equal(await cp.getByTestId("fab-cart-count").innerText(), "2", "the count on the add button after a reload");
+        equal(await cp.getByTestId("nav-cart-count").innerText(), "2", "the flag after a reload");
         assert((await cp.getByTestId("add-book").textContent()).includes("2 books on the cart"), "the add button says it in words");
         await cp.getByTestId("add-book").click();
         await cp.getByTestId("cart-open").click();
@@ -6849,7 +6879,7 @@ async function main() {
         equal((await kept()).items.length, 0, "books the browser keeps of an emptied cart");
         equal((await vaultOf(cora)).vault.books.length, 4, "books on the shelf after emptying the cart");
 
-        // On a phone: the bar above the navigation at the foot, and the count on the shelf's tab.
+        // On a phone there is no card index on the page to add books, and the way to the cart says how many wait.
         const phone = await newContext({ viewport: PHONE });
         const pp = await phone.newPage();
         await signInOnPage(pp, cora);
@@ -6859,7 +6889,8 @@ async function main() {
         await pp.getByTestId("search-submit").click();
         await pp.getByTestId("results-heading").filter({ hasText: "Results" }).waitFor();
         for (const index of [1, 2, 4]) await pp.getByTestId("cart-toggle").nth(index).click();
-        equal(await pp.locator('.bottombar [data-testid="nav-cart-count"]').innerText(), "3", "the count on the tab of the shelf");
+        equal(await pp.getByTestId("cart-bar-count").innerText(), "3", "the flag on the way to the cart");
+        equal(await pp.locator(".index-tab").first().isVisible(), false, "a card index on a page behind the shelf, on a phone");
         deepAudit(await audit(pp), "the search on a phone");
         await pp.waitForTimeout(300);
         await shot(pp, "cart-search-phone");
@@ -6921,7 +6952,7 @@ async function main() {
         wrenContext = await newContext();
         wp = await wrenContext.newPage();
         await signInOnPage(wp, wren);
-        await wp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await wp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         equal(await wp.locator('.bookcase [data-testid="face-out"]').count(), 0, "books face out at first");
 
         // On its page: a switch that says what it does.
@@ -6933,7 +6964,7 @@ async function main() {
         await turnSwitch.check();
         await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");
         await wp.goto(`${WEB}/`);
-        await wp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await wp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         equal(await shelfBook(wp, "Momo").getAttribute("data-testid"), "face-out", "Momo on the shelf");
         // As tall as its spine would be and as wide as a cover of that height, upright, with its cover.
         const momo = (await standing(wp)).find((b) => b.name === "Momo");
@@ -6977,24 +7008,22 @@ async function main() {
           ["COVERS", "cover-shelf"],
           ["LIST", "book-list"],
         ]) {
-          await wp.getByTestId("view-menu").click();
-          await wp.getByTestId(`view-${view}`).click();
+          await onCard(wp, `view-${view}`);
           await wp.getByTestId(shelf).waitFor();
           equal(await wp.locator('[data-testid="face-out"]').count(), 0, `books face out in the ${view.toLowerCase()} view`);
         }
-        await wp.getByTestId("view-menu").click();
-        await wp.getByTestId("view-SPINES").click();
-        await wp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await onCard(wp, "view-SPINES");
+        await wp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
 
         // The books being read show their cover, by a switch at the shelf.
         await decorate(wp, "mood");
         const reading = wp.getByTestId("face-out-reading");
         equal(await reading.isChecked(), false, "the setting at first");
-        assert((await wp.locator(".switch-row").filter({ has: reading }).innerText()).includes("Show what I am reading with its cover\nIn the spine view, books you are reading stand with their cover to the front."), "the setting and its hint");
+        assert((await wp.locator(".tick-line").filter({ has: reading }).innerText()).includes("Show what I am reading with its cover\nIn the spine view, books you are reading stand with their cover to the front."), "the setting and its hint");
         await reading.check();
         await untilVault(wren, (v) => v.prefs?.faceOutReading === true, "the setting on the server");
         await wp.goto(`${WEB}/`);
-        await wp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await wp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         equal(await shelfBook(wp, "Dune").getAttribute("data-testid"), "face-out", "Dune, being read");
         // Turned by the setting, the book cannot be turned back on its own: its page says why, the shelf leaves it.
         await shelfBook(wp, "Dune").click({ button: "right" });
@@ -7034,7 +7063,7 @@ async function main() {
         const phone = await newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
         const pp = await phone.newPage();
         await signInOnPage(pp, wren);
-        await pp.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await pp.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         const press = async (name, ms) => {
           const target = shelfBook(pp, name);
           await target.scrollIntoViewIfNeeded();
@@ -7167,8 +7196,7 @@ async function main() {
         });
         equal(JSON.stringify(behind), JSON.stringify({ same: true, order: true, lifted: false }), "the snow in front of the wall and behind the shelves");
         // In the covers view the boards have their lights too.
-        await np.getByTestId("view-menu").click();
-        await np.getByTestId("view-COVERS").click();
+        await onCard(np, "view-COVERS");
         await np.getByTestId("cover-shelf").waitFor();
         // The boards of the covers view can come a frame after the shelf itself.
         await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
@@ -7177,9 +7205,8 @@ async function main() {
         // The covers view has the same wall, and the same snow over it.
         equal(now.walls, 1, "the wall of the covers view");
         equal(await np.locator(".snow.snow-wall").count(), 1, "the snow on the wall of the covers view");
-        await np.getByTestId("view-menu").click();
-        await np.getByTestId("view-SPINES").click();
-        await np.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await onCard(np, "view-SPINES");
+        await np.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         deepAudit(await audit(np), "the festive shelf");
         await np.waitForTimeout(1200);
         await shot(np, "festive-light");
@@ -7187,7 +7214,7 @@ async function main() {
         await decorate(np, "mood");
         const festiveSwitch = np.getByTestId("festive");
         equal(await festiveSwitch.isChecked(), true, "the festive switch");
-        assert((await np.locator(".switch-row").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves from the first Sunday of Advent until Christmas, then a little snow"), "the switch and its hint");
+        assert((await np.locator(".tick-line").filter({ has: festiveSwitch }).innerText()).startsWith("Festive decoration\nFairy lights on the shelves from the first Sunday of Advent until Christmas, then a little snow"), "the switch and its hint");
 
         // The days with a greeting of their own, and the days around the season.
         await onDay("2025-12-26");
@@ -7288,8 +7315,7 @@ async function main() {
         await until(async () => (await np.evaluate(() => Math.min(...window.__bursts.map((b) => Math.abs(performance.now() / 1000 - b.at - 0.55))))) < 0.25, "a burst in full bloom");
         await np.screenshot({ path: `${SHOTS}new-year-light.png` });
         // The covers view has the same fireworks, and confetti on its boards.
-        await np.getByTestId("view-menu").click();
-        await np.getByTestId("view-COVERS").click();
+        await onCard(np, "view-COVERS");
         await np.getByTestId("cover-shelf").waitFor();
         await np.waitForFunction(() => document.querySelectorAll(".board").length > 0, null, { timeout: 5000 }).catch(() => {});
         await np.waitForTimeout(300);
@@ -7298,17 +7324,15 @@ async function main() {
         const sofar = now.bursts;
         await until(async () => (await season(np)).bursts > sofar, "bursts in the covers view");
         // The list has no wall, and so no fireworks and no boards to lie on.
-        await np.getByTestId("view-menu").click();
-        await np.getByTestId("view-LIST").click();
+        await onCard(np, "view-LIST");
         await np.getByTestId("book-list").waitFor();
         await np.waitForTimeout(400);
         const before = (await season(np)).bursts;
         await np.waitForTimeout(3000);
         now = await season(np);
         equal(now.bursts - before + now.stillBursts + now.confetti, 0, "fireworks and confetti in the list");
-        await np.getByTestId("view-menu").click();
-        await np.getByTestId("view-SPINES").click();
-        await np.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await onCard(np, "view-SPINES");
+        await np.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         await waitSaved(np);
         // Other pages have no wall and no fireworks.
         await onDay("2025-12-31", "/settings");
@@ -7459,6 +7483,239 @@ async function main() {
   }
 
   // ------------------------------------------------------------------------------
+  console.log("\nThe card index");
+  {
+    let cp0 = null;
+    const nele = account("Nele");
+    const books = ["Dune", "Heidi", "Momo", "Krabat", "Emma"].map((title, i) => ({ id: 601 + i, title, authors: "Somebody", pageCount: 300, status: i < 2 ? "READ" : "NONE", addedAt: i + 1, updatedAt: i + 1 }));
+    /** Where the card and its tab are, whether it is up, and what the browser's history and focus have to do with it. */
+    const index = (page) =>
+      page.evaluate(() => {
+        const [index, card, tab] = [".index", ".index-card", ".index-tab[data-on]"].map((selector) => document.querySelector(selector));
+        const [box, on] = [card.getBoundingClientRect(), tab.getBoundingClientRect()];
+        return { up: index.hasAttribute("data-up"), there: getComputedStyle(card).visibility === "visible", over: Math.round(on.bottom - box.top), left: Math.round(box.left), wide: Math.round(box.width), expanded: tab.getAttribute("aria-expanded"), steps: history.length, focus: document.activeElement.dataset.testid ?? document.activeElement.tagName };
+      });
+    const isDown = (page, what) => until(async () => { const { up, there } = await index(page); return !up && !there; }, what);
+    /** Takes hold of something and pulls it [by] pixels, up or down. */
+    const pull = async (page, locator, by, ms = 120) => {
+      const box = await locator.boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + 20];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) {
+        await page.mouse.move(x, y + (by * i) / 8);
+        await page.waitForTimeout(ms / 8);
+      }
+      await page.mouse.up();
+    };
+
+    await test(
+      "the card of the open page comes up with a tap, a pull or a key and goes back in as many ways, holds what the bars held, and is a step in the history of its own",
+      async () => {
+        await signUpByApi(nele);
+        await rpc(nele.session.token, "shelfmark_vault_push", { p_payload: { exportedAt: 1, books, shelves: [{ id: 61, name: "Summer", position: 0, createdAt: 1 }], links: [{ bookId: 603, shelfId: 61 }], quotes: [], prefs: { profileName: "Nele", viewMode: "SPINES", festive: false } }, p_expected: 0 });
+        const small = await newContext({ viewport: PHONE });
+        const phone = await small.newPage();
+        cp0 = phone;
+        await signInOnPage(phone, nele);
+        await phone.getByTestId("greeting").waitFor();
+        const tab = phone.getByTestId("nav-shelf");
+        const before = await index(phone);
+        assert(!before.up && !before.there && before.expanded === "false", `the card at first: ${JSON.stringify(before)}`);
+        equal(await phone.getByTestId("library-search").count(), 0, "what is on a card that is down is not on the page");
+
+        // A tap: the tab rises with the card, 4 over its edge, and the card has 6 free at both sides.
+        await tab.click();
+        await phone.waitForTimeout(400);
+        let now = await index(phone);
+        equal(JSON.stringify([now.up, now.there, now.over, now.left, now.wide, now.expanded]), JSON.stringify([true, true, 4, 6, PHONE.width - 12, "true"]), "the card that is up");
+        equal(now.steps, before.steps + 1, "one more step in the history");
+        for (const id of ["library-search", "filter-all", "filter-READ", "filter-list_61", "view-SPINES", "sort-ADDED", "menuSelect", "menu-decorate"]) equal(await phone.getByTestId(id).count(), 1, `${id} on the card`);
+        equal((await phone.getByTestId("filter-READ").innerText()).replace(/\s+/g, " "), "Read 2", "a filter with its number");
+        equal(await phone.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { checked: true }).innerText().then((words) => words.replace(/\s+/g, " ")), "All 5", "the one that is on, circled");
+        deepAudit(await audit(phone), "the card of the shelf on a phone");
+        await shot(phone, "index-card-phone");
+        // Back pushes it back and leads nowhere else, and so do the tab, a tap beside it and a pull at the tab.
+        await phone.goBack();
+        await isDown(phone, "Back pushes the card back");
+        equal(phone.url(), `${WEB}/`, "the page after Back");
+        await tab.click();
+        await cardDown(phone);
+        await cardUp(phone);
+        await phone.mouse.click(180, 40);
+        await isDown(phone, "a tap beside it");
+        await pull(phone, tab, -260);
+        await until(async () => (await index(phone)).up, "pulled up by its tab");
+        await phone.waitForTimeout(300);
+        await pull(phone, tab, 300);
+        await isDown(phone, "pushed down by its tab");
+        await pull(phone, tab, -24, 500);
+        await isDown(phone, "a little and slowly is not enough");
+
+        // The browser takes the step of a card back in its own time. One that is pulled up again before that stays up all the same.
+        await phone.evaluate(() => {
+          const back = window.history.back.bind(window.history);
+          window.history.back = () => {
+            window.history.back = back;
+            window.setTimeout(back, 500);
+          };
+        });
+        for (let i = 0; i < 3; i++) await tab.click();
+        await phone.waitForTimeout(900);
+        now = await index(phone);
+        assert(now.up && now.there, `the card after three quick taps: ${JSON.stringify(now)}`);
+        await phone.goBack();
+        await isDown(phone, "Back pushes it back after that as well");
+        equal(phone.url(), `${WEB}/`, "and leads nowhere else");
+
+        // Whoever says what the shelf is to show wants to see it: the card goes back by itself, and what was asked for begins
+        // at its top, where the note says what it is.
+        await phone.evaluate(() => window.scrollTo(0, 400));
+        await cardUp(phone);
+        await phone.getByTestId("filter-READ").click();
+        await isDown(phone, "a filter pushes the card back");
+        await phone.waitForURL(`${WEB}/?status=READ`);
+        equal(await phone.evaluate(() => window.scrollY), 0, "where the page is then");
+        assert((await phone.getByTestId("shelf-found").innerText()).startsWith("Read"), "the note says which list it is");
+        for (const [choice, comes] of [["view-LIST", "book-list"], ["sort-TITLE", "book-list"], ["view-SPINES", "spine-shelf"], ["sort-ADDED", "spine-shelf"]]) {
+          await cardUp(phone);
+          await phone.getByTestId(choice).click();
+          await isDown(phone, `${choice} pushes the card back`);
+          await phone.getByTestId(comes).waitFor();
+        }
+        await cardUp(phone);
+        await phone.getByTestId("library-search").fill("dune");
+        assert((await index(phone)).up, "the card stays up while one types");
+        await phone.keyboard.press("Enter");
+        await isDown(phone, "Enter pushes the card back");
+        equal(await phone.getByTestId("book-count").innerText(), "1 book", "what was found");
+        await search(phone, "");
+        await onCard(phone, "filter-list_61");
+        await phone.waitForURL(`${WEB}/?list=61`);
+        assert((await phone.getByTestId("shelf-found").innerText()).startsWith("Summer"), "the note says which list it is");
+        // Each list is a step in the history, the card is none any more.
+        await phone.goBack();
+        await phone.waitForURL(`${WEB}/?status=READ`);
+        await phone.goBack();
+        await phone.waitForURL(`${WEB}/`);
+        await phone.getByTestId("greeting").waitFor();
+
+        // A page behind the shelf has a ribbon and no index on a phone. One Back leads from it to the shelf, not to a card.
+        await cardUp(phone);
+        await phone.getByTestId("card-settings").click();
+        await phone.getByTestId("settings-page").waitFor();
+        equal(await phone.locator(".index-tab").first().isVisible(), false, "the card index behind another page, on a phone");
+        // The ribbon winds itself up when words pass below it: 48 of its 76 are left to press, and at the top it falls down again.
+        const ribbon = () => phone.getByTestId("back").evaluate((element) => element.getBoundingClientRect().height);
+        equal(await ribbon(), 76, "how far the ribbon hangs down");
+        await phone.evaluate(() => window.scrollTo(0, 120));
+        await until(async () => (await ribbon()) === 48, "the ribbon winds itself up");
+        await phone.waitForTimeout(250);
+        await shot(phone, "ribbon-wound-up");
+        await phone.evaluate(() => window.scrollTo(0, 0));
+        await until(async () => (await ribbon()) === 76, "it falls down again");
+        await phone.goBack();
+        await phone.getByTestId("greeting").waitFor();
+        assert(!(await index(phone)).there, "the card once one is back");
+        await phone.goto(`${WEB}/add`);
+        await phone.getByTestId("add-page").waitFor();
+        await phone.getByTestId("back").click();
+        await phone.getByTestId("greeting").waitFor();
+        await small.close();
+
+        // In a wide window: the key "/" pulls it up with the cursor in the search line, all five names are seen, on every page.
+        const broad = await newContext();
+        const wide = await broad.newPage();
+        cp0 = wide;
+        await signInOnPage(wide, nele);
+        await wide.getByTestId("greeting").waitFor();
+        await wide.keyboard.press("/");
+        await until(async () => (await index(wide)).focus === "library-search", "the cursor is in the search line");
+        await wide.waitForTimeout(300);
+        now = await index(wide);
+        equal(`${now.up} ${now.wide} ${now.over}`, "true 460 4", "the card in a wide window");
+        await wide.keyboard.type("mo/");
+        equal(await wide.getByTestId("library-search").inputValue(), "mo/", "a / that is typed is a letter");
+        await wide.keyboard.press("Backspace");
+        // Enter has seen enough of the card: what was found is on the shelf.
+        await wide.keyboard.press("Enter");
+        await isDown(wide, "Enter puts it back");
+        equal(await wide.getByTestId("book-count").innerText(), "1 book", "what was found");
+        equal((await index(wide)).focus, "nav-shelf", "the keyboard goes on from the tab");
+        await wide.keyboard.press("Enter");
+        await until(async () => (await index(wide)).focus === "index-card", "with a key one goes on from the card");
+        await wide.keyboard.press("Escape");
+        await isDown(wide, "Escape puts it back");
+        await wide.getByTestId("show-all").click();
+        await wide.getByTestId("greeting").waitFor();
+        await wide.goto(`${WEB}/settings`);
+        await wide.getByTestId("settings-page").waitFor();
+        equal((await wide.locator(".index-tab .index-name").allTextContents()).join(" "), "Shelf Lists Statistics Quotes Friends", "the names in the index, on a page behind another");
+        equal(await wide.locator(".index-tab[data-on]").count(), 0, "a tab of the settings");
+        equal(await wide.getByTestId("back").count(), 1, "the ribbon");
+        await wide.getByTestId("nav-lists").click();
+        await wide.waitForURL(`${WEB}/lists`);
+        await broad.close();
+      },
+      () => cp0,
+    );
+
+    await test(
+      "the first two times the site is opened the card of the shelf looks out of the index for a moment, and never where nothing is to move",
+      async () => {
+        const context = await newContext({ viewport: PHONE, peeps: true });
+        const page = await context.newPage();
+        cp0 = page;
+        const lift = () => page.evaluate(() => { const { bottom } = document.querySelector(".index-tab[data-on]").getBoundingClientRect(); return Math.round(innerHeight - 16 - bottom); });
+        const counted = () => page.evaluate(() => window.localStorage.getItem("shelfmark.card"));
+        /** How far the card came out at most within [ms]. */
+        const highest = async (ms) => {
+          const end = Date.now() + ms;
+          let most = 0;
+          while (Date.now() < end) {
+            most = Math.max(most, await lift());
+            await page.waitForTimeout(40);
+          }
+          return most;
+        };
+        await signInOnPage(page, nele);
+        await page.getByTestId("greeting").waitFor();
+        equal(await highest(3500), 40, "how far it looks out the first time");
+        equal(`${await counted()} ${await lift()}`, "1 0", "counted in this browser, and back in the index");
+        equal(await page.evaluate(() => document.querySelector(".index").hasAttribute("data-shown")), false, "nothing of it is left on the page");
+        // Not again on the same visit, wherever the reader has been meanwhile.
+        await page.getByTestId("nav-lists").click();
+        await page.waitForURL(`${WEB}/lists`);
+        await page.getByTestId("nav-shelf").click();
+        await page.getByTestId("greeting").waitFor();
+        equal(await highest(1500), 0, "how far it looks out later on");
+        await page.reload();
+        await page.getByTestId("greeting").waitFor();
+        await until(async () => (await lift()) === 40, "the second time");
+        // A hand that takes it meanwhile has it.
+        await page.getByTestId("nav-shelf").click();
+        await page.waitForTimeout(2600);
+        equal(await page.locator(".index[data-up]").count(), 1, "the card stays up for whoever tapped its tab");
+        await page.reload();
+        await page.getByTestId("greeting").waitFor();
+        equal(await highest(1800), 0, "how far it looks out the third time");
+        equal(await counted(), "2", "what the browser keeps");
+        await context.close();
+        // With less movement never.
+        const calm = await newContext({ viewport: PHONE, peeps: true, reducedMotion: "reduce" });
+        const still = await calm.newPage();
+        cp0 = still;
+        await signInOnPage(still, nele);
+        await still.getByTestId("greeting").waitFor();
+        await still.waitForTimeout(1500);
+        equal(await still.evaluate(() => window.localStorage.getItem("shelfmark.card")), null, "what is counted where nothing is to move");
+        await calm.close();
+      },
+      () => cp0,
+    );
+  }
+
+  // ------------------------------------------------------------------------------
   console.log("\nSeveral books at once, and a cover per shelf");
   let sp0 = null;
   {
@@ -7478,13 +7735,12 @@ async function main() {
       return { who, context, page };
     };
     const startChoosing = async (page) => {
-      await page.getByTestId("view-menu").click();
+      await cardUp(page);
       await page.getByTestId("menuSelect").click();
       await page.getByTestId("selectBar").waitFor();
     };
     const showAs = async (page, view) => {
-      await page.getByTestId("view-menu").click();
-      await page.getByTestId(`view-${view}`).click();
+      await onCard(page, `view-${view}`);
       await page.getByTestId({ SPINES: "spine-shelf", COVERS: "cover-shelf", LIST: "book-list" }[view]).first().waitFor();
     };
     const theCount = (page) => page.getByTestId("selectCount").innerText();
@@ -7520,9 +7776,9 @@ async function main() {
       "several books are chosen with a tap each, in every view and on every shelf they stand on, and nothing opens until it ends",
       async () => {
         const { who, context, page } = await shelfOf("Mira", small());
-        // The first thing in the menu of the view.
-        await page.getByTestId("view-menu").click();
-        equal(await page.locator(".menu .menu-item").first().getAttribute("data-testid"), "menuSelect", "the first entry of the menu");
+        // The first thing to do on the card of the shelf.
+        await cardUp(page);
+        equal(await page.locator(".index-card .card-line").first().getAttribute("data-testid"), "menuSelect", "the first line of the card");
         equal(await page.getByTestId("menuSelect").innerText(), "Select several", "what it says");
         await page.getByTestId("menuSelect").click();
         const bar = page.getByTestId("selectBar");
@@ -7532,12 +7788,15 @@ async function main() {
         equal((await bar.getByRole("button").allInnerTexts()).join(" "), "List Ownership Favourite Delete", "what can be done to the books");
         for (const button of await bar.getByRole("button").all()) equal(await button.isDisabled(), true, "a button while nothing is chosen");
         equal(await page.getByTestId("add-book").count(), 0, "the button that adds a book makes way");
-        // The bar lies above everything on the page, and where there is no navigation below it, at the foot of the page.
+        // The card index makes way for one card that lies above everything on the page, with how many there are on its tab.
+        equal(`${await page.locator("a.index-tab").count()} ${await page.locator(".index-tab").count()}`, "0 1", "the tabs while books are chosen");
+        await page.waitForTimeout(300);
         const place = await bar.evaluate((element) => {
           const box = element.getBoundingClientRect();
-          return { top: document.elementFromPoint(box.left + box.width / 2, box.top + 8)?.closest('[data-testid="selectBar"]') === element, below: Math.round(window.innerHeight - box.bottom) };
+          const card = element.closest(".index-card").getBoundingClientRect();
+          return { top: document.elementFromPoint(box.left + box.width / 2, box.top + 8)?.closest('[data-testid="selectBar"]') === element, wide: card.width, whole: box.bottom < window.innerHeight - 18 };
         });
-        equal(JSON.stringify(place), JSON.stringify({ top: true, below: 24 }), "the bar on a wide screen");
+        equal(JSON.stringify(place), JSON.stringify({ top: true, wide: 460, whole: true }), "the card on a wide screen");
 
         // A tap chooses the book on every shelf it stands on, and says so. It is pulled out and marked.
         await on(page, "NONE", "Momo").click();
@@ -7575,7 +7834,7 @@ async function main() {
         deepAudit(await audit(page), "the shelf while books are chosen");
 
         // All that can be seen, and none of it. What is out of sight stays chosen.
-        await page.getByTestId("filter-READ").click();
+        await onCard(page, "filter-READ");
         await page.getByTestId("book-count").waitFor();
         equal(page.url(), `${WEB}/?status=READ&select`, "the address of a list while books are chosen");
         equal(await theCount(page), "1 selected", "Momo, out of sight");
@@ -7585,14 +7844,13 @@ async function main() {
         equal(await page.getByTestId("selectAll").innerText(), "None", "the button once all that can be seen are chosen");
         await page.getByTestId("selectAll").click();
         equal(await theCount(page), "1 selected", "Momo again, alone");
-        // A search shows other books, in a line of its own.
-        await page.getByTestId("filter-all").click();
-        await page.getByTestId("toggle-search").click();
-        await page.getByTestId("library-search").fill("emma");
+        // A search shows other books. What is chosen stays so.
+        await onCard(page, "filter-all");
+        await search(page, "emma");
         await page.getByTestId("book-count").waitFor();
         await page.getByTestId("selectAll").click();
         equal(await theCount(page), "2 selected", "Emma, found by a search, and Momo");
-        await page.getByTestId("toggle-search").click();
+        await page.getByTestId("show-all").click();
         await page.getByTestId("greeting").waitFor();
         equal(await marks(page), `${MOMO} ${MOMO} ${MOMO} 705`, "the marks after the search");
 
@@ -7669,7 +7927,7 @@ async function main() {
         await page.getByTestId("selectList").click();
         const sheet = page.getByTestId("selectSheet");
         equal((await sheet.locator('[data-testid^="selectStatus_"]').allInnerTexts()).join(" "), "Wishlist Unread Reading Read Abandoned", "the lists every library has, in the order of the page of a book");
-        equal(await page.getByTestId("selectStatus_NONE").getAttribute("aria-pressed"), "true", "the list both of them are on");
+        equal(await page.getByTestId("selectStatus_NONE").getAttribute("aria-checked"), "true", "the list both of them are on");
         deepAudit(await audit(page), "the lists for several books");
         const before = (await vaultOf(who)).vault;
         let vault = await once("moving two books", () => page.getByTestId("selectStatus_READING").click());
@@ -7800,7 +8058,7 @@ async function main() {
           }).observe(document.querySelector(".bookcase"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "class", "href"] });
         });
         // The side of a book is seen beside its spine: dark red here. The scene draws it, not the page.
-        const hobbit = its.locator(".page-wide .spine", { hasText: "The Hobbit" });
+        const hobbit = its.locator(".shelf-page .spine", { hasText: "The Hobbit" });
         await its.evaluate(() => window.scrollTo(0, 700));
         // The shelves that came into sight have their light worked out. From then on nothing is counted but the choosing.
         let calm = -1;
@@ -7853,15 +8111,15 @@ async function main() {
         await signUpByApi(sven);
         await rpc(sven.session.token, "shelfmark_vault_push", { p_payload: dressed({ theme: "ember", festive: false }), p_expected: 0 });
         await signInOnPage(old, sven);
-        await old.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await old.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
         await until(() => old.evaluate(() => document.querySelectorAll(".face-wall .light").length > 0), "light without WebGL", 20);
         await startChoosing(old);
         const planes = () => old.evaluate(() => Array.from(document.querySelectorAll(".depth .plane-pulled")).length);
         equal(await planes(), 0, "planes that are pulled out at first");
-        const book = old.locator(".page-wide .spine", { hasText: "The Hobbit" });
+        const book = old.locator(".shelf-page .spine", { hasText: "The Hobbit" });
         await book.click();
         const moved = await old.evaluate(() => {
-          const spine = document.querySelector('.page-wide .spine[aria-checked="true"]');
+          const spine = document.querySelector('.shelf-page .spine[aria-checked="true"]');
           return { translate: getComputedStyle(spine).translate, moving: document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest?.(".bookcase") && a.effect.getComputedTiming().duration > 1).length };
         });
         equal(JSON.stringify(moved), JSON.stringify({ translate: "0px -10px", moving: 0 }), "the book at once where nothing is to move");
@@ -7876,7 +8134,7 @@ async function main() {
     );
 
     await test(
-      "choosing books on a phone, on a wide screen and in German, light and dark: the bar above the navigation, the marks, the sheets",
+      "choosing books on a phone, on a wide screen and in German, light and dark: the card that stands at the lower edge, the marks, the sheets",
       async () => {
         // Of the four books that are chosen below, Dune, Middlemarch, Babel and Emma, one list has all, one has two and one has none.
         const lists = {
@@ -7889,17 +8147,22 @@ async function main() {
           await litUp(its);
           await startChoosing(its);
           equal(await its.getByTestId("selectCount").innerText(), "0 ausgewählt", "the count in German");
-          equal((await its.getByTestId("selectBar").getByRole("button").allInnerTexts()).join(" "), "Liste Besitz Favorit Löschen", "the bar in German");
-          // The bar lies right above the navigation, and a book under it can be scrolled free of it.
-          const [bar, nav] = await Promise.all([its.getByTestId("selectBar").boundingBox(), its.locator(".bottombar").boundingBox()]);
-          assert(Math.abs(bar.y + bar.height - nav.y) <= 1 && bar.width === nav.width, `the bar above the navigation: ${JSON.stringify([bar, nav])}`);
-          const some = its.locator(".page-wide .bookcase a.spine, .page-wide .bookcase a.face-out");
+          equal((await its.getByTestId("selectBar").getByRole("button").allInnerTexts()).join(" "), "Liste Besitz Favorit Löschen", "what can be done, in German");
+          // The card stands at the lower edge, 6 from both sides, its tab with the count over it, and the last shelf can be scrolled free of it.
+          await its.waitForTimeout(400);
+          const [card, tab] = await Promise.all([its.getByTestId("index-card").boundingBox(), its.locator(".index-tab").boundingBox()]);
+          assert(card.x === 6 && card.width === SAME.viewport.width - 12 && Math.abs(tab.y + tab.height - card.y - 4) <= 1, `the card at the lower edge: ${JSON.stringify([card, tab])}`);
+          await its.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await its.waitForTimeout(300);
+          const floor = await its.locator(".case-plinth").first().boundingBox();
+          assert(floor.y + floor.height <= tab.y, `the foot of the bookcase above the card: ${JSON.stringify([floor, tab])}`);
+          await its.evaluate(() => window.scrollTo(0, 0));
+          const some = its.locator(".shelf-page .bookcase a.spine, .shelf-page .bookcase a.face-out");
           for (const index of [0, 1, 4, 6]) await some.nth(index).click();
           await its.evaluate(() => window.scrollTo(0, 260));
           await its.waitForTimeout(900);
-          // The bar at the top stays in sight, on one line, and the books go under it.
-          const head = await its.locator(".topbar-selecting").boundingBox();
-          assert(head.y === 0 && head.height <= 64, `the bar at the top while the page is scrolled: ${JSON.stringify(head)}`);
+          // The count stays in sight while the page is scrolled.
+          equal(await its.getByTestId("selectCount").innerText(), "4 ausgewählt", "the count after four books");
           await shot(its, `select-spines-${theme}`);
           deepAudit(await audit(its), "choosing books on a phone");
           await its.getByTestId("selectList").click();
@@ -7921,7 +8184,7 @@ async function main() {
           await its.waitForTimeout(1500);
           await shot(its, `select-covers-${theme}`);
           await showAs(its, "LIST");
-          // Rows that are chosen and rows that are not, side by side.
+          // Lines that are chosen and rows that are not, side by side.
           await its.locator('.book-row[aria-checked="true"]').first().evaluate((row) => row.scrollIntoView({ block: "center" }));
           await its.waitForTimeout(500);
           await shot(its, `select-list-${theme}`);
@@ -7930,7 +8193,7 @@ async function main() {
           sp0 = desk;
           await litUp(desk);
           await startChoosing(desk);
-          for (const index of [0, 2, 3, 7, 9]) await desk.locator(".page-wide .bookcase a.spine, .page-wide .bookcase a.face-out").nth(index).click();
+          for (const index of [0, 2, 3, 7, 9]) await desk.locator(".shelf-page .bookcase a.spine, .shelf-page .bookcase a.face-out").nth(index).click();
           await desk.waitForTimeout(900);
           await shot(desk, `select-wide-${theme}`);
           deepAudit(await audit(desk), "choosing books on a wide screen");
@@ -8031,7 +8294,7 @@ async function main() {
     );
 
     await test(
-      "the names of the lists scroll away with the page: no strip of wall stands still in front of the shelves, on a phone and on a wide screen, on one's own shelf and on a friend's",
+      "the note on the wall scrolls away with the page: nothing stands still in front of the shelves, on a phone and on a wide screen, on one's own shelf and on a friend's",
       async () => {
         const lea = account("Lea");
         await signUpByApi(lea);
@@ -8055,29 +8318,29 @@ async function main() {
             await its.getByTestId(ready).first().waitFor();
             await until(() => its.evaluate(() => document.querySelector(".space").hasAttribute("data-live")), "the scene", 20);
             await its.waitForTimeout(900);
-            /** Where the labels and the bookcase are, and whether anything stands still over the wall while the page scrolls. */
+            /** Where the note and the bookcase are, and whether anything stands still over the wall while the page scrolls. */
             const places = () =>
               its.evaluate(() => {
                 const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
                 const still = Array.from(document.querySelectorAll("main#content *")).filter((element) => {
                   const { position, display, pointerEvents } = getComputedStyle(element);
-                  if ((position !== "sticky" && position !== "fixed") || display === "none" || pointerEvents === "none" || element.closest(".fab, .toasts, dialog, .sidebar, .space-scene")) return false;
+                  if ((position !== "sticky" && position !== "fixed") || display === "none" || pointerEvents === "none" || element.closest(".page-action, .way-back, .save-state, dialog, .space-scene")) return false;
                   const box = element.getBoundingClientRect();
                   return box.width > 0 && box.height > 0 && box.top < 200;
                 });
-                return { labels: top("main#content .chips-scroll"), shelves: top(".bookcase"), still: still.map((element) => element.className) };
+                return { note: top("main#content .wall-note"), shelves: top(".bookcase"), still: still.map((element) => element.className) };
               });
             const before = await places();
-            assert(before.labels < before.shelves, "the labels stand above the bookcase");
+            assert(before.note < before.shelves, "the note hangs above the bookcase");
             // Half a shelf further on: as far as the first row of books is high.
             await its.evaluate((by) => window.scrollTo(0, by), before.shelves + 90);
             await its.waitForTimeout(900);
             const by = await its.evaluate(() => window.scrollY);
-            assert(by > before.labels + 60, `the page can be scrolled past the labels: ${by}`);
+            assert(by > before.note + 60, `the page can be scrolled past the note: ${by}`);
             const after = await places();
-            assert(Math.abs(before.labels - after.labels - by) < 1 && Math.abs(before.shelves - after.shelves - by) < 1, `labels and shelves scroll by the same way: ${JSON.stringify([before, after, by])}`);
+            assert(Math.abs(before.note - after.note - by) < 1 && Math.abs(before.shelves - after.shelves - by) < 1, `note and shelves scroll by the same way: ${JSON.stringify([before, after, by])}`);
             equal(after.still.join(" "), "", `what stands still over the wall (${where})`);
-            await shot(its, `labels-scrolled-${where}${wide}-${theme}`);
+            await shot(its, `note-scrolled-${where}${wide}-${theme}`);
           }
           await context.close();
         }
@@ -8258,10 +8521,10 @@ async function main() {
         await page.getByTestId("friend-code-add").click();
         await card.waitFor();
 
-        // The same menu stands on the shelf of a friend. Blocked from there, the page leads back to the friends.
+        // The same things stand on the card with the friend's name on their shelf. Blocked from there, the page leads back to the friends.
         await page.goto(`${WEB}/friends/library?id=${udo.session.id}`);
         await page.getByTestId("cover").first().waitFor();
-        await fromFriendMenu(page.locator(".page-head"), "friendBlock");
+        await fromFriendCard(page, "friendBlock");
         await page.getByTestId("blockConfirm").click();
         await page.waitForURL(`${WEB}/friends`);
         await page.getByTestId(`unblock_${udo.session.id}`).waitFor();
@@ -8491,9 +8754,9 @@ async function main() {
           await card.scrollIntoViewIfNeeded();
           await card.getByTestId("friendMenu").click();
           equal((await card.locator(".menu-item").allInnerTexts()).join(" "), "Entfernen Blockieren Melden", "the menu in German");
-          // All of it can be seen: nothing of it lies behind the navigation.
-          const [menu, nav] = await Promise.all([card.locator(".menu").boundingBox(), page.locator(".bottombar").boundingBox()]);
-          assert(menu.y >= 0 && menu.y + menu.height <= nav.y, `the menu above the navigation: ${JSON.stringify([menu, nav])}`);
+          // All of it can be seen: nothing of it lies behind the card index.
+          const [menu, nav] = await Promise.all([card.locator(".menu").boundingBox(), page.locator(".index-tab[data-on]").boundingBox()]);
+          assert(menu.y >= 0 && menu.y + menu.height <= nav.y, `the menu above the card index: ${JSON.stringify([menu, nav])}`);
           await page.waitForTimeout(250);
           await shot(page, `friend-menu-${theme}`);
           await page.getByTestId("friendBlock").click();
@@ -8508,7 +8771,7 @@ async function main() {
           await shot(page, `report-dialog-${theme}`);
           deepAudit(await audit(page), "the dialog to report, in German");
           await page.keyboard.press("Escape");
-          // His words on a loan, and his shelf with the menu in its title bar.
+          // His words on a loan, and his shelf with the card that has his name on its tab.
           await page.goto(`${WEB}/friends/loans`);
           await page.getByTestId("friendReport").waitFor();
           await page.waitForTimeout(300);
@@ -8516,17 +8779,17 @@ async function main() {
           await page.goto(`${WEB}/friends/library?id=${them.session.id}`);
           await page.getByTestId("cover").first().waitFor();
           await page.waitForTimeout(1500);
-          await page.getByTestId("friendMenu").click();
-          await page.waitForTimeout(250);
-          await shot(page, `friend-library-menu-${theme}`);
-          deepAudit(await audit(page), "the menu on the shelf of a friend");
-          await page.keyboard.press("Escape");
+          await cardUp(page);
+          await page.waitForTimeout(400);
+          await shot(page, `friend-library-card-${theme}`);
+          deepAudit(await audit(page), "the card of a friend on their shelf");
+          await cardDown(page);
           await page.locator('.bookcase [aria-label^="Krabat"]').first().click();
           await page.getByTestId("friend-book").getByTestId("friendReport").waitFor();
           await page.waitForTimeout(400);
           await shot(page, `report-review-${theme}`);
           await page.keyboard.press("Escape");
-          await fromFriendMenu(page.locator(".page-head"), "friendBlock");
+          await fromFriendCard(page, "friendBlock");
           await page.getByTestId("blockConfirm").click();
           await page.waitForURL(`${WEB}/friends`);
           await page.getByTestId("blockedPeople").waitFor();

@@ -74,10 +74,8 @@ interface Laid {
 
 interface IndexCardHandle {
   up: boolean;
-  /** Pushes it back. What is to happen once it is down can be handed over, for something that goes on in the history of the browser as the card does. */
+  /** Pushes it back. What is to happen once it is out of the history of the browser can be handed over, for something that goes on there as well. Where no card is up, or one that has to stand, it happens at once. */
   push: (then?: () => void) => void;
-  /** Gives the page behind the card another address while the card stays up, as a step of its own in the history. Says whether there is a card to stay up. */
-  turnTo: (href: string) => boolean;
 }
 
 interface Index extends IndexCardHandle {
@@ -86,12 +84,12 @@ interface Index extends IndexCardHandle {
   lay: (card: RefObject<Laid>, key: string) => () => void;
 }
 
-const IndexContext = createContext<Index>({ slot: null, up: false, lay: () => () => undefined, push: (then) => then?.(), turnTo: () => false });
+const IndexContext = createContext<Index>({ slot: null, up: false, lay: () => () => undefined, push: (then) => then?.() });
 
 /** The card a page has pulled up. */
 export function useIndexCard(): IndexCardHandle {
-  const { up, push, turnTo } = useContext(IndexContext);
-  return { up, push, turnTo };
+  const { up, push } = useContext(IndexContext);
+  return { up, push };
 }
 
 export interface CardIndexProps {
@@ -135,6 +133,8 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
   const then = useRef<(() => void) | null>(null);
   /** The address the step in the history lies on that the card has while it is up. */
   const step = useRef<string | null>(null);
+  /** The step of a card that was put back, for as long as the browser has not taken it out of the history. */
+  const leaving = useRef<Promise<void> | null>(null);
   /** Ends a look out of the box that is still going on. */
   const peeping = useRef<(() => void) | null>(null);
   const peeped = useRef(false);
@@ -190,24 +190,12 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
     },
     [paper, measure, still],
   );
-  const latest = useRef({ go, up });
-  latest.current = { go, up };
-  const push = useCallback(
-    (after?: () => void) => {
-      if (!root.current || root.current.style.getPropertyValue("--lift") === "0px" || root.current.style.getPropertyValue("--lift") === "") return after?.();
-      then.current = after ?? null;
-      go(false);
-    },
-    [go],
-  );
-
-  const turnTo = useCallback((href: string) => {
-    if (step.current === null) return false;
-    // In the place of the step of the card, which then comes on top of it again.
-    window.history.replaceState(null, "", href);
-    window.history.pushState({ card: true }, "");
-    step.current = window.location.href;
-    return true;
+  const latest = useRef({ go, up, standing });
+  latest.current = { go, up, standing };
+  const push = useCallback((after?: () => void) => {
+    if (!latest.current.up || latest.current.standing) return after?.();
+    then.current = after ?? null;
+    latest.current.go(false);
   }, []);
 
   // It looks out of the box once and goes back, and a hand that takes it meanwhile has it.
@@ -315,21 +303,35 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
     return () => cancelAnimationFrame(frame);
   }, [paper, standing, laid?.card]);
 
+  // Whoever ended a card that stood here with a key on it goes on from the tab of the page: the card is gone.
+  const stood = useRef(false);
+  useEffect(() => {
+    if (stood.current && !standing && document.activeElement === document.body) tab.current?.focus({ preventScroll: true });
+    stood.current = standing;
+  }, [standing]);
+
   // Back pushes it back: while it is up there is one more step in the history, on the same page. Where the
   // page has gone on to another address meanwhile, that step is the reader's own and stays.
   useEffect(() => {
     if (!up || standing) return;
-    let back = false;
+    let [back, over] = [false, false];
     const scrolls = window.history.scrollRestoration;
-    window.history.scrollRestoration = "manual";
-    window.history.pushState({ card: true }, "");
-    step.current = window.location.href;
     const popped = () => {
       back = true;
       latest.current.go(false);
     };
-    window.addEventListener("popstate", popped);
+    const begin = () => {
+      if (over) return;
+      window.history.scrollRestoration = "manual";
+      window.history.pushState({ card: true }, "");
+      step.current = window.location.href;
+      window.addEventListener("popstate", popped);
+    };
+    // The browser takes a step back in its own time. Pulled up again before that, the card would lose its new one.
+    if (leaving.current) void leaving.current.then(begin);
+    else begin();
     return () => {
+      over = true;
       window.removeEventListener("popstate", popped);
       const [next, at] = [then.current, step.current];
       then.current = null;
@@ -338,8 +340,20 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
         window.history.scrollRestoration = scrolls;
         next?.();
       };
+      if (at === null && leaving.current) return void leaving.current.then(done);
       if (back || window.location.href !== at) return done();
-      window.addEventListener("popstate", done, { once: true });
+      const left = new Promise<void>((gone) => {
+        window.addEventListener(
+          "popstate",
+          () => {
+            leaving.current = null;
+            done();
+            gone();
+          },
+          { once: true },
+        );
+      });
+      leaving.current = left;
       window.history.back();
     };
   }, [up, standing]);
@@ -411,7 +425,7 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
     </button>
   );
 
-  const value = useMemo<Index>(() => ({ slot: shown ? paper : null, up, lay, push, turnTo }), [shown, paper, up, lay, push, turnTo]);
+  const value = useMemo<Index>(() => ({ slot: shown ? paper : null, up, lay, push }), [shown, paper, up, lay, push]);
   // Where there is no index the strip lies at the lower edge, alone.
   const lone = !there && strip;
   return (
@@ -437,7 +451,7 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
               opened(card.label ?? "", card.icon, card.testId)
             ) : (
               tabs.map((each) => {
-                if (each === here && card) return <Fragment key={each.key}>{opened(card.label ?? each.label, card.icon ?? each.icon, each.testId, flagOf(each))}</Fragment>;
+                if (each === here && card) return <Fragment key={each.key}>{opened(card.label ?? each.label, card.icon ?? each.icon, card.testId ?? each.testId, flagOf(each))}</Fragment>;
                 const on = each === here;
                 return (
                   <Link key={each.key} href={each.href} replace={up} className="index-tab" style={dye(each.colour)} data-on={on ? "" : undefined} aria-current={on ? "page" : undefined} title={each.label} data-testid={each.testId}>
