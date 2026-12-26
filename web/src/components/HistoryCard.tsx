@@ -12,7 +12,10 @@ import { reasonOf } from "@/lib/sync";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
-import { Button, Card, ConfirmDialog } from "./ui";
+import { Print, Typed } from "./paper/light";
+import { Slip } from "./paper/papers";
+import { Word } from "./paper/press";
+import { PaperConfirm } from "./paper/slips";
 
 export function HistoryCard() {
   const { t, plural, locale } = useI18n();
@@ -67,29 +70,31 @@ export function HistoryCard() {
   };
 
   return (
-    <Card title={t("history_title")} testId="history-card">
-      <p className="muted">{t("history_text")}</p>
+    <Slip title={t("history_title")} testId="history-card">
+      <Print size={15.5}>{t("history_text")}</Print>
       {unavailable ? (
-        <p className="small muted" style={{ marginTop: 10 }} data-testid="history-unavailable">
+        <Print size={15} ink="soft" className="below-line" data-testid="history-unavailable">
           {t("history_unavailable")}
-        </p>
+        </Print>
       ) : versions === null ? null : versions.length === 0 && !problem ? (
-        <p className="small muted" style={{ marginTop: 10 }} data-testid="history-empty">
+        <Print size={15} ink="soft" className="below-line" data-testid="history-empty">
           {t("history_empty")}
-        </p>
+        </Print>
       ) : (
         <ul className="version-list" data-testid="history-list">
           {versions.map((version) => (
             <li key={version.revision} className="version-row" data-testid="version" data-revision={version.revision} data-books={version.books}>
               <span>
-                <span className="strong" style={{ display: "block" }}>
+                <Typed as="span" size={13.5}>
                   {when(version)}
-                </span>
-                <span className="small muted">{plural("book_count", version.books)}</span>
+                </Typed>
+                <Typed as="span" size={12} ink="soft">
+                  {plural("book_count", version.books)}
+                </Typed>
               </span>
-              <Button variant="outline" disabled={busy} onClick={() => setAsking(version)} aria-label={`${t("history_restore")}: ${when(version)}`} data-testid="version-restore">
+              <Word disabled={busy} onClick={() => setAsking(version)} aria-label={`${t("history_restore")}: ${when(version)}`} data-testid="version-restore">
                 {t("history_restore")}
-              </Button>
+              </Word>
             </li>
           ))}
         </ul>
@@ -100,7 +105,7 @@ export function HistoryCard() {
         </p>
       ) : null}
       {asking ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("history_restore_title", when(asking))}
           text={t("history_restore_text")}
           confirm={t("history_restore")}
@@ -109,6 +114,6 @@ export function HistoryCard() {
           onConfirm={() => void bringBack(asking)}
         />
       ) : null}
-    </Card>
+    </Slip>
   );
 }

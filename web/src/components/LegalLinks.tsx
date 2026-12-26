@@ -27,7 +27,7 @@ export function LegalLinks({ lang, but }: { lang: Lang; but?: LegalKind }) {
 export function RulesLine({ lang, sentence }: { lang: Lang; sentence: "rules_account" | "rules_friends" }) {
   const words = translate(lang, "rules_read");
   return (
-    <p className="small muted" data-testid="rules-line">
+    <p className="small-print" data-testid="rules-line">
       {translate(lang, sentence)}{" "}
       <a href={LEGAL_PATHS[lang].rules} target="_blank" rel="noopener" aria-label={`${words} (${translate(lang, "web_new_window")})`} data-testid="rulesLink">
         {words}
