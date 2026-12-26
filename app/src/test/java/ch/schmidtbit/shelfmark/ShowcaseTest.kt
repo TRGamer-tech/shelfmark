@@ -77,8 +77,7 @@ class ShowcaseTest : ShelfScreenTest() {
 
     @Test fun theSameWhileTheWallIsChosen() {
         open("ember")
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        waitFor { compose.onAllNodesWithTag("menuDecorate").fetchSemanticsNodes().isNotEmpty() }
+        pullCard()
         compose.onNodeWithTag("menuDecorate").performClick()
         waitFor { compose.onAllNodesWithTag("wall_cubes").fetchSemanticsNodes().isNotEmpty() }
         lit()
@@ -245,7 +244,8 @@ class ShowcaseTest : ShelfScreenTest() {
             scrollBy(if (step == 0) 330f else 23f)
             val image = compose.onRoot().captureToImage()
             val pixels = image.toPixelMap()
-            val list = compose.onNodeWithTag("spineShelf").fetchSemanticsNode().boundsInRoot
+            // As far down as the button that hangs over the shelves.
+            val list = compose.onNodeWithTag("spineShelf").fetchSemanticsNode().boundsInRoot.copy(bottom = compose.onNodeWithTag("addBook").fetchSemanticsNode().boundsInRoot.top)
             // The front of the side panels is wood from top to bottom, whatever compartment it belongs to.
             for (x in listOf(20, 28, pixels.width - 28, pixels.width - 20)) for (y in list.top.toInt() + 2 until list.bottom.toInt() - 2) {
                 assertTrue("$step: side at $x, $y", pixels[x, y].let { it.red - it.blue } > 0.08f)

@@ -6,40 +6,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,9 +36,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,20 +59,37 @@ import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.LocalImporter
 import ch.schmidtbit.shelfmark.ui.WebsitePage
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
+import ch.schmidtbit.shelfmark.ui.components.SpineStyle
+import ch.schmidtbit.shelfmark.ui.components.rememberSpineReliefs
 import ch.schmidtbit.shelfmark.ui.friends.AccountForm
 import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
 import ch.schmidtbit.shelfmark.ui.friends.RulesLink
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.openWebsite
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.PageBar
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.circled
+import ch.schmidtbit.shelfmark.ui.paper.fitted
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
+import ch.schmidtbit.shelfmark.ui.theme.presetFor
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** Reading speeds on offer, in pages per hour. Stored as minutes per page. */
@@ -103,15 +114,15 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) importer.open(uri) }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }, navigationIcon = { BackButton(onBack) }) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            SectionCard(stringResource(R.string.settings_language)) {
+    val title = stringResource(R.string.settings_title)
+    DeskPage(title, back = onBack, titled = true) { padding ->
+        SlipColumn(padding) {
+            TitleSlip(title) {
+                SmallHeading(stringResource(R.string.settings_language), Modifier.padding(top = 6.dp, bottom = 4.dp))
                 val current = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choices {
                     listOf("" to stringResource(R.string.settings_language_system), "de" to "Deutsch", "en" to "English").forEach { (tag, label) ->
-                        FilterChip(
+                        Choice(
                             selected = current == tag,
                             onClick = { AppCompatDelegate.setApplicationLocales(if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag)) },
                             label = { Text(label) },
@@ -122,21 +133,11 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
             }
             SectionCard(stringResource(R.string.settings_theme)) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
-                TextButton(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
+                Word(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.offset(x = (-8).dp).testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
             }
             // Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view.
-            Card(
-                onClick = onDecorate,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("openDecorate"),
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.decorate_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.decorate_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            SectionCard(null) {
+                CardLine(Icons.Rounded.LocalFlorist, stringResource(R.string.decorate_title), onDecorate, Modifier.testTag("openDecorate"), stringResource(R.string.decorate_hint))
             }
             SectionCard(stringResource(R.string.settings_speed)) {
                 Text(stringResource(R.string.settings_speed_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,7 +158,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     modifier = Modifier.testTag("backupText"),
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { exported = null; saveBackup.launchOrSay(context, "shelfmark-backup-${LocalDate.now()}.zip") }, modifier = Modifier.fillMaxWidth().testTag("exportBackup")) {
+                Word(onClick = { exported = null; saveBackup.launchOrSay(context, "shelfmark-backup-${LocalDate.now()}.zip") }, modifier = Modifier.offset(x = (-8).dp).testTag("exportBackup")) {
                     Text(stringResource(R.string.settings_backup_export))
                 }
                 when (exported) {
@@ -165,8 +166,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     false -> Text(stringResource(R.string.settings_backup_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("backupFailed"))
                     null -> Unit
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.fillMaxWidth().testTag("importBackup")) {
+                Word(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.offset(x = (-8).dp).testTag("importBackup")) {
                     Text(stringResource(R.string.settings_backup_import))
                 }
                 Text(stringResource(R.string.settings_backup_import_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -183,7 +183,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                             BackupManager.OF_DEVICE -> R.string.settings_replaced_item_device
                             else -> R.string.settings_replaced_item
                         }
-                        TextButton(onClick = { importer.open(file) }, modifier = Modifier.testTag("replacedLibrary")) { Text(stringResource(label, day)) }
+                        Word(onClick = { importer.open(file) }, modifier = Modifier.offset(x = (-8).dp).testTag("replacedLibrary")) { Text(stringResource(label, day), Modifier.weight(1f, fill = false)) }
                     }
                 }
             }
@@ -191,15 +191,16 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
             if (container.server.available && settings.signedIn && settings.vaultRevision > 0) HistorySection()
             SectionCard(stringResource(R.string.settings_import)) {
                 Text(stringResource(R.string.settings_import_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.fillMaxWidth().testTag("importCsv")) {
+                Spacer(Modifier.height(4.dp))
+                Word(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.offset(x = (-8).dp).testTag("importCsv")) {
                     Text(stringResource(R.string.settings_import_button))
                 }
-                Spacer(Modifier.height(8.dp))
                 val progress = coverJob
-                OutlinedButton(onClick = { container.findMissingCovers() }, enabled = progress == null, modifier = Modifier.fillMaxWidth().testTag("findCovers")) {
+                Word(onClick = { container.findMissingCovers() }, enabled = progress == null, modifier = Modifier.offset(x = (-8).dp).testTag("findCovers")) {
                     Text(if (progress == null) stringResource(R.string.cover_find_missing) else stringResource(R.string.cover_finding, progress.first, progress.second))
                 }
+                // How far the search is, as the pages of a book that fill up.
+                if (progress != null && progress.second > 0) PageBar(progress.first / progress.second.toFloat())
             }
             ThemeEditorHost(themeEditorOpen, editingTheme) { themeEditorOpen = false }
             SectionCard(stringResource(R.string.settings_about)) {
@@ -243,26 +244,26 @@ private fun AccountSection(settings: Settings) {
             Text(stringResource(R.string.account_signed_in_as, settings.accountEmail), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.account_everywhere), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { container.launch { container.server.signOut() } }, modifier = Modifier.testTag("signOut")) { Text(stringResource(R.string.account_sign_out)) }
-                TextButton(onClick = { deleting = true }, modifier = Modifier.testTag("deleteAccount")) { Text(stringResource(R.string.account_delete)) }
+            FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Word(onClick = { container.launch { container.server.signOut() } }, modifier = Modifier.testTag("signOut")) { Text(stringResource(R.string.account_sign_out)) }
+                Word(onClick = { deleting = true }, modifier = Modifier.testTag("deleteAccount")) { Text(stringResource(R.string.account_delete)) }
             }
             // The same library in a browser, where the build knows the address of the website.
             if (container.website.isNotEmpty()) {
                 val context = LocalContext.current
-                TextButton(
+                Word(
                     onClick = { openWebsite(context, container.website, WebsitePage.HOME) },
-                    modifier = Modifier.testTag("openWebsite"),
+                    modifier = Modifier.offset(x = (-8).dp).testTag("openWebsite"),
                 ) { Text(stringResource(R.string.account_open_website)) }
             }
         }
         // What is stored and who answers for it is written down on the website.
         if (container.website.isNotEmpty()) {
             val context = LocalContext.current
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { openWebsite(context, container.website, WebsitePage.PRIVACY) }, modifier = Modifier.testTag("openPrivacy")) { Text(stringResource(R.string.legal_privacy)) }
+            FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Word(onClick = { openWebsite(context, container.website, WebsitePage.PRIVACY) }, modifier = Modifier.testTag("openPrivacy")) { Text(stringResource(R.string.legal_privacy)) }
                 RulesLink(R.string.rules_title)
-                TextButton(onClick = { openWebsite(context, container.website, WebsitePage.IMPRINT) }, modifier = Modifier.testTag("openImprint")) { Text(stringResource(R.string.legal_imprint)) }
+                Word(onClick = { openWebsite(context, container.website, WebsitePage.IMPRINT) }, modifier = Modifier.testTag("openImprint")) { Text(stringResource(R.string.legal_imprint)) }
             }
         }
         Text(stringResource(R.string.settings_server_daily), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -272,10 +273,10 @@ private fun AccountSection(settings: Settings) {
 
 @Composable
 fun SpeedChips(minutesPerPage: Float, onPick: (Float) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Choices {
         SpeedPresets.forEach { pagesPerHour ->
             val value = 60f / pagesPerHour
-            FilterChip(
+            Choice(
                 selected = abs(minutesPerPage - value) < 0.05f,
                 onClick = { onPick(value) },
                 label = { Text(stringResource(R.string.settings_speed_pph, pagesPerHour)) },
@@ -284,39 +285,61 @@ fun SpeedChips(minutesPerPage: Float, onPick: (Float) -> Unit) {
     }
 }
 
-/** A swatch per theme: its background with a dot in its accent colour. */
+/** The themes as samples of bookbinder's cloth: each in the colour of its page, with a seal in its accent colour. */
 @Composable
 fun ThemePicker(selected: String, custom: List<CustomTheme> = emptyList(), onEdit: ((CustomTheme) -> Unit)? = null, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Swatch(null, stringResource(R.string.settings_theme_system), selected == Settings.THEME_SYSTEM) { onPick(Settings.THEME_SYSTEM) }
-        ThemePresets.forEach { preset -> Swatch(preset, preset.name, selected == preset.key) { onPick(preset.key) } }
+    val cloth = rememberSpineReliefs().getValue(SpineStyle.CLOTH)
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // What the phone says is both: a light theme by day, a dark one at night.
+        val (light, dark) = listOf(false, true).map { presetFor(Settings.THEME_SYSTEM, it) }
+        Swatch(light, dark, stringResource(R.string.settings_theme_system), Settings.THEME_SYSTEM, cloth, selected == Settings.THEME_SYSTEM) { onPick(Settings.THEME_SYSTEM) }
+        ThemePresets.forEach { preset -> Swatch(preset, null, preset.name, preset.key, cloth, selected == preset.key) { onPick(preset.key) } }
         // Tapping a theme of one's own selects it, tapping it again opens it for changes.
         custom.forEach { theme ->
-            Swatch(theme.toPreset(), theme.name, selected == theme.key) { if (selected == theme.key && onEdit != null) onEdit(theme) else onPick(theme.key) }
+            Swatch(theme.toPreset(), null, theme.name, theme.key, cloth, selected == theme.key) { if (selected == theme.key && onEdit != null) onEdit(theme) else onPick(theme.key) }
         }
     }
 }
 
+/** A sample of cloth cut with pinking shears: its edges are all small teeth. */
+private val Pinked = GenericShape { size, _ ->
+    val tooth = size.height / 16f
+    val across = (size.width / tooth / 2f).roundToInt().coerceAtLeast(1)
+    val down = (size.height / tooth / 2f).roundToInt().coerceAtLeast(1)
+    val w = size.width / across
+    val h = size.height / down
+    moveTo(0f, 0f)
+    for (i in 0 until across) { lineTo((i + 0.5f) * w, tooth * 0.7f); lineTo((i + 1f) * w, 0f) }
+    for (i in 0 until down) { lineTo(size.width - tooth * 0.7f, (i + 0.5f) * h); lineTo(size.width, (i + 1f) * h) }
+    for (i in across downTo 1) { lineTo((i - 0.5f) * w, size.height - tooth * 0.7f); lineTo((i - 1f) * w, size.height) }
+    for (i in down downTo 1) { lineTo(tooth * 0.7f, (i - 0.5f) * h); lineTo(0f, (i - 1f) * h) }
+    close()
+}
+
+/** One sample. With [other] it is sewn together from two of them, corner to corner. */
 @Composable
-private fun Swatch(preset: ThemePreset?, name: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val background = preset?.background ?: MaterialTheme.colorScheme.surfaceContainerHighest
-    val text = preset?.text ?: MaterialTheme.colorScheme.onSurface
-    val accent = preset?.accent ?: MaterialTheme.colorScheme.primary
+private fun Swatch(preset: ThemePreset, other: ThemePreset?, name: String, key: String, cloth: Brush, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier
-            .width(92.dp)
-            .clip(shape)
-            .background(background)
-            .border(if (selected) 3.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClick = onClick)
-            .padding(10.dp)
-            .testTag("theme_${preset?.key ?: "system"}"),
+        Modifier.width(88.dp).selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton, onClick = onClick).testTag("theme_$key"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(accent))
-        Spacer(Modifier.height(6.dp))
-        Text(name, color = text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Spacer(
+            Modifier.fillMaxWidth().height(46.dp).shadow(1.5.dp, Pinked).clip(Pinked).drawBehind {
+                drawRect(preset.background)
+                if (other != null) drawPath(Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, other.background)
+                drawRect(cloth, blendMode = BlendMode.Multiply)
+                val seal = 9.dp.toPx()
+                if (other == null) drawCircle(preset.accent, seal)
+                else {
+                    drawCircle(preset.accent, seal, Offset(size.width * 0.3f, size.height * 0.36f))
+                    drawCircle(other.accent, seal, Offset(size.width * 0.7f, size.height * 0.64f))
+                }
+            },
+        )
+        Text(
+            name, Modifier.padding(top = 5.dp).circled(selected, high = 25.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).fitted(0.55f),
+            color = inks().ink, style = Print(15.5f, 21f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -341,11 +364,12 @@ private fun SavedField(value: String, label: String, hint: String, tag: String, 
     DisposableEffect(Unit) {
         onDispose { if (typed && latest != stored) container.launch { onSave(latest) } }
     }
-    OutlinedTextField(
+    RuledField(
         value = text,
         onValueChange = { touched = true; text = it },
-        label = { Text(label) },
-        supportingText = { Text(hint) },
+        label = label,
+        supportingText = hint,
+        byHand = true,
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag(tag),
     )

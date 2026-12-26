@@ -87,9 +87,8 @@ class DecorateTest : ShelfScreenTest() {
         lit()
     }
 
-    private fun openFromMenu() {
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        turn(6)
+    private fun openFromTheCard() {
+        pullCard()
         tap("menuDecorate")
         waitForTag("decorateView")
     }
@@ -172,7 +171,7 @@ class DecorateTest : ShelfScreenTest() {
         open("ember")
         fun free() = compose.onRoot().captureToImage().toPixelMap().let { map -> (640..700).map { map[it, 900] } }
         val willow = free()
-        openFromMenu()
+        openFromTheCard()
         assertTrue(selected("decorateTab_WALL"))
         // Eleven walls, each a radio button with its name, the willow chosen, and the colours of a wallpaper below.
         val kinds = listOf("willow" to "Weidenzweige", "marble" to "Marmorpapier", "stripes" to "Satinstreifen", "forest_floor" to "Waldboden", "panelling_oak" to "Eichentäfelung", "panelling_walnut" to "Nussbaumtäfelung", "brick" to "Backstein", "brick_white" to "Weisser Backstein", "cubes" to "Pixelbretter", "pages" to "Buchseiten", "night_sky" to "Nachthimmel")
@@ -216,7 +215,7 @@ class DecorateTest : ShelfScreenTest() {
 
     @Test fun aWallFromANewerAppIsShownAsTheWillowAndKept() {
         open("ember") { container.settings.setWall("aquarium") }
-        openFromMenu()
+        openFromTheCard()
         assertTrue(selected("wall_willow"))
         tap("wallpaper_plum")
         waitFor { settings().wallpaper == "plum" }
@@ -226,7 +225,7 @@ class DecorateTest : ShelfScreenTest() {
     @Test fun theMoodIsChosenWhereItIsSeen() {
         day = LocalDate.of(2026, 7, 1)
         open("ember")
-        openFromMenu()
+        openFromTheCard()
         tap("decorateTab_MOOD")
         // Out of season there is nothing festive to switch.
         assertTrue(!has("festive"))
@@ -249,7 +248,7 @@ class DecorateTest : ShelfScreenTest() {
 
     @Test fun theSettingsLeadToTheShelfAndTheLastTabIsRemembered() {
         open("ember")
-        openFromMenu()
+        openFromTheCard()
         tap("decorateTab_MOOD")
         waitForTag("festive")
         tap("festive")
@@ -257,6 +256,7 @@ class DecorateTest : ShelfScreenTest() {
         tap("decorateClose")
         closed()
 
+        pullCard()
         tap("openSettings")
         waitForTag("openDecorate")
         // Nothing exists twice: the switches and the walls are gone from the settings, the themes stay.
@@ -274,7 +274,7 @@ class DecorateTest : ShelfScreenTest() {
         open("ember")
         appDoes { container.settings.setViewMode(ViewMode.LIST) }
         waitForTag("bookList")
-        openFromMenu()
+        openFromTheCard()
         tap("wall_brick")
         waitFor { settings().wall == "brick" }
         assertTrue(!has("wall"))
@@ -285,7 +285,7 @@ class DecorateTest : ShelfScreenTest() {
 
     @Test fun theSheetIsPulledUpAndDown() {
         open("ember")
-        openFromMenu()
+        openFromTheCard()
         fun pull(by: Float) {
             compose.onNodeWithTag("decorateHandle").performTouchInput { swipe(Offset(centerX, 20f), Offset(centerX, 20f + by), durationMillis = 900) }
             turn(12)
@@ -309,7 +309,7 @@ class DecorateTest : ShelfScreenTest() {
     @Test fun itWorksWithAKeyboard() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         open("ember")
-        openFromMenu()
+        openFromTheCard()
         fun press(tag: String, key: Key) {
             compose.onNodeWithTag(tag).requestFocus()
             turn(2)
@@ -338,11 +338,12 @@ class DecorateTest : ShelfScreenTest() {
         waitForTag("decorateView")
         lit()
         val panel = bounds("decorateView")
-        assertEquals(2 * 380f, panel.width, 1f)
-        assertEquals(2 * 800f, panel.height, 1f)
-        assertEquals(2 * 1280f, panel.right, 1f)
+        // A card that stands 6 dp from the edge, in a place of 380.
+        assertEquals(2 * 374f, panel.width, 1f)
+        assertEquals(2 * 790f, panel.height, 1f)
+        assertEquals(2 * 1274f, panel.right, 1f)
         // The bookcase makes room.
-        assertEquals(wide.right, panel.right, 1f)
+        assertEquals(wide.right, 2 * 1280f, 1f)
         assertEquals(panel.left, bounds("spineShelf").right, 1f)
         shot("174_decorate_wide")
         back()

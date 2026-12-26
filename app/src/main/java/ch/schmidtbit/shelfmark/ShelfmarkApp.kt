@@ -10,7 +10,7 @@ class ShelfmarkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (!::container.isInitialized) container = AppContainer(this)
+        if (!::container.isInitialized) container = AppContainer(this, showsAround = true)
         // The channel for news from friends is there from the start, also for a look in the background that finds some.
         runCatching { Notifier.prepare(this) }
         // A build that comes with a server looks at it in the background, for news from friends.

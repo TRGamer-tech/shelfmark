@@ -17,12 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,6 +36,11 @@ import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.components.WallpaperPicker
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.RuledSlider
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.theme.Wall
 import ch.schmidtbit.shelfmark.ui.theme.defaultWall
 import java.util.UUID
@@ -67,12 +68,12 @@ fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (Cu
     var wallpaper by remember { mutableStateOf(existing?.wallpaper.orEmpty()) }
     var picking by remember { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (existing == null) R.string.theme_new else R.string.theme_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it.take(24) }, label = { Text(stringResource(R.string.lists_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("themeName"))
+                RuledField(name, { name = it.take(24) }, Modifier.fillMaxWidth().testTag("themeName"), label = stringResource(R.string.lists_name), byHand = true, singleLine = true)
                 // A small preview of how the four colours work together.
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(background)).padding(12.dp).testTag("themePreview")) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(card)).padding(10.dp)) {
@@ -87,7 +88,7 @@ fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (Cu
                 ColourRow(stringResource(R.string.theme_accent), accent, "colourAccent") { picking = 2 }
                 ColourRow(stringResource(R.string.theme_text), text, "colourText") { picking = 3 }
                 // The wall it comes with: its own choice, or the one for a light or a dark theme.
-                Text(stringResource(R.string.settings_wallpaper), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                SmallHeading(stringResource(R.string.settings_wallpaper), Modifier.padding(top = 10.dp))
                 WallpaperPicker(
                     selected = Wall.of(wallpaper) ?: defaultWall(background, text),
                     themeWall = null,
@@ -99,7 +100,7 @@ fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (Cu
             }
         },
         confirmButton = {
-            TextButton(
+            Word(
                 enabled = name.isNotBlank(),
                 onClick = { onSave(CustomTheme(existing?.id ?: UUID.randomUUID().toString(), name.trim(), background, card, accent, text, wallpaper)) },
                 modifier = Modifier.testTag("themeSave"),
@@ -107,8 +108,8 @@ fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (Cu
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                if (onDelete != null) Word(onClick = onDelete) { Text(stringResource(R.string.action_delete)) }
+                Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
     )
@@ -149,19 +150,19 @@ fun ColourPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
 
     fun sync() { hex = hexOf(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))) }
 
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme_pick_colour)) },
         text = {
             Column {
                 Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)))
                 Text(stringResource(R.string.theme_hue), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
-                Slider(hue, { hue = it; sync() }, valueRange = 0f..360f, modifier = Modifier.testTag("sliderHue"))
+                RuledSlider(hue, { hue = it; sync() }, valueRange = 0f..360f, modifier = Modifier.testTag("sliderHue"))
                 Text(stringResource(R.string.theme_saturation), style = MaterialTheme.typography.labelMedium)
-                Slider(saturation, { saturation = it; sync() }, modifier = Modifier.testTag("sliderSaturation"))
+                RuledSlider(saturation, { saturation = it; sync() }, modifier = Modifier.testTag("sliderSaturation"))
                 Text(stringResource(R.string.theme_brightness), style = MaterialTheme.typography.labelMedium)
-                Slider(value, { value = it; sync() }, modifier = Modifier.testTag("sliderBrightness"))
-                OutlinedTextField(
+                RuledSlider(value, { value = it; sync() }, modifier = Modifier.testTag("sliderBrightness"))
+                RuledField(
                     value = hex,
                     onValueChange = { typed ->
                         hex = typed.take(7)
@@ -170,13 +171,13 @@ fun ColourPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
                             hue = hsv[0]; saturation = hsv[1]; value = hsv[2]
                         }
                     },
-                    label = { Text(stringResource(R.string.theme_hex)) },
+                    label = stringResource(R.string.theme_hex),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("colourHex"),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(argb) }, modifier = Modifier.testTag("colourOk")) { Text(stringResource(R.string.action_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Word(onClick = { onPick(argb) }, modifier = Modifier.testTag("colourOk")) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

@@ -1,84 +1,75 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package ch.schmidtbit.shelfmark.ui.library
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,8 +86,7 @@ import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.awayWords
-import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
-import ch.schmidtbit.shelfmark.ui.components.BehindLabels
+import ch.schmidtbit.shelfmark.ui.components.BeginsAnew
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.BookcaseCrown
 import ch.schmidtbit.shelfmark.ui.components.BookcasePlinth
@@ -106,8 +96,6 @@ import ch.schmidtbit.shelfmark.ui.components.CoverShelf
 import ch.schmidtbit.shelfmark.ui.components.DustMotes
 import ch.schmidtbit.shelfmark.ui.components.Fireworks
 import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
-import ch.schmidtbit.shelfmark.ui.components.LabelRow
-import ch.schmidtbit.shelfmark.ui.components.LampLight
 import ch.schmidtbit.shelfmark.ui.components.LivelyScope
 import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.LocalFireworks
@@ -115,11 +103,9 @@ import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
 import ch.schmidtbit.shelfmark.ui.components.LocalReadingSession
 import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
-import ch.schmidtbit.shelfmark.ui.components.Overhang
 import ch.schmidtbit.shelfmark.ui.components.Picked
-import ch.schmidtbit.shelfmark.ui.components.RatingBar
+import ch.schmidtbit.shelfmark.ui.components.RunsOn
 import ch.schmidtbit.shelfmark.ui.components.STAND_DP
-import ch.schmidtbit.shelfmark.ui.components.ShelfBoard
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
@@ -127,22 +113,49 @@ import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.SpineShelf
 import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
 import ch.schmidtbit.shelfmark.ui.components.WallScroll
-import ch.schmidtbit.shelfmark.ui.components.accentInk
 import ch.schmidtbit.shelfmark.ui.components.awayAmount
 import ch.schmidtbit.shelfmark.ui.components.awayLine
+import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.components.clockTime
 import ch.schmidtbit.shelfmark.ui.components.dashedOutline
 import ch.schmidtbit.shelfmark.ui.components.festivePhase
-import ch.schmidtbit.shelfmark.ui.components.firstRead
 import ch.schmidtbit.shelfmark.ui.components.litStillLife
-import ch.schmidtbit.shelfmark.ui.components.paperLabel
-import ch.schmidtbit.shelfmark.ui.components.quietInk
 import ch.schmidtbit.shelfmark.ui.components.rememberFireworks
-import ch.schmidtbit.shelfmark.ui.components.rememberOverhang
+import ch.schmidtbit.shelfmark.ui.components.runsOn
 import ch.schmidtbit.shelfmark.ui.components.saysPicked
 import ch.schmidtbit.shelfmark.ui.components.seeThrough
 import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.paper.CardHeading
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
+import ch.schmidtbit.shelfmark.ui.paper.CardRule
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.Highlighters
+import ch.schmidtbit.shelfmark.ui.paper.IndexCard
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
+import ch.schmidtbit.shelfmark.ui.paper.LocalUnderneath
+import ch.schmidtbit.shelfmark.ui.paper.PageBar
+import ch.schmidtbit.shelfmark.ui.paper.Paper
+import ch.schmidtbit.shelfmark.ui.paper.PaperTheme
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.Stars
+import ch.schmidtbit.shelfmark.ui.paper.Tack
+import ch.schmidtbit.shelfmark.ui.paper.Tacked
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.WallPage
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.covered
+import ch.schmidtbit.shelfmark.ui.paper.fitted
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.onSheet
+import ch.schmidtbit.shelfmark.ui.paper.rememberSeveralState
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
+import ch.schmidtbit.shelfmark.ui.paper.underlined
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.FestiveGreeting
 import ch.schmidtbit.shelfmark.util.FestivePhase
@@ -163,14 +176,13 @@ fun LibraryScreen(
     covered: Dp? = null,
 ) {
     val container = LocalContainer.current
+    val index = LocalIndexCard.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
     // Several books at once. Who is chosen is only asked where it shows: a tap on a book composes nothing else (see Picked).
     val chosen = viewModel.chosen.collectAsStateWithLifecycle()
     val picked = remember(chosen) { Picked { chosen.value } }
     val choosing = picked.choosing
-    BackHandler(enabled = choosing) { viewModel.endChoosing() }
+    val choosingCard = rememberSeveralState()
     val snackbar = remember { SnackbarHostState() }
     val screen = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.action_undo)
@@ -184,121 +196,65 @@ fun LibraryScreen(
         }
     }
 
-    val search: @Composable (Modifier) -> Unit = { modifier ->
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = viewModel::setQuery,
-            placeholder = { Text(stringResource(R.string.library_search_hint)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = modifier.fillMaxWidth().testTag("librarySearch"),
-        )
-    }
-    // What is looked for and how the shelf is shown and sorted can also be changed while books are being chosen.
-    val searchAndView: @Composable () -> Unit = {
-        IconButton(onClick = {
-            if (searching) viewModel.setQuery("")
-            searching = !searching
-        }) {
-            Icon(
-                if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = stringResource(if (searching) R.string.action_close else R.string.library_search_hint),
-            )
-        }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.library_view_options))
-            }
-            ViewMenu(
-                expanded = menuOpen,
-                onDismiss = { menuOpen = false },
-                viewMode = state.settings.viewMode,
-                sort = state.settings.sort,
-                onViewMode = viewModel::setViewMode,
-                onSort = viewModel::setSort,
-                onChoose = if (choosing) null else { { viewModel.beginChoosing() } },
-                canChoose = state.all.isNotEmpty(),
-                onDecorate = if (choosing) null else { { viewModel.decorate(DecorateTab.WALL) } },
-            )
-        }
+    // What the bars used to hold is on the card of the shelf in the index at the lower edge.
+    IndexCard {
+        // Whoever has said what to show wants to see it: the card goes back into its box.
+        ShowOnTheShelf(state, viewModel, onChosen = index::push)
+        CardRule()
+        CardLine(Icons.Rounded.Checklist, stringResource(R.string.select_books), { index.push(); viewModel.beginChoosing() }, Modifier.testTag("menuSelect"), enabled = state.all.isNotEmpty())
+        CardLine(Icons.Rounded.LocalFlorist, stringResource(R.string.decorate_title), { index.push(); viewModel.decorate(DecorateTab.WALL) }, Modifier.testTag("menuDecorate"))
+        CardLine(Icons.Rounded.Settings, stringResource(R.string.settings_title), onSettings, Modifier.testTag("openSettings"))
     }
 
-    Scaffold(
-        topBar = {
-            if (choosing) {
-                // The search has a line of its own below what is said about the books.
-                val line: (@Composable () -> Unit)? = if (searching) { { search(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) } } else null
-                ChoosingHead(viewModel, state, chosen, more = { searchAndView() }, below = line)
-            } else {
-                TopAppBar(
-                    title = { if (searching) search(Modifier) else Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall) },
-                    actions = {
-                        searchAndView()
-                        IconButton(onClick = onSettings, modifier = Modifier.testTag("openSettings")) {
-                            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                )
-            }
-        },
-        bottomBar = { if (choosing) ChoosingBar(viewModel, state, chosen, onDone = ::tell) },
-        snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("librarySnackbar")) },
-        floatingActionButton = {
+    // The shelf is the one place that lives: dust in the lamplight, a candle that flickers.
+    LivelyScope {
+        val festive = LocalFestive.current != null
+        // In the views of the spines and the covers there is a bookcase in front of the wall; the list is a sheet that is pinned to it.
+        val bookcase = state.settings.viewMode != ViewMode.LIST
+        // The wall moves with the shelves as they scroll, a touch slower.
+        val wallScroll = remember { WallScroll() }
+        // At the New Year there are fireworks in the bookcase, and the room is dark so that their light shows.
+        val fireworks = if (bookcase && festivePhase() == FestivePhase.NEW_YEAR) rememberFireworks(LocalFestive.current?.toEpochDay()?.toInt() ?: 0) else null
+        CompositionLocalProvider(
+            LocalWallScroll provides wallScroll,
+            LocalFireworks provides fireworks,
+            LocalReadingSession provides (state.settings.timer?.running == true),
+        ) {
             // Out of the way while the shelf is being decorated and while books are being chosen.
-            if (covered == null && !choosing) ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.add_book)) },
-                modifier = Modifier.testTag("addBook"),
-            )
-        },
-    ) { padding ->
-        // The shelf is the one place that lives: lamplight from above, dust in it, a candle that flickers.
-        LivelyScope {
-            val festive = LocalFestive.current != null
-            // The shelves of the spine and the covers view hang on the painted wall; the list keeps its page.
-            val onWall = state.settings.viewMode != ViewMode.LIST
-            // The wall moves with the shelves as they scroll, a touch slower.
-            val wallScroll = remember { WallScroll() }
-            val overhang = rememberOverhang()
-            // At the New Year there are fireworks in the bookcase, and the room is dark so that their light shows.
-            val fireworks = if (onWall && festivePhase() == FestivePhase.NEW_YEAR) rememberFireworks(LocalFestive.current?.toEpochDay()?.toInt() ?: 0) else null
-            // The bar for the chosen books lies over the shelves, as the view to decorate them does: the shelves stay where they are.
-            val under = covered ?: if (choosing) padding.calculateBottomPadding() else null
-            val beside = LocalLayoutDirection.current
-            val place = Modifier.padding(
-                start = padding.calculateStartPadding(beside), top = padding.calculateTopPadding(), end = padding.calculateEndPadding(beside),
-                bottom = if (choosing) 0.dp else padding.calculateBottomPadding(),
-            )
-            CompositionLocalProvider(
-                LocalWallScroll provides wallScroll,
-                LocalFireworks provides fireworks,
-                LocalReadingSession provides (state.settings.timer?.running == true),
-            ) {
-                Box(Modifier.fillMaxSize().then(place).nestedScroll(wallScroll.connection)) {
-                    // The wall has a lamp of its own above it; the page has the lamplight it always had.
-                    if (onWall) ShelfWall(Modifier.matchParentSize()) else LampLight(Modifier.matchParentSize())
+            val free = covered == null && !choosing
+            WallPage(
+                title = stringResource(R.string.tab_library),
+                action = if (!free) null else ({
+                    LeatherButton(
+                        text = { Text(stringResource(R.string.add_book)) },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        onClick = onAdd,
+                        modifier = Modifier.testTag("addBook"),
+                    )
+                }),
+                messages = snackbar,
+                // The bookcase has a lamp of its own above it.
+                lamp = !bookcase,
+                wall = if (bookcase) ({ ShelfWall(Modifier.matchParentSize()) }) else null,
+            ) { padding ->
+                // The card index covers the lower end of the shelves, or what stands there in its place: they stay where they are behind it.
+                val gestures = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val under = covered ?: (gestures + if (choosing) choosingCard.covered() else LocalUnderneath.current)
+                Box(Modifier.fillMaxSize().nestedScroll(wallScroll.connection)) {
                     // The fireworks burn close to the wall, behind the shelves, the books and their labels.
                     if (fireworks != null) Fireworks(fireworks, Modifier.matchParentSize())
                     // In the festive season a little snow falls where the dust would drift, behind the shelf: never over a book.
                     if (festive) Snow(Modifier.matchParentSize())
-                    CompositionLocalProvider(LocalOnWall provides onWall) {
-                        BehindLabels(
-                            overhang,
-                            over = {
-                                if (state.settings.signedOutNotice && container.server.available) {
-                                    SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
-                                }
-                                Labels(overhang, state, viewModel::setFilter)
-                            },
-                        ) {
-                            when {
-                                state.loading -> Unit
-                                state.all.isEmpty() -> EmptyLibrary(onAdd)
-                                state.visible.isEmpty() -> NothingMatches()
-                                else -> Shelves(state, viewModel, onOpenBook, overhang, under, picked)
-                            }
+                    CompositionLocalProvider(LocalOnWall provides true) {
+                        val above = padding.calculateTopPadding()
+                        // Whoever was signed out without a doing of their own should hear of it, whatever else is on the shelf.
+                        val notice: (@Composable () -> Unit)? = if (!state.settings.signedOutNotice || !container.server.available) null else ({
+                            SignedOutNotice(onSignIn = onSignIn, onClose = { container.launch { container.settings.setSignedOutNotice(false) } })
+                        })
+                        when {
+                            state.loading -> Unit
+                            state.all.isEmpty() -> EmptyLibrary(onAdd, above, under, notice)
+                            else -> Shelves(state, viewModel, onOpenBook, above, under, picked, notice)
                         }
                     }
                     // In front of the books, where dust is. It is only drawn, so every tap goes through to the shelf.
@@ -307,136 +263,74 @@ fun LibraryScreen(
             }
         }
     }
+    if (choosing) ChoosingCard(viewModel, state, chosen, choosingCard, show = { ShowOnTheShelf(state, viewModel, onChosen = null) }, onDone = ::tell)
 }
 
-/**
- * The sign-in ended without the reader doing anything (the password was changed elsewhere,
- * say). The shelf looks the same as before, so it says so, until this is put away or
- * somebody signs in again: changes made from here on wait on this device.
- */
+// ---- the card ----
+
+/** One of the things the shelf can show: the books of a list, with its [name] and how many they are. [own]: a list of the reader's own. */
+private class Shown(val filter: LibraryFilter, val name: String, val count: Int, val key: String, val own: Boolean = false)
+
+/** Everything the shelf can show now. Books that are lent or borrowed are only among it while there are any. */
 @Composable
-private fun SignedOutNotice(onSignIn: () -> Unit, onClose: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).firstRead().testTag("signedOutNotice"),
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(stringResource(R.string.signed_out_notice), style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClose, modifier = Modifier.testTag("signedOutClose")) { Text(stringResource(R.string.action_close)) }
-                TextButton(onClick = onSignIn, modifier = Modifier.testTag("signedOutSignIn")) { Text(stringResource(R.string.account_sign_in)) }
+private fun shown(state: LibraryState): List<Shown> = buildList {
+    add(Shown(LibraryFilter.All, stringResource(R.string.filter_all), state.all.size, "ALL"))
+    StatusOrder.forEach { status -> add(Shown(LibraryFilter.Status(status), stringResource(status.labelRes()), state.count(status), status.name)) }
+    if (state.lentOut > 0 || state.filter == LibraryFilter.LentOut) add(Shown(LibraryFilter.LentOut, stringResource(R.string.filter_lent_out), state.lentOut, "LENT"))
+    if (state.borrowed > 0 || state.filter == LibraryFilter.Borrowed) add(Shown(LibraryFilter.Borrowed, stringResource(R.string.filter_borrowed), state.borrowed, "BORROWED"))
+    state.shelves.forEach { shelf -> add(Shown(LibraryFilter.OnShelf(shelf.id), shelf.name, state.count(shelf), listKey(shelf.id), own = true)) }
+}
+
+/** The views in the order of the card, each with its name. */
+private val Views = listOf(ViewMode.SPINES to R.string.view_spines, ViewMode.COVERS to R.string.view_covers, ViewMode.LIST to R.string.view_list)
+
+/** What is looked for, which books are shown, and how: the upper part of the card. [onChosen] hears that something of it was chosen. */
+@Composable
+private fun ColumnScope.ShowOnTheShelf(state: LibraryState, viewModel: LibraryViewModel, onChosen: (() -> Unit)?) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    RuledField(
+        value = state.query,
+        onValueChange = viewModel::setQuery,
+        placeholder = stringResource(R.string.library_search_hint),
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = if (state.query.isEmpty()) null else ({
+            Box(Modifier.size(40.dp, 29.dp).clickable(role = Role.Button) { viewModel.setQuery("") }.testTag("clearSearch"), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear), modifier = Modifier.size(20.dp))
             }
+        }),
+        singleLine = true,
+        textStyle = Typed(14.5f, 20f, spacing = -0.4f),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onChosen?.invoke() }),
+        modifier = Modifier.fillMaxWidth().testTag("librarySearch"),
+    )
+    CardHeading(stringResource(R.string.library_show))
+    Choices {
+        shown(state).forEach { each ->
+            Choice(state.filter == each.filter, { viewModel.setFilter(each.filter); onChosen?.invoke() }, label = { Text(each.name) }, modifier = Modifier.testTag("filter_${each.key}"), count = each.count)
         }
     }
-}
-
-@Composable
-private fun ViewMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    viewMode: ViewMode,
-    sort: SortOrder,
-    onViewMode: (ViewMode) -> Unit,
-    onSort: (SortOrder) -> Unit,
-    /** Begins to choose several books, or null while that is going on: then there is no decorating either. */
-    onChoose: (() -> Unit)?,
-    canChoose: Boolean,
-    onDecorate: (() -> Unit)?,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (onChoose != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.select_books)) },
-                onClick = { onDismiss(); onChoose() },
-                enabled = canChoose,
-                leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
-                modifier = Modifier.testTag("menuSelect"),
-            )
-            HorizontalDivider()
+    CardHeading(stringResource(R.string.library_view))
+    Choices {
+        Views.forEach { (mode, name) ->
+            Choice(state.settings.viewMode == mode, { viewModel.setViewMode(mode); onChosen?.invoke() }, label = { Text(stringResource(name)) }, modifier = Modifier.testTag("view_${mode.name}"))
         }
-        MenuHeading(stringResource(R.string.library_view))
-        ViewMode.entries.forEach { mode ->
-            val label = when (mode) {
-                ViewMode.COVERS -> R.string.view_covers
-                ViewMode.SPINES -> R.string.view_spines
-                ViewMode.LIST -> R.string.view_list
-            }
-            CheckItem(stringResource(label), mode == viewMode) { onViewMode(mode); onDismiss() }
-        }
-        HorizontalDivider()
-        MenuHeading(stringResource(R.string.library_sort))
+    }
+    CardHeading(stringResource(R.string.library_sort))
+    Choices {
         SortOrder.entries.forEach { order ->
-            CheckItem(stringResource(order.labelRes()), order == sort) { onSort(order); onDismiss() }
-        }
-        if (onDecorate != null) {
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.decorate_title)) },
-                onClick = { onDismiss(); onDecorate() },
-                leadingIcon = { Icon(Icons.Rounded.LocalFlorist, contentDescription = null) },
-                modifier = Modifier.testTag("menuDecorate"),
-            )
+            Choice(state.settings.sort == order, { viewModel.setSort(order); onChosen?.invoke() }, label = { Text(stringResource(order.labelRes())) }, modifier = Modifier.testTag("sort_${order.name}"))
         }
     }
 }
 
-@Composable
-private fun MenuHeading(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
+// ---- the shelves ----
 
+/** The books, in the view the reader likes. So much [above] them and at their lower end is [covered], and they go on behind it. */
 @Composable
-private fun CheckItem(text: String, checked: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text) },
-        onClick = onClick,
-        leadingIcon = {
-            if (checked) Icon(Icons.Rounded.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
-        },
-    )
-}
-
-/** The lists to choose from, each with how many books are on it. They hang in front of the bookcase. */
-@Composable
-private fun Labels(overhang: Overhang, state: LibraryState, onFilter: (LibraryFilter) -> Unit) {
-    LabelRow(overhang) {
-        Chip(stringResource(R.string.filter_all), state.all.size, state.filter == LibraryFilter.All) { onFilter(LibraryFilter.All) }
-        StatusOrder.forEach { status ->
-            val filter = LibraryFilter.Status(status)
-            Chip(stringResource(status.labelRes()), state.count(status), state.filter == filter) { onFilter(filter) }
-        }
-        if (state.lentOut > 0 || state.filter == LibraryFilter.LentOut) {
-            Chip(stringResource(R.string.filter_lent_out), state.lentOut, state.filter == LibraryFilter.LentOut) { onFilter(LibraryFilter.LentOut) }
-        }
-        if (state.borrowed > 0 || state.filter == LibraryFilter.Borrowed) {
-            Chip(stringResource(R.string.filter_borrowed), state.borrowed, state.filter == LibraryFilter.Borrowed) { onFilter(LibraryFilter.Borrowed) }
-        }
-        state.shelves.forEach { shelf ->
-            val filter = LibraryFilter.OnShelf(shelf.id)
-            Chip(shelf.name, state.count(shelf), state.filter == filter) { onFilter(filter) }
-        }
-    }
-}
-
-@Composable
-private fun Chip(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text("$label  $count", maxLines = 1) },
-        // On the wall a chip is filled, so that the picture does not show through behind its words.
-        colors = if (LocalOnWall.current) FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface, labelColor = quietInk()) else FilterChipDefaults.filterChipColors(),
-    )
-}
-
-/** The books, in the view the reader likes. The lower end of it is [covered] so high, or nothing covers it. */
-@Composable
-private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook: (Long) -> Unit, overhang: Overhang, covered: Dp?, picked: Picked) {
+private fun Shelves(
+    state: LibraryState, viewModel: LibraryViewModel, onOpenBook: (Long) -> Unit, above: Dp, covered: Dp, picked: Picked, notice: (@Composable () -> Unit)?,
+) {
     val onFilter = viewModel::setFilter
     val coverDir = LocalContainer.current.covers.dir
     val reading = MaterialTheme.colorScheme.secondary
@@ -484,7 +378,7 @@ private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook
     val labels = StatusOrder.associateWith { stringResource(it.labelRes()) }
     val emptyList = stringResource(R.string.list_empty_shelf)
     val sections = remember(state.visible, state.ornaments, state.filter, state.shelves, state.links, coverDir, grouped, labels, emptyList, resources, faceOutReading) {
-        fun section(key: String, title: String, items: List<ShelfItem>, emptyHint: String? = null, onOpen: (() -> Unit)?) = ShelfSection(
+        fun section(key: String, title: String, items: List<ShelfItem>, emptyHint: String? = null, own: Boolean = false, onOpen: (() -> Unit)?) = ShelfSection(
             key = key,
             items = items,
             title = title,
@@ -492,6 +386,7 @@ private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook
             ornaments = state.ornaments.filter { it.shelfKey == key }.map { it.position to it.kind },
             onDecorate = { viewModel.decorateShelf(key) },
             emptyHint = emptyHint,
+            own = own,
         )
         /** The visible books that are on a list of one's own, as they stand there. */
         fun onList(shelfId: Long): List<ShelfItem> {
@@ -499,6 +394,8 @@ private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook
             return state.visible.mapNotNull { book -> here[book.id]?.let { item(book, it) } }
         }
         when {
+            // Then the note on the wall says so, and there is no bookcase.
+            state.visible.isEmpty() -> emptyList()
             grouped -> StatusOrder.mapNotNull { status ->
                 val books = state.visible.filter { it.status == status }
                 if (books.isEmpty()) null else section(status.name, labels.getValue(status), books.map { item(it) }) { onFilter(LibraryFilter.Status(status)) }
@@ -506,117 +403,181 @@ private fun Shelves(state: LibraryState, viewModel: LibraryViewModel, onOpenBook
                 // Lists of one's own are shelves of their own, below the built-in ones.
                 // A book that is on a list stands there as well as on the shelf of its state.
                 state.shelves.map { shelf ->
-                    section(listKey(shelf.id), shelf.name, onList(shelf.id), emptyHint = emptyList) { onFilter(LibraryFilter.OnShelf(shelf.id)) }
+                    section(listKey(shelf.id), shelf.name, onList(shelf.id), emptyHint = emptyList, own = true) { onFilter(LibraryFilter.OnShelf(shelf.id)) }
                 }
             // A single list keeps its heading, so it can be decorated too.
             state.filter is LibraryFilter.Status && state.query.isBlank() ->
                 listOf(section(state.filter.status.name, labels.getValue(state.filter.status), state.visible.map { item(it) }, onOpen = null))
             state.filter is LibraryFilter.OnShelf && state.query.isBlank() ->
-                listOf(section(listKey(state.filter.shelfId), state.shelves.firstOrNull { it.id == state.filter.shelfId }?.name.orEmpty(), onList(state.filter.shelfId), onOpen = null))
+                listOf(section(listKey(state.filter.shelfId), state.shelves.firstOrNull { it.id == state.filter.shelfId }?.name.orEmpty(), onList(state.filter.shelfId), own = true, onOpen = null))
             else -> listOf(ShelfSection("all", state.visible.map { item(it) }))
         }
     }
-    // Below the last shelf there is room for the button, or for what covers the shelves there, so that every shelf can be scrolled free.
-    val bottomSpace = remember(covered) { PaddingValues(top = 4.dp, bottom = if (covered == null) 96.dp else covered + 16.dp) }
+    // Below the last shelf there is room for the button, so that every shelf can be scrolled free of it.
+    val foot = remember(picked.choosing) { PaddingValues(bottom = if (picked.choosing) 16.dp else 82.dp) }
     val decorating by viewModel.decorating.collectAsStateWithLifecycle()
     // The book that was last read in, to pick up where one left off.
     val current = remember(state.all) { state.all.filter { it.status == ReadingStatus.READING }.maxByOrNull { it.updatedAt } }
     val header: @Composable () -> Unit = {
-        if (grouped) {
-            Greeting(state.settings.profileName, state.all.size)
-            current?.let { book -> ContinueCard(book, coverModelOf(coverDir, book), still = picked.choosing) { onOpenBook(book.id) } }
-        } else {
-            Text(
-                pluralStringResource(R.plurals.book_count, state.visible.size, state.visible.size),
-                style = MaterialTheme.typography.labelLarge,
-                color = quietInk(),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).paperLabel(),
-            )
+        Notes(notice) {
+            if (grouped) Welcome(state, current, cover = current?.let { coverModelOf(coverDir, it) }, still = picked.choosing, onOpen = onOpenBook)
+            else ShownNote(state) {
+                viewModel.setQuery("")
+                onFilter(LibraryFilter.All)
+            }
         }
     }
     val chooseLabel = stringResource(R.string.select_books)
+    val shown = state.filter to state.query.trim()
     when (state.settings.viewMode) {
         ViewMode.COVERS -> CoverShelf(
-            sections, { tap(it.key) }, contentPadding = bottomSpace, header = header, lookAt = decorating?.looking,
-            overhang = overhang, covered = covered ?: 0.dp, picked = picked, onHold = { hold(it.key) }, holdLabel = chooseLabel,
+            sections, { tap(it.key) }, contentPadding = foot, header = header, lookAt = decorating?.looking,
+            above = above, covered = covered, shown = shown, picked = picked, onHold = { hold(it.key) }, holdLabel = chooseLabel,
         )
         ViewMode.SPINES -> SpineShelf(
-            sections, { tap(it.key) }, contentPadding = bottomSpace, header = header, onTurn = turn, lookAt = decorating?.looking,
-            overhang = overhang, covered = covered ?: 0.dp, picked = picked,
+            sections, { tap(it.key) }, contentPadding = foot, header = header, onTurn = turn, lookAt = decorating?.looking,
+            above = above, covered = covered, shown = shown, picked = picked,
         )
-        // The list has no wall and no bookcase that would go on behind anything: it ends at the labels, and at what covers its lower end.
-        ViewMode.LIST -> LazyColumn(
-            contentPadding = PaddingValues(top = 4.dp, bottom = if (covered == null) 96.dp else 16.dp),
-            modifier = Modifier.fillMaxSize().padding(bottom = covered ?: 0.dp).testTag("bookList"),
-        ) {
-            item(key = "header") { header() }
-            items(state.visible, key = { it.id }) { book ->
-                BookRow(book, coverModelOf(coverDir, book), Modifier.animateItem(), picked, onHold = { hold(book.id) }, holdLabel = chooseLabel) { tap(book.id) }
+        ViewMode.LIST -> BookList(state.visible, { coverModelOf(coverDir, it) }, header, foot, above, covered, shown, picked, hold, chooseLabel, tap)
+    }
+}
+
+// ---- the list ----
+
+/** A line of the list is at least this high, and this much of the sheet is free above the first and below the last. */
+private const val LINE_DP = 64f
+private const val HEAD_DP = 28f
+private const val FOOT_DP = 22f
+
+/** On a wide screen the sheet is no wider than this. */
+private val SHEET_WIDEST = 560.dp
+
+/** The view as a list: the books stand on one long ruled sheet that is pinned to the wall, a line for each. */
+@Composable
+private fun BookList(
+    books: List<Book>, cover: (Book) -> Any?, header: @Composable () -> Unit, foot: PaddingValues, above: Dp, covered: Dp, shown: Any, picked: Picked, onHold: (Long) -> Unit, holdLabel: String, onClick: (Long) -> Unit,
+) {
+    val list = rememberLazyListState()
+    BeginsAnew(list, shown)
+    val sheet = Modifier.padding(horizontal = 14.dp).widthIn(max = SHEET_WIDEST).fillMaxWidth()
+    // One for all lines, so that none has to mix its inks itself.
+    PaperTheme(Paper.WHITE) {
+        RunsOn(list, above, covered) { place ->
+            LazyColumn(Modifier.testTag("bookList").then(place), list, runsOn(foot, above, covered), horizontalAlignment = Alignment.CenterHorizontally) {
+                item(key = "header") { header() }
+                if (books.isNotEmpty()) item(key = "head") {
+                    val red = inks().ruleRed
+                    Box(sheet.onSheet(0f, first = true).height(HEAD_DP.dp).drawBehind { drawRect(red, Offset(0f, size.height - 1.2.dp.toPx()), Size(size.width, 1.2.dp.toPx()), alpha = 0.5f) }) {
+                        Tack(Modifier.align(Alignment.TopStart).offset(9.dp, 7.dp))
+                        Tack(Modifier.align(Alignment.TopEnd).offset((-9).dp, 6.dp))
+                    }
+                }
+                itemsIndexed(books, key = { _, book -> book.id }) { i, book ->
+                    BookLine(book, cover(book), Modifier.animateItem().then(sheet).onSheet(HEAD_DP + i * LINE_DP), picked, onHold = { onHold(book.id) }, holdLabel = holdLabel) { onClick(book.id) }
+                }
+                if (books.isNotEmpty()) item(key = "foot") { Spacer(sheet.onSheet(HEAD_DP + books.size * LINE_DP, last = true).height(FOOT_DP.dp)) }
             }
         }
     }
 }
 
-/** A book in the list, and the line below it. While several are being chosen ([picked]), one that is chosen has a mark on its cover and a tint behind it. */
+/** A book on its line of the list. While several are being chosen ([picked]), one that is chosen has a mark on its cover and its line is marked as with a highlighter. */
 @Composable
-private fun BookRow(book: Book, cover: Any?, modifier: Modifier = Modifier, picked: Picked, onHold: () -> Unit, holdLabel: String, onClick: () -> Unit) {
+private fun BookLine(book: Book, cover: Any?, modifier: Modifier, picked: Picked, onHold: () -> Unit, holdLabel: String, onClick: () -> Unit) {
     // In the list a book that is away keeps its words at full strength: the dashed line goes
-    // around the whole row, and only the cover is see-through.
+    // around the whole line, and only the cover is see-through.
     val words = awayWords(LocalResources.current, book)
     val amount = awayAmount(words != null)
     val chosen = picked.of(book.id) == true
-    Column(modifier.then(if (chosen) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = CHOSEN_TINT)) else Modifier)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                // The finger feels where the long press is handled.
-                .combinedClickable(onLongClickLabel = holdLabel, onLongClick = onHold, hapticFeedbackEnabled = false, onClick = onClick)
-                .saysPicked(picked, book.id)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .dashedOutline({ amount.value }, RoundedCornerShape(12.dp), awayLine())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box {
-                BookCover(book.title, book.authors, cover, Modifier.width(52.dp).seeThrough { amount.value }, elevation = 2.dp, tiny = true)
-                if (chosen) ChosenMark(book.id, Modifier.align(Alignment.BottomEnd).offset(x = 10.dp, y = 8.dp))
+    val inks = inks()
+    val marker = Highlighters.first().first
+    Row(
+        modifier
+            .drawBehind {
+                if (chosen) drawRect(marker, size = Size(size.width, size.height - 1.dp.toPx()), alpha = CHOSEN_TINT)
+                drawRect(inks.rule, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()), alpha = 0.32f)
             }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (book.authors.isNotBlank()) {
-                    Text(book.authors, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (words != null) {
-                    Text(words, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("awayWords"))
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(book.status.labelRes()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    if (book.rating > 0f) {
-                        Spacer(Modifier.width(10.dp))
-                        RatingBar(book.rating, starSize = 14.dp)
-                    }
-                }
-                book.progress?.takeIf { book.status == ReadingStatus.READING }?.let {
-                    Spacer(Modifier.height(6.dp))
-                    AnimatedProgress(it, Modifier.fillMaxWidth())
-                }
-            }
+            // The finger feels where the long press is handled.
+            .combinedClickable(onLongClickLabel = holdLabel, onLongClick = onHold, hapticFeedbackEnabled = false, onClick = onClick)
+            .saysPicked(picked, book.id)
+            .heightIn(min = LINE_DP.dp)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .dashedOutline({ amount.value }, RoundedCornerShape(3.dp), awayLine())
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            BookCover(book.title, book.authors, cover, Modifier.width(35.dp).seeThrough { amount.value }, cornerRadius = 2.dp, elevation = 2.dp, tiny = true)
+            if (chosen) ChosenMark(book.id, Modifier.align(Alignment.BottomEnd).offset(x = 9.dp, y = 6.dp))
         }
-        HorizontalDivider(Modifier.padding(start = 84.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(book.title, color = inks.ink, style = Print(17f, 20f, weight = 600), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (book.authors.isNotBlank()) Text(book.authors, color = inks.soft, style = Print(14f, 17f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (words != null) Text(words, color = inks.ink, style = Typed(11.5f, 15f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("awayWords"))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.width(LINE_END), horizontalAlignment = Alignment.End) {
+            Box(Modifier.fitted()) { Text(stringResource(book.status.labelRes()), color = inks.faint, style = Typed(11.5f, 15f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val progress = book.progress?.takeIf { book.status == ReadingStatus.READING }
+            if (progress != null) PageBar(progress, Modifier.padding(top = 5.dp).width(66.dp), cover = bookColor(book.title))
+            else if (book.rating > 0f) Stars(book.rating, Modifier.padding(top = 3.dp), starSize = 14.dp)
+        }
     }
 }
 
-/** How much of the accent colour lies behind the row of a chosen book. */
-private const val CHOSEN_TINT = 0.12f
+/** What stands at the end of a line: the list a book is on, and its stars or how far one is. */
+private val LINE_END = 82.dp
+
+/** How strong the highlighter is behind the line of a chosen book. */
+private const val CHOSEN_TINT = 0.32f
+
+// ---- the notes on the wall ----
+
+/** The note hangs so far below the status bar, and so far above the bookcase. */
+private val NOTE_BELOW = 24.dp
+private val NOTE_ABOVE = 44.dp
+
+/** What is pinned to the wall above the bookcase: the [notice], when there is one, and the note itself. */
+@Composable
+private fun Notes(notice: (@Composable () -> Unit)?, note: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = NOTE_BELOW, end = 8.dp, bottom = NOTE_ABOVE), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        notice?.invoke()
+        note()
+    }
+}
+
+/** A white slip held to the wall by a tack. */
+@Composable
+internal fun WallNote(modifier: Modifier = Modifier, tilt: Float = -0.8f, content: @Composable ColumnScope.() -> Unit) {
+    Slip(modifier.widthIn(max = 312.dp).fillMaxWidth(), tilt = tilt, tack = Tacked.MIDDLE, padding = PaddingValues(start = 20.dp, top = 15.dp, end = 18.dp, bottom = 17.dp)) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
 
 /**
- * A word of welcome that knows what time it is, and how many books are waiting. On the
- * great days of the festive season it is the greeting of the day.
+ * The sign-in ended without the reader doing anything (the password was changed elsewhere,
+ * say). The shelf looks the same as before, so it says so, until this is put away or
+ * somebody signs in again: changes made from here on wait on this device.
  */
 @Composable
-private fun Greeting(name: String, bookCount: Int) {
+private fun SignedOutNotice(onSignIn: () -> Unit, onClose: () -> Unit) {
+    WallNote(Modifier.testTag("signedOutNotice"), tilt = 0.5f) {
+        Text(stringResource(R.string.signed_out_notice), style = Print(16f, 21f))
+        Row(Modifier.fillMaxWidth().offset(x = 8.dp, y = 6.dp), horizontalArrangement = Arrangement.End) {
+            Word(onClick = onClose, modifier = Modifier.testTag("signedOutClose"), quiet = true) { Text(stringResource(R.string.action_close)) }
+            Word(onClick = onSignIn, modifier = Modifier.testTag("signedOutSignIn")) { Text(stringResource(R.string.account_sign_in)) }
+        }
+    }
+}
+
+/**
+ * The note that welcomes the reader: a word that knows what time it is, how many books are waiting, and the book to go on with. On the
+ * great days of the festive season the word is the greeting of the day.
+ */
+@Composable
+private fun Welcome(state: LibraryState, current: Book?, cover: Any?, still: Boolean, onOpen: (Long) -> Unit) {
+    val name = state.settings.profileName
     val hour = remember { (clockTime ?: java.time.LocalTime.now()).hour }
     val text = when (LocalFestive.current?.let(FestiveSeason::greeting)) {
         FestiveGreeting.CHRISTMAS -> if (name.isBlank()) stringResource(R.string.greeting_christmas) else stringResource(R.string.greeting_christmas_name, name)
@@ -624,18 +585,22 @@ private fun Greeting(name: String, bookCount: Int) {
         FestiveGreeting.NEW_YEAR -> if (name.isBlank()) stringResource(R.string.greeting_new_year) else stringResource(R.string.greeting_new_year_name, name)
         null -> usualGreeting(hour, name)
     }
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).testTag("greeting")) {
-        // On the wall the greeting and what it says about the books are on one label.
-        Column(Modifier.paperLabel()) {
-            Text(text, style = MaterialTheme.typography.headlineSmall)
-            Text(
-                pluralStringResource(R.plurals.greeting_books, bookCount, bookCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = quietInk(),
-            )
+    WallNote {
+        val inks = inks()
+        Column(Modifier.testTag("greeting")) {
+            // A long one gets smaller, down to 25, before it takes a second line.
+            Box(Modifier.fitted(25f / 31f)) { Text(text, color = inks.hand, style = Hand(31f, 32f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(pluralStringResource(R.plurals.greeting_books, state.all.size, state.all.size), Modifier.padding(top = 1.dp), color = inks.soft, style = CountType)
+        }
+        if (current != null) {
+            Spacer(Modifier.padding(top = 12.dp, bottom = 13.dp).fillMaxWidth().height(1.dp).background(NoteLine))
+            GoOnReading(current, cover, still) { onOpen(current.id) }
         }
     }
 }
+
+private val CountType = Typed(12.5f, 16f, spacing = -0.35f)
+private val NoteLine = Color(90, 65, 40).copy(alpha = 0.32f)
 
 @Composable
 private fun usualGreeting(hour: Int, name: String): String {
@@ -647,46 +612,57 @@ private fun usualGreeting(hour: Int, name: String): String {
     }
 }
 
-/** The book being read, with a bookmark of how far along it is. One tap opens it, unless it stands [still]. */
+/** The book being read, with a ribbon in it where one is. One tap opens it, unless it stands [still]. */
 @Composable
-private fun ContinueCard(book: Book, cover: Any?, still: Boolean, onOpen: () -> Unit) {
+private fun GoOnReading(book: Book, cover: Any?, still: Boolean, onOpen: () -> Unit) {
     // The book being read can be one that is not here: lent on, or given back before the end.
-    // Then the card is its outline, as on the website, and only the picture is see-through.
+    // Then this is its outline, as on the website, and only the picture is see-through.
     val words = awayWords(LocalResources.current, book)
     val amount = awayAmount(words != null)
-    val scheme = MaterialTheme.colorScheme
-    Card(
-        onClick = onOpen,
-        enabled = !still,
-        // It looks the same either way: nothing is wrong with the book.
-        colors = CardDefaults.cardColors(scheme.surfaceContainer, scheme.onSurface, disabledContainerColor = scheme.surfaceContainer, disabledContentColor = scheme.onSurface),
-        modifier = Modifier
+    val inks = inks()
+    Row(
+        Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .dashedOutline({ amount.value }, CardDefaults.shape, awayLine(), inset = 4.dp)
+            .dashedOutline({ amount.value }, RoundedCornerShape(3.dp), awayLine(), inset = (-6).dp)
+            .clickable(enabled = !still, role = Role.Button, onClick = onOpen)
             .testTag("continueReading"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BookCover(book.title, book.authors, cover, Modifier.width(44.dp).seeThrough { amount.value }, elevation = 2.dp, tiny = true)
-            Spacer(Modifier.width(14.dp))
+        BookCover(book.title, "", cover, Modifier.size(52.dp, 78.dp).seeThrough { amount.value }, cornerRadius = 2.dp, elevation = 2.dp, ratio = null)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.continue_reading).uppercase(), Modifier.saidAs(stringResource(R.string.continue_reading)), color = inks.red, style = Print(10.5f, 13f, weight = 600, spacing = 1.9f))
+            Text(book.title, color = inks.ink, style = Print(22f, 25f, weight = 600), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (words != null) Text(words, color = inks.soft, style = Print(14f, 17f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("awayWords"))
+            book.progress?.let { PageBar(it, Modifier.padding(top = 7.dp), cover = bookColor(book.title), label = stringResource(R.string.continue_page, book.currentPage, book.pageCount)) }
+        }
+    }
+}
+
+/** What the shelf shows while it is not everything: the list, or the words that are looked for, how many books that are, and a cross that shows all of them again. */
+@Composable
+private fun ShownNote(state: LibraryState, onAll: () -> Unit) {
+    val here = shown(state).firstOrNull { it.filter == state.filter }
+    WallNote(Modifier.testTag("shownNote")) {
+        val inks = inks()
+        Row {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.continue_reading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (words != null) {
-                    Text(words, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("awayWords"))
+                if (here != null && here.filter != LibraryFilter.All) {
+                    if (here.own) Text(here.name, color = inks.hand, style = Hand(31f, 32f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    else Text(here.name, color = inks.ink, style = Typed(21f, 28f, bold = true), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                book.progress?.let { progress ->
-                    Spacer(Modifier.height(6.dp))
-                    AnimatedProgress(progress, Modifier.fillMaxWidth().height(6.dp))
-                    if (book.pageCount > 0) {
-                        Text(
-                            stringResource(R.string.continue_page, book.currentPage, book.pageCount),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
+                if (state.query.isNotBlank()) Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = inks.cardHead, modifier = Modifier.size(20.dp))
+                    Text(state.query.trim(), Modifier.padding(start = 8.dp).underlined(), color = inks.ink, style = Typed(16f, 21f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                val count = state.visible.size
+                Text(
+                    if (count == 0) stringResource(R.string.library_nothing_matches) else pluralStringResource(R.plurals.book_count, count, count),
+                    Modifier.padding(top = 1.dp), color = inks.soft, style = CountType,
+                )
+            }
+            Box(Modifier.offset(x = 12.dp, y = (-9).dp).size(48.dp).clickable(role = Role.Button, onClick = onAll).testTag("showAll"), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.library_show_all), tint = inks.red, modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -695,62 +671,32 @@ private fun ContinueCard(book: Book, cover: Any?, still: Boolean, onOpen: () -> 
 /** How far apart the things on the shelf of an empty library stand. */
 private const val STILL_LIFE_SPACING_DP = 10f
 
+/** A library without a book: what there is to do is on the note, and below it is a shelf that is ready and waiting. */
 @Composable
-private fun EmptyLibrary(onAdd: () -> Unit) {
-    val onWall = LocalOnWall.current
-    Column(
-        Modifier.fillMaxSize().padding(vertical = 32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // A shelf that is ready and waiting: light on, tea poured, the cat already asleep.
-        val waiting = listOf(OrnamentKind.LAMP, OrnamentKind.BOOKSTACK, OrnamentKind.MUG, OrnamentKind.CAT)
-        val stillLife: @Composable (Modifier) -> Unit = { modifier ->
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(STILL_LIFE_SPACING_DP.dp), modifier = modifier.testTag("emptyStillLife")) {
-                waiting.forEachIndexed { i, kind -> OrnamentView(kind, index = if (onWall) i else -1) }
+private fun EmptyLibrary(onAdd: () -> Unit, above: Dp, covered: Dp, notice: (@Composable () -> Unit)?) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
+        Notes(notice) {
+            WallNote {
+                val inks = inks()
+                Text(stringResource(R.string.library_empty_title), Modifier.semantics { heading() }, color = inks.hand, style = Hand(29f, 31f))
+                Text(stringResource(R.string.library_empty_text), Modifier.padding(top = 6.dp), color = inks.soft, style = Print(16f, 21f))
+                Word(onClick = onAdd, modifier = Modifier.align(Alignment.End).offset(x = 8.dp, y = 6.dp)) { Text(stringResource(R.string.library_empty_action)) }
             }
         }
-        if (onWall) {
-            // On the wall it is a small bookcase of one compartment, and the words below are on a label.
-            BookcaseCrown()
-            BoxWithConstraints {
-                val width = maxWidth.value
-                Compartment(0, row = remember(width) { litStillLife(waiting, STILL_LIFE_SPACING_DP, width) }) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                        stillLife(Modifier.padding(top = (UNDER_BOARD_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp))
-                    }
+        // Light on, tea poured, the cat already asleep: a small bookcase of one compartment.
+        val waiting = listOf(OrnamentKind.LAMP, OrnamentKind.BOOKSTACK, OrnamentKind.MUG, OrnamentKind.CAT)
+        BookcaseCrown()
+        BoxWithConstraints {
+            val width = maxWidth.value
+            Compartment(0, row = remember(width) { litStillLife(waiting, STILL_LIFE_SPACING_DP, width) }) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                    Row(
+                        Modifier.padding(top = (UNDER_BOARD_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp).testTag("emptyStillLife"),
+                        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(STILL_LIFE_SPACING_DP.dp),
+                    ) { waiting.forEachIndexed { i, kind -> OrnamentView(kind, index = i) } }
                 }
             }
-            BookcasePlinth(null, 1)
-        } else {
-            stillLife(Modifier)
-            ShelfBoard(Modifier.padding(horizontal = 32.dp))
         }
-        Spacer(Modifier.height(20.dp))
-        Column(Modifier.padding(horizontal = 32.dp).paperLabel(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.library_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.library_empty_text),
-                style = MaterialTheme.typography.bodyLarge,
-                color = quietInk(),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(16.dp))
-            TextButton(onClick = onAdd, colors = ButtonDefaults.textButtonColors(contentColor = accentInk())) { Text(stringResource(R.string.library_empty_action)) }
-        }
-    }
-}
-
-@Composable
-private fun NothingMatches() {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            stringResource(R.string.library_nothing_matches),
-            style = MaterialTheme.typography.bodyLarge,
-            color = quietInk(),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.paperLabel(),
-        )
+        BookcasePlinth(null, 1)
     }
 }

@@ -1,42 +1,27 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-
 package ch.schmidtbit.shelfmark.ui.stats
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
@@ -56,25 +44,38 @@ import ch.schmidtbit.shelfmark.data.model.GoalRepeat
 import ch.schmidtbit.shelfmark.data.stats.GoalMath
 import ch.schmidtbit.shelfmark.data.stats.GoalProgress
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.DayPickerDialog
-import ch.schmidtbit.shelfmark.ui.components.SectionCard
-import ch.schmidtbit.shelfmark.ui.detail.EmptyHint
-import ch.schmidtbit.shelfmark.ui.detail.NumberField
-import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.PageBar
+import ch.schmidtbit.shelfmark.ui.paper.Paper
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.Stamp
+import ch.schmidtbit.shelfmark.ui.paper.Tally
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.util.Dates
 import java.time.LocalDate
 import kotlin.math.ceil
 
 @Composable
-private fun GoalKind.unit(count: Int): String = when (this) {
+internal fun GoalKind.unit(count: Int): String = when (this) {
     GoalKind.BOOKS -> pluralStringResource(R.plurals.unit_books, count)
     GoalKind.PAGES -> pluralStringResource(R.plurals.unit_pages_plural, count)
     GoalKind.MINUTES -> pluralStringResource(R.plurals.unit_minutes_plural, count)
 }
 
-private fun GoalRepeat.labelRes(): Int = when (this) {
+internal fun GoalRepeat.labelRes(): Int = when (this) {
     GoalRepeat.ONCE -> R.string.goal_repeat_once
     GoalRepeat.DAILY -> R.string.goal_repeat_daily
     GoalRepeat.WEEKLY -> R.string.goal_repeat_weekly
@@ -87,14 +88,17 @@ private fun GoalRepeat.labelRes(): Int = when (this) {
 fun goalTitle(goal: Goal): String =
     goal.name.ifBlank { "${goal.target} ${goal.kind.unit(goal.target)}, ${stringResource(goal.repeat.labelRes())}" }
 
+/** On a wide screen the cards are no wider than this. */
+private val WIDEST = 560.dp
+
+/** Every goal on a card of its own. A tap on one changes it, the leather label sets a new one. [today] is only given by tests. */
 @Composable
-fun GoalsScreen(onBack: () -> Unit) {
+fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now() }) {
     val container = LocalContainer.current
     val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
     val goals by container.library.goals.collectAsStateWithLifecycle(initialValue = null)
-    val today = remember { LocalDate.now() }
-    val progress = remember(goals, books, sessions) { goals.orEmpty().filter { !it.archived }.map { GoalMath.progress(it, books, sessions, today) } }
+    val progress = remember(goals, books, sessions, today) { goals.orEmpty().filter { !it.archived }.map { GoalMath.progress(it, books, sessions, today) } }
     var editing by remember { mutableStateOf<Goal?>(null) }
     var deleting by remember { mutableStateOf<Goal?>(null) }
     deleting?.let { goal ->
@@ -104,24 +108,27 @@ fun GoalsScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.goals_title)) }, navigationIcon = { BackButton(onBack) }) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    editing = Goal(target = 12, startDay = today.withDayOfYear(1).toEpochDay(), endDay = today.withDayOfYear(today.lengthOfYear()).toEpochDay(), repeat = GoalRepeat.YEARLY)
-                },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+    DeskPage(
+        stringResource(R.string.goals_title), back = onBack, titled = true,
+        action = {
+            LeatherButton(
                 text = { Text(stringResource(R.string.goal_new)) },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                onClick = { editing = Goal(target = 12, startDay = today.withDayOfYear(1).toEpochDay(), endDay = today.withDayOfYear(today.lengthOfYear()).toEpochDay(), repeat = GoalRepeat.YEARLY) },
                 modifier = Modifier.testTag("newGoal"),
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
-            if (goals != null && progress.isEmpty()) item(key = "empty") { EmptyHint(stringResource(R.string.goals_empty)) }
-            items(progress, key = { it.goal.id }) { item ->
-                GoalCard(item, onEdit = { editing = item.goal }, onDelete = { deleting = item.goal })
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("goals"), rememberLazyListState().also { FollowsList(it) },
+            PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item(key = "title") {
+                TitleSlip(stringResource(R.string.goals_title), Modifier.widthIn(max = WIDEST)) {
+                    if (goals != null && progress.isEmpty()) Text(stringResource(R.string.goals_empty), color = inks().soft, style = Print(17f, 23f))
+                }
             }
+            items(progress, key = { it.goal.id }) { GoalCard(it, onEdit = { editing = it.goal }, onDelete = { deleting = it.goal }) }
         }
     }
 
@@ -133,40 +140,35 @@ fun GoalsScreen(onBack: () -> Unit) {
     }
 }
 
+/** A goal: what it is, how far one is, and stamped on it whether that is enough. */
 @Composable
 private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () -> Unit) {
     val goal = progress.goal
-    val colors = LocalShelfColors.current
-    SectionCard(null, Modifier.clickable(onClick = onEdit).testTag("goalCard")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { progress.fraction },
-                    color = if (progress.reached) colors.good else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeWidth = 7.dp,
-                    modifier = Modifier.size(68.dp),
-                )
-                Text("${(progress.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(goalTitle(goal), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.testTag("goalDone"),
-                )
-                val status = when {
-                    progress.reached -> stringResource(R.string.goal_reached)
-                    progress.daysLeft <= 0 -> stringResource(R.string.goal_over)
-                    else -> stringResource(if (progress.ahead) R.string.goal_ahead else R.string.goal_behind)
+    val inks = inks()
+    Slip(Modifier.widthIn(max = WIDEST).padding(horizontal = 14.dp, vertical = 7.dp).fillMaxWidth().clickable(role = Role.Button, onClick = onEdit).testTag("goalCard"), kind = Paper.CARD, toRead = true) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text(goalTitle(goal), Modifier.weight(1f).padding(top = 6.dp), color = inks.ink, style = Print(19f, 24f, weight = 600))
+                Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onDelete).testTag("deleteGoal"), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete), tint = inks.cardHead, modifier = Modifier.size(21.dp))
                 }
-                Text(
-                    status,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (progress.reached || progress.ahead) colors.good else colors.spice,
-                )
+            }
+            Column(Modifier.fillMaxWidth().padding(end = 10.dp)) {
+                // The marks are for the eye: the words below them say the same.
+                Box(Modifier.clearAndSetSemantics { }) {
+                    when (progress.marks) {
+                        GoalMarks.STROKES -> Tally(progress.done, Modifier.padding(vertical = 4.dp), id = goal.id.toString().hashCode())
+                        GoalMarks.NUMBER -> Text(spaced(progress.done), color = inks.hand, style = Hand(25f, 28f, weight = 600))
+                        GoalMarks.BAR -> PageBar(progress.fraction, Modifier.fillMaxWidth().padding(top = 4.dp, start = 2.dp, end = 2.dp))
+                    }
+                }
+                Beside(Modifier.fillMaxWidth().padding(top = 6.dp), wraps = true, below = Alignment.Start, gap = 12.dp) {
+                    Text(
+                        stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)) + " · ${(progress.fraction * 100).toInt()}\u00A0%",
+                        Modifier.testTag("goalDone"), color = inks.ink, style = Print(17f, 22f),
+                    )
+                    GoalStamp(progress)
+                }
                 progress.perDay?.let { perDay ->
                     val hint = if (goal.kind == GoalKind.BOOKS && perDay < 1f) {
                         // "A book every N days" reads better than "0.07 books a day".
@@ -175,20 +177,28 @@ private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () ->
                         val amount = ceil(perDay).toInt()
                         stringResource(R.string.goal_hint_per_day, amount, goal.kind.unit(amount))
                     }
-                    Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(hint, Modifier.padding(top = 6.dp), color = inks.hand, style = Hand(20f, 23f, weight = 500))
                 }
                 Text(
-                    stringResource(R.string.goal_period, Dates.format(progress.start), Dates.format(progress.end)) + " · " +
-                        pluralStringResource(R.plurals.days_left, progress.daysLeft, progress.daysLeft),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(R.string.goal_period, Dates.format(progress.start), Dates.format(progress.end)) + " · " + pluralStringResource(R.plurals.days_left, progress.daysLeft, progress.daysLeft),
+                    Modifier.padding(top = 4.dp), color = inks.soft, style = Print(14f, 18f),
                 )
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.testTag("deleteGoal")) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. */
+@Composable
+private fun GoalStamp(progress: GoalProgress) {
+    val inks = inks()
+    val (words, colour) = when {
+        progress.reached -> R.string.goal_reached to inks.stamp
+        progress.daysLeft <= 0 -> R.string.goal_over to inks.stampRed
+        progress.ahead -> R.string.goal_ahead to inks.stampBlue
+        else -> R.string.goal_behind to inks.stampRed
+    }
+    Stamp(stringResource(words), Modifier.testTag("goalStamp"), colour = colour, size = 11.5f, boxed = true)
 }
 
 @Composable
@@ -203,40 +213,37 @@ private fun GoalDialog(goal: Goal, onDismiss: () -> Unit, onSave: (Goal) -> Unit
     val amount = target.toIntOrNull() ?: 0
     val valid = amount > 0 && (repeat != GoalRepeat.ONCE || end >= start)
 
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (goal.id == 0L) R.string.goal_new else R.string.goal_edit)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.goal_what), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoalKind.entries.forEach { k ->
-                        FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.unit(2).replaceFirstChar(Char::uppercase)) }, modifier = Modifier.testTag("goalKind_${k.name}"))
-                    }
+            // The circle around a word reaches a little out of it.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 9.dp)) {
+                SmallHeading(stringResource(R.string.goal_what), Modifier.padding(bottom = 4.dp))
+                Choices {
+                    GoalKind.entries.forEach { k -> Choice(kind == k, { kind = k }, label = { Text(k.unit(2).replaceFirstChar(Char::uppercase)) }, modifier = Modifier.testTag("goalKind_${k.name}")) }
                 }
-                NumberField(target, { target = it }, stringResource(R.string.goal_target), Modifier.fillMaxWidth(), "goalTarget")
-                Text(stringResource(R.string.goal_when), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoalRepeat.entries.forEach { r ->
-                        FilterChip(selected = repeat == r, onClick = { repeat = r }, label = { Text(stringResource(r.labelRes())) }, modifier = Modifier.testTag("goalRepeat_${r.name}"))
-                    }
+                RuledField(
+                    target, { new -> target = new.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth().padding(top = 14.dp).testTag("goalTarget"),
+                    label = stringResource(R.string.goal_target), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                SmallHeading(stringResource(R.string.goal_when), Modifier.padding(top = 18.dp, bottom = 4.dp))
+                Choices {
+                    GoalRepeat.entries.forEach { r -> Choice(repeat == r, { repeat = r }, label = { Text(stringResource(r.labelRes())) }, modifier = Modifier.testTag("goalRepeat_${r.name}")) }
                 }
                 if (repeat == GoalRepeat.ONCE) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { picking = 1 }) { Text(stringResource(R.string.goal_from, Dates.format(start))) }
-                        TextButton(onClick = { picking = 2 }) { Text(stringResource(R.string.goal_until, Dates.format(end))) }
+                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Word(onClick = { picking = 1 }, quiet = false) { Text(stringResource(R.string.goal_from, Dates.format(start))) }
+                        Word(onClick = { picking = 2 }, quiet = false) { Text(stringResource(R.string.goal_until, Dates.format(end))) }
                     }
                 }
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(stringResource(R.string.goal_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(4.dp))
+                RuledField(name, { name = it.take(60) }, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).testTag("goalName"), byHand = true, label = stringResource(R.string.goal_name), singleLine = true)
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onSave(goal.copy(name = name.trim(), kind = kind, target = amount, repeat = repeat, startDay = start, endDay = end)) }, modifier = Modifier.testTag("goalSave")) {
-                Text(stringResource(R.string.action_save))
-            }
+            Word(enabled = valid, onClick = { onSave(goal.copy(name = name.trim(), kind = kind, target = amount, repeat = repeat, startDay = start, endDay = end)) }, modifier = Modifier.testTag("goalSave")) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
     if (picking == 1) DayPickerDialog(start, { picking = 0 }) { picking = 0; if (it != null) start = it }
     if (picking == 2) DayPickerDialog(end, { picking = 0 }) { picking = 0; if (it != null) end = it }

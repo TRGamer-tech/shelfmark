@@ -70,6 +70,9 @@ internal class Perspective {
 
     /** The lower edge of the crown on the screen. The wall hangs from there. */
     var crown by mutableFloatStateOf(Float.NaN)
+
+    /** Whether a piece of the bookcase has said where that is since the shelves were scrolled the last time. */
+    var told = false
 }
 
 /** The eye of the bookcase that is drawn, or null where there is no list to walk along. */
@@ -155,7 +158,10 @@ internal fun Modifier.watchedBy(sight: Sight, stack: Stack? = null, number: Int 
     sight.height = it.size.height.toFloat()
     if (stack != null) {
         stack.measured(number, it.size.height)
-        sight.perspective?.crown = sight.top - stack.below(number)
+        sight.perspective?.let {
+            it.crown = sight.top - stack.below(number)
+            it.told = true
+        }
     }
 }
 
@@ -172,7 +178,9 @@ class WallScroll {
     /** While no piece of the bookcase is there to say where it is, the wall follows the scroll itself. */
     val connection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (!perspective.crown.isNaN()) perspective.crown += consumed.y
+            // A piece that is there has said it by now, for this very step.
+            if (!perspective.crown.isNaN() && !perspective.told) perspective.crown += consumed.y
+            perspective.told = false
             return Offset.Zero
         }
     }

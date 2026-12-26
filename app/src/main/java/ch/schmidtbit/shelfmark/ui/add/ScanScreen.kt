@@ -1,42 +1,29 @@
 package ch.schmidtbit.shelfmark.ui.add
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,12 +40,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,13 +58,21 @@ import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.ui.camera.CameraPreview
 import ch.schmidtbit.shelfmark.ui.camera.IsbnAnalyzer
-import ch.schmidtbit.shelfmark.ui.camera.WithCameraPermission
+import ch.schmidtbit.shelfmark.ui.camera.PicturePage
 import ch.schmidtbit.shelfmark.ui.containerViewModel
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.TickLine
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 sealed interface ScanState {
     data object Scanning : ScanState
@@ -246,113 +240,74 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
         typed = ""
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        WithCameraPermission {
+    // What the camera sees fills the screen. Only the ribbon and slips of paper lie on it.
+    PicturePage(
+        stringResource(R.string.scan_hint), onBack,
+        beside = {
+            IconButton(onClick = { torch = !torch }, modifier = Modifier.testTag("torch")) {
+                Icon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, contentDescription = stringResource(R.string.scan_torch), tint = inks().cardHead)
+            }
+        },
+        picture = {
             CameraPreview(Modifier.fillMaxSize(), torch = torch, analyzer = analyzer)
             // Aiming frame, shaped like a barcode.
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 120.dp)
-                    .size(width = 290.dp, height = 150.dp)
-                    .border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(18.dp)),
-            )
+            Box(Modifier.align(Alignment.Center).padding(bottom = 120.dp).size(width = 290.dp, height = 150.dp).border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(6.dp)))
+        },
+    ) {
+        viewModel.cartNote?.takeIf { straight }?.let { note ->
+            Slip(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("cartNote")) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val inks = inks()
+                    val put = note.kind == CartNote.Kind.PUT
+                    Icon(if (put) Icons.Rounded.Check else Icons.Rounded.Info, contentDescription = null, tint = if (put) inks.green else inks.stampRed, modifier = Modifier.size(20.dp))
+                    Text(
+                        stringResource(
+                            when (note.kind) {
+                                CartNote.Kind.PUT -> R.string.cart_put_done
+                                CartNote.Kind.TWICE -> R.string.cart_put_twice
+                                CartNote.Kind.HERE -> R.string.cart_put_here
+                            },
+                            note.title,
+                        ),
+                        Modifier.padding(start = 12.dp), style = Typed(13f, 17f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White) }
-            Text(
-                stringResource(R.string.scan_hint),
-                color = Color.White,
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { torch = !torch }) {
-                Icon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, contentDescription = stringResource(R.string.scan_torch), tint = Color.White)
+        viewModel.lastAdded?.takeIf { !straight }?.let { (id, title) ->
+            Slip(Modifier.fillMaxWidth().testTag("scanAdded")) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.scan_added, title), Modifier.weight(1f), style = Typed(13f, 17f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Word(onClick = { onOpenBook(id) }) { Text(stringResource(R.string.action_open)) }
+                }
             }
         }
-
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp)) {
-            viewModel.cartNote?.takeIf { straight }?.let { note ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (note.kind == CartNote.Kind.PUT) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("cartNote"),
-                ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (note.kind == CartNote.Kind.PUT) Icons.Rounded.Check else Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(
-                                when (note.kind) {
-                                    CartNote.Kind.PUT -> R.string.cart_put_done
-                                    CartNote.Kind.TWICE -> R.string.cart_put_twice
-                                    CartNote.Kind.HERE -> R.string.cart_put_here
-                                },
-                                note.title,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            viewModel.lastAdded?.takeIf { !straight }?.let { (id, title) ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().testTag("scanAdded")) {
-                    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.scan_added, title), Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { onOpenBook(id) }) { Text(stringResource(R.string.action_open)) }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier
-                        .toggleable(value = straight, role = Role.Switch, onValueChange = viewModel::setStraight)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag("cartStraight"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.cart_scan_straight), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.cart_scan_straight_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = straight, onCheckedChange = null)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                if (viewModel.state is ScanState.Looking) {
-                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Text(stringResource(R.string.scan_looking, (viewModel.state as ScanState.Looking).isbn))
+        Slip(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp)) {
+                TickLine(stringResource(R.string.cart_scan_straight), stringResource(R.string.cart_scan_straight_hint), straight, "cartStraight", onChange = viewModel::setStraight)
+                val looking = viewModel.state as? ScanState.Looking
+                if (looking != null) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TurningPages()
+                        Text(stringResource(R.string.scan_looking, looking.isbn), Modifier.padding(start = 14.dp), style = Typed(13f, 17f))
                     }
                 } else {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RuledField(
                             value = typed,
                             onValueChange = { typed = it.take(17) },
-                            label = { Text(stringResource(R.string.scan_type_isbn)) },
+                            label = stringResource(R.string.scan_type_isbn),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { viewModel.onIsbn(typed) }),
                             modifier = Modifier.weight(1f).testTag("isbnField"),
                         )
-                        Button(onClick = { viewModel.onIsbn(typed) }, enabled = Isbn.isValid(typed), modifier = Modifier.testTag("isbnLookup")) {
-                            Text(stringResource(R.string.scan_lookup))
-                        }
+                        Word(onClick = { viewModel.onIsbn(typed) }, enabled = Isbn.isValid(typed), modifier = Modifier.offset(y = 10.dp).testTag("isbnLookup")) { Text(stringResource(R.string.scan_lookup)) }
                     }
                 }
             }
-            if (cart.count > 0) {
-                Spacer(Modifier.height(8.dp))
-                CartBar(onOpenCart)
-            }
         }
+        if (cart.count > 0) CartBar(onOpenCart, Modifier.offset(y = 0.dp))
     }
 
     when (val state = viewModel.state) {
@@ -366,22 +321,22 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
             onCart = cart.entryOf(state.book.toBook()) != null,
             onToggleCart = { status -> typed = ""; viewModel.toggleCart(state.book, status) },
         )
-        is ScanState.NotFound -> AlertDialog(
+        is ScanState.NotFound -> PaperDialog(
             onDismissRequest = viewModel::resume,
             title = { Text(stringResource(R.string.scan_not_found_title)) },
             text = { Text(stringResource(R.string.scan_not_found_text, state.isbn)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.resume(); onManual(Book(title = "", isbn = state.isbn)) }) { Text(stringResource(R.string.search_manual)) }
+                Word(onClick = { viewModel.resume(); onManual(Book(title = "", isbn = state.isbn)) }) { Text(stringResource(R.string.search_manual)) }
             },
-            dismissButton = { TextButton(onClick = viewModel::resume) { Text(stringResource(R.string.scan_continue)) } },
+            dismissButton = { Word(onClick = viewModel::resume) { Text(stringResource(R.string.scan_continue)) } },
         )
-        is ScanState.Failed -> AlertDialog(
+        is ScanState.Failed -> PaperDialog(
             onDismissRequest = viewModel::resume,
             title = { Text(stringResource(R.string.scan_failed_title)) },
             text = { Text(stringResource(R.string.search_failed)) },
-            confirmButton = { TextButton(onClick = { viewModel.retry(state.isbn) }) { Text(stringResource(R.string.action_retry)) } },
+            confirmButton = { Word(onClick = { viewModel.retry(state.isbn) }) { Text(stringResource(R.string.action_retry)) } },
             dismissButton = {
-                TextButton(onClick = { viewModel.resume(); onManual(Book(title = "", isbn = state.isbn)) }) { Text(stringResource(R.string.search_manual)) }
+                Word(onClick = { viewModel.resume(); onManual(Book(title = "", isbn = state.isbn)) }) { Text(stringResource(R.string.search_manual)) }
             },
         )
         else -> Unit

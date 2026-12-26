@@ -2,6 +2,8 @@
 
 package ch.schmidtbit.shelfmark.ui.friends
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,23 +13,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,10 +43,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.widget.Toast
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Friend
@@ -58,27 +57,39 @@ import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.components.BackButton
-import ch.schmidtbit.shelfmark.ui.components.BehindLabels
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.CoverShelf
-import ch.schmidtbit.shelfmark.ui.components.LabelRow
-import ch.schmidtbit.shelfmark.ui.components.RatingBar
-import ch.schmidtbit.shelfmark.ui.components.ShelfItem
-import ch.schmidtbit.shelfmark.ui.components.ShelfSection
-import ch.schmidtbit.shelfmark.ui.components.SpiceBar
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
 import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
-import ch.schmidtbit.shelfmark.ui.components.WallScroll
+import ch.schmidtbit.shelfmark.ui.components.ShelfItem
+import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
-import ch.schmidtbit.shelfmark.ui.components.paperLabel
-import ch.schmidtbit.shelfmark.ui.components.quietInk
-import ch.schmidtbit.shelfmark.ui.components.rememberOverhang
+import ch.schmidtbit.shelfmark.ui.components.WallScroll
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.library.WallNote
+import ch.schmidtbit.shelfmark.ui.paper.CardHeading
+import ch.schmidtbit.shelfmark.ui.paper.CardIndex
+import ch.schmidtbit.shelfmark.ui.paper.CardRule
+import ch.schmidtbit.shelfmark.ui.paper.Chillies
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Choices
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.IndexTab
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.PulledCard
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.Stars
+import ch.schmidtbit.shelfmark.ui.paper.TabColour
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.WallPage
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.Dates
 
-/** What a friend chose to show of their library. The key identifies the active filter chip. */
+/** What a friend chose to show of their library. */
 private sealed interface FriendFilter {
     data object All : FriendFilter
     data object Owned : FriendFilter
@@ -124,65 +135,50 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(friend?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            pluralStringResource(R.plurals.book_count, books.size, books.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = { BackButton(onBack) },
-                // Once they are no friend any more there is nothing left to see here.
-                actions = { friend?.let { FriendMenu(it, onGone = onBack) } },
-            )
-        },
-    ) { padding ->
-        // A friend's books stand in a bookcase in front of the same painted wall as one's own, which moves with them,
-        // and it goes on behind the labels in the same way.
-        val wallScroll = remember { WallScroll() }
-        val overhang = rememberOverhang()
-        Box(Modifier.fillMaxSize().padding(padding).nestedScroll(wallScroll.connection)) {
-            CompositionLocalProvider(LocalWallScroll provides wallScroll) { ShelfWall(Modifier.matchParentSize()) }
-            CompositionLocalProvider(LocalOnWall provides true) {
-                BehindLabels(
-                    overhang,
-                    over = {
-                        // On the wall a chip is filled, so that the picture does not show through behind its words.
-                        val chipColours = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface)
-                        @Composable
-                        fun chip(target: FriendFilter, label: String, count: Int) {
-                            FilterChip(selected = filter == target, onClick = { filter = target }, label = { Text("$label  $count", maxLines = 1) }, colors = chipColours)
-                        }
-                        LabelRow(overhang) {
-                            chip(FriendFilter.All, stringResource(R.string.filter_all), books.size)
-                            chip(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), books.count { it.ownership == Ownership.OWNED })
-                            chip(FriendFilter.Available, stringResource(R.string.friend_filter_available), books.count { it.available })
-                            if (friend?.includesStatus == true) {
-                                listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status ->
-                                    chip(FriendFilter.Status(status), stringResource(status.labelRes()), books.count { it.status == status })
-                                }
-                                books.flatMap { it.listNames() }.distinct().sorted().forEach { name ->
-                                    chip(FriendFilter.OnList(name), name, books.count { name in it.listNames() })
-                                }
-                            }
-                        }
-                    },
-                ) {
-                    if (visible.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().padding(24.dp)) {
-                            Text(stringResource(R.string.library_nothing_matches), style = MaterialTheme.typography.bodyLarge, color = quietInk(), modifier = Modifier.paperLabel())
-                        }
-                    } else {
-                        CoverShelf(sections, { item -> openId = books.firstOrNull { it.localId == item.key }?.remoteId }, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp), overhang = overhang)
-                    }
+    // Every filter there is, with its name, how many books it shows, and whether it is a list they made themselves.
+    val filters = buildList {
+        fun add(target: FriendFilter, name: String, count: Int, own: Boolean = false) = add(FriendShown(target, name, count, own))
+        add(FriendFilter.All, stringResource(R.string.filter_all), books.size)
+        add(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), books.count { it.ownership == Ownership.OWNED })
+        add(FriendFilter.Available, stringResource(R.string.friend_filter_available), books.count { it.available })
+        if (friend?.includesStatus == true) {
+            listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status -> add(FriendFilter.Status(status), stringResource(status.labelRes()), books.count { it.status == status }) }
+            books.flatMap { it.listNames() }.distinct().sorted().forEach { name -> add(FriendFilter.OnList(name), name, books.count { name in it.listNames() }, own = true) }
+        }
+    }
+    val card = rememberCardState()
+    val name = friend?.name.orEmpty()
+    // A friend's books stand in a bookcase in front of the same painted wall as one's own, which moves with them.
+    val wallScroll = remember { WallScroll() }
+    CompositionLocalProvider(LocalWallScroll provides wallScroll) {
+        WallPage(title = name, back = onBack, lamp = false, wall = { ShelfWall(Modifier.matchParentSize()) }) { padding ->
+            Box(Modifier.fillMaxSize().nestedScroll(wallScroll.connection)) {
+                CompositionLocalProvider(LocalOnWall provides true) {
+                    CoverShelf(
+                        if (visible.isEmpty()) emptyList() else sections,
+                        { item -> openId = books.firstOrNull { it.localId == item.key }?.remoteId },
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        header = { FriendNote(name, visible.size, filters.firstOrNull { it.filter == filter }) { filter = FriendFilter.All } },
+                        above = padding.calculateTopPadding(),
+                        covered = padding.calculateBottomPadding(),
+                        shown = filter,
+                    )
                 }
             }
+        }
+    }
+    // Their shelves have a single card in the index: which of the books are shown, and what one can do with a friend.
+    CardIndex(listOf(IndexTab(name, Icons.Rounded.Person, TabColour.ROSE, "friendTab")), 0, { }, state = card) {
+        CardHeading(stringResource(R.string.library_show))
+        Choices {
+            filters.forEach { each ->
+                Choice(filter == each.filter, { filter = each.filter; card.push() }, label = { Text(each.name) }, count = each.count)
+            }
+        }
+        // Once they are no friend any more there is nothing left to do here.
+        friend?.let {
+            CardRule()
+            FriendLines(it, onGone = onBack)
         }
     }
 
@@ -207,6 +203,38 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
     }
 }
 
+/** One of the things a friend's shelves can show. */
+private class FriendShown(val filter: FriendFilter, val name: String, val count: Int, val own: Boolean)
+
+/** The note above a friend's bookcase: whose it is, how many books are shown, and while that is not all of them, which ones, with a cross that shows all again. */
+@Composable
+private fun FriendNote(name: String, count: Int, shown: FriendShown?, onAll: () -> Unit) {
+    // Beside the ribbon.
+    Box(Modifier.fillMaxWidth().padding(start = 62.dp, top = 24.dp, end = 12.dp, bottom = 44.dp), contentAlignment = Alignment.TopCenter) {
+        WallNote(Modifier.testTag("friendNote")) {
+            val inks = inks()
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = inks.hand, style = Hand(31f, 32f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (shown != null && shown.filter != FriendFilter.All) {
+                        if (shown.own) Text(shown.name, Modifier.padding(top = 4.dp), color = inks.hand, style = Hand(22f, 25f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else Text(shown.name, Modifier.padding(top = 4.dp), color = inks.ink, style = Typed(16f, 21f, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(
+                        if (count == 0) stringResource(R.string.library_nothing_matches) else pluralStringResource(R.plurals.book_count, count, count),
+                        Modifier.padding(top = 1.dp), color = inks.soft, style = Typed(12.5f, 16f, spacing = -0.35f),
+                    )
+                }
+                if (shown != null && shown.filter != FriendFilter.All) {
+                    Box(Modifier.offset(x = 12.dp, y = (-9).dp).size(48.dp).clickable(role = Role.Button, onClick = onAll).testTag("showAll"), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.library_show_all), tint = inks.red, modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** [loan] is my newest loan of this book, [cannotAsk] the text that says why borrowing is not on offer here. */
 @Composable
 private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, cannotAsk: Int?, onDismiss: () -> Unit, onBlocked: () -> Unit) {
@@ -217,11 +245,8 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
     var asking by remember { mutableStateOf(false) }
     var wished by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp).testTag("friendBookSheet"),
-        ) {
+    PulledCard(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("friendBookSheet")) {
             Row {
                 BookCover(book.title, book.authors, book.coverUrl.ifBlank { null }, Modifier.width(96.dp))
                 Spacer(Modifier.width(16.dp))
@@ -245,10 +270,10 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
             }
             if (friend.includesRatings && (book.rating > 0f || book.spice > 0 || book.review.isNotBlank())) {
                 Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.friend_opinion, friend.name).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SmallHeading(stringResource(R.string.friend_opinion, friend.name))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (book.rating > 0f) RatingBar(book.rating, starSize = 22.dp)
-                    if (book.spice > 0) SpiceBar(book.spice, size = 20.dp)
+                    if (book.rating > 0f) Stars(book.rating, starSize = 24.dp)
+                    if (book.spice > 0) Chillies(book.spice)
                 }
                 if (book.startedOn != null || book.finishedOn != null) {
                     Text(
@@ -258,7 +283,8 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (book.review.isNotBlank()) Text(book.review, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                // Their own words are written by hand.
+                if (book.review.isNotBlank()) Text(book.review, color = inks().hand, style = Hand(21f, 27f, weight = 500), modifier = Modifier.padding(top = 8.dp))
             }
             // Words of their own: a review, or the names of the lists they put the book on, which are labels above their shelf.
             if (friend.online && ((friend.includesRatings && book.review.isNotBlank()) || (friend.includesStatus && book.listNames().isNotEmpty()))) {
@@ -302,14 +328,15 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                     modifier = Modifier.testTag("cannotAsk"),
                 )
                 else -> {
-                    OutlinedTextField(
+                    RuledField(
                         value = note,
                         onValueChange = { note = it.take(200) },
-                        label = { Text(stringResource(R.string.friend_borrow_note)) },
+                        label = stringResource(R.string.friend_borrow_note),
+                        byHand = true,
                         modifier = Modifier.fillMaxWidth().testTag("borrowNote"),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
+                    Spacer(Modifier.height(12.dp))
+                    LeatherButton(
                         enabled = !asking,
                         onClick = {
                             asking = true
@@ -320,12 +347,11 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                                 else Toast.makeText(context, context.getString(loanProblemRes(failed), failed), Toast.LENGTH_LONG).show()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().testTag("askToBorrow"),
+                        modifier = Modifier.align(Alignment.End).testTag("askToBorrow"),
                     ) { Text(stringResource(R.string.friend_ask_to_borrow)) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            Word(
                 enabled = !wished,
                 onClick = {
                     wished = true
@@ -337,7 +363,7 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                         if (container.library.findByIsbn(book.isbn) == null) container.library.addBook(wish)
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.align(Alignment.End),
             ) { Text(stringResource(if (wished) R.string.friend_wishlisted else R.string.friend_add_to_wishlist)) }
         }
     }

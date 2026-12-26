@@ -682,8 +682,10 @@ class ServerSync(
         for (friend in answer.friends) {
             if (db.social().getFriend(friend.id) == null) {
                 db.social().upsertFriend(
-                    Friend(id = friend.id, name = friend.name.ifBlank { "?" }, sharedAt = 0, importedAt = now(), includesStatus = false, includesRatings = false, online = true),
+                    Friend(id = friend.id, name = friend.name.ifBlank { "?" }, sharedAt = 0, importedAt = now(), includesStatus = false, includesRatings = false, online = true, since = friend.since),
                 )
+            } else {
+                db.social().setSince(friend.id, friend.since)
             }
         }
         db.social().onlineFriends().filter { it.id !in serverIds }.forEach { db.social().deleteFriend(it.id) }

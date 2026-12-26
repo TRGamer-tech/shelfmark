@@ -12,17 +12,13 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.ui.components.AWAY_BACKING
 import ch.schmidtbit.shelfmark.ui.components.LightMix
 import ch.schmidtbit.shelfmark.ui.components.OrnamentPictures
-import ch.schmidtbit.shelfmark.ui.components.PLATE_ALPHA
 import ch.schmidtbit.shelfmark.ui.components.Pass
 import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.awayBacking
 import ch.schmidtbit.shelfmark.ui.components.contrast
-import ch.schmidtbit.shelfmark.ui.components.countInk
 import ch.schmidtbit.shelfmark.ui.components.mix
 import ch.schmidtbit.shelfmark.ui.components.ornamentSpec
 import ch.schmidtbit.shelfmark.ui.components.pixels
-import ch.schmidtbit.shelfmark.ui.components.plateAlpha
-import ch.schmidtbit.shelfmark.ui.components.plateInk
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.Wall
@@ -116,9 +112,8 @@ class BookcasePicturesTest {
         }
     }
 
-    @Test fun wordsChipsAndDashesCanBeReadInFrontOfEveryWall() {
+    @Test fun theDashesOfABookThatIsAwayCanBeSeenInFrontOfEveryWall() {
         var least = Float.MAX_VALUE
-        var leastDash = Float.MAX_VALUE
         walls.forEach { (name, wall) ->
             // The darkest and the lightest pixel there is in it.
             val pixels = pixelsOf(wall)
@@ -126,25 +121,12 @@ class BookcasePicturesTest {
             themes.forEach { preset ->
                 val scheme = schemeOf(preset)
                 val page = scheme.background
-                val plate = plateAlpha(page, scheme.onBackground)
-                val inks = listOf(scheme.onBackground, plateInk(scheme.onSurfaceVariant, scheme.onBackground, page), plateInk(scheme.primary, scheme.onBackground, page))
-                val words = inks.minOf { ink -> worst.minOf { contrast(ink, mix(it, page, plate)) } }
-                assertTrue("$name, ${preset.key}: $words", words >= 4.5f)
-                least = minOf(least, words)
                 val dashes = worst.minOf { contrast(scheme.onSurfaceVariant, mix(it, page, awayBacking(page, scheme.onSurfaceVariant))) }
                 assertTrue("$name, ${preset.key}: $dashes", dashes >= 3f)
-                leastDash = minOf(leastDash, dashes)
+                least = minOf(least, dashes)
             }
         }
-        // A chip is filled on every wall, and so is the number on the label of a shelf: nothing shows through behind their words.
-        val chip = themes.minOf { preset ->
-            val scheme = schemeOf(preset)
-            val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background)
-            minOf(contrast(quiet, scheme.surface), contrast(scheme.onSecondaryContainer, scheme.secondaryContainer))
-        }
-        val count = themes.minOf { preset -> schemeOf(preset).let { contrast(countInk(it), it.surfaceContainerHighest) } }
-        println("CONTRAST in front of ${walls.size} walls in ${themes.size} themes: words $least, chips $chip, dashes $leastDash, numbers $count")
-        assertTrue("$chip $count", chip >= 4.5f && count >= 4.5f)
+        println("CONTRAST in front of ${walls.size} walls in ${themes.size} themes: dashes $least")
     }
 
     @Test fun signsOnTheAccentColourAreInTheInkThatStandsOutMore() {
@@ -225,7 +207,7 @@ class BookcasePicturesTest {
         }
     }
 
-    // ---- words in front of it ----
+    // ---- the dashes in front of it ----
 
     /** The 18 themes, and a dark and a light theme of one's own. */
     private val themes: List<ThemePreset> = ThemePresets + listOf(
@@ -245,23 +227,6 @@ class BookcasePicturesTest {
         assertTrue("${preset.key}: $worst on $backing", worst >= 3f)
         // Only as much more of the page as it takes.
         assertTrue("${preset.key}: $backing", backing >= AWAY_BACKING && backing < 1f)
-    }
-
-    @Test fun wordsCanBeReadOnTheirLabelsInFrontOfEveryWallInEveryLight() = themes.forEach { preset ->
-        val scheme = schemeOf(preset)
-        val plate = plateAlpha(scheme.background, scheme.onBackground)
-        val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background)
-        val accent = plateInk(scheme.primary, scheme.onBackground, scheme.background)
-        // Headings, quiet words (counts, notes) and a button's words: 4.5 to 1 at the least, which is more than the 3 to 1 the large headings need.
-        listOf("text" to scheme.onBackground, "quiet" to quiet, "accent" to accent).forEach { (what, ink) ->
-            val worst = worst(preset, ink, plate)
-            assertTrue("${preset.key}, $what: $worst", worst >= 4.5f)
-        }
-        // A colour of the theme is only changed where it is not readable as it is.
-        listOf(scheme.onSurfaceVariant to quiet, scheme.primary to accent).forEach { (own, used) ->
-            assertTrue(preset.key, own == used || worst(preset, own, plate) < 4.6f)
-        }
-        assertTrue("${preset.key}: $plate", plate >= PLATE_ALPHA && plate <= 1f)
     }
 
     private fun light(value: Float) = if (value <= 0.04045f) value / 12.92f else ((value + 0.055f) / 1.055f).pow(2.4f)

@@ -73,6 +73,8 @@ class AppContainer(
     websiteUrl: String = BuildConfig.WEBSITE_URL,
     /** Where the book cart is kept. On a phone a file next to the database, in a test wherever it likes. */
     cartFile: java.io.File? = null,
+    /** Whether the app may show around the first times it comes up (see Root.kt). Only a real phone has somebody to show it to. */
+    val showsAround: Boolean = false,
     /** The reader's calendar day, for what depends on the time of year. A test names a day of its own. */
     private val calendar: () -> java.time.LocalDate = { java.time.LocalDate.now() },
 ) {

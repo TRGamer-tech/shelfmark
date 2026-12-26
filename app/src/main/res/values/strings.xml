@@ -63,6 +63,7 @@
     <string name="book_away_lent">Lent to %1$s</string>
     <string name="book_away_returned">Given back to %1$s, not finished</string>
     <string name="book_borrowed_from">Borrowed from</string>
+    <string name="book_cover_shown">Show the cover</string>
     <string name="book_delete">Delete book</string>
     <string name="book_delete_loan">This book is part of a loan. End the loan first, then the book can be removed.</string>
     <string name="book_delete_text">“%1$s” will be removed together with its quotes, notes and reading sessions.</string>
@@ -289,7 +290,6 @@
     <string name="library_search_hint">Search title or author</string>
     <string name="library_sort">Sort by</string>
     <string name="library_view">View</string>
-    <string name="library_view_options">View and sorting</string>
     <string name="list_empty_shelf">This shelf is still empty. Books are put on it from their own page.</string>
     <string name="lists_custom">My lists</string>
     <string name="lists_custom_empty">Create your own lists, for example “Holiday reads” or “Favourites”.</string>
@@ -551,10 +551,12 @@
     <string name="server_friend_online">Connected through the server</string>
     <string name="server_last_sync">Up to date as of %1$s</string>
     <string name="server_never_synced">Not synced yet</string>
+    <string name="server_new_code">New code</string>
+    <string name="server_new_code_text">The code you have now stops working for people who still hold it. The friends you already have stay.</string>
+    <string name="server_new_code_title">Get a new friend code?</string>
     <string name="server_share_code">Share code</string>
     <string name="server_sync_now">Sync now</string>
     <string name="server_syncing">Looking for news ...</string>
-    <string name="server_title">Friends online</string>
     <string name="server_your_code">Your friend code</string>
     <string name="session_book_length">The book has %1$d pages.</string>
     <string name="session_empty">No reading sessions yet.</string>
@@ -562,7 +564,6 @@
     <string name="session_log">Log session</string>
     <string name="session_minutes">Minutes read (optional)</string>
     <string name="session_pace">min per page</string>
-    <string name="session_range">%1$d to %2$d (%3$d %4$s)</string>
     <string name="session_summary">Reading so far</string>
     <string name="session_time">time</string>
     <string name="session_to">To (%1$s)</string>
@@ -707,7 +708,6 @@
     <string name="stats_by_rating">By rating</string>
     <string name="stats_by_weekday">Pages by weekday</string>
     <string name="stats_chart_max">Highest: %1$d</string>
-    <string name="stats_last_year">%1$d: %2$d</string>
     <string name="stats_ledger">Reading year %1$d</string>
     <string name="stats_library">Library</string>
     <string name="stats_pages">Pages read</string>
@@ -716,7 +716,6 @@
     <string name="stats_streak">Reading streak</string>
     <string name="stats_streak_best">Best</string>
     <string name="stats_streak_current">Current</string>
-    <string name="stats_this_year">This year (%1$d)</string>
     <string name="stats_time">Reading time</string>
     <string name="stats_top_authors">Most read authors</string>
     <string name="stats_top_genres">Genres</string>
@@ -815,6 +814,10 @@
     <plurals name="pages_count">
         <item quantity="one">%d page</item>
         <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="quote_count">
+        <item quantity="one">%d quote</item>
+        <item quantity="other">%d quotes</item>
     </plurals>
     <plurals name="reading_days">
         <item quantity="one">%d reading day</item>

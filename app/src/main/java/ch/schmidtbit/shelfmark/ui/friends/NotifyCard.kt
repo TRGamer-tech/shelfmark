@@ -7,16 +7,8 @@ import android.content.ContextWrapper
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,16 +16,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.LocalContainer
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.work.Notifier
 
 /** No question that Android shows can be answered this fast. An answer that comes sooner came without one. */
@@ -92,26 +88,20 @@ fun NotificationsCard(modifier: Modifier = Modifier) {
     }
 
     if (block == Notifier.Block.NONE) return
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("notifyOff"),
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(stringResource(R.string.notify_off_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.notify_off_text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp, end = 8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (block == Notifier.Block.ASK) {
-                    TextButton(
-                        onClick = {
-                            askedAt = SystemClock.elapsedRealtime()
-                            // No way to ask on this phone after all: the settings always work.
-                            if (runCatching { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }.isFailure) openSettings()
-                        },
-                        modifier = Modifier.testTag("notifyAllow"),
-                    ) { Text(stringResource(R.string.notify_allow)) }
-                } else {
-                    TextButton(onClick = ::openSettings, modifier = Modifier.testTag("notifyOpenSettings")) { Text(stringResource(R.string.notify_open_settings)) }
-                }
+    SlipSection(stringResource(R.string.notify_off_title), modifier.testTag("notifyOff")) {
+        Text(stringResource(R.string.notify_off_text), color = inks().ink, style = Print(16f, 21f))
+        Box(Modifier.align(Alignment.End)) {
+            if (block == Notifier.Block.ASK) {
+                Word(
+                    onClick = {
+                        askedAt = SystemClock.elapsedRealtime()
+                        // No way to ask on this phone after all: the settings always work.
+                        if (runCatching { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }.isFailure) openSettings()
+                    },
+                    modifier = Modifier.testTag("notifyAllow"),
+                ) { Text(stringResource(R.string.notify_allow)) }
+            } else {
+                Word(onClick = ::openSettings, modifier = Modifier.testTag("notifyOpenSettings")) { Text(stringResource(R.string.notify_open_settings)) }
             }
         }
     }

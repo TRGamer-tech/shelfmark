@@ -90,6 +90,8 @@ data class Settings(
      * settings switch them on, and the app offers the way there instead of asking in vain.
      */
     val notifyNoDialog: Boolean = false,
+    /** How often the card of the shelf has looked out of the index by itself, to show that it can be pulled. It is about this phone, not about the account. */
+    val cardPeeks: Int = 0,
 ) {
     val signedIn: Boolean get() = refreshToken.isNotBlank()
 
@@ -184,6 +186,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             lastPingDay = p[LAST_PING] ?: 0,
             signedOutNotice = p[SIGNED_OUT_NOTICE] ?: false,
             notifyNoDialog = p[NOTIFY_NO_DIALOG] ?: false,
+            cardPeeks = p[CARD_PEEKS] ?: 0,
         )
 
     suspend fun current(): Settings = settings.first()
@@ -259,6 +262,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 
     /** Remembers, or forgets, that Android no longer shows its question about notifications. */
+    /** The card of the shelf has looked out of the index once more. */
+    suspend fun countCardPeek() {
+        store.edit { p -> p[CARD_PEEKS] = (p[CARD_PEEKS] ?: 0) + 1 }
+    }
+
     suspend fun setNotifyNoDialog(gone: Boolean) {
         store.edit { p -> if (gone) p[NOTIFY_NO_DIALOG] = true else p.remove(NOTIFY_NO_DIALOG) }
     }
@@ -393,6 +401,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val LAST_PING = longPreferencesKey("last_ping_day")
         val SIGNED_OUT_NOTICE = booleanPreferencesKey("signed_out_notice")
         val NOTIFY_NO_DIALOG = booleanPreferencesKey("notify_no_dialog")
+        val CARD_PEEKS = intPreferencesKey("card_peeks")
         val themeJson = Json { ignoreUnknownKeys = true }
     }
 }

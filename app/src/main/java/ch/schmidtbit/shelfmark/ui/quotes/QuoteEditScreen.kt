@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-
 package ch.schmidtbit.shelfmark.ui.quotes
 
 import android.content.ClipboardManager
@@ -11,43 +9,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,9 +41,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,11 +59,24 @@ import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.camera.Ocr
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
 import ch.schmidtbit.shelfmark.ui.detail.NumberField
 import ch.schmidtbit.shelfmark.ui.launchOrSay
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.RuledLine
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.TickBox
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.ledgerRow
 import ch.schmidtbit.shelfmark.util.OcrText
 import kotlinx.coroutines.launch
 
@@ -186,85 +186,69 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
         onBack()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (quoteId == 0L) R.string.quote_add else R.string.quote_edit)) },
-                navigationIcon = { BackButton(leave) },
-                actions = {
-                    if (quoteId != 0L) {
-                        IconButton(onClick = { askDelete = true }, modifier = Modifier.testTag("deleteQuote")) {
-                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
-                        }
-                    }
-                    TextButton(onClick = ::save, enabled = canSave, modifier = Modifier.testTag("saveQuote")) { Text(stringResource(R.string.action_save)) }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedCard(onClick = { pickingBook = true }, modifier = Modifier.fillMaxWidth().testTag("pickBook")) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.quote_book), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        selectedBook?.title ?: stringResource(if (books.isEmpty()) R.string.quote_no_books else R.string.quote_choose_book),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (selectedBook != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    val heading = stringResource(if (quoteId == 0L) R.string.quote_add else R.string.quote_edit)
+    DeskPage(
+        heading,
+        back = leave,
+        action = { LeatherButton(onClick = ::save, enabled = canSave, modifier = Modifier.testTag("saveQuote")) { Text(stringResource(R.string.action_save)) } },
+        titled = true,
+    ) { covered ->
+        SlipColumn(covered) {
+            TitleSlip(heading) {
+                RuledLine(
+                    stringResource(R.string.quote_book),
+                    selectedBook?.title ?: stringResource(if (books.isEmpty()) R.string.quote_no_books else R.string.quote_choose_book),
+                    filled = selectedBook != null, onClick = { pickingBook = true }, modifier = Modifier.padding(top = 4.dp).testTag("pickBook"),
+                )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = { takingPhoto = true },
-                    label = { Text(stringResource(R.string.quote_from_camera)) },
-                    leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("quoteCamera"),
-                )
-                AssistChip(
-                    onClick = { pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    label = { Text(stringResource(R.string.quote_from_image)) },
-                    leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("quoteImage"),
-                )
-                AssistChip(
-                    onClick = {
+            SlipSection(null) {
+                FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Source(Icons.Rounded.CameraAlt, stringResource(R.string.quote_from_camera), "quoteCamera") { takingPhoto = true }
+                    Source(Icons.Rounded.PhotoLibrary, stringResource(R.string.quote_from_image), "quoteImage") {
+                        pickImage.launchOrSay(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    Source(Icons.Rounded.ContentPaste, stringResource(R.string.quote_paste), "quotePaste") {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         val pasted = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                         if (pasted.isNotBlank()) text = if (text.isBlank()) pasted.trim() else text.trimEnd() + " " + pasted.trim()
-                    },
-                    label = { Text(stringResource(R.string.quote_paste)) },
-                    leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("quotePaste"),
+                    }
+                }
+                if (recognising) {
+                    Row(Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TurningPages(wide = 34.dp)
+                        Text(stringResource(R.string.quote_recognising), color = inks().ink, style = Print(16f, 21f))
+                    }
+                }
+                if (ocrFailed) Text(
+                    stringResource(R.string.quote_ocr_failed), Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = inks().red, style = Print(15f, 19f, weight = 600),
                 )
-            }
-            if (recognising) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.quote_recognising))
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // A passage out of a book is printed there, it is no handwriting.
+                    RuledField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = stringResource(R.string.quote_text),
+                        minLines = 5,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().testTag("quoteText"),
+                    )
+                    NumberField(page, { page = it }, stringResource(R.string.field_page), Modifier.widthIn(max = 130.dp), "quotePage")
+                    // The reader's own words are.
+                    RuledField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = stringResource(R.string.quote_note),
+                        byHand = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().testTag("quoteNote"),
+                    )
+                }
+                if (quoteId != 0L) Word(onClick = { askDelete = true }, modifier = Modifier.offset(x = (-8).dp).padding(top = 10.dp).testTag("deleteQuote")) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Text(stringResource(R.string.action_delete))
                 }
             }
-            if (ocrFailed) Text(stringResource(R.string.quote_ocr_failed), color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(R.string.quote_text)) },
-                minLines = 5,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().testTag("quoteText"),
-            )
-            NumberField(page, { page = it }, stringResource(R.string.field_page), Modifier.fillMaxWidth(), "quotePage")
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text(stringResource(R.string.quote_note)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 
@@ -285,63 +269,80 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     }
 }
 
+/** A way to a text that need not be typed. */
+@Composable
+private fun Source(icon: ImageVector, text: String, tag: String, onClick: () -> Unit) = Word(onClick, Modifier.testTag(tag)) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+    Text(text)
+}
+
+/** With more books than this there is a line to search them. */
+private const val FEW_BOOKS = 6
+
 @Composable
 private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) -> Unit) {
     var query by remember { mutableStateOf("") }
     val visible = remember(books, query) {
         if (query.isBlank()) books else books.filter { it.title.contains(query.trim(), true) || it.authors.contains(query.trim(), true) }
     }
-    AlertDialog(
+    val inks = inks()
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.quote_choose_book)) },
         text = {
             Column {
-                if (books.size > 6) {
-                    OutlinedTextField(query, { query = it }, placeholder = { Text(stringResource(R.string.library_search_hint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
+                if (books.size > FEW_BOOKS) {
+                    RuledField(
+                        query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("pickBookSearch"), placeholder = stringResource(R.string.library_search_hint),
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }, singleLine = true,
+                    )
                 }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(visible, key = { it.id }) { book ->
-                        Column(Modifier.fillMaxWidth().clickable { onPick(book) }.padding(vertical = 10.dp).testTag("pick_book_${book.id}")) {
-                            Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (book.authors.isNotBlank()) Text(book.authors, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Column(Modifier.fillMaxWidth().ledgerRow().clickable(role = Role.Button) { onPick(book) }.heightIn(min = 48.dp).padding(vertical = 7.dp).testTag("pick_book_${book.id}"), verticalArrangement = Arrangement.Center) {
+                            Text(book.title, color = inks.ink, style = Print(17f, 21f, weight = 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (book.authors.isNotBlank()) Text(book.authors, color = inks.soft, style = Print(14.5f, 18f, italic = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
 /** Shows the recognised lines so the user can tick the ones that belong to the quote. */
 @Composable
-private fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     val selected = remember(lines) { mutableStateListOf<Boolean>().apply { addAll(List(lines.size) { false }) } }
     val chosen = lines.filterIndexed { index, _ -> selected[index] }
-    AlertDialog(
+    val inks = inks()
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.quote_pick_lines)) },
         text = {
             Column {
-                Row {
-                    TextButton(onClick = { selected.indices.forEach { selected[it] = true } }) { Text(stringResource(R.string.action_select_all)) }
-                    TextButton(onClick = { selected.indices.forEach { selected[it] = false } }) { Text(stringResource(R.string.action_select_none)) }
+                FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Word(onClick = { selected.indices.forEach { selected[it] = true } }) { Text(stringResource(R.string.action_select_all)) }
+                    Word(onClick = { selected.indices.forEach { selected[it] = false } }) { Text(stringResource(R.string.action_select_none)) }
                 }
                 LazyColumn(Modifier.heightIn(max = 380.dp).testTag("ocrLines")) {
                     itemsIndexed(lines) { index, line ->
-                        Row(Modifier.fillMaxWidth().clickable { selected[index] = !selected[index] }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = selected[index], onCheckedChange = { selected[index] = it })
-                            Text(line, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(selected[index], role = Role.Checkbox) { selected[index] = it }.heightIn(min = 48.dp).padding(vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box { TickBox(selected[index], null) }
+                            Text(line, Modifier.weight(1f), color = inks.ink, style = Print(16f, 20f))
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(OcrText.join(chosen)) }, enabled = chosen.isNotEmpty()) { Text(stringResource(R.string.quote_use_lines)) }
+            Word(onClick = { onConfirm(OcrText.join(chosen)) }, enabled = chosen.isNotEmpty(), modifier = Modifier.testTag("useLines")) { Text(stringResource(R.string.quote_use_lines)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

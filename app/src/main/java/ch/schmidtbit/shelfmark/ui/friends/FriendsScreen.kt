@@ -1,93 +1,111 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package ch.schmidtbit.shelfmark.ui.friends
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings as SettingsIcon
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
-import ch.schmidtbit.shelfmark.data.model.FriendWithCount
+import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.repo.Settings
+import ch.schmidtbit.shelfmark.data.share.ShareFiles
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.LocalImporter
-import ch.schmidtbit.shelfmark.ui.components.SectionCard
-import ch.schmidtbit.shelfmark.ui.components.SectionTitle
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.lists.NameDialog
-import java.text.DateFormat
-import java.util.Date
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
+import ch.schmidtbit.shelfmark.ui.paper.CardRule
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.FollowsList
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.IndexCard
+import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
+import ch.schmidtbit.shelfmark.ui.paper.Paper
+import ch.schmidtbit.shelfmark.ui.paper.PencilPlus
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.Slip
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.TickLine
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.dotted
+import ch.schmidtbit.shelfmark.ui.paper.inks
+
+/** From the status bar to the first card, and between two cards. */
+private val ABOVE = 9.dp
+private val BETWEEN = 12.dp
+
+/** On a wide screen the cards stay about as large as they are, in the middle. */
+internal val CARDS_WIDEST = 432.dp
+
+/** The question that is open on this page. */
+private enum class Question { NAME, NAME_TO_ADD, NAME_TO_SHARE, FRIEND, NEW_CODE }
 
 /**
- * The account, what friends may see, the loans, and the friends themselves. A shelf can
+ * The reader's own library card, a card for each friend, and the loans in their pocket; below that what friends may see. A shelf can
  * also be shown to somebody without an account: it travels as a small file through whatever
  * messenger they already use. Borrowing needs both sides signed in.
  */
 @Composable
-fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBook: (Long) -> Unit) {
+fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSettings: () -> Unit = {}) {
     val container = LocalContainer.current
     val importer = LocalImporter.current
     val context = LocalContext.current
-    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
-    val friends by container.social.friends.collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val friends by container.social.friends.collectAsStateWithLifecycle(initialValue = null)
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
     val library by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
     val blocked by container.social.blocked.collectAsStateWithLifecycle(initialValue = emptyList())
-    var askName by remember { mutableStateOf(false) }
-    var shareAfterName by remember { mutableStateOf(false) }
+    val status by container.server.status.collectAsStateWithLifecycle()
+    var asking by rememberSaveable { mutableStateOf<Question?>(null) }
     // The card for the server only shows where there is a server to talk to.
     val hasServer = container.server.available
+    val current = settings
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) importer.open(uri) }
 
     fun shareLibrary() {
+        val shared = current ?: return
         container.launch {
-            val envelope = container.social.exportLibrary(settings.shareStatus, settings.shareRatings)
+            val envelope = container.social.exportLibrary(shared.shareStatus, shared.shareRatings)
             val name = container.settings.current().profileName
             importer.share(
                 envelope,
@@ -97,165 +115,139 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBoo
             )
         }
     }
+    // Friends see a name, so there has to be one before the first friend, and before a shelf goes out.
+    val named = !current?.profileName.isNullOrBlank()
+    val addFriend = { asking = if (named) Question.FRIEND else Question.NAME_TO_ADD }
+    val shareFile = { if (named) shareLibrary() else asking = Question.NAME_TO_SHARE }
+    val shareCode = { if (current != null) ShareFiles.sendText(context, context.getString(R.string.server_code_message, current.profileName, displayCode(current.friendCode)), context.getString(R.string.share_chooser)) }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_friends), style = MaterialTheme.typography.headlineSmall) }) },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("friends"), contentPadding = PaddingValues(bottom = 32.dp)) {
+    DeskPage(stringResource(R.string.tab_friends)) { covered ->
+        if (current == null) return@DeskPage
+        val list = rememberLazyListState()
+        FollowsList(list)
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("friends"), list,
+            contentPadding = PaddingValues(top = covered.calculateTopPadding() + ABOVE, bottom = covered.calculateBottomPadding() + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(BETWEEN), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             // Always the first item, even when empty: an item that appears above the top
             // later would stay out of sight, because the list holds on to what it shows.
             item(key = "online") {
-                // Only whoever runs the server ever sees this.
-                if (settings.reports > 0) ReportsWaiting(settings.reports)
-                if (hasServer) AccountCard(settings)
-                // News from friends comes as notifications. Where it cannot, that is said here. Part of
-                // the first item, so that it is in sight when it turns up a moment after the list.
-                NotificationsCard()
+                Column(Modifier.widthIn(max = CARDS_WIDEST), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
+                    // Only whoever runs the server ever sees this.
+                    if (current.reports > 0) ReportsWaiting(current.reports)
+                    if (hasServer && current.signedIn) {
+                        OwnCard(current, onShare = shareCode, onNewCode = { asking = Question.NEW_CODE }, Modifier.padding(horizontal = 16.dp))
+                        status.error?.let { ServerProblemSlip(it) }
+                    } else if (hasServer) AccountCard(Modifier.padding(horizontal = 14.dp))
+                }
             }
-            item(key = "share") {
-                SectionCard(stringResource(R.string.friends_share_title)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            settings.profileName.ifBlank { stringResource(R.string.friends_no_name) },
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { shareAfterName = false; askName = true }, modifier = Modifier.testTag("editName")) {
-                            Text(stringResource(R.string.friends_change_name))
-                        }
-                    }
-                    ToggleRow(stringResource(R.string.friends_share_status), stringResource(R.string.friends_share_status_hint), settings.shareStatus, "shareStatus") {
-                        container.launch { container.settings.setShareOptions(it, settings.shareRatings) }
-                    }
-                    ToggleRow(stringResource(R.string.friends_share_ratings), stringResource(R.string.friends_share_ratings_hint), settings.shareRatings, "shareRatings") {
-                        container.launch { container.settings.setShareOptions(settings.shareStatus, it) }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // Once connected to the server, the file is the way for friends who are not.
-                    val shareByFile: @Composable (@Composable RowScope.() -> Unit) -> Unit = { content ->
-                        val click = { if (settings.profileName.isBlank()) { shareAfterName = true; askName = true } else shareLibrary() }
-                        if (settings.signedIn) OutlinedButton(onClick = click, modifier = Modifier.fillMaxWidth().testTag("shareLibrary"), content = content)
-                        else Button(onClick = click, modifier = Modifier.fillMaxWidth().testTag("shareLibrary"), content = content)
-                    }
-                    shareByFile {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.friends_share_button))
-                    }
-                    Text(
-                        stringResource(if (settings.signedIn) R.string.friends_share_explain_online else R.string.friends_share_explain),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+            if (hasServer && current.signedIn) item(key = "addFriend") { BlankCard(stringResource(R.string.server_add_friend), Modifier.widthIn(max = CARDS_WIDEST).padding(start = 18.dp, end = 20.dp, top = 1.dp).testTag("addFriend"), addFriend) }
+
+            if (friends?.isEmpty() == true) item(key = "noFriends") {
+                Slip(Modifier.widthIn(max = CARDS_WIDEST).padding(horizontal = 18.dp).fillMaxWidth(), padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
+                    Text(stringResource(R.string.friends_empty), color = inks().ink, style = Print(16f, 21f))
+                }
+            }
+            itemsIndexed(friends.orEmpty(), key = { _, it -> it.friend.id }) { i, friend ->
+                Box {
+                    // What the cards are is plain to see. Whoever goes from heading to heading by ear is told.
+                    val title = stringResource(R.string.friends_libraries)
+                    if (i == 0) Spacer(Modifier.size(1.dp).semantics { heading(); text = AnnotatedString(title) })
+                    FriendCard(friend, Modifier.widthIn(max = CARDS_WIDEST)) { onOpenFriend(friend.friend.id) }
                 }
             }
 
-            // What waits for a tap of the reader's own stands right here. Everything else is one tap away.
-            val waiting = loans.filter { it.waitsForMe }
-            if (waiting.isNotEmpty()) {
-                item(key = "waitingTitle") { SectionTitle(stringResource(R.string.loans_waiting)) }
-                items(waiting, key = { "loan${it.id}" }) { loan ->
-                    val book = bookOfLoan(loan, library)
-                    LoanCard(loan, onOpenBook = book?.let { { onOpenBook(it.id) } })
-                }
-            }
             item(key = "allLoans") {
-                Card(
-                    onClick = onLoans,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("allLoans"),
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.loans_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        if (waiting.isNotEmpty()) Badge { Text(waiting.size.toString()) }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
-                    }
-                }
-            }
-
-            item(key = "friendsTitle") {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.friends_libraries), Modifier.weight(1f))
-                    TextButton(onClick = { openFile.launchOrSay(context, "*/*") }, modifier = Modifier.testTag("openFile")) {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.friends_open_file))
-                    }
-                }
-            }
-            if (friends.isEmpty()) {
-                item(key = "noFriends") {
-                    Text(
-                        stringResource(R.string.friends_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            items(friends, key = { it.friend.id }) { friend -> FriendCard(friend, onClick = { onOpenFriend(friend.friend.id) }) }
-            if (blocked.isNotEmpty()) item(key = "blocked") { BlockedPeople(blocked) }
-        }
-    }
-
-    if (askName) {
-        NameDialog(stringResource(R.string.friends_name_title), settings.profileName, { askName = false }) { name ->
-            askName = false
-            container.launch {
-                container.settings.setProfileName(name)
-                if (shareAfterName) shareLibrary()
-            }
-        }
-    }
-}
-
-@Composable
-fun ToggleRow(title: String, hint: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    // The whole row is the switch, so that it is as large to tap as it looks and is heard with its name.
-    Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
-    }
-}
-
-@Composable
-private fun FriendCard(item: FriendWithCount, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("friendCard"),
-    ) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.friend.name, style = MaterialTheme.typography.titleMedium)
-                    if (item.friend.online) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Rounded.Cloud, contentDescription = stringResource(R.string.server_friend_online), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp).testTag("friendOnline"))
-                    }
-                }
-                Text(
-                    pluralStringResource(R.plurals.book_count, item.bookCount, item.bookCount) +
-                        // A friend through the server is always up to date, a date says nothing there.
-                        if (item.friend.online || item.friend.sharedAt <= 0) "" else " · " +
-                            stringResource(R.string.friends_shared_on, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.friend.sharedAt))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                LoanPocket(
+                    dueSlip(loans, container.calendarDay().toEpochDay()),
+                    byHand = library.any { it.lentTo.isNotBlank() || it.ownership == Ownership.BORROWED },
+                    onOpen = onLoans, Modifier.widthIn(max = CARDS_WIDEST).padding(start = 18.dp, end = 18.dp, top = 9.dp),
                 )
             }
-            FriendMenu(item.friend)
+
+            item(key = "share") { SeenByFriends(current, Modifier.widthIn(max = CARDS_WIDEST), onName = { asking = Question.NAME }, onShareFile = shareFile) }
+            // News from friends comes as notifications. Where it cannot, that is said here.
+            item(key = "notifications") { NotificationsCard(Modifier.widthIn(max = CARDS_WIDEST)) }
+            if (blocked.isNotEmpty()) item(key = "blocked") { BlockedPeople(blocked, Modifier.widthIn(max = CARDS_WIDEST)) }
+            if (container.website.isNotEmpty()) item(key = "rules") {
+                SlipSection(stringResource(R.string.rules_title), Modifier.widthIn(max = CARDS_WIDEST)) {
+                    Text(stringResource(R.string.rules_friends), color = inks().ink, style = Print(16f, 21f))
+                    RulesLink(modifier = Modifier.offset(x = (-8).dp))
+                }
+            }
+        }
+    }
+
+    IndexCard {
+        val index = LocalIndexCard.current
+        val online = hasServer && current?.signedIn == true
+        if (online) {
+            CardLine(Icons.Rounded.PersonAdd, stringResource(R.string.server_add_friend), { index.push(); addFriend() }, Modifier.testTag("cardAddFriend"))
+            CardLine(Icons.Rounded.Share, stringResource(R.string.server_share_code), { index.push(); shareCode() }, Modifier.testTag("cardShareCode"), hint = stringResource(R.string.server_code_hint), enabled = current.friendCode.isNotBlank())
+        }
+        CardLine(Icons.AutoMirrored.Rounded.MenuBook, stringResource(R.string.loans_title), { index.push(); onLoans() }, Modifier.testTag("cardLoans"))
+        CardLine(Icons.Rounded.FileOpen, stringResource(R.string.friends_open_file), { index.push(); openFile.launchOrSay(context, "*/*") }, Modifier.testTag("openFile"))
+        if (online) CardLine(
+            Icons.Rounded.Refresh, stringResource(R.string.server_sync_now), { container.launch { container.refreshFriends(force = true) } }, Modifier.testTag("syncNow"),
+            hint = listOf(syncState(status.running, current.lastSyncAt), stringResource(R.string.account_signed_in_as, current.accountEmail)).joinToString("\n"), enabled = !status.running,
+        )
+        CardRule()
+        CardLine(Icons.Rounded.SettingsIcon, stringResource(R.string.settings_title), { index.push(); onSettings() }, Modifier.testTag("cardSettings"))
+    }
+
+    when (asking) {
+        Question.NAME, Question.NAME_TO_ADD, Question.NAME_TO_SHARE -> NameDialog(stringResource(R.string.friends_name_title), current?.profileName.orEmpty(), { asking = null }) { name ->
+            val then = asking
+            asking = if (then == Question.NAME_TO_ADD) Question.FRIEND else null
+            container.launch {
+                container.settings.setProfileName(name)
+                if (then == Question.NAME_TO_SHARE) shareLibrary()
+            }
+        }
+        Question.FRIEND -> AddFriendDialog(onDismiss = { asking = null })
+        Question.NEW_CODE -> NewCodeDialog(onDismiss = { asking = null })
+        null -> Unit
+    }
+}
+
+/** What friends may see of the reader's library, under which name, and the way to show it to somebody without an account. */
+@Composable
+private fun SeenByFriends(settings: Settings, modifier: Modifier, onName: () -> Unit, onShareFile: () -> Unit) {
+    val container = LocalContainer.current
+    SlipSection(stringResource(R.string.friends_share_title), modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                settings.profileName.ifBlank { stringResource(R.string.friends_no_name) }, Modifier.weight(1f).testTag("profileName"),
+                color = inks().hand, style = Hand(24f, 28f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Word(onName, Modifier.testTag("editName")) { Text(stringResource(R.string.friends_change_name)) }
+        }
+        TickLine(stringResource(R.string.friends_share_status), stringResource(R.string.friends_share_status_hint), settings.shareStatus, "shareStatus") {
+            container.launch { container.settings.setShareOptions(it, settings.shareRatings) }
+        }
+        TickLine(stringResource(R.string.friends_share_ratings), stringResource(R.string.friends_share_ratings_hint), settings.shareRatings, "shareRatings") {
+            container.launch { container.settings.setShareOptions(settings.shareStatus, it) }
+        }
+        // Once connected to the server, the file is the way for friends who are not.
+        Text(
+            stringResource(if (settings.signedIn) R.string.friends_share_explain_online else R.string.friends_share_explain),
+            Modifier.padding(top = 10.dp), color = inks().soft, style = Print(13.5f, 17f),
+        )
+        Box(Modifier.align(Alignment.End)) { Word(onShareFile, Modifier.testTag("shareLibrary")) { Text(stringResource(R.string.friends_share_button)) } }
+    }
+}
+
+/** A blank card with a red pencil plus: whoever is to be added is written on its dotted line. */
+@Composable
+private fun BlankCard(text: String, modifier: Modifier, onClick: () -> Unit) {
+    Slip(
+        modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick), Paper.CARD, tilt = -0.25f,
+        padding = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PencilPlus()
+            Text(text, Modifier.weight(1f).dotted(), color = inks().hand, style = Hand(24f, 26f))
         }
     }
 }

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package ch.schmidtbit.shelfmark.ui
 
 import android.content.Intent
@@ -7,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -16,18 +15,15 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.BarChart
@@ -37,24 +33,16 @@ import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,9 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -87,6 +77,7 @@ import ch.schmidtbit.shelfmark.data.repo.ImportResult
 import ch.schmidtbit.shelfmark.data.repo.Keep
 import ch.schmidtbit.shelfmark.data.repo.RejectReason
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.ui.add.CartIcon
 import ch.schmidtbit.shelfmark.ui.add.CartScreen
 import ch.schmidtbit.shelfmark.ui.add.ScanScreen
@@ -96,6 +87,7 @@ import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import ch.schmidtbit.shelfmark.ui.components.systemAnimationsOff
 import ch.schmidtbit.shelfmark.ui.detail.BookScreen
 import ch.schmidtbit.shelfmark.ui.detail.TimerScreen
+import ch.schmidtbit.shelfmark.ui.detail.formatClock
 import ch.schmidtbit.shelfmark.ui.edit.EditScreen
 import ch.schmidtbit.shelfmark.ui.friends.ChooseLibraryDialog
 import ch.schmidtbit.shelfmark.ui.friends.FriendLibraryScreen
@@ -128,6 +120,24 @@ import ch.schmidtbit.shelfmark.ui.nav.SearchRoute
 import ch.schmidtbit.shelfmark.ui.nav.SettingsRoute
 import ch.schmidtbit.shelfmark.ui.nav.StatsRoute
 import ch.schmidtbit.shelfmark.ui.nav.TimerRoute
+import ch.schmidtbit.shelfmark.ui.paper.AtTheSides
+import ch.schmidtbit.shelfmark.ui.paper.CardHeading
+import ch.schmidtbit.shelfmark.ui.paper.CardIndex
+import ch.schmidtbit.shelfmark.ui.paper.CardLine
+import ch.schmidtbit.shelfmark.ui.paper.INDEX_HIGH
+import ch.schmidtbit.shelfmark.ui.paper.IndexCardSlot
+import ch.schmidtbit.shelfmark.ui.paper.IndexTab
+import ch.schmidtbit.shelfmark.ui.paper.LocalIndexCard
+import ch.schmidtbit.shelfmark.ui.paper.LocalStrip
+import ch.schmidtbit.shelfmark.ui.paper.LocalUnderneath
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.PulledCard
+import ch.schmidtbit.shelfmark.ui.paper.STRIP_ABOVE
+import ch.schmidtbit.shelfmark.ui.paper.STRIP_ALONE
+import ch.schmidtbit.shelfmark.ui.paper.TabColour
+import ch.schmidtbit.shelfmark.ui.paper.TimerStrip
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.quotes.QuoteEditScreen
 import ch.schmidtbit.shelfmark.ui.quotes.QuotesScreen
 import ch.schmidtbit.shelfmark.ui.settings.SettingsScreen
@@ -140,21 +150,42 @@ import ch.schmidtbit.shelfmark.ui.theme.ShelfmarkTheme
 import ch.schmidtbit.shelfmark.util.FestiveSeason
 import ch.schmidtbit.shelfmark.work.Notifier
 import kotlin.reflect.KClass
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val TRANSITION_MS = 180
 
-private data class TopTab(val route: Any, val type: KClass<*>, val label: Int, val icon: ImageVector, val tag: String)
+private data class TopTab(val route: Any, val type: KClass<*>, val label: Int, val icon: ImageVector, val colour: TabColour, val tag: String)
 
 private val TopTabs = listOf(
-    TopTab(LibraryRoute, LibraryRoute::class, R.string.tab_library, Icons.AutoMirrored.Rounded.MenuBook, "tabLibrary"),
-    TopTab(ListsRoute, ListsRoute::class, R.string.tab_lists, Icons.Rounded.Bookmarks, "tabLists"),
-    TopTab(StatsRoute, StatsRoute::class, R.string.tab_stats, Icons.Rounded.BarChart, "tabStats"),
-    TopTab(QuotesRoute, QuotesRoute::class, R.string.tab_quotes, Icons.Rounded.FormatQuote, "tabQuotes"),
-    TopTab(FriendsRoute, FriendsRoute::class, R.string.tab_friends, Icons.Rounded.Group, "tabFriends"),
+    TopTab(LibraryRoute, LibraryRoute::class, R.string.tab_library, Icons.AutoMirrored.Rounded.MenuBook, TabColour.CREAM, "tabLibrary"),
+    TopTab(ListsRoute, ListsRoute::class, R.string.tab_lists, Icons.Rounded.Bookmarks, TabColour.SAGE, "tabLists"),
+    TopTab(StatsRoute, StatsRoute::class, R.string.tab_stats, Icons.Rounded.BarChart, TabColour.BLUE, "tabStats"),
+    TopTab(QuotesRoute, QuotesRoute::class, R.string.tab_quotes, Icons.Rounded.FormatQuote, TabColour.OCHRE, "tabQuotes"),
+    TopTab(FriendsRoute, FriendsRoute::class, R.string.tab_friends, Icons.Rounded.Group, TabColour.ROSE, "tabFriends"),
 )
 
-/** The whole app: theme, first-run introduction, then the tabs and everything behind them. */
+/** So often the card of the shelf looks out by itself, so high, and so long after the app came up. */
+private const val PEEKS = 2
+private val PEEK_HIGH = 40.dp
+private const val PEEK_AFTER_MS = 1400L
+
+/** What stands at the lower edge of a page. */
+private enum class Edge {
+    /** The card index of the app: the page is one of the five main ones. */
+    INDEX,
+
+    /** An index of its own. */
+    OWN_INDEX,
+
+    /** Nothing, but a strip of paper while a book is being timed. */
+    FREE,
+
+    /** Not even that: the page is about the timing itself, or needs all of its lower edge. */
+    CLOSED,
+}
+
+/** The whole app: theme, first-run introduction, then the card index and all pages. */
 @Composable
 fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -174,7 +205,7 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
             // Movement is the user's choice, and off where the phone has animations switched off.
             CompositionLocalProvider(LocalMotion provides (current.motion && !systemAnimationsOff()), LocalFestive provides festive) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (current.onboarded) MainNav(incoming) else Onboarding(current)
+                    if (current.onboarded) MainNav(incoming, current.timer) else Onboarding(current)
                 }
             }
         }
@@ -182,7 +213,7 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
 }
 
 @Composable
-private fun MainNav(incoming: MutableStateFlow<Intent?>) {
+private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     val motion = LocalMotion.current
     val container = LocalContainer.current
     val context = LocalContext.current
@@ -211,43 +242,58 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
     }
     fun openCart() = nav.navigate(CartRoute) { launchSingleTop = true }
 
+    fun openSettings() = nav.navigate(SettingsRoute)
+
     // The view to decorate the shelf belongs to the shelf: another page covers it.
     val decorated by libraryViewModel.decorating.collectAsStateWithLifecycle()
-    val decorating = decorated.takeIf { destination?.hasRoute(LibraryRoute::class) == true }
+    val chosen by libraryViewModel.chosen.collectAsStateWithLifecycle()
+    val shelf = destination?.hasRoute(LibraryRoute::class) == true
+    val decorating = decorated.takeIf { shelf }
     val beside = decoratesBeside()
+
+    // The card index. It stands in front of the pages and stays while they change; each of the main ones lays what belongs on its card into the slot.
+    val card = rememberCardState()
+    val slot = remember(card) { IndexCardSlot(card) }
+    val tab = TopTabs.indexOfFirst { destination?.hasRoute(it.type) == true }
+    // Another page has another card, and that stands in the box.
+    var cardOf by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(entry?.id) {
+        if (cardOf != null && cardOf != entry?.id) card.push()
+        cardOf = entry?.id
+    }
+    // The first times the app comes up the card of the shelf looks out for a moment: nothing else says that there is something to pull. How often it did is kept on this phone.
+    var shownAround by rememberSaveable { mutableStateOf(false) }
+    val peek = with(LocalDensity.current) { PEEK_HIGH.toPx() }
+    LaunchedEffect(Unit) {
+        if (shownAround || !container.showsAround || !motion) return@LaunchedEffect
+        shownAround = true
+        if (container.settings.current().cardPeeks >= PEEKS) return@LaunchedEffect
+        // Once the shelf stands and its lights are up, and nobody has gone on already.
+        delay(PEEK_AFTER_MS)
+        val waiting = nav.currentDestination?.hasRoute(LibraryRoute::class) == true && libraryViewModel.decorating.value == null && libraryViewModel.chosen.value == null
+        if (!waiting || card.up || adding) return@LaunchedEffect
+        container.settings.countCardPeek()
+        card.peek(peek)
+    }
+    // While a book is being timed a strip of paper says so: behind the tabs of the index, or at the lower edge of a page without one.
+    val strip: (@Composable () -> Unit)? = timer?.let { timed -> { TimedBook(timed) { nav.navigate(TimerRoute(timed.bookId)) { launchSingleTop = true } } } }
+    /** How much of a page is covered at its lower edge, without the bar for gestures. */
+    fun underneath(edge: Edge): Dp = when (edge) {
+        Edge.INDEX, Edge.OWN_INDEX -> INDEX_HIGH + if (strip != null) STRIP_ABOVE else 0.dp
+        Edge.FREE -> if (strip != null) STRIP_ALONE else 0.dp
+        Edge.CLOSED -> 0.dp
+    }
+    @Composable
+    fun Framed(edge: Edge, content: @Composable () -> Unit) = CompositionLocalProvider(LocalUnderneath provides underneath(edge), LocalStrip provides strip, LocalIndexCard provides slot, content = content)
+
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            // Beside a panel everything else makes room.
-            modifier = if (decorating != null && beside) Modifier.padding(end = PANEL_WIDTH) else Modifier,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (TopTabs.any { destination?.hasRoute(it.type) == true }) {
-                    NavigationBar {
-                        TopTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = destination?.hasRoute(tab.type) == true,
-                                onClick = { openTab(tab.route) },
-                                icon = {
-                                    if (tab.route == FriendsRoute && waitingLoans > 0) {
-                                        BadgedBox(badge = { Badge(Modifier.testTag("loansBadge")) { Text(waitingLoans.toString()) } }) { Icon(tab.icon, contentDescription = null) }
-                                    } else {
-                                        Icon(tab.icon, contentDescription = null)
-                                    }
-                                },
-                                label = { Text(stringResource(tab.label), maxLines = 1) },
-                                modifier = Modifier.testTag(tab.tag),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { padding ->
+        // Beside a panel everything else makes room.
+        Box(if (decorating != null && beside) Modifier.padding(end = PANEL_WIDTH) else Modifier) {
             // Short fades: during a transition the screen that leaves still covers the new one
             // and takes its taps, so a long crossfade makes buttons feel dead.
             NavHost(
                 navController = nav,
                 startDestination = LibraryRoute,
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 // A new page rises into place, the old one sinks back. A book comes forward
                 // out of the shelf (see its route below). How the page below comes in is chosen
                 // for every change of page, so that is where the app notes whether a swipe uncovers it.
@@ -260,40 +306,57 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
                 predictivePopEnterTransition = { _ -> swipe.revealing = motion; backSwipeEnter() },
                 predictivePopExitTransition = { edge -> backSwipeExit(backSwipeMove(motion, edge)) },
             ) {
-                page<LibraryRoute>(swipe) {
+                page<LibraryRoute>(swipe, { Framed(Edge.INDEX, it) }) {
                     LibraryScreen(
                         libraryViewModel,
                         onOpenBook = { nav.navigate(BookRoute(it)) },
                         onAdd = { adding = true },
-                        onSettings = { nav.navigate(SettingsRoute) },
+                        onSettings = ::openSettings,
                         // The account, with the form for signing in, is at the top of the friends' tab.
                         onSignIn = { openTab(FriendsRoute) },
-                        covered = if (decorating == null) null else if (beside) 0.dp else (decorateSheetHeight() - padding.calculateBottomPadding()).coerceAtLeast(0.dp),
+                        covered = if (decorating == null) null else if (beside) 0.dp else decorateSheetHeight(),
                     )
                 }
-                page<ListsRoute>(swipe) {
-                    ListsScreen(libraryViewModel) { filter ->
-                        libraryViewModel.setFilter(filter)
-                        openTab(LibraryRoute)
-                    }
+                page<ListsRoute>(swipe, { Framed(Edge.INDEX, it) }) {
+                    ListsScreen(
+                        libraryViewModel,
+                        onSettings = ::openSettings,
+                        onOpenList = { filter ->
+                            libraryViewModel.setFilter(filter)
+                            openTab(LibraryRoute)
+                        },
+                    )
                 }
-                page<StatsRoute>(swipe) {
+                page<StatsRoute>(swipe, { Framed(Edge.INDEX, it) }) {
                     StatsScreen(
+                        onSettings = ::openSettings,
+                        onOpenBook = { nav.navigate(BookRoute(it)) },
                         onGoals = { nav.navigate(GoalsRoute) },
                         onCalendar = { nav.navigate(CalendarRoute) },
                         onRecap = { nav.navigate(RecapRoute) },
                         onMilestones = { nav.navigate(MilestonesRoute) },
                     )
                 }
-                page<CalendarRoute>(swipe) { CalendarScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-                page<RecapRoute>(swipe) { RecapScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-                page<MilestonesRoute>(swipe) { MilestonesScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-                page<QuotesRoute>(swipe) { QuotesScreen(onAdd = { nav.navigate(QuoteRoute()) }, onEdit = { nav.navigate(QuoteRoute(quoteId = it)) }) }
-                page<FriendsRoute>(swipe) {
-                    FriendsScreen(onOpenFriend = { nav.navigate(FriendRoute(it)) }, onLoans = { nav.navigate(LoansRoute) }, onOpenBook = { nav.navigate(BookRoute(it)) })
+                page<CalendarRoute>(swipe, { Framed(Edge.FREE, it) }) { CalendarScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<RecapRoute>(swipe, { Framed(Edge.FREE, it) }) { RecapScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<MilestonesRoute>(swipe, { Framed(Edge.FREE, it) }) { MilestonesScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<QuotesRoute>(swipe, { Framed(Edge.INDEX, it) }) {
+                    QuotesScreen(
+                        onSettings = ::openSettings,
+                        onAdd = { nav.navigate(QuoteRoute()) },
+                        onEdit = { nav.navigate(QuoteRoute(quoteId = it)) },
+                        onOpenBook = { nav.navigate(BookRoute(it)) },
+                    )
+                }
+                page<FriendsRoute>(swipe, { Framed(Edge.INDEX, it) }) {
+                    FriendsScreen(
+                        onSettings = ::openSettings,
+                        onOpenFriend = { nav.navigate(FriendRoute(it)) },
+                        onLoans = { nav.navigate(LoansRoute) },
+                    )
                 }
                 page<BookRoute>(
-                    swipe,
+                    swipe, { Framed(Edge.FREE, it) },
                     enterTransition = { fadeIn(tween(TRANSITION_MS)) + if (motion) scaleIn(tween(TRANSITION_MS), initialScale = 0.93f) else EnterTransition.None },
                     popExitTransition = { fadeOut(tween(TRANSITION_MS)) + if (motion) scaleOut(tween(TRANSITION_MS), targetScale = 0.93f) else ExitTransition.None },
                 ) { stackEntry ->
@@ -307,30 +370,30 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
                         onTimer = { nav.navigate(TimerRoute(route.id)) },
                     )
                 }
-                page<EditRoute>(swipe) { stackEntry ->
+                page<EditRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     val route = stackEntry.toRoute<EditRoute>()
                     EditScreen(route.id, onBack = back, onSaved = { id -> if (route.id == 0L) openNewBook(id) else nav.popBackStack() }, onOpenCart = ::openCart)
                 }
-                page<ScanRoute>(swipe) { ScanScreen(onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onOpenCart = ::openCart) }
-                page<SearchRoute>(swipe) { stackEntry ->
+                page<ScanRoute>(swipe, { Framed(Edge.CLOSED, it) }) { ScanScreen(onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onOpenCart = ::openCart) }
+                page<SearchRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     SearchScreen(stackEntry.toRoute<SearchRoute>().query, onBack = back, onOpenBook = ::openNewBook, onManual = ::openEditor, onScan = { nav.navigate(ScanRoute) }, onOpenCart = ::openCart)
                 }
-                page<CartRoute>(swipe) {
+                page<CartRoute>(swipe, { Framed(Edge.FREE, it) }) {
                     CartScreen(onBack = back) { count ->
                         Toast.makeText(context, context.resources.getQuantityString(R.plurals.cart_shelved, count, count), Toast.LENGTH_LONG).show()
                         // The books are on the shelf, and so is the reader. The screens that found them are done.
                         if (!nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
                     }
                 }
-                page<QuoteRoute>(swipe) { stackEntry ->
+                page<QuoteRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     val route = stackEntry.toRoute<QuoteRoute>()
                     QuoteEditScreen(route.quoteId, route.bookId, onBack = back)
                 }
-                page<TimerRoute>(swipe) { stackEntry -> TimerScreen(stackEntry.toRoute<TimerRoute>().bookId, onBack = back) }
-                page<GoalsRoute>(swipe) { GoalsScreen(onBack = back) }
-                page<FriendRoute>(swipe) { stackEntry -> FriendLibraryScreen(stackEntry.toRoute<FriendRoute>().id, onBack = back) }
-                page<LoansRoute>(swipe) { LoansScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
-                page<SettingsRoute>(swipe) {
+                page<TimerRoute>(swipe, { Framed(Edge.CLOSED, it) }) { stackEntry -> TimerScreen(stackEntry.toRoute<TimerRoute>().bookId, onBack = back) }
+                page<GoalsRoute>(swipe, { Framed(Edge.FREE, it) }) { GoalsScreen(onBack = back) }
+                page<FriendRoute>(swipe, { Framed(Edge.OWN_INDEX, it) }) { stackEntry -> FriendLibraryScreen(stackEntry.toRoute<FriendRoute>().id, onBack = back) }
+                page<LoansRoute>(swipe, { Framed(Edge.FREE, it) }) { LoansScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
+                page<SettingsRoute>(swipe, { Framed(Edge.FREE, it) }) {
                     SettingsScreen(
                         onBack = back,
                         // The shelf is decorated where it stands.
@@ -340,6 +403,33 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
                         },
                     )
                 }
+            }
+            // In front of the pages, so that Back pushes its card down before it leaves a page.
+            Rising(tab >= 0 && decorating == null && !(shelf && chosen != null), INDEX_HIGH + STRIP_ABOVE) {
+                // The index that goes down stays at the page it was at.
+                var at by remember { mutableIntStateOf(tab.coerceAtLeast(0)) }
+                if (tab >= 0) at = tab
+                CardIndex(
+                    TopTabs.map { each ->
+                        val flag = when (each.route) {
+                            FriendsRoute -> waitingLoans
+                            LibraryRoute -> cart.count
+                            else -> 0
+                        }
+                        IndexTab(stringResource(each.label), each.icon, each.colour, each.tag, flag, if (each.route == FriendsRoute) "loansBadge" else "cartBadge")
+                    },
+                    selected = at,
+                    onSelect = { openTab(TopTabs[it].route) },
+                    state = card,
+                    strip = strip,
+                    card = slot.content,
+                )
+            }
+            val alone = tab < 0 && destination != null && listOf(FriendRoute::class, ScanRoute::class, TimerRoute::class).none { destination.hasRoute(it) }
+            Rising(alone && timer != null, STRIP_ALONE, Modifier.align(Alignment.BottomCenter)) {
+                // It goes on under the bar for gestures.
+                val gestures = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                timer?.let { timed -> TimedBook(timed, Modifier.windowInsetsPadding(AtTheSides).padding(horizontal = 13.dp).widthIn(max = 480.dp).fillMaxWidth(), gestures) { nav.navigate(TimerRoute(timed.bookId)) { launchSingleTop = true } } }
             }
         }
         DecorateView(libraryViewModel, decorating)
@@ -417,6 +507,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>) {
  */
 private inline fun <reified T : Any> NavGraphBuilder.page(
     swipe: BackSwipe,
+    noinline framed: @Composable (@Composable () -> Unit) -> Unit,
     noinline enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
     noinline popExitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null,
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
@@ -424,37 +515,47 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
     // NavHost asks a page with a way in of its own instead of the way in for all pages, so it notes the same.
     enterTransition = enterTransition?.let { enter -> { swipe.revealing = false; enter() } },
     popExitTransition = popExitTransition,
-) { entry -> Revealed(swipe) { content(entry) } }
+) { entry -> Revealed(swipe) { framed { content(entry) } } }
+
+/** Something at the lower edge of the screen that comes up from below while it is [there] and goes down again, by so much as is [high] of it and the bar for gestures under it. */
+@Composable
+private fun Rising(there: Boolean, high: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    val gestures = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val by = with(LocalDensity.current) { (high + gestures + 8.dp).roundToPx() }
+    AnimatedVisibility(
+        visible = there,
+        modifier = modifier,
+        enter = if (motion) slideInVertically(tween(TRANSITION_MS)) { by } else EnterTransition.None,
+        exit = if (motion) slideOutVertically(tween(TRANSITION_MS)) { by } else ExitTransition.None,
+    ) { content() }
+}
+
+/** The book that is being timed, on its strip, with the time so far. */
+@Composable
+private fun TimedBook(timer: TimerState, modifier: Modifier = Modifier, below: Dp = 0.dp, onOpen: () -> Unit) {
+    val container = LocalContainer.current
+    val book by remember(timer.bookId) { container.library.book(timer.bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    var now by remember(timer) { mutableLongStateOf(System.currentTimeMillis()) }
+    if (timer.running) LaunchedEffect(timer) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    TimerStrip(book?.title.orEmpty(), formatClock(timer.elapsedSeconds(now)), onOpen, modifier, below)
+}
 
 /** The three ways to add a book, and the cart where books wait that were found before. */
 @Composable
 private fun AddSheet(cartCount: Int, onDismiss: () -> Unit, onScan: () -> Unit, onSearch: () -> Unit, onManual: () -> Unit, onCart: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(stringResource(R.string.add_book), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            AddOption(Icons.Rounded.QrCodeScanner, stringResource(R.string.add_scan), stringResource(R.string.add_scan_hint), "addScan", onScan)
-            AddOption(Icons.Rounded.Search, stringResource(R.string.add_search), stringResource(R.string.add_search_hint), "addSearch", onSearch)
-            AddOption(Icons.Rounded.EditNote, stringResource(R.string.add_manual), stringResource(R.string.add_manual_hint), "addManual", onManual)
-            // The cart stays when the app is closed. This is the way back to it from the shelf.
-            if (cartCount > 0) {
-                AddOption(CartIcon, stringResource(R.string.cart_open), pluralStringResource(R.plurals.cart_count, cartCount, cartCount), "addCart", onCart)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddOption(icon: ImageVector, title: String, hint: String, tag: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(20.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    PulledCard(onDismiss) {
+        CardHeading(stringResource(R.string.add_book), Modifier.padding(bottom = 2.dp))
+        CardLine(Icons.Rounded.QrCodeScanner, stringResource(R.string.add_scan), onScan, Modifier.testTag("addScan"), stringResource(R.string.add_scan_hint))
+        CardLine(Icons.Rounded.Search, stringResource(R.string.add_search), onSearch, Modifier.testTag("addSearch"), stringResource(R.string.add_search_hint))
+        CardLine(Icons.Rounded.EditNote, stringResource(R.string.add_manual), onManual, Modifier.testTag("addManual"), stringResource(R.string.add_manual_hint))
+        // The cart stays when the app is closed. This is the way back to it from the shelf.
+        if (cartCount > 0) CardLine(CartIcon, stringResource(R.string.cart_open), onCart, Modifier.testTag("addCart"), pluralStringResource(R.plurals.cart_count, cartCount, cartCount))
     }
 }
 
@@ -468,15 +569,15 @@ private fun ImportDialogs(nav: NavHostController) {
 
     @Composable
     fun info(title: String, text: String, action: String? = null, onAction: () -> Unit = {}) {
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = close,
             title = { Text(title) },
             text = { Text(text) },
             confirmButton = {
-                if (action != null) TextButton(onClick = { close(); onAction() }, modifier = Modifier.testTag("importAction")) { Text(action) }
-                else TextButton(onClick = close) { Text(stringResource(R.string.action_ok)) }
+                if (action != null) Word(onClick = { close(); onAction() }, modifier = Modifier.testTag("importAction")) { Text(action) }
+                else Word(onClick = close) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { if (action != null) TextButton(onClick = close) { Text(stringResource(R.string.action_close)) } },
+            dismissButton = { if (action != null) Word(onClick = close) { Text(stringResource(R.string.action_close)) } },
             modifier = Modifier.testTag("importDialog"),
         )
     }
@@ -502,7 +603,7 @@ private fun ImportDialogs(nav: NavHostController) {
                 ),
             )
         }
-        is ImportOutcome.ConfirmRestore -> AlertDialog(
+        is ImportOutcome.ConfirmRestore -> PaperDialog(
             onDismissRequest = close,
             title = { Text(stringResource(R.string.restore_title)) },
             text = {
@@ -511,10 +612,10 @@ private fun ImportDialogs(nav: NavHostController) {
                         (outcome.bookCount?.let { "\n\n" + pluralStringResource(R.plurals.book_count, it, it) } ?: ""),
                 )
             },
-            confirmButton = { TextButton(onClick = { importer.confirmRestore(outcome) }, modifier = Modifier.testTag("restoreConfirm")) { Text(stringResource(R.string.restore_confirm)) } },
-            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Word(onClick = { importer.confirmRestore(outcome) }, modifier = Modifier.testTag("restoreConfirm")) { Text(stringResource(R.string.restore_confirm)) } },
+            dismissButton = { Word(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
         )
-        is ImportOutcome.ConfirmImport -> AlertDialog(
+        is ImportOutcome.ConfirmImport -> PaperDialog(
             onDismissRequest = close,
             title = { Text(stringResource(R.string.import_books_title, outcome.plan.source)) },
             text = {
@@ -523,8 +624,8 @@ private fun ImportDialogs(nav: NavHostController) {
                         pluralStringResource(R.plurals.import_known_books, outcome.known, outcome.known),
                 )
             },
-            confirmButton = { TextButton(onClick = { importer.confirmImport(outcome) }, modifier = Modifier.testTag("importConfirm")) { Text(stringResource(R.string.import_books_confirm)) } },
-            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Word(onClick = { importer.confirmImport(outcome) }, modifier = Modifier.testTag("importConfirm")) { Text(stringResource(R.string.import_books_confirm)) } },
+            dismissButton = { Word(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
             modifier = Modifier.testTag("importBooksDialog"),
         )
         is ImportOutcome.Imported -> info(

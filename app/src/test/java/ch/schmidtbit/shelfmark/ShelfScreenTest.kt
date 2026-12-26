@@ -3,13 +3,16 @@ package ch.schmidtbit.shelfmark
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
+import ch.schmidtbit.shelfmark.data.remote.BookSource
 import ch.schmidtbit.shelfmark.data.remote.ImageProbe
+import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.FireworkShow
 import ch.schmidtbit.shelfmark.ui.components.ShelfStats
@@ -45,15 +48,24 @@ abstract class ShelfScreenTest {
     protected var scenario: ActivityScenario<MainActivity>? = null
     protected var day = LocalDate.of(2026, 12, 14)
 
+    /** The catalogues that books are looked for in, and the server of the accounts: none, unless a test says so. */
+    protected open val catalogues: List<BookSource> = emptyList()
+    protected open val server: ServerConfig? = null
+
+    /** Whether the app shows around the first times it comes up, as it does on a phone. */
+    protected open val showsAround: Boolean = false
+
     @Before fun setUp() {
         val app = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
         container = AppContainer(
             context = app,
             database = AppDatabase.inMemory(app),
-            lookupOverride = BookLookup(emptyList()),
+            lookupOverride = BookLookup(catalogues),
             settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "showcase.preferences_pb") },
             coverProbeOverride = ImageProbe { false },
-            serverConfig = null,
+            serverConfig = server,
+            serverPoster = FakeServer(),
+            showsAround = showsAround,
             calendar = { day },
         )
         app.container = container
@@ -100,10 +112,18 @@ abstract class ShelfScreenTest {
         turn(10)
     }
 
+    /** Pulls up the card of the shelf, which has what can be done there, and waits until it is up. */
+    protected fun pullCard(tab: String = "tabLibrary") {
+        waitFor { compose.onAllNodesWithTag(tab).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(tab).performClick()
+        waitFor { compose.onAllNodesWithTag("pulledCard").fetchSemanticsNodes().isNotEmpty() }
+        turn(10)
+    }
+
     protected fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
 
-    protected fun open(theme: String, festive: Boolean = false, change: suspend () -> Unit = {}) {
-        val vault = ShareCodec.decodeVault(Json.parseToJsonElement(File("../tools/render/reference/showcase-vault.json").readText()))!!
+    protected fun open(theme: String, festive: Boolean = false, library: String = "showcase-vault", change: suspend () -> Unit = {}) {
+        val vault = ShareCodec.decodeVault(Json.parseToJsonElement(File("../tools/render/reference/$library.json").readText()))!!
         appDoes {
             container.backup.restore(vault)
             container.settings.applyPrefs(vault.prefs!!.copy(theme = theme, festive = festive))

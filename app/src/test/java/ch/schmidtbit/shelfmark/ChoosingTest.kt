@@ -63,8 +63,7 @@ class ChoosingTest : ShelfScreenTest() {
     }
 
     private fun beginChoosing() {
-        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
-        waitFor { has("menuSelect") }
+        pullCard()
         compose.onNodeWithTag("menuSelect").performClick()
         waitFor { has("selectBar") }
         turn(12)
@@ -117,10 +116,11 @@ class ChoosingTest : ShelfScreenTest() {
     @Test fun withoutGentleMovementItIsOutAtOnce() {
         open("paper") { container.settings.setMotion(false) }
         beginChoosing()
+        // Out from behind the card.
+        scroll("spineShelf", 120f)
         val before = place(book("Emma"))
         tap("Emma")
-        compose.turnClock(16)
-        compose.turnClock(16)
+        repeat(3) { compose.turnClock(16) }
         assertEquals(before.top - 10f * px, place(book("Emma")).top, 0.6f)
     }
 

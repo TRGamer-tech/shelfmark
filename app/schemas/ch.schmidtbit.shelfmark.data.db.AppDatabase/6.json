@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "f2f535e02d33e0dcfa8338b8c6652068",
+    "identityHash": "6c6f3820e8668ed850cbc7fdc992fbe0",
     "entities": [
       {
         "tableName": "books",
@@ -758,7 +758,7 @@
       },
       {
         "tableName": "friends",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sharedAt` INTEGER NOT NULL, `importedAt` INTEGER NOT NULL, `includesStatus` INTEGER NOT NULL, `includesRatings` INTEGER NOT NULL, `online` INTEGER NOT NULL DEFAULT 0, `serverAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sharedAt` INTEGER NOT NULL, `importedAt` INTEGER NOT NULL, `includesStatus` INTEGER NOT NULL, `includesRatings` INTEGER NOT NULL, `online` INTEGER NOT NULL DEFAULT 0, `serverAt` INTEGER NOT NULL DEFAULT 0, `since` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -806,6 +806,13 @@
           {
             "fieldPath": "serverAt",
             "columnName": "serverAt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "since",
+            "columnName": "since",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -1147,7 +1154,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f2f535e02d33e0dcfa8338b8c6652068')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6c6f3820e8668ed850cbc7fdc992fbe0')"
     ]
   }
 }
