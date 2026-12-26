@@ -24,15 +24,12 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
-import kotlinx.coroutines.delay
-import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
  * Whether gentle movement is wanted. It is the user's choice in the settings, and it is
@@ -156,28 +153,6 @@ fun AnimatedProgress(progress: Float, modifier: Modifier = Modifier) {
         if (motion) shown.animateTo(progress, tween(700, easing = FastOutSlowInEasing)) else shown.snapTo(progress)
     }
     LinearProgressIndicator(progress = { shown.value }, modifier = modifier)
-}
-
-/**
- * The light of a reading lamp falling on the shelf from above. With movement switched on
- * it breathes very slightly and a few specks of dust drift through it.
- */
-@Composable
-fun LampLight(modifier: Modifier = Modifier) {
-    val warm = LocalShelfColors.current.star
-    val motion = LocalMotion.current
-    val time = LocalShelfTime.current
-    Canvas(modifier) {
-        val t = if (motion) time() else 0f
-        val breath = if (motion) 0.5f + 0.5f * sin(t * 2f * PI.toFloat() / 9f) else 0.5f
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(warm.copy(alpha = 0.13f + 0.03f * breath), warm.copy(alpha = 0.05f), Color.Transparent),
-                center = Offset(size.width * 0.5f, -size.width * 0.12f),
-                radius = size.width * 1.05f,
-            ),
-        )
-    }
 }
 
 @Composable

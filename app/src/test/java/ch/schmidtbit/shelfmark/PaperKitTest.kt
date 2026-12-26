@@ -432,7 +432,7 @@ class PaperKitTest {
         // The other tabs lead to their pages, and the flag says what waits there.
         compose.onNodeWithTag("tabFriends").performClick()
         assertEquals(4, opened)
-        assertEquals(listOf("Freunde"), config("tabFriends")[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Freunde, 2"), config("tabFriends")[SemanticsProperties.ContentDescription])
         compose.onNodeWithTag("loansBadge", useUnmergedTree = true).assertExists()
     }
 

@@ -22,12 +22,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +41,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -49,7 +54,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.asAndroidBitmap
 import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.wrap
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
@@ -223,7 +227,7 @@ data class Cut(val id: Int) {
 /**
  * Draws a sheet of [kind] behind what is here, as large as it is, with its shadows around it: they reach beyond it, so
  * nothing may clip it. [colour] is what the texture is multiplied with where it is not the usual one, [light] false for
- * a paper that has its light from somewhere else.
+ * a paper that has its light from somewhere else. The light falls on what is written as well, unless it is not [over] it.
  */
 @Composable
 fun Modifier.paper(
@@ -233,17 +237,10 @@ fun Modifier.paper(
     shades: Shades? = Shades.PAPER,
     cut: Cut? = null,
     light: Boolean = true,
+    over: Boolean = true,
 ): Modifier {
-    val resources = LocalContext.current.resources
     val density = LocalDensity.current.density
-    val stained = if (colour == Color.Unspecified) kind.colour(byNight()) else colour
-    val fibres = remember(resources, density, kind, stained) {
-        val tile = Pieces.get(resources, kind.texture, density)
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(PAPER_WIDE * density / tile.width, PAPER_WIDE * density / tile.width) }) }
-            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(stained.red * TEXTURE_LIGHT, stained.green * TEXTURE_LIGHT, stained.blue * TEXTURE_LIGHT, 1f) })
-        }
-    }
+    val fibres = rememberFibres(kind, if (colour == Color.Unspecified) kind.colour(byNight()) else colour, density)
     return drawWithCache {
         val w = size.width
         val h = size.height
@@ -269,10 +266,70 @@ fun Modifier.paper(
                     canvas.restoreToCount(saved)
                 }
                 canvas.drawPath(shape, fibres)
+                if (glow != null && !over) canvas.drawPath(shape, glow)
             }
             drawContent()
-            // The light falls on what is written too.
-            if (glow != null) drawIntoCanvas { it.nativeCanvas.drawPath(shape, glow) }
+            if (glow != null && over) drawIntoCanvas { it.nativeCanvas.drawPath(shape, glow) }
+        }
+    }
+}
+
+/** The texture of a paper of this [kind] in its colour. */
+@Composable
+private fun rememberFibres(kind: Paper, stained: Color, density: Float): Paint {
+    val resources = LocalContext.current.resources
+    return remember(resources, density, kind, stained) {
+        val tile = Pieces.get(resources, kind.texture, density)
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(PAPER_WIDE * density / tile.width, PAPER_WIDE * density / tile.width) }) }
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(stained.red * TEXTURE_LIGHT, stained.green * TEXTURE_LIGHT, stained.blue * TEXTURE_LIGHT, 1f) })
+        }
+    }
+}
+
+/** So far beyond a line of a long sheet its neighbours are assumed to go on, in dp: further than any shadow reaches. */
+private const val SHEET_GOES_ON = 60f
+
+/**
+ * One line of a sheet that may be longer than the screen: what is here lies on its part of the sheet. The [first] one has the upper edge of the sheet and
+ * the [last] one the lower, between them it goes on above and below. [from] says how much of the sheet is above this line, in dp, so that its
+ * fibres go on from line to line. A list of any length lies on one paper this way and is as lazy as before.
+ */
+@Composable
+fun Modifier.onSheet(from: Float, first: Boolean = false, last: Boolean = false, kind: Paper = Paper.WHITE): Modifier {
+    val density = LocalDensity.current.density
+    val fibres = rememberFibres(kind, kind.colour(byNight()), density)
+    return drawWithCache {
+        val w = size.width
+        val h = size.height
+        val beyond = SHEET_GOES_ON * density
+        val top = if (first) 0f else -beyond
+        val high = (if (last) h else h + beyond) - top
+        val shadow = if (w <= 0f || h <= 0f) null else ShadowPicture.of(Shades.PAPER, Corners(kind.corner.value), w / density, high / density, density)
+        // Light from the left, the same on every line, so that it does not begin anew with each.
+        val glow = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, w, 0f, intArrayOf(Color.White.copy(alpha = 0.16f).toArgb(), Color.White.copy(alpha = 0f).toArgb(), Color(80, 50, 20).copy(alpha = 0f).toArgb(), Color(80, 50, 20).copy(alpha = 0.07f).toArgb()),
+                floatArrayOf(0f, 0.3f, 0.66f, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        onDrawBehind {
+            PaperStats.drawn++
+            drawIntoCanvas {
+                val canvas = it.nativeCanvas
+                if (shadow != null) {
+                    val saved = canvas.save()
+                    canvas.clipRect(-beyond, if (first) -beyond else 0f, w + beyond, if (last) h + beyond else h)
+                    canvas.translate(0f, top)
+                    shadow.draw(canvas, w, high)
+                    canvas.restoreToCount(saved)
+                }
+                val above = from * density
+                canvas.translate(0f, -above)
+                canvas.drawRect(0f, above, w, above + h, fibres)
+                canvas.translate(0f, above)
+                canvas.drawRect(0f, 0f, w, h, glow)
+            }
         }
     }
 }
@@ -331,7 +388,8 @@ private const val TACK_HEAD = 14f
 /**
  * A slip of paper with [content] on it, in the colours of ink. It is as large as what is on it, with [padding] around.
  * [tilt] turns it by so many degrees (see [tiltOf]), [corner] says how round it is, [tack] what holds it, [cut] that it was cut out with
- * scissors, [colour] that it is dyed. What reaches over its edge is only cut off when it [clips].
+ * scissors, [colour] that it is dyed. What reaches over its edge is only cut off when it [clips]. The light on it makes what is written at its upper left a
+ * little paler, as on a photograph; on a paper with much to read it only falls on the paper itself ([toRead]).
  *
  * It is a layer of its own: while it scrolls it is moved, and nothing of it is drawn again.
  */
@@ -346,12 +404,13 @@ fun Slip(
     colour: Color = Color.Unspecified,
     padding: PaddingValues = PaddingValues(0.dp),
     clips: Boolean = false,
+    toRead: Boolean = false,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PaperTheme(kind) {
         Box(modifier.graphicsLayer { rotationZ = tilt }, propagateMinConstraints = true) {
-            Box(Modifier.paper(kind, Corners(corner.value), colour, cut = cut).then(if (clips) Modifier.clip(RoundedCornerShape(corner)) else Modifier).padding(padding), contentAlignment = contentAlignment, content = content)
+            Box(Modifier.paper(kind, Corners(corner.value), colour, cut = cut, over = !toRead).then(if (clips) Modifier.clip(RoundedCornerShape(corner)) else Modifier).padding(padding), contentAlignment = contentAlignment, content = content)
             // The tacks lie over the paper and the light on it, and take no room there.
             if (tack != Tacked.NOT) Box(Modifier.matchParentSize()) {
                 if (tack == Tacked.MIDDLE) Tack(Modifier.align(Alignment.TopCenter).offset(y = (-3).dp))
@@ -381,7 +440,7 @@ fun SlipSection(
     tack: Tacked = Tacked.NOT,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Slip(modifier.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, tack = tack, padding = PaddingValues(SLIP_INSIDE)) {
+    Slip(modifier.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, tack = tack, padding = PaddingValues(SLIP_INSIDE), toRead = true) {
         Column(Modifier.fillMaxWidth()) {
             if (title != null) SmallHeading(title, Modifier.padding(bottom = 8.dp))
             content()
@@ -395,7 +454,7 @@ fun SlipSection(
  */
 @Composable
 fun TitleSlip(title: String, modifier: Modifier = Modifier, kind: Paper = Paper.WHITE, content: @Composable ColumnScope.() -> Unit = {}) {
-    Slip(modifier.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, padding = PaddingValues(SLIP_INSIDE)) {
+    Slip(modifier.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, padding = PaddingValues(SLIP_INSIDE), toRead = true) {
         Column(Modifier.fillMaxWidth()) {
             PageTitle(title, Modifier.padding(start = 62.dp - PAGE_SIDE - SLIP_INSIDE, bottom = 10.dp))
             content()
@@ -411,12 +470,37 @@ class SceneScroll {
     /** In pixels, from the top. */
     var at by mutableFloatStateOf(0f)
 
+    /** How far the page is from its beginning, as far as fingers have moved it. */
+    private var past by mutableFloatStateOf(0f)
+
+    /** For a page that is not only scrolled by fingers: it knows itself how far it is from its beginning, in pixels. */
+    var from by mutableStateOf<(() -> Float)?>(null)
+
+    /** How much of the page has gone under the status bar: nothing at rest, at its beginning. */
+    val gone: Float get() = from?.invoke() ?: past
+
     /** Around everything that scrolls, it hears of every bit that did. */
     val connection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             at -= consumed.y
+            // Pulled down further than it goes, it is at its beginning, whatever moved it before.
+            past = if (available.y > 0f) 0f else (past - consumed.y).coerceAtLeast(0f)
             return Offset.Zero
         }
+    }
+}
+
+/** The scroll of the page that is composed, for what stands on it. */
+val LocalSceneScroll = compositionLocalOf<SceneScroll?> { null }
+
+/** Tells the page how far this [list] is from its beginning, also when something else than a finger scrolls it. */
+@Composable
+fun FollowsList(list: LazyListState) {
+    val scene = LocalSceneScroll.current ?: return
+    DisposableEffect(scene, list) {
+        val from = { if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat() }
+        scene.from = from
+        onDispose { if (scene.from === from) scene.from = null }
     }
 }
 

@@ -4,11 +4,12 @@ package ch.schmidtbit.shelfmark.ui.add
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,12 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,6 +40,11 @@ import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.edit.StatusChips
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.paper.CardHeading
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.PulledCard
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 
 /** "2014 · 320 pages · Paperback", leaving out what is unknown. */
 @Composable
@@ -70,15 +74,8 @@ fun PreviewSheet(
     onToggleCart: ((ReadingStatus) -> Unit)? = null,
 ) {
     var status by rememberSaveable { mutableStateOf(ReadingStatus.NONE) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                .testTag("previewSheet"),
-        ) {
+    PulledCard(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("previewSheet")) {
             Row {
                 BookCover(book.title, book.authorLine, book.coverUrl.ifBlank { null }, Modifier.width(96.dp))
                 Spacer(Modifier.width(16.dp))
@@ -97,27 +94,22 @@ fun PreviewSheet(
             }
             Spacer(Modifier.height(16.dp))
             if (existingId != null) {
-                Text(stringResource(R.string.add_already_in_library), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { onOpenExisting(existingId) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_open_existing)) }
+                Text(stringResource(R.string.add_already_in_library), style = MaterialTheme.typography.titleMedium, color = inks().green)
+                Word(onClick = { onOpenExisting(existingId) }, modifier = Modifier.offset(x = (-8).dp)) { Text(stringResource(R.string.add_open_existing)) }
             } else {
-                Text(stringResource(R.string.edit_add_to), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CardHeading(stringResource(R.string.edit_add_to))
                 StatusChips(status) { status = it }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onEditFirst, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.add_edit_first), maxLines = 1) }
-                    Button(onClick = { onAdd(status) }, modifier = Modifier.weight(1f).testTag("confirmAdd")) { Text(stringResource(R.string.add_confirm), maxLines = 1) }
-                }
-            }
-            if (onToggleCart != null) {
                 Spacer(Modifier.height(8.dp))
+            }
+            FlowRow(Modifier.fillMaxWidth().offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (existingId == null) Word(onClick = onEditFirst) { Text(stringResource(R.string.add_edit_first), maxLines = 1) }
                 // Not onto the shelf yet: onto the cart, to be shelved with others.
-                OutlinedButton(onClick = { onToggleCart(status) }, modifier = Modifier.fillMaxWidth().testTag("previewCart")) {
+                if (onToggleCart != null) Word(onClick = { onToggleCart(status) }, modifier = Modifier.testTag("previewCart")) {
                     Icon(if (onCart) Icons.Rounded.Check else CartIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(if (onCart) R.string.cart_take_off else R.string.cart_put), maxLines = 1)
                 }
             }
+            if (existingId == null) LeatherButton(onClick = { onAdd(status) }, modifier = Modifier.align(Alignment.End).testTag("confirmAdd")) { Text(stringResource(R.string.add_confirm), maxLines = 1) }
         }
     }
 }

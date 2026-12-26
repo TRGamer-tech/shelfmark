@@ -102,7 +102,7 @@ fun PaperDialog(
         val dismiss by rememberUpdatedState(onDismissRequest)
         // A tap on the shadow is a tap beside the slip, one on the slip itself is not.
         Box(Modifier.pointerInput(Unit) { detectTapGestures { dismiss() } }.padding(DialogRoom)) {
-            Slip(modifier.widthIn(max = wide).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, tack = Tacked.MIDDLE) {
+            Slip(modifier.widthIn(max = wide).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, tack = Tacked.MIDDLE, toRead = true) {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)) {
                     if (icon != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)) { CompositionLocalProvider(LocalContentColor provides inks().cardHead, content = icon) }
                     if (title != null) Box(Modifier.padding(bottom = 10.dp).semantics { heading() }) { ProvideTextStyle(Cover(20f, 25f), title) }
@@ -125,7 +125,12 @@ internal val CardInside = PaddingValues(start = 20.dp, top = 22.dp, end = 18.dp)
  * Back.
  */
 @Composable
-fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) {
+fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = PulledCard(onDismissRequest, modifier, rememberModalBottomSheetState(), content)
+
+/** The same with a [sheetState] of the caller's. */
+@ExperimentalMaterial3Api
+@Composable
+fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, sheetState: SheetState, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -142,7 +147,8 @@ fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, shee
                 modifier
                     .padding(start = 6.dp, end = 6.dp, top = 28.dp)
                     .fillMaxWidth()
-                    .paper(Paper.CARD, Corners(8f, 0f), TabColour.CREAM.of(byNight()), Shades.PULLED)
+                    .paper(Paper.CARD, Corners(8f, 0f), TabColour.CREAM.of(byNight()), Shades.PULLED, light = false)
+                    .lit(8f, above = 0.8f, shaded = false)
                     .padding(CardInside)
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(bottom = 18.dp),

@@ -69,7 +69,7 @@ import java.util.Date
  * messenger they already use. Borrowing needs both sides signed in.
  */
 @Composable
-fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBook: (Long) -> Unit) {
+fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBook: (Long) -> Unit, onSettings: () -> Unit = {}) {
     val container = LocalContainer.current
     val importer = LocalImporter.current
     val context = LocalContext.current

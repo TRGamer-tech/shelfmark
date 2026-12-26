@@ -123,7 +123,7 @@ internal fun WallSwatch(kind: WallKind, colour: Wall, name: String, selected: Bo
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp, end = 2.dp).clearAndSetSemantics { },
         )
     }
 }

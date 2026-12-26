@@ -50,14 +50,9 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,8 +102,13 @@ import ch.schmidtbit.shelfmark.ui.components.OrnamentPicture
 import ch.schmidtbit.shelfmark.ui.components.WallSwatch
 import ch.schmidtbit.shelfmark.ui.components.WallpaperPicker
 import ch.schmidtbit.shelfmark.ui.components.labelRes
-import ch.schmidtbit.shelfmark.ui.friends.ToggleRow
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.paper.CardHeading
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Cover
+import ch.schmidtbit.shelfmark.ui.paper.TabbedCard
+import ch.schmidtbit.shelfmark.ui.paper.TickLine
+import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.Wall
@@ -122,8 +122,8 @@ import kotlinx.coroutines.launch
 
 // "Regal einrichten": the one place for everything that changes how the shelf looks, opened at the
 // shelf, which stays in view, scrolls and changes with every tap (see
-// tools/render/reference/DECORATE.md). On a phone it is a sheet over the lower part of the screen,
-// on a wide screen a panel at its right edge. The website has the same view.
+// tools/render/reference/DECORATE.md). On a phone it is a card pulled up over the lower part of the
+// screen, on a wide screen it stands at its right edge. The website has the same view.
 
 /** What the view shows: the things on one shelf, the wall, or the mood of the whole. */
 enum class DecorateTab { SHELF, WALL, MOOD }
@@ -173,7 +173,7 @@ fun BoxScope.DecorateView(viewModel: LibraryViewModel, open: Decorating?) {
         modifier = Modifier.align(if (beside) Alignment.CenterEnd else Alignment.BottomCenter),
     ) {
         val shown = last ?: return@AnimatedVisibility
-        if (beside) Panel(viewModel::closeDecorate) { Contents(viewModel, shown) } else Sheet(viewModel::closeDecorate) { Contents(viewModel, shown) }
+        if (beside) Panel(viewModel, shown) else Sheet(viewModel, shown)
     }
 }
 
@@ -186,20 +186,41 @@ private fun Modifier.decorating(onClose: () -> Unit): Modifier {
     }
 }
 
-/** The view as a panel at the right edge of a wide screen, as high as the screen. */
+/** The card itself, with a tab of paper for each of the three. [head] is over what scrolls. */
 @Composable
-private fun Panel(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 6.dp, modifier = Modifier.width(PANEL_WIDTH).fillMaxHeight().decorating(onClose)) {
-        Column(Modifier.statusBarsPadding().padding(top = 8.dp)) {
-            Title(Modifier, onClose)
-            content()
-        }
+private fun Decorations(viewModel: LibraryViewModel, shown: Decorating, modifier: Modifier, head: @Composable () -> Unit) {
+    val first = remember { FocusRequester() }
+    val names = DecorateTab.entries.map { tab ->
+        stringResource(
+            when (tab) {
+                DecorateTab.SHELF -> R.string.decorate_tab_shelf
+                DecorateTab.WALL -> R.string.decorate_tab_wall
+                DecorateTab.MOOD -> R.string.decorate_tab_mood
+            },
+        )
     }
+    TabbedCard(
+        names, shown.tab.ordinal,
+        onSelect = { viewModel.decorate(DecorateTab.entries[it]) },
+        modifier = modifier.decorating(viewModel::closeDecorate),
+        tab = { i -> (if (i == shown.tab.ordinal) Modifier.focusRequester(first) else Modifier).testTag("decorateTab_${DecorateTab.entries[i].name}") },
+    ) {
+        head()
+        Contents(viewModel, shown)
+    }
+    // Whoever comes with a keyboard goes on from here.
+    LaunchedEffect(Unit) { first.requestFocus() }
 }
 
-/** The view as a sheet over the lower part of a phone. Pulled at its head it gets larger, or goes. */
+/** The view as a card at the right edge of a wide screen, as high as the screen. */
 @Composable
-private fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun Panel(viewModel: LibraryViewModel, shown: Decorating) {
+    Decorations(viewModel, shown, Modifier.width(PANEL_WIDTH).fillMaxHeight().statusBarsPadding().padding(top = 10.dp, end = CARD_AWAY)) { Title(Modifier, viewModel::closeDecorate) }
+}
+
+/** The view as a card over the lower part of a phone. Pulled at its head it gets larger, or goes. */
+@Composable
+private fun Sheet(viewModel: LibraryViewModel, shown: Decorating) {
     val screen = LocalWindowInfo.current.containerSize.height.toFloat()
     val low = screen * SHEET_SHARE
     val high = screen * SHEET_PULLED_UP
@@ -207,14 +228,13 @@ private fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Un
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     val far = with(LocalDensity.current) { 500.dp.toPx() }
+    val onClose = viewModel::closeDecorate
     fun goTo(where: Float) {
         scope.launch { height.animateTo(where, if (motion) tween(SLIDE_MS) else snap()) }
     }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        shadowElevation = 12.dp,
-        modifier = Modifier
+    Decorations(
+        viewModel, shown,
+        Modifier
             .fillMaxWidth()
             // Read where it is measured, so that pulling composes nothing.
             .layout { measurable, constraints ->
@@ -222,72 +242,51 @@ private fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Un
                 val placeable = measurable.measure(constraints.copy(minHeight = now, maxHeight = now))
                 layout(placeable.width, now) { placeable.place(0, 0) }
             }
-            .decorating(onClose),
+            .padding(horizontal = CARD_AWAY),
     ) {
-        Column {
-            Column(
-                Modifier
-                    .testTag("decorateHandle")
-                    .draggable(
-                        rememberDraggableState { by -> scope.launch { height.snapTo((height.value - by).coerceIn(0f, high)) } },
-                        Orientation.Vertical,
-                        onDragStopped = { speed ->
-                            val at = height.value
-                            when {
-                                speed > far -> if (at > low) goTo(low) else onClose()
-                                speed < -far -> goTo(high)
-                                at < low * 0.7f -> onClose()
-                                else -> goTo(if (at > (low + high) / 2f) high else low)
-                            }
-                        },
-                    ),
-            ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(32.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline))
-                // What a finger does with the handle, a screen reader offers by name at the title.
-                Title(
-                    Modifier.semantics {
-                        if (height.targetValue < high) expand { goTo(high); true } else collapse { goTo(low); true }
-                        dismiss { onClose(); true }
+        Column(
+            Modifier
+                .testTag("decorateHandle")
+                .draggable(
+                    rememberDraggableState { by -> scope.launch { height.snapTo((height.value - by).coerceIn(0f, high)) } },
+                    Orientation.Vertical,
+                    onDragStopped = { speed ->
+                        val at = height.value
+                        when {
+                            speed > far -> if (at > low) goTo(low) else onClose()
+                            speed < -far -> goTo(high)
+                            at < low * 0.7f -> onClose()
+                            else -> goTo(if (at > (low + high) / 2f) high else low)
+                        }
                     },
-                    onClose,
-                )
-            }
-            content()
+                ),
+        ) {
+            // What a finger does with the head of the card, a screen reader offers by name at the title.
+            Title(
+                Modifier.semantics {
+                    if (height.targetValue < high) expand { goTo(high); true } else collapse { goTo(low); true }
+                    dismiss { onClose(); true }
+                },
+                onClose,
+            )
         }
     }
 }
 
+/** A card is so far from the edges of the screen, as the one of the index is. */
+private val CARD_AWAY = 6.dp
+
 @Composable
 private fun Title(modifier: Modifier, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.decorate_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).then(modifier).semantics { heading() })
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.decorate_title), color = inks().green, style = Cover(20f, 26f), modifier = Modifier.weight(1f).then(modifier).semantics { heading() })
         IconButton(onClick = onClose, modifier = Modifier.testTag("decorateClose")) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close)) }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.Contents(viewModel: LibraryViewModel, shown: Decorating) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val first = remember { FocusRequester() }
-    PrimaryTabRow(shown.tab.ordinal, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        DecorateTab.entries.forEach { tab ->
-            val name = when (tab) {
-                DecorateTab.SHELF -> R.string.decorate_tab_shelf
-                DecorateTab.WALL -> R.string.decorate_tab_wall
-                DecorateTab.MOOD -> R.string.decorate_tab_mood
-            }
-            Tab(
-                selected = shown.tab == tab,
-                onClick = { viewModel.decorate(tab) },
-                text = { Text(stringResource(name), maxLines = 1) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.then(if (shown.tab == tab) Modifier.focusRequester(first) else Modifier).testTag("decorateTab_${tab.name}"),
-            )
-        }
-    }
-    // Whoever comes with a keyboard goes on from here.
-    LaunchedEffect(Unit) { first.requestFocus() }
     key(shown.tab) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).testTag("decorateContents").padding(horizontal = SIDE)) {
             when (shown.tab) {
@@ -301,12 +300,7 @@ private fun ColumnScope.Contents(viewModel: LibraryViewModel, shown: Decorating)
     }
 }
 
-private val SIDE = 16.dp
-
-@Composable
-private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).semantics { heading() })
-}
+private val SIDE = 18.dp
 
 // ---- on the shelf ----
 
@@ -328,13 +322,15 @@ private fun OnTheShelf(viewModel: LibraryViewModel, state: LibraryState, shown: 
     // The shelf that is decorated can always be seen among the others.
     val chosen = remember { BringIntoViewRequester() }
     LaunchedEffect(shelf.key) { chosen.bringIntoView() }
-    Heading(which)
+    CardHeading(which)
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().semantics { contentDescription = which },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(17.dp),
     ) {
+        // Room for the circle around the first of them.
+        Spacer(Modifier.width(0.dp))
         shelves.forEach { each ->
-            FilterChip(
+            Choice(
                 selected = each == shelf,
                 onClick = { viewModel.decorateShelf(each.key) },
                 label = { Text(each.name, maxLines = 1) },
@@ -363,7 +359,7 @@ private fun OnTheShelf(viewModel: LibraryViewModel, state: LibraryState, shown: 
             )
         }
     }
-    Heading(stringResource(R.string.ornament_add))
+    CardHeading(stringResource(R.string.ornament_add))
     OrnamentKind.entries.chunked(THINGS_ACROSS).forEach { row ->
         Row(Modifier.fillMaxWidth()) {
             row.forEach { kind ->
@@ -440,13 +436,13 @@ private fun TheWall(settings: Settings) {
     }
     // Two headings, but one choice out of all of them.
     Column(Modifier.selectableGroup().semantics { contentDescription = name }.testTag("wallRow")) {
-        Heading(stringResource(R.string.wall_papers))
+        CardHeading(stringResource(R.string.wall_papers))
         kinds(paper = true)
-        Heading(stringResource(R.string.wall_others))
+        CardHeading(stringResource(R.string.wall_others))
         kinds(paper = false)
     }
     if (chosen.paper) {
-        Heading(stringResource(R.string.wall_colour))
+        CardHeading(stringResource(R.string.wall_colour))
         WallpaperPicker(
             Wall.of(settings.wallpaper), theme.wall, stringResource(R.string.wall_colour), kind = chosen,
             onPick = { wall -> container.launch { container.settings.setWallpaper(wall?.key.orEmpty()) } },
@@ -465,7 +461,7 @@ private fun TheMood(settings: Settings) {
     val title = stringResource(R.string.settings_theme)
     val system = stringResource(R.string.settings_theme_system)
     val dark = isSystemInDarkTheme()
-    Heading(title)
+    CardHeading(title)
     val themes = listOf(presetFor(Settings.THEME_SYSTEM, dark).copy(key = Settings.THEME_SYSTEM, name = system)) + ThemePresets + settings.customThemes.map { it.toPreset() }
     // It begins where the chosen one can be seen.
     val before = with(LocalDensity.current) { (THEME_STEP * (themes.indexOfFirst { it.key == settings.theme } - 2).coerceAtLeast(0)).toPx().roundToInt() }
@@ -476,15 +472,15 @@ private fun TheMood(settings: Settings) {
         themes.forEach { theme -> ThemeDot(theme, settings.theme == theme.key) { container.launch { container.settings.setTheme(theme.key) } } }
     }
     Text(themes.firstOrNull { it.key == settings.theme }?.name ?: system, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).testTag("moodTheme"))
-    ToggleRow(stringResource(R.string.settings_motion_switch), stringResource(R.string.settings_motion_hint), settings.motion, "motion") {
+    TickLine(stringResource(R.string.settings_motion_switch), stringResource(R.string.settings_motion_hint), settings.motion, "motion") {
         container.launch { container.settings.setMotion(it) }
     }
-    ToggleRow(stringResource(R.string.settings_face_out_reading), stringResource(R.string.settings_face_out_reading_hint), settings.faceOutReading, "faceOutReading") {
+    TickLine(stringResource(R.string.settings_face_out_reading), stringResource(R.string.settings_face_out_reading_hint), settings.faceOutReading, "faceOutReading") {
         container.launch { container.settings.setFaceOutReading(it) }
     }
     // Only while there is something to switch: the rest of the year it would be a switch that does nothing.
     if (FestiveSeason.contains(container.calendarDay())) {
-        ToggleRow(stringResource(R.string.settings_festive), stringResource(R.string.settings_festive_hint), settings.festive, "festive") {
+        TickLine(stringResource(R.string.settings_festive), stringResource(R.string.settings_festive_hint), settings.festive, "festive") {
             container.launch { container.settings.setFestive(it) }
         }
     }
