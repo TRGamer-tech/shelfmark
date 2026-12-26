@@ -865,8 +865,8 @@
         <item quantity="other">%1$d with friends</item>
     </plurals>
     <plurals name="slip_here">
-        <item quantity="one">%1$d with you</item>
-        <item quantity="other">%1$d with you</item>
+        <item quantity="one">%1$d book with you</item>
+        <item quantity="other">%1$d books with you</item>
     </plurals>
     <plurals name="times_read">
         <item quantity="one">Read %d time</item>
