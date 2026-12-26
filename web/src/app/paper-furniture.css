@@ -111,9 +111,11 @@
 
 /* ---- the card catalogue (catalogue.tsx) ---- */
 
+/* The edges of the uprights are soft: only a little nearer to what they hold is there no wall to be seen between. */
 .upright {
   position: absolute;
   bottom: 0;
+  margin-inline: 0.6px;
 }
 
 /* Its foot throws a shadow on the first drawers, so it is drawn after them, and lets clicks through to them. */
@@ -906,5 +908,262 @@
 
   .wall-slips > .pinned-slips:is(:first-child, :last-child) {
     padding-block: 9px calc(var(--dock) + 40px);
+  }
+}
+
+/* ---- the type case of the calendar (typecase.tsx) ---- */
+
+/* The case has light of its own, so that of the room is weaker over it. */
+.calendar-page > .page-lamp {
+  opacity: 0.6;
+}
+
+.type-case {
+  align-self: start;
+  padding-block: 6px 40px;
+}
+
+.case-head,
+.case-foot,
+.case-days {
+  position: relative;
+}
+
+.case-title {
+  display: flex;
+  align-items: center;
+  color: var(--card-ink);
+}
+
+.case-title > h2 {
+  flex: 1;
+  min-width: 0;
+  font: 700 calc(19 / 16 * var(--letter)) / 1.2 var(--serif);
+  text-align: center;
+}
+
+.case-arrow {
+  position: relative;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-arrow > .icon {
+  margin: auto;
+  opacity: 0.75;
+}
+
+.case-arrow::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.case-arrow:active {
+  translate: 0 1px;
+}
+
+.case-arrow:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+
+.case-week {
+  display: flex;
+  align-items: center;
+  font: 700 11px / 15px var(--sans);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.case-week > span {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+.case-week-row {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The light of a compartment is added to the dark wood in it. */
+.case-glow {
+  position: absolute;
+  top: 0;
+  max-width: none;
+  mix-blend-mode: plus-lighter;
+  pointer-events: none;
+}
+
+.case-day {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-day:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -3px;
+  border-radius: 3px;
+}
+
+/* A book in its compartment throws a shadow on the floor and the back of it. */
+.small-cover {
+  position: absolute;
+  display: block;
+  border-radius: 1px 1.5px 1.5px 1px;
+  box-shadow:
+    0 0.8px 1.4px rgba(25, 10, 2, 0.55),
+    2px 1.5px 4.8px rgba(25, 10, 2, 0.42);
+}
+
+.small-cover > :is(svg, img) {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.small-cover > img {
+  object-fit: cover;
+}
+
+/* The crease where the cover meets the spine, and the light that comes from the upper left. */
+.small-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.34) 5.5%, rgba(0, 0, 0, 0) 10%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%);
+}
+
+.small-cover text {
+  text-anchor: middle;
+}
+
+.small-cover-title {
+  font-family: var(--serif);
+  font-weight: 700;
+}
+
+.small-cover-name {
+  fill-opacity: 0.9;
+  font-family: var(--sans);
+}
+
+.case-number {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-content: center;
+  place-items: center;
+  font: 700 11.5px / 1 var(--sans);
+}
+
+.case-number > * {
+  grid-area: 1 / 1;
+}
+
+/* The number of a day without reading is weaker. */
+.case-number > .on-wood:not([data-read]) {
+  opacity: 0.74;
+}
+
+/* Today's number is on a plate of brass, the one there is to press, two thirds as large and shorter in its middle. */
+.case-today {
+  width: 37px;
+  height: 22.8px;
+  border: solid transparent;
+  border-width: 0 11px;
+  border-image: var(--lib-press) 0 12.7% fill / 0 11px stretch;
+}
+
+.case-today + .circled {
+  color: #2b1c07;
+  text-shadow: 0 0.7px 0 rgba(255, 232, 170, 0.6);
+}
+
+.case-sum {
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  color: var(--card-ink);
+  font: 700 calc(12.5 / 16 * var(--letter)) / 1.28 var(--face-typed);
+  letter-spacing: -0.75px;
+  text-align: center;
+}
+
+.case-sum > .fitted {
+  flex: 1;
+}
+
+.case-year-title {
+  font: 700 12px / 20px var(--serif);
+  letter-spacing: 0.6px;
+}
+
+.case-holes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.case-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 11px / 18px var(--sans);
+}
+
+.case-scale > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A weak light is hardly brighter than the wood by night: the edge of its hole tells it from the board. */
+.case-holes path[data-strength] {
+  stroke: #1c0d05;
+  stroke-opacity: 0.6;
+  stroke-width: 0.5px;
+}
+
+.case-holes path:is([data-strength="3"], [data-strength="4"]) {
+  stroke: none;
+}
+
+.case-scale i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.5px rgba(28, 13, 5, 0.6);
+}
+
+.case-scale i:last-of-type {
+  box-shadow: 0 0 4px #ffd98a;
+}
+
+@media (min-width: 840px) {
+  .wall-slip {
+    padding-top: 30px;
+  }
+
+  .calendar-page > .scene-content {
+    padding-bottom: calc(var(--dock) + 10px);
   }
 }

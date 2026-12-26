@@ -17,6 +17,7 @@ import { sealSize, tierText } from "../src/lib/paper.ts";
 import { PASS_ROWS, sealsOf } from "../src/lib/seals.ts";
 import type { SpineMeasure } from "../src/lib/shelf.ts";
 import { spineLook, spineStyle } from "../src/lib/shelf.ts";
+import { SMALL_COVER, smallCoverText } from "../src/lib/smallcover.ts";
 import type { YearStats } from "../src/lib/stats.ts";
 import { computeStats, goalProgress } from "../src/lib/stats.ts";
 import { HOLE_WEEKS, booksOfDay, glowOf, monthSum, strengthOf, weeksOf, yearHoles } from "../src/lib/typecase.ts";
@@ -245,6 +246,38 @@ test("the year has a hole for every day, in the column of its week", () => {
     // Only a leap year that begins on a Sunday needs one hole more than the furniture has columns for.
     assert.equal(holes.filter((hole) => hole.week >= HOLE_WEEKS).length, weeks > HOLE_WEEKS ? 1 : 0, `${year}`);
   }
+});
+
+test("a cover as small as a stamp has its title in up to three lines and the author's name below", () => {
+  // Every letter is half as wide as high.
+  const measure: SpineMeasure = (text, size) => text.length * size * 0.5;
+  const [width, height] = [30, 44];
+  const room = width * SMALL_COVER.room;
+  const set = (title: string, authors = "Mary Shelley") => smallCoverText({ title, authors }, width, height, measure);
+  const dune = set("Dune", "Frank Herbert, Jemand Anders");
+  assert.deepEqual(dune.lines.map((line) => line.text), ["Dune"]);
+  close(dune.size, SMALL_COVER.most * width);
+  assert.equal(dune.name?.text, "Herbert");
+  // Words go on one line as long as they fit.
+  assert.deepEqual(set("Der Name der Rose").lines.map((line) => line.text), ["Der Name", "der Rose"]);
+  // A long word makes the letters smaller, and is cut where even the smallest are too large.
+  const frankenstein = set("Frankenstein");
+  assert.deepEqual(frankenstein.lines.map((line) => line.text), ["Frankenstein"]);
+  assert.ok(frankenstein.size < dune.size && frankenstein.size >= SMALL_COVER.least * width);
+  const steamer = set("Donaudampfschifffahrtsgesellschaft");
+  assert.equal(steamer.lines.length, 1);
+  assert.ok(steamer.lines[0].text.endsWith("\u2026"));
+  const long = set("Die unglaubliche Reise der Pflanzen durch die Jahrhunderte");
+  assert.equal(long.lines.length, 3);
+  assert.ok(long.lines[2].text.endsWith("\u2026"));
+  for (const each of [dune, frankenstein, steamer, long]) {
+    for (const line of each.lines) assert.ok(measure(line.text, each.size, "title") <= room + 0.001, line.text);
+    assert.ok(each.rule > each.lines[each.lines.length - 1].y && each.rule < height);
+  }
+  // Nobody known wrote it, and a name that is wider than the frame.
+  assert.equal(set("Edda", "").name, null);
+  const name = set("Stiller", "Donaudampfschifffahrtsgesellschaft").name!;
+  close(measure(name.text, name.size, "author"), room);
 });
 
 // ---- the ledger ----
