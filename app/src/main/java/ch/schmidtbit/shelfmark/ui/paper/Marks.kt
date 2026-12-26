@@ -682,6 +682,15 @@ private fun FoilPiece(foil: Foil, given: Float, size: Dp, says: String, tag: Str
 /** How a [tier] is written on its seal: with a thin gap from ten thousand on. */
 internal fun tierText(tier: Int): String = if (tier < 10_000) tier.toString() else "${tier / 1000}\u202F${(tier % 1000).toString().padStart(3, '0')}"
 
+/** How large the number on a seal is set, in dp. Long ones are smaller, so that they stay within the rings. */
+internal fun sealSize(number: String): Float = when (number.length) {
+    0, 1, 2 -> 20f
+    3 -> 17f
+    4 -> 13.5f
+    5, 6 -> 12f
+    else -> 10f
+}
+
 /** The foil of a seal does not fill its place of 58: a little is free around it. */
 private const val SEAL_IN_PLACE = 0.91f
 
@@ -690,12 +699,7 @@ private const val SEAL_IN_PLACE = 0.91f
 fun Seal(tier: Int, reached: Boolean, modifier: Modifier = Modifier, scale: Float = 1f) {
     val says = stringResource(if (reached) R.string.milestone_reached else R.string.milestone_open, tier)
     val text = tierText(tier)
-    val size = when (text.length) {
-        1, 2 -> 20f
-        3 -> 17f
-        4 -> 13.5f
-        else -> 12f
-    }
+    val size = sealSize(text)
     val place = Parts.getValue("seal").width * scale
     Box(modifier.clearAndSetSemantics { contentDescription = says }.size(place.dp), contentAlignment = Alignment.Center) {
         Piece(if (reached) "seal" else "blind", scale = scale * SEAL_IN_PLACE)

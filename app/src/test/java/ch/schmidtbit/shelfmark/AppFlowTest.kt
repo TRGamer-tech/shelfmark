@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -148,7 +149,7 @@ private object FakeCatalogue : BookSource {
 private val OnTheCard = setOf("openSettings", "librarySearch", "menuSelect", "menuDecorate", "filter_ALL", "filter_NONE", "filter_READING", "filter_READ", "filter_LENT", "filter_BORROWED")
 
 /** What stands or hangs over the lower end of the pages. */
-private val OverThePages = listOf("tabLibrary", "tabLists", "tabStats", "tabQuotes", "tabFriends", "saveBook", "shelveCart", "onboardingNext", "timerStrip")
+private val OverThePages = listOf("tabLibrary", "tabLists", "tabStats", "tabQuotes", "tabFriends", "saveBook", "shelveCart", "newGoal", "onboardingNext", "timerStrip")
 
 /**
  * Drives the real activity, in German, through the things a person does with the app.
@@ -721,7 +722,7 @@ class AppFlowTest {
         waitForTag("bookList")
         shot("42_shelf_list")
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         shot("43_lists")
         // A standard list opens on the shelf with only its books.
         tap("list_WISHLIST")
@@ -738,7 +739,7 @@ class AppFlowTest {
     @Test fun ownListsCanBeCreatedAndFilled() {
         start(samples = true)
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         scrollListTo("lists", "newList")
         tap("newList")
         type("nameField", "Ferienlektüre")
@@ -904,8 +905,9 @@ class AppFlowTest {
         start()
         tap("tabStats")
         waitForTag("stats")
-        waitForText("Bücher beendet")
+        waitForText("Ziel: 12 Bücher")
         shot("90_stats")
+        scrollTo("openGoals")
         tap("openGoals")
         waitForTag("goalCard")
         waitForText("4 von 12 Bücher")
@@ -933,6 +935,7 @@ class AppFlowTest {
     @Test fun aGoalCanBeSetInTheDialog() {
         start()
         tap("tabStats")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("newGoal")
         tap("goalKind_PAGES")
@@ -966,6 +969,9 @@ class AppFlowTest {
         waitForText("60 Seiten")
         waitForText("Der Prozess")
         shot("97_calendar_day")
+        // The way back puts the slip of the day away first.
+        back()
+        assertFalse(hasTag("dayCard"))
         back()
 
         tap("openRecap")
@@ -981,7 +987,8 @@ class AppFlowTest {
         tap("openMilestones")
         waitForTag("milestones")
         waitForTag("milestone_BOOKS")
-        waitForText("Nächster Meilenstein: 10")
+        // What comes next can be seen by the seals, and is told to whoever cannot see them.
+        waitFor { compose.onAllNodes(hasStateDescription("Nächster Meilenstein: 10")).fetchSemanticsNodes().isNotEmpty() }
         shot("100_milestones")
     }
 
@@ -2125,7 +2132,8 @@ class AppFlowTest {
 
         // A goal. It shows above the button that leads to all of them, and moves it down when it turns up.
         tap("tabStats")
-        waitForText("12 Bücher, jedes Jahr")
+        waitForText("Ziel: 12 Bücher")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("deleteGoal")
         waitForText("Dieses Ziel löschen?")
