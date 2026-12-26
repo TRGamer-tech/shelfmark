@@ -215,6 +215,12 @@ const doneDecorating = async (page) => {
   await page.getByTestId("decorate-view").waitFor({ state: "detached" });
 };
 
+/** Opens the menu of a friend, on their card or in the title bar of their library, and picks an entry of it. */
+const fromFriendMenu = async (where, entry) => {
+  await where.getByTestId("friendMenu").click();
+  await where.getByTestId(entry).click();
+};
+
 /**
  * Where the wall of the shelf page is, and what it and the scene in front of it do as the page
  * scrolls: the canvas always covers what is seen, and the boards the books stand on stay with them.
@@ -3429,7 +3435,7 @@ async function main() {
 
       // Friends can be removed again. A book that is out stays a loan: it is still in somebody else's hands.
       await page.goto(`${WEB}/friends`);
-      await page.getByTestId("friend-card").filter({ hasText: "Carl" }).getByTestId("remove-friend").click();
+      await fromFriendMenu(page.getByTestId("friend-card").filter({ hasText: "Carl" }), "friendRemove");
       assert((await page.locator("dialog[open]").innerText()).includes("A book that is reserved or on loan stays a loan."), "what removing a friend does to loans");
       await page.getByTestId("confirm").click();
       await page.getByTestId("friend-card").filter({ hasText: "Carl" }).waitFor({ state: "detached" });
@@ -3528,7 +3534,7 @@ async function main() {
       await np.goto(`${WEB}/friends`);
       const card = np.getByTestId("friend-card").filter({ hasText: "Otto" });
       await card.waitFor();
-      await card.getByTestId("remove-friend").click();
+      await fromFriendMenu(card, "friendRemove");
       assert((await np.locator("dialog[open]").innerText()).includes("Questions nobody answered yet end with it."), "what ending a friendship does to open questions");
       await np.getByTestId("confirm").click();
       await card.waitFor({ state: "detached" });
@@ -3831,7 +3837,7 @@ async function main() {
       await second.close();
 
       // A friend who is removed and comes back by the code is news again.
-      await cardOf("Wim").getByTestId("remove-friend").click();
+      await fromFriendMenu(cardOf("Wim"), "friendRemove");
       await up.getByTestId("confirm").click();
       await cardOf("Wim").waitFor({ state: "detached" });
       await rpc(wim.session.token, "shelfmark_add_friend", { p_code: code });
@@ -4960,6 +4966,9 @@ async function main() {
         // Google Play links to these two: how to delete an account, without the app.
         "/delete-account": ["<title>Delete your account - Shelfmark</title>", "tap “Delete account”", 'href="/login"', 'href="mailto:martin@schmidtbit.ch"', "every cover photo you uploaded", 'href="/privacy"'],
         "/de/konto-entfernen": ["<title>Konto löschen - Shelfmark</title>", "tippe auf «Konto löschen»", 'href="/login"', 'href="mailto:martin@schmidtbit.ch"', "alle Cover-Fotos, die du hochgeladen hast", 'href="/de/datenschutz"'],
+        // What has no place among friends. An account comes with it, and the app leads here as well.
+        "/rules": ["<title>House rules - Shelfmark</title>", "With an account you accept them.", "What has no place here", "Pretending to be somebody else.", "Blocking somebody", "Reporting something", 'href="mailto:martin@schmidtbit.ch"', 'href="/privacy"'],
+        "/de/regeln": ["<title>Hausregeln - Shelfmark</title>", "Mit einem Konto nimmst du sie an.", "Was hier nichts verloren hat", "Sich als jemand anderes ausgeben.", "Jemanden blockieren", "Etwas melden", 'href="mailto:martin@schmidtbit.ch"', 'href="/de/datenschutz"'],
       };
       for (const base of [WEB, PLAIN]) {
         for (const [path, parts] of Object.entries(drawn)) {
@@ -5044,6 +5053,28 @@ async function main() {
       deepAudit(await audit(page), "imprint");
       await page.waitForTimeout(300);
       await shot(page, "imprint");
+      // From there to the house rules, in both languages, and on to the notice. No page leads to itself.
+      await page.locator(".front-foot").getByTestId("link-rules").click();
+      await page.getByTestId("legal-rules").waitFor();
+      equal(page.url(), `${WEB}/rules`, "the address of the house rules");
+      equal(await page.locator("h1").innerText(), "House rules", "their headline");
+      equal(await page.getByTestId("as-of").count(), 0, "a day on the house rules: only the notice has one");
+      equal(await page.locator(".front-foot").getByTestId("link-rules").count(), 0, "links from the house rules to themselves");
+      equal((await page.locator(".sheet h2").allInnerTexts()).join(" | "), "What has no place here | Blocking somebody | Reporting something", "what they are about");
+      deepAudit(await audit(page), "house rules");
+      await page.waitForTimeout(300);
+      await shot(page, "rules", { fullPage: true });
+      await page.getByTestId("front-lang-de").click();
+      await page.getByTestId("legal-rules").waitFor();
+      equal(page.url(), `${WEB}/de/regeln`, "the address of the German house rules");
+      equal(await page.locator("h1").innerText(), "Hausregeln", "their headline");
+      await page.getByTestId("front-lang-en").click();
+      await page.getByTestId("legal-rules").waitFor();
+      await page.locator(".front-foot").getByTestId("link-privacy").click();
+      await page.getByTestId("legal-privacy").waitFor();
+      equal(page.url(), `${WEB}/privacy`, "the house rules lead to the notice");
+      await page.locator(".front-foot").getByTestId("link-imprint").click();
+      await page.getByTestId("legal-imprint").waitFor();
       await page.getByRole("link", { name: "privacy notice" }).click();
       await page.getByTestId("legal-privacy").waitFor();
       equal(page.url(), `${WEB}/privacy`, "the imprint leads to the notice");
@@ -5056,10 +5087,11 @@ async function main() {
       // On a phone, in both languages: nothing is wider than the window, the long German word included.
       const phone = await newContext({ viewport: PHONE });
       const small = await phone.newPage();
-      for (const path of ["/privacy", "/de/datenschutz", "/imprint", "/de/impressum", "/delete-account", "/de/konto-entfernen"]) {
+      for (const path of ["/privacy", "/de/datenschutz", "/imprint", "/de/impressum", "/rules", "/de/regeln", "/delete-account", "/de/konto-entfernen"]) {
         await small.goto(`${WEB}${path}`);
         await small.locator(".sheet").waitFor();
         deepAudit(await audit(small), `${path} on a phone`);
+        if (path === "/de/regeln") await shot(small, "rules-de-phone", { fullPage: true });
       }
       await shot(small, "delete-account-phone", { fullPage: true });
       await small.goto(`${WEB}/de/datenschutz`);
@@ -5081,20 +5113,21 @@ async function main() {
   );
 
   await test(
-    "the imprint and the privacy notice are one step away from the front page, the sign-in page, the sign-up form, the settings and every page before the sign-in",
+    "the imprint, the privacy notice and the house rules are one step away from the front page, the sign-in page, the sign-up form, the settings and every page before the sign-in",
     async () => {
       const context = await newContext();
       const page = await context.newPage();
-      const footOf = async (scope) => [await page.locator(scope).getByTestId("link-imprint").getAttribute("href"), await page.locator(scope).getByTestId("link-privacy").getAttribute("href")].join(" ");
+      const footOf = async (scope) => (await Promise.all(["imprint", "privacy", "rules"].map((kind) => page.locator(scope).getByTestId(`link-${kind}`).getAttribute("href")))).join(" ");
       // The foot of the front page, in each language.
       await page.goto(`${WEB}/`);
       await page.getByTestId("landing").waitFor();
-      equal(await footOf(".front-foot"), "/imprint /privacy", "the foot of the front page");
+      equal(await footOf(".front-foot"), "/imprint /privacy /rules", "the foot of the front page");
       equal(await page.locator(".front-foot").getByTestId("link-imprint").innerText(), "Imprint", "the word for the imprint");
       equal(await page.locator(".front-foot").getByTestId("link-privacy").innerText(), "Privacy", "the word for the privacy notice");
+      equal(await page.locator(".front-foot").getByTestId("link-rules").innerText(), "House rules", "the word for the house rules");
       await page.goto(`${WEB}/de`);
       await page.getByTestId("landing").waitFor();
-      equal(await footOf(".front-foot"), "/de/impressum /de/datenschutz", "the foot of the German front page");
+      equal(await footOf(".front-foot"), "/de/impressum /de/datenschutz /de/regeln", "the foot of the German front page");
       equal(await page.locator(".front-foot").getByTestId("link-privacy").innerText(), "Datenschutz", "the German word for the privacy notice");
       await page.locator(".front-foot").getByTestId("link-imprint").click();
       await page.getByTestId("legal-imprint").waitFor();
@@ -5103,7 +5136,7 @@ async function main() {
       // The foot of the sign-in page, of the page for a new password, of the confirmation page and of a page that does not exist.
       await page.goto(`${WEB}/login?lang=en`);
       await page.getByTestId("login-form").waitFor();
-      equal(await footOf(".desk-foot"), "/imprint /privacy", "the foot of the sign-in page");
+      equal(await footOf(".desk-foot"), "/imprint /privacy /rules", "the foot of the sign-in page");
       for (const [path, mark] of [
         ["/reset", "reset-box"],
         ["/confirmed", "confirmed-card"],
@@ -5111,7 +5144,7 @@ async function main() {
       ]) {
         await page.goto(`${WEB}${path}`);
         await page.getByTestId(mark).waitFor();
-        equal(await footOf(".desk-foot"), "/imprint /privacy", `the foot of ${path}`);
+        equal(await footOf(".desk-foot"), "/imprint /privacy /rules", `the foot of ${path}`);
       }
       await page.goto(`${WEB}/login`);
       await page.locator(".desk-foot").getByTestId("link-imprint").click();
@@ -5121,13 +5154,16 @@ async function main() {
       await page.getByTestId("login-form").waitFor();
 
       // The form for a new account says in one sentence what an account stores, with the way to the notice. No box to tick.
-      equal(await page.getByTestId("signup-privacy").count(), 0, "the sentence is for those who create an account");
+      equal((await page.getByTestId("signup-privacy").count()) + (await page.getByTestId("rulesLink").count()), 0, "the sentences are for those who create an account");
       await page.getByTestId("mode-up").click();
       const typed = `leo.${stamp}@example.org`;
       await page.getByTestId("email").fill(typed);
       await page.getByTestId("password").fill("not-sent-anywhere-1");
       equal(await page.getByTestId("signup-privacy").innerText(), "Creating an account stores your e-mail address and your library on the server. The privacy notice says what exactly.", "the sentence on the form for a new account");
       equal(await page.getByTestId("signup-privacy-link").getAttribute("href"), "/privacy", "where its link leads");
+      // Next to it the house rules, which come with the account.
+      equal(await page.getByTestId("rules-line").innerText(), "With an account you accept the house rules. They say what has no place among friends. Read the house rules", "the sentence about the house rules");
+      equal(await page.getByTestId("rulesLink").getAttribute("href"), "/rules", "where its link leads");
       equal(await page.locator('[data-testid="login-form"] input[type="checkbox"]').count(), 0, "boxes to tick on the form");
       deepAudit(await audit(page), "form for a new account");
       await page.waitForTimeout(300);
@@ -5137,24 +5173,30 @@ async function main() {
       await notice.getByTestId("legal-privacy").waitFor();
       equal(notice.url(), `${WEB}/privacy`, "the page the sentence leads to");
       await notice.close();
+      const [rules] = await Promise.all([context.waitForEvent("page"), page.getByTestId("rulesLink").click()]);
+      await rules.getByTestId("legal-rules").waitFor();
+      equal(rules.url(), `${WEB}/rules`, "the page the sentence about the house rules leads to");
+      await rules.close();
       equal(await page.getByTestId("email").inputValue(), typed, "the address typed in before reading the notice");
       equal(await page.getByTestId("password").inputValue(), "not-sent-anywhere-1", "the password typed in before reading the notice");
       // In German the sentence and every link lead to the German pages.
       await page.getByTestId("lang-de").click();
       equal(await page.getByTestId("signup-privacy").innerText(), "Mit einem Konto werden deine E-Mail-Adresse und deine Bibliothek auf dem Server gespeichert. Was genau, steht in der Datenschutzerklärung.", "the sentence in German");
       equal(await page.getByTestId("signup-privacy-link").getAttribute("href"), "/de/datenschutz", "where its link leads in German");
-      equal(await footOf(".desk-foot"), "/de/impressum /de/datenschutz", "the foot of the German sign-in page");
+      equal(await page.getByTestId("rules-line").innerText(), "Mit dem Konto nimmst du die Hausregeln an. Sie sagen, was unter Freunden nichts verloren hat. Hausregeln lesen", "the sentence about the house rules in German");
+      equal(await page.getByTestId("rulesLink").getAttribute("href"), "/de/regeln", "where its link leads in German");
+      equal(await footOf(".desk-foot"), "/de/impressum /de/datenschutz /de/regeln", "the foot of the German sign-in page");
       equal(await page.locator(".desk-foot").getByTestId("link-imprint").innerText(), "Impressum", "the German word for the imprint");
       await page.getByTestId("lang-en").click();
 
-      // The settings of the library end with the same two links. From there the name at the top leads back to the shelf.
+      // The settings of the library end with the same three links. From there the name at the top leads back to the shelf.
       const max = account("Max");
       equal((await post(SERVER, "/auth/v1/signup", { email: max.email, password: max.password })).status, 200, "Max's account");
       await signInOnPage(page, max);
       await page.getByTestId("empty-library").waitFor();
       await page.goto(`${WEB}/settings`);
       await page.getByTestId("settings-page").waitFor();
-      equal(await footOf('[data-testid="legal-row"]'), "/imprint /privacy", "the last row of the settings");
+      equal(await footOf('[data-testid="legal-row"]'), "/imprint /privacy /rules", "the last row of the settings");
       const lastCard = await page.locator('[data-testid="settings-page"] .card').last().evaluate((card) => card.getBoundingClientRect().bottom);
       const row = await page.getByTestId("legal-row").evaluate((element) => element.getBoundingClientRect().top);
       assert(row >= lastCard, "the row stands at the end of the settings");
@@ -5383,12 +5425,16 @@ async function main() {
   await test(
     "what the website wrote is kept for the Android app to read",
     async () => {
-      // One book turned face out, so that the app reads that field too.
+      // One book turned face out, and one on a list of hers, so that the app reads these fields too.
       const before = (await vaultOf(anna)).vault;
       const turned = bookOf(before, "Dracula") ?? before.books[0];
       await page.goto(`${WEB}/book?id=${turned.id}`);
       await page.getByTestId("face-out-switch").check();
       await untilVault(anna, (v) => v.books.some((b) => b.faceOut === true), "a book face out");
+      const [listed] = before.links;
+      await page.goto(`${WEB}/book?id=${listed.bookId}`);
+      await page.getByTestId(`face-out-switch-${listed.shelfId}`).check();
+      await untilVault(anna, (v) => v.links.some((l) => l.faceOut === true), "a book face out on a list");
       await waitSaved(page);
       const { vault } = await vaultOf(anna);
       const rated = vault.books.find((b) => b.rating > 0 && b.review && b.startedOn && b.finishedOn);
@@ -5400,7 +5446,7 @@ async function main() {
       const lent = vault.books.find((b) => b.loanId);
       assert(lent && lent.lentTo === "Carl" && Number.isSafeInteger(lent.lentSince) && /^[0-9a-f-]{36}$/.test(lent.loanId), "a book that is out on a loan, with who has it, since when, and the loan");
       assert(vault.prefs && vault.prefs.profileName === "Anna" && vault.prefs.viewMode === "SPINES", "the settings");
-      assert(vault.books.some((b) => b.faceOut === true), "a book that stands face out");
+      assert(vault.books.some((b) => b.faceOut === true) && vault.links.every((l) => typeof l.faceOut === "boolean"), "a book that stands face out, and a word about it for every place on a list");
       const text = JSON.stringify(vault, null, 2) + "\n";
       // The app reads strictly: a null where it expects a value, or a missing field without a default, and it reads nothing.
       assert(!/\bnull\b/.test(text), "no nulls in the document");
@@ -6882,7 +6928,8 @@ async function main() {
         await openBook(wp, wren, "Momo");
         const turnSwitch = wp.getByTestId("face-out-switch");
         equal(await turnSwitch.isChecked(), false, "the switch of a book that shows its spine");
-        assert((await wp.getByTestId("book-overview").innerText()).includes("Show the cover on the shelf\nIn the spine view this book stands with its cover to the front, the others keep their spines."), "the switch and its hint");
+        assert((await wp.getByTestId("book-overview").innerText()).includes("Show the cover on the shelf\nIn the spine view this book stands with its cover to the front. Every shelf has a say of its own."), "the switch and its hint");
+        equal(await wp.getByTestId("face-out-shelves").count(), 0, "switches for a book that is on no list: one is enough");
         await turnSwitch.check();
         await untilVault(wren, (v) => bookOf(v, "Momo").faceOut === true, "Momo face out on the server");
         await wp.goto(`${WEB}/`);
@@ -6900,14 +6947,14 @@ async function main() {
           if (book.kind === "face-out") equal(book.rotate, "none", `${book.name} stands upright`);
         }
 
-        // From the shelf, by mouse: the context menu turns a book, and says so.
+        // From the shelf, by mouse: the context menu turns a book, and says so, and on which shelf.
         await shelfBook(wp, "Emma").click({ button: "right" });
-        await notice(wp, "Turned to show its cover").waitFor();
+        await notice(wp, "Shows its cover in “Unread”").waitFor();
         equal(await shelfBook(wp, "Emma").getAttribute("data-testid"), "face-out", "Emma after a right click");
         await untilVault(wren, (v) => bookOf(v, "Emma").faceOut === true, "Emma face out on the server");
         await wp.waitForTimeout(900);
         await shelfBook(wp, "Emma").click({ button: "right" });
-        await notice(wp, "Turned back to its spine").waitFor();
+        await notice(wp, "Shows its spine in “Unread”").waitFor();
         assert(["spine", "leaning"].includes(await shelfBook(wp, "Emma").getAttribute("data-testid")), "Emma shows her spine again");
         await untilVault(wren, (v) => !("faceOut" in bookOf(v, "Emma")), "Emma's spine on the server, the default left out");
         equal(wp.url(), `${WEB}/`, "a right click does not open the book");
@@ -6952,7 +6999,7 @@ async function main() {
         // Turned by the setting, the book cannot be turned back on its own: its page says why, the shelf leaves it.
         await shelfBook(wp, "Dune").click({ button: "right" });
         await wp.waitForTimeout(600);
-        equal(await notice(wp, "Turned").count(), 0, "a notice for a book the setting turns");
+        equal(await notice(wp, "in “Reading”").count(), 0, "a notice for a book the setting turns");
         equal(await shelfBook(wp, "Dune").getAttribute("data-testid"), "face-out", "Dune after a right click");
         await openBook(wp, wren, "Dune");
         equal(await wp.getByTestId("face-out-switch").isChecked(), true, "the switch of a book the setting turns");
@@ -7003,7 +7050,7 @@ async function main() {
         assert((await shelfBook(pp, "Heidi").getAttribute("data-testid")) !== "face-out", "Heidi after a tap");
         // A finger that rests turns it.
         await press("Heidi", 800);
-        await notice(pp, "Turned to show its cover").waitFor();
+        await notice(pp, "Shows its cover in “Read”").waitFor();
         equal(await shelfBook(pp, "Heidi").getAttribute("data-testid"), "face-out", "Heidi after a long press");
         await untilVault(wren, (v) => bookOf(v, "Heidi").faceOut === true, "Heidi face out on the server");
         deepAudit(await audit(pp), "the shelf with books face out on a phone");
@@ -7408,6 +7455,1091 @@ async function main() {
         await visit.close();
       },
       () => np,
+    );
+  }
+
+  // ------------------------------------------------------------------------------
+  console.log("\nSeveral books at once, and a cover per shelf");
+  let sp0 = null;
+  {
+    const notice = (page, words) => page.locator(".toast").filter({ hasText: words });
+    /** A book on one of the shelves of the bookcase, by the key of the shelf: a status, or list_ and an id. Its name can go on with who has it. */
+    const on = (page, shelf, name) => page.locator(`.bookcase [data-shelf="${shelf}"] [aria-label^="${name}"]`);
+    /** An account with a library of its own, on a page that shows its shelf. */
+    const shelfOf = async (name, vault, options = {}) => {
+      const who = account(name);
+      await signUpByApi(who);
+      await rpc(who.session.token, "shelfmark_vault_push", { p_payload: { exportedAt: 1, shelves: [], links: [], quotes: [], ...vault }, p_expected: 0 });
+      const context = await newContext(options);
+      const page = await context.newPage();
+      sp0 = page;
+      await signInOnPage(page, who);
+      await page.getByTestId("greeting").waitFor();
+      return { who, context, page };
+    };
+    const startChoosing = async (page) => {
+      await page.getByTestId("view-menu").click();
+      await page.getByTestId("menuSelect").click();
+      await page.getByTestId("selectBar").waitFor();
+    };
+    const showAs = async (page, view) => {
+      await page.getByTestId("view-menu").click();
+      await page.getByTestId(`view-${view}`).click();
+      await page.getByTestId({ SPINES: "spine-shelf", COVERS: "cover-shelf", LIST: "book-list" }[view]).first().waitFor();
+    };
+    const theCount = (page) => page.getByTestId("selectCount").innerText();
+    const marks = (page) => page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="chosen_"]')).map((mark) => mark.dataset.testid.slice("chosen_".length)).sort().join(" "));
+
+    const MOMO = 703;
+    const FANTASY = 801;
+    const SUMMER = 802;
+    /** A small library. What is left out is what the app leaves out: the books without a status are unread. */
+    const small = () => ({
+      books: [
+        { id: 701, title: "Dune", authors: "Frank Herbert", pageCount: 896, status: "READING", currentPage: 120, startedOn: today - 9, addedAt: 1, updatedAt: 9 },
+        { id: 702, title: "Heidi", authors: "Johanna Spyri", pageCount: 250, status: "READ", currentPage: 250, finishedOn: today - 30, readCount: 1, addedAt: 2, updatedAt: 8 },
+        { id: MOMO, title: "Momo", authors: "Michael Ende", pageCount: 304, addedAt: 3, updatedAt: 7 },
+        { id: 704, title: "Krabat", authors: "Otfried Preussler", pageCount: 320, addedAt: 4, updatedAt: 6 },
+        { id: 705, title: "Emma", authors: "Jane Austen", pageCount: 474, favorite: true, addedAt: 5, updatedAt: 5 },
+        { id: 706, title: "Babel", authors: "R. F. Kuang", pageCount: 545, status: "WISHLIST", ownership: "NOT_OWNED", addedAt: 6, updatedAt: 4 },
+        { id: 707, title: "The Hobbit", authors: "J. R. R. Tolkien", pageCount: 310, status: "READ", currentPage: 310, finishedOn: today - 10, readCount: 1, addedAt: 7, updatedAt: 3 },
+      ],
+      shelves: [
+        { id: FANTASY, name: "Fantasy", position: 0, createdAt: 1 },
+        { id: SUMMER, name: "Summer", position: 1, createdAt: 2 },
+      ],
+      links: [
+        { bookId: MOMO, shelfId: FANTASY, faceOut: false },
+        { bookId: 704, shelfId: FANTASY, faceOut: false },
+        { bookId: MOMO, shelfId: SUMMER, faceOut: true },
+      ],
+      prefs: { viewMode: "SPINES", profileName: "Mira", festive: false },
+    });
+
+    await test(
+      "several books are chosen with a tap each, in every view and on every shelf they stand on, and nothing opens until it ends",
+      async () => {
+        const { who, context, page } = await shelfOf("Mira", small());
+        // The first thing in the menu of the view.
+        await page.getByTestId("view-menu").click();
+        equal(await page.locator(".menu .menu-item").first().getAttribute("data-testid"), "menuSelect", "the first entry of the menu");
+        equal(await page.getByTestId("menuSelect").innerText(), "Select several", "what it says");
+        await page.getByTestId("menuSelect").click();
+        const bar = page.getByTestId("selectBar");
+        await bar.waitFor();
+        equal(page.url(), `${WEB}/?select`, "the address while books are chosen");
+        equal(await theCount(page), "0 selected", "the count at first");
+        equal((await bar.getByRole("button").allInnerTexts()).join(" "), "List Ownership Favourite Delete", "what can be done to the books");
+        for (const button of await bar.getByRole("button").all()) equal(await button.isDisabled(), true, "a button while nothing is chosen");
+        equal(await page.getByTestId("add-book").count(), 0, "the button that adds a book makes way");
+        // The bar lies above everything on the page, and where there is no navigation below it, at the foot of the page.
+        const place = await bar.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return { top: document.elementFromPoint(box.left + box.width / 2, box.top + 8)?.closest('[data-testid="selectBar"]') === element, below: Math.round(window.innerHeight - box.bottom) };
+        });
+        equal(JSON.stringify(place), JSON.stringify({ top: true, below: 24 }), "the bar on a wide screen");
+
+        // A tap chooses the book on every shelf it stands on, and says so. It is pulled out and marked.
+        await on(page, "NONE", "Momo").click();
+        equal(await theCount(page), "1 selected", "the count after one book");
+        equal(await marks(page), `${MOMO} ${MOMO} ${MOMO}`, "Momo is marked on its three shelves");
+        for (const shelf of ["NONE", `list_${FANTASY}`, `list_${SUMMER}`]) {
+          equal(await on(page, shelf, "Momo").getAttribute("role"), "checkbox", `Momo on ${shelf} is a box to tick`);
+          equal(await on(page, shelf, "Momo").getAttribute("aria-checked"), "true", `Momo on ${shelf} says that it is chosen`);
+        }
+        await until(async () => (await on(page, "NONE", "Momo").evaluate((book) => getComputedStyle(book).translate)) === "0px -10px", "Momo is pulled out by a finger's width");
+        // The mark: 22 pixels across, at the middle of its upper edge, and upright on a book that leans, as Momo does here.
+        equal(await on(page, "NONE", "Momo").getAttribute("data-testid"), "leaning", "how Momo stands among the unread books");
+        const mark = await on(page, "NONE", "Momo").evaluate((book) => {
+          const sign = book.querySelector(".chosen-mark");
+          const seen = sign.getBoundingClientRect();
+          return [Math.round(seen.width * 10) / 10, Math.round(seen.height * 10) / 10, Math.abs(sign.offsetLeft + sign.offsetWidth / 2 - book.offsetWidth / 2) <= 1, sign.offsetTop].join(" ");
+        });
+        equal(mark, "22 22 true 0", "the mark of a chosen book");
+        equal(await on(page, "NONE", "Krabat").getAttribute("aria-checked"), "false", "Krabat says that it is not chosen");
+        // Nothing opens and nothing turns: not a book, not a shelf, not what is being read.
+        await on(page, `list_${FANTASY}`, "Krabat").click({ button: "right" });
+        await page.getByTestId("continue-reading").click({ force: true });
+        for (const heading of await page.locator(".bookcase .shelf-heading button").all()) equal(await heading.isDisabled(), true, "the name of a shelf, or its flower");
+        await page.waitForTimeout(300);
+        equal(page.url(), `${WEB}/?select`, "where the page is after all of these taps");
+        equal(await on(page, `list_${FANTASY}`, "Krabat").getAttribute("data-testid"), "spine", "Krabat after a right click");
+        // By keyboard: the space bar ticks a box, on whichever shelf.
+        await on(page, `list_${FANTASY}`, "Krabat").focus();
+        await page.keyboard.press("Space");
+        equal(await theCount(page), "2 selected", "the count after the space bar");
+        equal(await on(page, "NONE", "Krabat").getAttribute("aria-checked"), "true", "Krabat on the shelf it was not ticked on");
+        await page.keyboard.press("Enter");
+        equal(await theCount(page), "1 selected", "the count after Enter let it go");
+        for (const button of await bar.getByRole("button").all()) equal(await button.isDisabled(), false, "a button once a book is chosen");
+        deepAudit(await audit(page), "the shelf while books are chosen");
+
+        // All that can be seen, and none of it. What is out of sight stays chosen.
+        await page.getByTestId("filter-READ").click();
+        await page.getByTestId("book-count").waitFor();
+        equal(page.url(), `${WEB}/?status=READ&select`, "the address of a list while books are chosen");
+        equal(await theCount(page), "1 selected", "Momo, out of sight");
+        equal(await page.getByTestId("selectAll").innerText(), "All", "the button for all");
+        await page.getByTestId("selectAll").click();
+        equal(await theCount(page), "3 selected", "both books that were read, and Momo");
+        equal(await page.getByTestId("selectAll").innerText(), "None", "the button once all that can be seen are chosen");
+        await page.getByTestId("selectAll").click();
+        equal(await theCount(page), "1 selected", "Momo again, alone");
+        // A search shows other books, in a line of its own.
+        await page.getByTestId("filter-all").click();
+        await page.getByTestId("toggle-search").click();
+        await page.getByTestId("library-search").fill("emma");
+        await page.getByTestId("book-count").waitFor();
+        await page.getByTestId("selectAll").click();
+        equal(await theCount(page), "2 selected", "Emma, found by a search, and Momo");
+        await page.getByTestId("toggle-search").click();
+        await page.getByTestId("greeting").waitFor();
+        equal(await marks(page), `${MOMO} ${MOMO} ${MOMO} 705`, "the marks after the search");
+
+        // The covers and the list go on with it.
+        await showAs(page, "COVERS");
+        equal(await marks(page), `${MOMO} ${MOMO} ${MOMO} 705`, "the marks on the covers");
+        await until(async () => (await page.locator(".cover-link[aria-checked=true]").first().evaluate((book) => getComputedStyle(book).translate)) === "0px -10px", "a cover is pulled out as well");
+        await on(page, "READ", "Heidi").click();
+        equal(await theCount(page), "3 selected", "the count after a tap on a cover");
+        await showAs(page, "LIST");
+        equal(await marks(page), `702 ${MOMO} 705`, "the marks in the list, where each book has one row");
+        const tint = await page.evaluate(() => {
+          const of = (row) => getComputedStyle(row).backgroundColor;
+          return of(document.querySelector('.book-row[aria-checked="true"]')) !== of(document.querySelector('.book-row[aria-checked="false"]'));
+        });
+        equal(tint, true, "the rows of the chosen books have a colour of their own");
+        await page.locator(".book-row", { hasText: "Heidi" }).click();
+        equal(await theCount(page), "2 selected", "the count after a tap on a row");
+        deepAudit(await audit(page), "the list while books are chosen");
+        await showAs(page, "SPINES");
+
+        // Escape ends it, and so does Back, and the cross. Nothing is chosen the next time.
+        await page.keyboard.press("Escape");
+        await bar.waitFor({ state: "detached" });
+        equal(page.url(), `${WEB}/`, "the address afterwards");
+        await page.getByTestId("add-book").waitFor();
+        equal(await marks(page), "", "marks afterwards");
+        equal(await on(page, "NONE", "Momo").getAttribute("role"), null, "Momo is a link again");
+        await startChoosing(page);
+        equal(await theCount(page), "0 selected", "the count of a new start");
+        await on(page, "NONE", "Emma").click();
+        await page.goBack();
+        await bar.waitFor({ state: "detached" });
+        equal(page.url(), `${WEB}/`, "where Back leads");
+        await startChoosing(page);
+        await page.getByTestId("selectEnd").click();
+        await bar.waitFor({ state: "detached" });
+        // Then a tap opens a book, as ever. Nothing of all this was saved.
+        await on(page, "NONE", "Emma").click();
+        await page.getByTestId("book-page").waitFor();
+        equal(bookOf((await vaultOf(who)).vault, "Emma").updatedAt, 5, "when Emma was last changed");
+        await context.close();
+      },
+      () => sp0,
+    );
+
+    await test(
+      "what is done to several books is one save, and can be taken back: their list, lists of one's own, whose they are, favourites; deleting asks first and leaves alone what is on loan",
+      async () => {
+        const mira = await shelfOf("Miriam", small());
+        const { who, page, context } = mira;
+        const saved = async () => {
+          await waitSaved(page);
+          return vaultOf(who);
+        };
+        /** Chooses books on the shelves they stand on first, by [shelf, title]. */
+        const choose = async (...books) => {
+          await startChoosing(page);
+          for (const [shelf, title] of books) await on(page, shelf, title).click();
+        };
+        /** Does something and says what the server has afterwards. It has to be one save. */
+        const once = async (what, body) => {
+          const { revision } = await saved();
+          await body();
+          await until(async () => (await vaultOf(who)).revision > revision, `${what} is saved`);
+          const after = await saved();
+          equal(after.revision, revision + 1, `saves for ${what}`);
+          return after.vault;
+        };
+        const listsOf = (vault, title) => vault.links.filter((link) => link.bookId === bookOf(vault, title).id).map((link) => `${vault.shelves.find((shelf) => shelf.id === link.shelfId).name}:${link.faceOut}`).sort().join(" ");
+
+        // To another list: a tap, and it is done, as the page of each book would do it.
+        await choose(["NONE", "Momo"], ["NONE", "Krabat"]);
+        await page.getByTestId("selectList").click();
+        const sheet = page.getByTestId("selectSheet");
+        equal((await sheet.locator('[data-testid^="selectStatus_"]').allInnerTexts()).join(" "), "Wishlist Unread Reading Read Abandoned", "the lists every library has, in the order of the page of a book");
+        equal(await page.getByTestId("selectStatus_NONE").getAttribute("aria-pressed"), "true", "the list both of them are on");
+        deepAudit(await audit(page), "the lists for several books");
+        const before = (await vaultOf(who)).vault;
+        let vault = await once("moving two books", () => page.getByTestId("selectStatus_READING").click());
+        equal([bookOf(vault, "Momo"), bookOf(vault, "Krabat")].map((book) => `${book.status} ${book.startedOn}`).join(", "), `READING ${today}, READING ${today}`, "both are being read since today");
+        await page.getByTestId("selectBar").waitFor({ state: "detached" });
+        await notice(page, "Moved 2 books to “Reading”.").waitFor();
+        vault = await once("taking it back", () => page.getByTestId("notice-action").click());
+        for (const title of ["Momo", "Krabat"]) {
+          const [{ updatedAt: a, ...was }, { updatedAt: b, ...is }] = [bookOf(before, title), bookOf(vault, title)];
+          equal(JSON.stringify(is), JSON.stringify(was), `${title} as it was before`);
+          assert(b >= a, `${title} was changed last by taking it back`);
+        }
+        equal(await notice(page, "Moved 2 books").count(), 0, "the notice after its button was pressed");
+
+        // On lists of one's own: a box is half where only one of them is on the list.
+        await choose(["NONE", "Momo"], ["NONE", "Krabat"]);
+        await page.getByTestId("selectList").click();
+        const box = (id) => page.getByTestId(`selectOnList_${id}`).evaluate((input) => (input.indeterminate ? "half" : input.checked ? "on" : "off"));
+        equal(`${await box(FANTASY)} ${await box(SUMMER)}`, "on half", "the boxes at first");
+        equal(await page.getByTestId("selectSave").isDisabled(), true, "nothing to save yet");
+        await page.getByTestId(`selectOnList_${SUMMER}`).click();
+        equal(await box(SUMMER), "on", "a half box after one tap");
+        await page.getByTestId(`selectOnList_${SUMMER}`).click();
+        equal(await box(SUMMER), "off", "after two");
+        await page.getByTestId(`selectOnList_${SUMMER}`).click();
+        equal(await box(SUMMER), "half", "after three it is as it was");
+        equal(await page.getByTestId("selectSave").isDisabled(), true, "nothing to save again");
+        await page.getByTestId(`selectOnList_${FANTASY}`).click();
+        await page.getByTestId("select-new-list").click();
+        await page.getByTestId("name-field").fill("Holiday");
+        await page.getByTestId("name-save").click();
+        await sheet.getByText("Holiday").waitFor();
+        await page.waitForTimeout(250);
+        await shot(page, "select-lists");
+        vault = await once("the lists of two books", () => page.getByTestId("selectSave").click());
+        await notice(page, "Changed the lists of 2 books.").waitFor();
+        equal(`${listsOf(vault, "Momo")} | ${listsOf(vault, "Krabat")}`, "Holiday:false Summer:true | Holiday:false", "their lists: off Fantasy, on Holiday with their spines, the half box as it was");
+        vault = await once("taking the lists back", () => page.getByTestId("notice-action").click());
+        equal(`${listsOf(vault, "Momo")} | ${listsOf(vault, "Krabat")}`, "Fantasy:false Summer:true | Fantasy:false", "their lists as they were");
+        equal(vault.shelves.map((shelf) => shelf.name).join(" "), "Fantasy Summer", "the list that was made for it is gone again");
+
+        // Favourites: all of them, or none when all of them are.
+        await choose(["NONE", "Momo"], ["NONE", "Emma"]);
+        equal(await page.getByTestId("selectFavourite").getAttribute("aria-pressed"), "false", "the heart of a favourite and another book");
+        vault = await once("two favourites", () => page.getByTestId("selectFavourite").click());
+        await notice(page, "2 books are favourites now.").waitFor();
+        equal(vault.books.filter((book) => book.favorite).map((book) => book.title).join(" "), "Momo Emma", "favourites");
+        vault = await once("taking the hearts back", () => page.getByTestId("notice-action").click());
+        equal(vault.books.filter((book) => book.favorite).map((book) => book.title).join(" "), "Emma", "Emma was one before and stays one");
+        await choose(["NONE", "Emma"]);
+        equal(await page.getByTestId("selectFavourite").getAttribute("aria-pressed"), "true", "the heart when all of them are favourites");
+        vault = await once("no favourite any more", () => page.getByTestId("selectFavourite").click());
+        await notice(page, "1 book is no longer a favourite.").waitFor();
+        equal(vault.books.filter((book) => book.favorite).length, 0, "favourites left");
+
+        // Whose they are. Heidi is with Nils, by a loan between friends: she is left alone.
+        const nils = account("Nils");
+        await signUpByApi(nils);
+        await rpc(nils.session.token, "shelfmark_add_friend", { p_code: (await rpc(who.session.token, "shelfmark_hello")).code });
+        const loan = await rpc(nils.session.token, "shelfmark_loan_ask", { p_friend: who.session.id, p_book: 702, p_info: { title: "Heidi" } });
+        await act(who, loan.id, "agree", { p_due: null });
+        await act(who, loan.id, "hand");
+        await act(nils, loan.id, "receive");
+        await until(async () => {
+          await lookNow(page);
+          return bookOf((await vaultOf(who)).vault, "Heidi").lentTo === "Nils";
+        }, "Heidi is with Nils");
+        await choose(["READ", "Heidi"], ["READ", "The Hobbit"], ["WISHLIST", "Babel"]);
+        await page.getByTestId("selectOwnership").click();
+        equal((await sheet.locator('[data-testid^="selectOwn_"]').allInnerTexts()).join(" | "), "I own it | Borrowed | Not mine", "the three there are");
+        equal(await sheet.locator('[aria-pressed="true"]').count(), 0, "chips that are lit where the books differ");
+        vault = await once("whose the books are", () => page.getByTestId("selectOwn_NOT_OWNED").click());
+        await notice(page, "1 is part of a loan and stayed as it was.").waitFor();
+        assert((await notice(page, "2 books: Not mine").count()) === 1, "how many it was about");
+        equal(["Heidi", "The Hobbit", "Babel"].map((title) => bookOf(vault, title).ownership ?? "OWNED").join(" "), "OWNED NOT_OWNED NOT_OWNED", "whose they are now");
+        vault = await once("taking that back", () => page.getByTestId("notice-action").click());
+        equal(["Heidi", "The Hobbit", "Babel"].map((title) => bookOf(vault, title).ownership ?? "OWNED").join(" "), "OWNED OWNED NOT_OWNED", "whose they were");
+
+        // Deleting asks, and cannot be taken back. A book that is out on a loan cannot go.
+        await choose(["READ", "Heidi"], ["NONE", "Momo"], ["NONE", "Krabat"]);
+        await page.getByTestId("selectDelete").click();
+        const question = page.getByTestId("select-delete-dialog");
+        const words = await question.innerText();
+        assert(words.includes("Delete 3 books?") && words.includes("They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone."), `the question: ${words}`);
+        await question.getByRole("button", { name: "Cancel" }).click();
+        await question.waitFor({ state: "detached" });
+        equal(await theCount(page), "3 selected", "still chosen after saying no");
+        await page.getByTestId("selectDelete").click();
+        vault = await once("deleting two books", () => question.getByTestId("confirm").click());
+        await notice(page, "Deleted 2 books.").waitFor();
+        await notice(page, "1 is part of a loan and stayed as it was.").waitFor();
+        equal(await page.getByTestId("notice-action").count(), 0, "ways to take it back");
+        equal(vault.books.map((book) => book.title).join(" "), "Dune Heidi Emma Babel The Hobbit", "books that are left");
+        equal(vault.links.length, 0, "places on lists of books that are gone");
+        await context.close();
+      },
+      () => sp0,
+    );
+
+    await test(
+      "choosing books works out no light, sends no picture and moves nothing else; the depth goes along with a book, with WebGL and without it, and at once where nothing is to move",
+      async () => {
+        const { context, page: its } = await settled("Selma", dressed({ theme: "ember", festive: false }), { ...SAME, sharpness: 2 });
+        sp0 = its;
+        await litUp(its);
+        await startChoosing(its);
+        await its.waitForTimeout(1500);
+        await its.evaluate(() => {
+          window.__asked = 0;
+          window.__sent = 0;
+          const send = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function (...what) {
+            window.__asked++;
+            return send.apply(this, what);
+          };
+          const { texImage2D } = WebGL2RenderingContext.prototype;
+          WebGL2RenderingContext.prototype.texImage2D = function (...what) {
+            window.__sent++;
+            return texImage2D.apply(this, what);
+          };
+          // Which books React draws anew: their elements change, or what is in them.
+          window.__touched = new Set();
+          new MutationObserver((changes) => {
+            for (const { target } of changes) {
+              const book = target.closest?.(".spine, .face-out");
+              if (book) window.__touched.add(book.getAttribute("aria-label"));
+            }
+          }).observe(document.querySelector(".bookcase"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "class", "href"] });
+        });
+        // The side of a book is seen beside its spine: dark red here. The scene draws it, not the page.
+        const hobbit = its.locator(".page-wide .spine", { hasText: "The Hobbit" });
+        await its.evaluate(() => window.scrollTo(0, 700));
+        // The shelves that came into sight have their light worked out. From then on nothing is counted but the choosing.
+        let calm = -1;
+        await until(async () => {
+          const before = calm;
+          calm = await its.evaluate(() => window.__asked);
+          if (before === calm) return true;
+          await its.waitForTimeout(1500);
+          return false;
+        }, "the light of the shelves in sight", 30);
+        await its.evaluate(() => {
+          [window.__asked, window.__sent] = [0, 0];
+          window.__touched.clear();
+        });
+        const box = await hobbit.boundingBox();
+        /** How far up the side of the book reaches, in pixels above its foot as the page has it: the first row of its colour. */
+        const sideTop = async (page = its, around = box) => {
+          const picture = await page.screenshot();
+          const rows = Array.from({ length: 40 }, (_, i) => around.y - 24 + i);
+          const colours = await coloursAt(page, picture, rows.map((y) => [around.x + around.width + 3, y]));
+          // Redder than any wood around it.
+          return rows[colours.findIndex(([red, green]) => red > 2.2 * green)] ?? null;
+        };
+        const at = await sideTop();
+        assert(at !== null, "the side of the red book is found beside its spine");
+        await hobbit.click();
+        await its.waitForTimeout(500);
+        const pulled = await sideTop();
+        assert(pulled !== null && Math.abs(at - pulled - 10) <= 1.5, `the side of the book went up by ${at - pulled} pixels with its spine`);
+        await shot(its, "select-pulled-out");
+        await hobbit.click();
+        await its.waitForTimeout(500);
+        assert(Math.abs((await sideTop()) - at) <= 1, "and down again with it");
+        const known = await its.evaluate(() => ({ asked: window.__asked, sent: window.__sent, touched: [...window.__touched].join() }));
+        equal(JSON.stringify(known), JSON.stringify({ asked: 0, sent: 0, touched: "The Hobbit" }), "light worked out, pictures sent, and books drawn anew");
+        await context.close();
+
+        // Without WebGL the stylesheet draws the depth of the book. Less movement asked for: it is there at once.
+        const plain = await newContext({ ...SAME, reducedMotion: "reduce" });
+        await plain.addInitScript(() => {
+          const get = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+            return /webgl/.test(kind) ? null : get.call(this, kind, ...more);
+          };
+        });
+        await onTheDay(plain, "2026-12-14T10:08:30Z");
+        const old = await plain.newPage();
+        sp0 = old;
+        const sven = account("Sven");
+        await signUpByApi(sven);
+        await rpc(sven.session.token, "shelfmark_vault_push", { p_payload: dressed({ theme: "ember", festive: false }), p_expected: 0 });
+        await signInOnPage(old, sven);
+        await old.locator('.page-wide [data-testid="spine-shelf"]').waitFor();
+        await until(() => old.evaluate(() => document.querySelectorAll(".face-wall .light").length > 0), "light without WebGL", 20);
+        await startChoosing(old);
+        const planes = () => old.evaluate(() => Array.from(document.querySelectorAll(".depth .plane-pulled")).length);
+        equal(await planes(), 0, "planes that are pulled out at first");
+        const book = old.locator(".page-wide .spine", { hasText: "The Hobbit" });
+        await book.click();
+        const moved = await old.evaluate(() => {
+          const spine = document.querySelector('.page-wide .spine[aria-checked="true"]');
+          return { translate: getComputedStyle(spine).translate, moving: document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest?.(".bookcase") && a.effect.getComputedTiming().duration > 1).length };
+        });
+        equal(JSON.stringify(moved), JSON.stringify({ translate: "0px -10px", moving: 0 }), "the book at once where nothing is to move");
+        assert((await planes()) > 0, "the planes of the book are pulled out with it");
+        await old.waitForTimeout(400);
+        await shot(old, "select-without-webgl");
+        await book.click();
+        equal(await planes(), 0, "planes that are pulled out after it was let go");
+        await plain.close();
+      },
+      () => sp0,
+    );
+
+    await test(
+      "choosing books on a phone, on a wide screen and in German, light and dark: the bar above the navigation, the marks, the sheets",
+      async () => {
+        // Of the four books that are chosen below, Dune, Middlemarch, Babel and Emma, one list has all, one has two and one has none.
+        const lists = {
+          shelves: ["Lieblinge", "Fantasy", "Ferien"].map((name, i) => ({ id: 850 + i, name, position: i, createdAt: i + 1 })),
+          links: [[850, 2, 3, 6, 8], [851, 2, 4, 6], [852, 11]].flatMap(([shelfId, ...books]) => books.map((bookId) => ({ bookId, shelfId, faceOut: false }))),
+        };
+        for (const theme of ["paper", "ember"]) {
+          const { context, page: its } = await settled(`Several${theme}`, { ...dressed({ theme, festive: false }), ...lists }, SAME);
+          sp0 = its;
+          await litUp(its);
+          await startChoosing(its);
+          equal(await its.getByTestId("selectCount").innerText(), "0 ausgewählt", "the count in German");
+          equal((await its.getByTestId("selectBar").getByRole("button").allInnerTexts()).join(" "), "Liste Besitz Favorit Löschen", "the bar in German");
+          // The bar lies right above the navigation, and a book under it can be scrolled free of it.
+          const [bar, nav] = await Promise.all([its.getByTestId("selectBar").boundingBox(), its.locator(".bottombar").boundingBox()]);
+          assert(Math.abs(bar.y + bar.height - nav.y) <= 1 && bar.width === nav.width, `the bar above the navigation: ${JSON.stringify([bar, nav])}`);
+          const some = its.locator(".page-wide .bookcase a.spine, .page-wide .bookcase a.face-out");
+          for (const index of [0, 1, 4, 6]) await some.nth(index).click();
+          await its.evaluate(() => window.scrollTo(0, 260));
+          await its.waitForTimeout(900);
+          // The bar at the top stays in sight, on one line, and the books go under it.
+          const head = await its.locator(".topbar-selecting").boundingBox();
+          assert(head.y === 0 && head.height <= 64, `the bar at the top while the page is scrolled: ${JSON.stringify(head)}`);
+          await shot(its, `select-spines-${theme}`);
+          deepAudit(await audit(its), "choosing books on a phone");
+          await its.getByTestId("selectList").click();
+          await its.getByTestId("selectSheet").waitFor();
+          equal(await its.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="selectOnList_"]')).map((box) => (box.indeterminate ? "half" : box.checked ? "on" : "off")).join(" ")), "on half off", "the boxes of the three lists");
+          await its.waitForTimeout(400);
+          await shot(its, `select-sheet-list-${theme}`);
+          await its.keyboard.press("Escape");
+          await its.getByTestId("selectSheet").waitFor({ state: "detached" });
+          equal(await its.getByTestId("selectBar").count(), 1, "Escape closes the sheet, not the choosing");
+          await its.getByTestId("selectOwnership").click();
+          await its.getByTestId("selectSheet").waitFor();
+          await its.waitForTimeout(400);
+          await shot(its, `select-sheet-ownership-${theme}`);
+          await its.keyboard.press("Escape");
+          await its.getByTestId("selectSheet").waitFor({ state: "detached" });
+          await showAs(its, "COVERS");
+          await its.evaluate(() => window.scrollTo(0, 260));
+          await its.waitForTimeout(1500);
+          await shot(its, `select-covers-${theme}`);
+          await showAs(its, "LIST");
+          // Rows that are chosen and rows that are not, side by side.
+          await its.locator('.book-row[aria-checked="true"]').first().evaluate((row) => row.scrollIntoView({ block: "center" }));
+          await its.waitForTimeout(500);
+          await shot(its, `select-list-${theme}`);
+          await context.close();
+          const { context: broad, page: desk } = await settled(`Wide${theme}`, { ...dressed({ theme, festive: false }), ...lists }, { locale: "de-CH" });
+          sp0 = desk;
+          await litUp(desk);
+          await startChoosing(desk);
+          for (const index of [0, 2, 3, 7, 9]) await desk.locator(".page-wide .bookcase a.spine, .page-wide .bookcase a.face-out").nth(index).click();
+          await desk.waitForTimeout(900);
+          await shot(desk, `select-wide-${theme}`);
+          deepAudit(await audit(desk), "choosing books on a wide screen");
+          await broad.close();
+        }
+      },
+      () => sp0,
+    );
+
+    await test(
+      "a book shows its cover on one shelf and its spine on another, from the shelf and from its page, and a library from before looks as it did",
+      async () => {
+        // What the app wrote before lists had a say: no word on the links of Krabat and Dune. Krabat shows its
+        // cover, and Dune is being read, with the setting for that. So both do on their list as well.
+        const before = small();
+        const vault = {
+          ...before,
+          books: before.books.map((book) => (book.title === "Krabat" ? { ...book, faceOut: true } : book)),
+          links: [
+            { bookId: MOMO, shelfId: FANTASY, faceOut: false },
+            { bookId: 704, shelfId: FANTASY },
+            { bookId: 701, shelfId: FANTASY },
+          ],
+          prefs: { ...before.prefs, faceOutReading: true },
+        };
+        const { who, context, page } = await shelfOf("Vera", vault);
+        const fantasy = `list_${FANTASY}`;
+        const stands = async (shelf, name) => ((await on(page, shelf, name).getAttribute("data-testid")) === "face-out" ? "cover" : "spine");
+        const linkOf = (document, bookId, shelfId = FANTASY) => document.links.find((link) => link.bookId === bookId && link.shelfId === shelfId);
+        const both = async (shelf, name) => `${await stands(shelf, name)} ${await stands(fantasy, name)}`;
+        equal(`${await both("NONE", "Momo")}, ${await both("NONE", "Krabat")}, ${await both("READING", "Dune")}`, "spine spine, cover cover, cover cover", "how the books stand at first");
+
+        // From the shelf: turned where the pointer is, and nowhere else. The notice names the shelf.
+        await on(page, "NONE", "Momo").click({ button: "right" });
+        await notice(page, "Shows its cover in “Unread”").waitFor();
+        equal(await both("NONE", "Momo"), "cover spine", "Momo with its cover among the unread books");
+        let now = await untilVault(who, (v) => bookOf(v, "Momo").faceOut === true, "Momo turned");
+        equal(linkOf(now, MOMO).faceOut, false, "what is written down for Momo on the list");
+        // Krabat goes back to its spine among the unread books. On its list it stays as it was seen.
+        await on(page, "NONE", "Krabat").click({ button: "right" });
+        await notice(page, "Shows its spine in “Unread”").waitFor();
+        equal(await both("NONE", "Krabat"), "spine cover", "Krabat with its cover on the list only");
+        now = await untilVault(who, (v) => !("faceOut" in bookOf(v, "Krabat")), "Krabat turned back");
+        equal(linkOf(now, 704).faceOut, true, "what is written down for Krabat on the list, where nothing was before");
+        // On a list the setting for what is being read can be overruled, on the shelf "Reading" not.
+        await on(page, fantasy, "Dune").click({ button: "right" });
+        await notice(page, "Shows its spine in “Fantasy”").waitFor();
+        equal(await both("READING", "Dune"), "cover spine", "Dune with its spine on the list only");
+        now = await untilVault(who, (v) => linkOf(v, 701).faceOut === false, "Dune turned on the list");
+        equal("faceOut" in bookOf(now, "Dune"), false, "nothing is written down for Dune itself");
+        await page.waitForTimeout(600);
+        await on(page, "READING", "Dune").click({ button: "right" });
+        await page.waitForTimeout(400);
+        equal(await notice(page, "in “Reading”").count(), 0, "a notice for a book the setting turns");
+        deepAudit(await audit(page), "a shelf with a cover per shelf");
+
+        // On its page: a switch per shelf, its status first.
+        await openBook(page, who, "Momo");
+        const switches = page.getByTestId("face-out-shelves");
+        equal((await switches.innerText()).replace(/\s*\n\s*/g, " | "), "Show the cover on the shelf | In the spine view this book stands with its cover to the front. Every shelf has a say of its own. | Unread | Fantasy", "the switches and what they say");
+        equal(`${await page.getByTestId("face-out-switch").isChecked()} ${await page.getByTestId(`face-out-switch-${FANTASY}`).isChecked()}`, "true false", "the two switches");
+        deepAudit(await audit(page), "a book page with a switch per shelf");
+        await page.getByTestId(`face-out-switch-${FANTASY}`).check();
+        await page.getByTestId("face-out-switch").uncheck();
+        now = await untilVault(who, (v) => linkOf(v, MOMO).faceOut === true && !("faceOut" in bookOf(v, "Momo")), "Momo the other way round");
+        // On another list it starts with its spine.
+        await page.getByTestId(`list-chip-${SUMMER}`).click();
+        await page.getByTestId(`face-out-switch-${SUMMER}`).waitFor();
+        equal(await page.getByTestId(`face-out-switch-${SUMMER}`).isChecked(), false, "the switch of a list the book was just put on");
+        now = await untilVault(who, (v) => linkOf(v, MOMO, SUMMER) !== undefined, "Momo on another list");
+        equal(linkOf(now, MOMO, SUMMER).faceOut, false, "what is written down for a new place on a list");
+        // The switch for what is being read is off limits, the one of the list is not. A book on no list has one switch.
+        await openBook(page, who, "Dune");
+        equal(`${await page.getByTestId("face-out-switch").isChecked()} ${await page.getByTestId("face-out-switch").isDisabled()} ${await page.getByTestId(`face-out-switch-${FANTASY}`).isChecked()} ${await page.getByTestId(`face-out-switch-${FANTASY}`).isDisabled()}`, "true true false false", "the switches of a book the setting turns");
+        await openBook(page, who, "Emma");
+        equal(`${await page.getByTestId("face-out-shelves").count()} ${await page.getByTestId("face-out-switch").count()}`, "0 1", "the switch of a book on no list");
+        await page.goto(`${WEB}/`);
+        await page.getByTestId("greeting").waitFor();
+        equal(await both("NONE", "Momo"), "spine cover", "Momo on the shelves after all of it");
+        await context.close();
+
+        // The same on a phone in German, light and dark, for the pictures.
+        for (const theme of ["paper", "ember"]) {
+          const { who: dora, context: small, page: its } = await shelfOf(`Dora${theme}`, { ...vault, books: vault.books.map((book) => (book.title === "Momo" ? { ...book, faceOut: true } : book)), prefs: { ...vault.prefs, theme, profileName: "Dora" } }, SAME);
+          await its.waitForTimeout(1500);
+          await on(its, `list_${FANTASY}`, "Momo").scrollIntoViewIfNeeded();
+          await its.waitForTimeout(700);
+          await shot(its, `face-out-per-shelf-${theme}`);
+          await openBook(its, dora, "Momo");
+          await its.getByTestId("face-out-shelves").scrollIntoViewIfNeeded();
+          await its.evaluate(() => window.scrollBy(0, 220));
+          await its.waitForTimeout(400);
+          await shot(its, `face-out-switches-${theme}`);
+          await small.close();
+        }
+      },
+      () => sp0,
+    );
+
+    await test(
+      "the names of the lists scroll away with the page: no strip of wall stands still in front of the shelves, on a phone and on a wide screen, on one's own shelf and on a friend's",
+      async () => {
+        const lea = account("Lea");
+        await signUpByApi(lea);
+        // Three times the books, so that there is something to scroll on a wide screen as well.
+        const many = [0, 1000, 2000].flatMap((more) => showcase.books.map((book) => ({ ...book, id: book.id + more })));
+        for (const [theme, options] of [["paper", SAME], ["ember", SAME], ["paper", { locale: "de-CH" }], ["ember", { locale: "de-CH" }]]) {
+          const wide = options === SAME ? "" : "-wide";
+          const { who, context, page: its } = await settled(`Strip${theme}${wide ? "wide" : ""}`, { ...dressed({ theme, festive: false }), books: many }, options);
+          sp0 = its;
+          await litUp(its);
+          // The friend whose shelf is looked at has the same books.
+          await rpc(lea.session.token, "shelfmark_publish", {
+            p_library: { app: "shelfmark", v: 1, type: "library", library: { ownerId: lea.session.id, ownerName: "Lea", createdAt: 1, includesStatus: true, includesRatings: true, books: many.map((book) => ({ id: book.id, title: book.title, authors: book.authors, status: book.status ?? "NONE", pages: book.pageCount })) } },
+          });
+          await rpc(who.session.token, "shelfmark_add_friend", { p_code: (await rpc(lea.session.token, "shelfmark_hello")).code });
+          for (const [where, path, ready] of [
+            ["own", "/", "greeting"],
+            ["friend", `/friends/library?id=${lea.session.id}`, "cover-shelf"],
+          ]) {
+            await its.goto(`${WEB}${path}`);
+            await its.getByTestId(ready).first().waitFor();
+            await until(() => its.evaluate(() => document.querySelector(".space").hasAttribute("data-live")), "the scene", 20);
+            await its.waitForTimeout(900);
+            /** Where the labels and the bookcase are, and whether anything stands still over the wall while the page scrolls. */
+            const places = () =>
+              its.evaluate(() => {
+                const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
+                const still = Array.from(document.querySelectorAll("main#content *")).filter((element) => {
+                  const { position, display, pointerEvents } = getComputedStyle(element);
+                  if ((position !== "sticky" && position !== "fixed") || display === "none" || pointerEvents === "none" || element.closest(".fab, .toasts, dialog, .sidebar, .space-scene")) return false;
+                  const box = element.getBoundingClientRect();
+                  return box.width > 0 && box.height > 0 && box.top < 200;
+                });
+                return { labels: top("main#content .chips-scroll"), shelves: top(".bookcase"), still: still.map((element) => element.className) };
+              });
+            const before = await places();
+            assert(before.labels < before.shelves, "the labels stand above the bookcase");
+            // Half a shelf further on: as far as the first row of books is high.
+            await its.evaluate((by) => window.scrollTo(0, by), before.shelves + 90);
+            await its.waitForTimeout(900);
+            const by = await its.evaluate(() => window.scrollY);
+            assert(by > before.labels + 60, `the page can be scrolled past the labels: ${by}`);
+            const after = await places();
+            assert(Math.abs(before.labels - after.labels - by) < 1 && Math.abs(before.shelves - after.shelves - by) < 1, `labels and shelves scroll by the same way: ${JSON.stringify([before, after, by])}`);
+            equal(after.still.join(" "), "", `what stands still over the wall (${where})`);
+            await shot(its, `labels-scrolled-${where}${wide}-${theme}`);
+          }
+          await context.close();
+        }
+      },
+      () => sp0,
+    );
+  }
+
+  // ------------------------------------------------------------------------------
+  console.log("\nBlocking and reporting");
+  {
+    const notice = (page, words) => page.locator(".toast").filter({ hasText: words });
+    let bp = null;
+    /** What a friend publishes of their shelf: a [review] of one book, and a [list] another one is on. */
+    const shelfOf = (who, [review, list]) => ({
+      app: "shelfmark",
+      v: 1,
+      type: "library",
+      library: {
+        ownerId: who.session.id,
+        ownerName: who.name,
+        createdAt: 1,
+        includesStatus: true,
+        includesRatings: true,
+        books: [
+          { id: 71, title: "Krabat", authors: "Otfried Preussler", review, rating: 1, status: "READ", available: true },
+          { id: 72, title: "Momo", authors: "Michael Ende", status: "NONE", shelves: [list], available: true },
+          { id: 73, title: "Emma", authors: "Jane Austen", status: "NONE", available: true },
+        ],
+      },
+    });
+    /** Two friends: [name] is signed in on a page and has a few books, [other] talks to the server and shares a shelf. */
+    const twoFriends = async (name, other, options = {}, prefs = {}, words = ["Awful, and so are you.", "Losers"]) => {
+      const [me, them] = [account(name), account(other)];
+      await signUpByApi(me);
+      await signUpByApi(them);
+      const books = ["Heidi", "Dracula", "Walden", "Medea"].map((title, i) => ({ id: 900 + i, title, authors: "Somebody", addedAt: i + 1, updatedAt: i + 1 }));
+      await rpc(me.session.token, "shelfmark_vault_push", { p_payload: { exportedAt: 1, books, shelves: [], links: [], quotes: [], prefs: { profileName: name, ...prefs } }, p_expected: 0 });
+      await rpc(them.session.token, "shelfmark_publish", { p_library: shelfOf(them, words) });
+      await rpc(them.session.token, "shelfmark_add_friend", { p_code: (await rpc(me.session.token, "shelfmark_hello")).code });
+      const context = await newContext(options);
+      const page = await context.newPage();
+      bp = page;
+      await signInOnPage(page, me);
+      await page.getByTestId("greeting").waitFor();
+      return { me, them, context, page };
+    };
+    const ask = (from, whom, book, title, note = "") => rpc(from.session.token, "shelfmark_loan_ask", { p_friend: whom.session.id, p_book: book, p_info: { title }, ...(note === "" ? {} : { p_note: note }) });
+    /** Lets the server answer one of its functions as [answer] says, until the function that is given back is called. */
+    const instead = async (page, name, answer) => {
+      const url = `**/rest/v1/rpc/${name}`;
+      await page.route(url, async (route) => {
+        try {
+          await answer(route);
+        } catch {
+          // The page has gone to another address in the meantime, and wants no answer any more.
+        }
+      });
+      return () => page.unroute(url);
+    };
+    const OLD_SERVER = (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function in the schema cache" }) });
+
+    await test(
+      "somebody is blocked from the friends page or from their shelf: the friendship ends, their shelf goes, there is a new friend code, a book that is out stays a loan, and it can be taken back",
+      async () => {
+        const { me: ida, them: udo, context, page } = await twoFriends("Ida", "Udo");
+        // Udo has a book of hers, and has asked for another one, with a note.
+        const out = await ask(udo, ida, 900, "Heidi", "Now, please");
+        await act(ida, out.id, "agree", { p_due: null });
+        await act(ida, out.id, "hand");
+        await act(udo, out.id, "receive");
+        const open = await ask(udo, ida, 901, "Dracula", "Give it here");
+        await page.goto(`${WEB}/friends`);
+        const card = page.getByTestId("friend-card").filter({ hasText: "Udo" });
+        await card.waitFor();
+        equal(await page.getByTestId("blockedPeople").count(), 0, "a list of people while nobody is blocked");
+        const code = (await rpc(ida.session.token, "shelfmark_hello")).code;
+        const shown = async () => (await page.getByTestId("friend-code").innerText()).replace(/[^A-Z0-9]/g, "");
+        equal(await shown(), code, "her friend code");
+
+        // The menu: three things, by mouse and by keyboard. Escape closes it.
+        const menu = card.getByTestId("friendMenu");
+        equal(await menu.getAttribute("aria-label"), "More: Udo", "the name of the menu");
+        await menu.click();
+        equal(await menu.getAttribute("aria-expanded"), "true", "the button of the open menu");
+        equal((await card.locator(".menu-item").allInnerTexts()).join(" "), "Remove Block Report", "what is in the menu");
+        deepAudit(await audit(page), "the menu of a friend");
+        await page.keyboard.press("Escape");
+        equal(await card.locator(".menu").count(), 0, "the menu after Escape");
+
+        // Blocking asks first, and says what follows.
+        await fromFriendMenu(card, "friendBlock");
+        const question = page.getByTestId("blockDialog");
+        await question.waitFor();
+        const words = await question.innerText();
+        for (const part of ["Block Udo?", "Your connection ends, and Udo cannot connect with you again.", "You get a new friend code for that.", "Udo is not told.", "A book that is on loan stays on loan."]) assert(words.includes(part), `the question holds: ${part} (${words})`);
+        deepAudit(await audit(page), "the question before blocking");
+        await question.getByRole("button", { name: "Cancel" }).click();
+        await question.waitFor({ state: "detached" });
+        equal(await card.count(), 1, "Udo after saying no");
+        // A server from before that does not know it, and one that cannot be reached: the question stays and says why.
+        await fromFriendMenu(card, "friendBlock");
+        let undo = await instead(page, "shelfmark_block", OLD_SERVER);
+        await page.getByTestId("blockConfirm").click();
+        await page.getByTestId("block-problem").waitFor();
+        equal(await page.getByTestId("block-problem").innerText(), "The server is not ready for this version of the app yet.", "what is said about a server from before");
+        await undo();
+        undo = await instead(page, "shelfmark_block", (route) => route.abort());
+        await page.getByTestId("blockConfirm").click();
+        await until(async () => (await page.getByTestId("block-problem").innerText()) === "No connection to the server.", "what is said without a connection");
+        await undo();
+        // A look at the server that is on its way meanwhile still has him as a friend, and the old code.
+        let release;
+        const held = new Promise((resolve) => (release = resolve));
+        let fetched;
+        const asked = new Promise((resolve) => (fetched = resolve));
+        undo = await instead(page, "shelfmark_sync", async (route) => {
+          const response = await route.fetch();
+          fetched();
+          await held;
+          await route.fulfill({ response });
+        });
+        await lookNow(page);
+        await asked;
+        await page.getByTestId("blockConfirm").click();
+        await notice(page, "Udo is blocked.").waitFor();
+        await question.waitFor({ state: "detached" });
+
+        // The page is right at once: no friend, a new code, and whom she blocked.
+        equal(await card.count(), 0, "Udo's card");
+        const fresh = await shown();
+        assert(fresh !== code && fresh.length === code.length, `a new friend code: ${code}, ${fresh}`);
+        // What that look brings changes nothing of it any more.
+        release();
+        for (let i = 0; i < 10; i++) {
+          equal(`${await card.count()} ${await shown()}`, `0 ${fresh}`, "Udo's card and her code while the look from before comes in");
+          await page.waitForTimeout(80);
+        }
+        await undo();
+        equal(fresh, (await rpc(ida.session.token, "shelfmark_hello")).code, "the code on the page is the one of the server");
+        const list = page.getByTestId("blockedPeople");
+        equal((await list.innerText()).replace(/\s*\n\s*/g, " | "), "Blocked | These people cannot connect with you. | Udo | Unblock", "the list at the end of the page");
+        assert(await list.evaluate((section) => section.closest('[data-testid="friends-page"]').lastElementChild === section), "it stands at the end of the page");
+        deepAudit(await audit(page), "the friends page with somebody blocked");
+        await page.goto(`${WEB}/friends/library?id=${udo.session.id}`);
+        await page.getByTestId("friend-library").waitFor();
+        await page.waitForTimeout(800);
+        equal(await page.locator(".bookcase").count(), 0, "Udo's shelf");
+        equal(await page.getByTestId("friendMenu").count(), 0, "a menu for somebody who is no friend");
+        // The question nobody answered is over, the book that is out stays a loan, and nothing Udo wrote is to be read.
+        await page.goto(`${WEB}/friends/loans`);
+        await page.getByTestId("loans-lent").locator(`[data-loan="${out.id}"][data-state="on_loan"]`).waitFor();
+        await page.getByTestId("loans-past").locator(`[data-loan="${open.id}"][data-state="declined"]`).waitFor();
+        assert((await page.getByTestId("loans-lent").innerText()).includes("Udo"), "his name on the loan that goes on");
+        equal(`${await page.getByTestId("loan-note").count()} ${await page.getByTestId("friendReport").count()}`, "0 0", "words of his, and buttons to report them");
+        // Neither can add the other. Udo is not told, Ida is.
+        const refused = await rpc(udo.session.token, "shelfmark_add_friend", { p_code: fresh }).then(() => "", (error) => error.message);
+        assert(refused.includes("unknown_code"), `what Udo gets for her new code: ${refused}`);
+        const his = (await rpc(udo.session.token, "shelfmark_hello")).code;
+        await page.goto(`${WEB}/friends`);
+        await page.getByTestId("blockedPeople").waitFor();
+        await page.getByTestId("add-friend").click();
+        await page.getByTestId("friend-code-field").fill(his);
+        equal(await page.getByTestId("rules-line").innerText(), "Among friends the house rules apply. Read the house rules", "the sentence about the house rules");
+        equal(await page.getByTestId("rulesLink").getAttribute("href"), "/rules", "where its link leads");
+        await page.getByTestId("friend-code-add").click();
+        await page.getByTestId("add-friend-dialog").getByRole("alert").waitFor();
+        assert((await page.getByTestId("add-friend-dialog").innerText()).includes("You have blocked this person. Take that back first, further down on this page."), "why Udo cannot be added");
+        await page.keyboard.press("Escape");
+
+        // Taken back: it takes a code to be friends again.
+        await page.getByTestId(`unblock_${udo.session.id}`).click();
+        await notice(page, "Udo is no longer blocked. It takes a code to be friends again.").waitFor();
+        await page.getByTestId("blockedPeople").waitFor({ state: "detached" });
+        equal((await rpc(ida.session.token, "shelfmark_sync", { p_known: {} })).blocked.length, 0, "people she blocked, as the server has them");
+        await page.getByTestId("add-friend").click();
+        await page.getByTestId("friend-code-field").fill(his);
+        await page.getByTestId("friend-code-add").click();
+        await card.waitFor();
+
+        // The same menu stands on the shelf of a friend. Blocked from there, the page leads back to the friends.
+        await page.goto(`${WEB}/friends/library?id=${udo.session.id}`);
+        await page.getByTestId("cover").first().waitFor();
+        await fromFriendMenu(page.locator(".page-head"), "friendBlock");
+        await page.getByTestId("blockConfirm").click();
+        await page.waitForURL(`${WEB}/friends`);
+        await page.getByTestId(`unblock_${udo.session.id}`).waitFor();
+        await notice(page, "Udo is blocked.").waitFor();
+        // Another window of hers has it from the server.
+        const other = await context.newPage();
+        await other.goto(`${WEB}/friends`);
+        await other.getByTestId("blockedPeople").waitFor();
+        await context.close();
+      },
+      () => bp,
+    );
+
+    await test(
+      "a person, a review and a loan can be reported where words of the other side are to be read, with a reason, and blocked in the same go; what fails stays as it was filled in",
+      async () => {
+        const { me: eva, them: rolf, context, page } = await twoFriends("Eva", "Rolf");
+        const sent = [];
+        page.on("request", (request) => {
+          if (/shelfmark_(report|block)$/.test(request.url())) sent.push([request.url().replace(/^.*shelfmark_/, ""), request.postDataJSON()]);
+        });
+        const reasons = ["abuse", "hate", "sexual", "spam", "impostor", "other"];
+        const dialog = page.getByTestId("reportDialog");
+
+        // The person, from the menu. Nothing is chosen at first, and without a reason nothing can be sent.
+        await page.goto(`${WEB}/friends`);
+        const card = page.getByTestId("friend-card");
+        await card.waitFor();
+        await fromFriendMenu(card, "friendReport");
+        await dialog.waitFor();
+        equal(await dialog.locator("h2").innerText(), "Report Rolf", "the title");
+        equal((await dialog.locator(".report-reasons label").allInnerTexts()).join(" | "), "Insults or harassment | Hate or threats | Sexual content | Spam or fraud | Pretends to be somebody else | Something else", "the reasons");
+        for (const reason of reasons) equal(await page.getByTestId(`reportReason_${reason}`).isChecked(), false, `the reason ${reason} at first`);
+        equal(await page.getByTestId("reportSend").isDisabled(), true, "the button without a reason");
+        equal(await page.getByTestId("reportBlockToo").isChecked(), true, "blocking in the same go is proposed");
+        assert((await dialog.innerText()).includes("Your report goes to the person who runs Shelfmark, together with what you see here. Rolf is not told."), "who reads it");
+        equal(await page.getByTestId("reportWords").getAttribute("maxlength"), "1000", "how much can be written");
+        deepAudit(await audit(page), "the dialog to report");
+        await page.getByTestId("reportReason_spam").check();
+        await page.getByTestId("reportWords").fill("  He sells things.  ");
+        // A click beside it does not throw away what was written.
+        await page.mouse.click(5, 5);
+        await page.waitForTimeout(200);
+        equal(await dialog.count(), 1, "the dialog after a click beside it");
+        await page.getByTestId("reportBlockToo").uncheck();
+        // The server cannot be reached: everything stays, with the reason why.
+        let undo = await instead(page, "shelfmark_report", (route) => route.abort());
+        await page.getByTestId("reportSend").click();
+        await page.getByTestId("report-problem").waitFor();
+        equal(`${await page.getByTestId("reportReason_spam").isChecked()} ${await page.getByTestId("reportWords").inputValue()} ${await page.getByTestId("reportBlockToo").isChecked()}`, "true   He sells things.   false", "what was filled in, after it failed");
+        await undo();
+        undo = await instead(page, "shelfmark_report", OLD_SERVER);
+        await page.getByTestId("reportSend").click();
+        await until(async () => (await page.getByTestId("report-problem").innerText()) === "The server is not ready for this version of the app yet.", "what is said about a server from before");
+        await undo();
+        sent.length = 0;
+        await page.getByTestId("reportSend").click();
+        await notice(page, "Thank you. We will look into it.").waitFor();
+        await dialog.waitFor({ state: "detached" });
+        equal(JSON.stringify(sent), JSON.stringify([["report", { p_person: rolf.session.id, p_reason: "spam", p_words: "He sells things." }]]), "what was sent");
+        equal(await card.count(), 1, "Rolf is still a friend");
+
+        // A book on his shelf: where there is a review, or the name of a list. Not where there are no words of his.
+        await page.goto(`${WEB}/friends/library?id=${rolf.session.id}`);
+        await page.getByTestId("cover").first().waitFor();
+        const sheet = page.getByTestId("friend-book");
+        const openHis = async (title) => {
+          await page.locator(`.bookcase [aria-label^="${title}"]`).first().click();
+          await sheet.waitFor();
+        };
+        const close = async () => {
+          await page.keyboard.press("Escape");
+          await sheet.waitFor({ state: "detached" });
+        };
+        await openHis("Emma");
+        equal(await sheet.getByTestId("friendReport").count(), 0, "a button to report where he wrote nothing");
+        await close();
+        await openHis("Momo");
+        equal(await sheet.getByTestId("friendReport").count(), 1, "a button to report the name of a list");
+        await close();
+        await openHis("Krabat");
+        // It stands below what he thinks of the book.
+        const [opinion, button] = await Promise.all([page.getByTestId("friend-opinion").boundingBox(), sheet.getByTestId("friendReport").boundingBox()]);
+        assert(button.y >= opinion.y + opinion.height - 1, "the button stands below his opinion");
+        await sheet.getByTestId("friendReport").click();
+        await dialog.waitFor();
+        equal(await dialog.locator("h2").innerText(), "Report “Krabat” on the shelf of Rolf", "the title for a book");
+        await page.getByTestId("reportReason_abuse").check();
+        // Escape closes the dialog and leaves the book open.
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        equal(await sheet.count(), 1, "the book after the dialog was closed");
+
+        // Loans. He asks for a book with a note: that can be reported, and blocking is proposed. A question of
+        // hers without an answer has no words of his.
+        const question = await ask(rolf, eva, 900, "Heidi", "Or else");
+        const hers = await ask(eva, rolf, 73, "Emma", "Please");
+        const loanAt = (id) => page.locator(`[data-testid="loan"][data-loan="${id}"]`);
+        await page.goto(`${WEB}/friends/loans`);
+        await loanAt(question.id).getByTestId("friendReport").waitFor();
+        equal(await loanAt(hers.id).getByTestId("friendReport").count(), 0, "a button to report her own words");
+        // It stands at the foot of the loan.
+        assert(await loanAt(question.id).getByTestId("friendReport").evaluate((element) => element.closest('[data-testid="loan"]').lastElementChild === element), "the button stands at the foot of the loan");
+        await loanAt(question.id).getByTestId("friendReport").click();
+        await dialog.waitFor();
+        equal(await dialog.locator("h2").innerText(), "Report the loan with Rolf", "the title for a loan");
+        equal(await page.getByTestId("reportBlockToo").isChecked(), true, "the proposal for a question nobody answered");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        // He says no to hers, with a reason: those are words of his. "Somebody else got it" is a word of the server.
+        await act(rolf, hers.id, "decline", { p_reason: "Not for you" });
+        // And once the book is out, blocking is not proposed: they have to find a way to give it back.
+        await act(eva, question.id, "agree", { p_due: null });
+        await act(eva, question.id, "hand");
+        await act(rolf, question.id, "receive");
+        await lookUntilShown(page, loanAt(question.id).and(page.locator('[data-state="on_loan"]')), "the book is with Rolf");
+        await loanAt(hers.id).getByTestId("friendReport").waitFor();
+        await loanAt(question.id).getByTestId("friendReport").click();
+        equal(await page.getByTestId("reportBlockToo").isChecked(), false, "the proposal while a book is out");
+        await page.getByTestId("reportReason_hate").check();
+        // The answer takes its time: the button waits with it, and a second press sends nothing.
+        let release;
+        const held = new Promise((resolve) => (release = resolve));
+        undo = await instead(page, "shelfmark_report", async (route) => {
+          await held;
+          await route.continue();
+        });
+        sent.length = 0;
+        await page.getByTestId("reportSend").click();
+        await until(() => page.getByTestId("reportSend").isDisabled(), "the button waits");
+        // Nor can it be called back: the dialog waits with it, however often Escape is pressed.
+        for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+        assert(await dialog.isVisible(), "the dialog while the report is on its way");
+        release();
+        await dialog.waitFor({ state: "detached" });
+        await undo();
+        equal(JSON.stringify(sent), JSON.stringify([["report", { p_person: rolf.session.id, p_reason: "hate", p_words: "", p_loan: question.id }]]), "what was sent about the loan");
+
+        // The review, and Rolf is blocked in the same go: first the report, then the block. The block fails the first
+        // time. The dialog says so, and pressed again it does not send the report a second time.
+        await page.goto(`${WEB}/friends/library?id=${rolf.session.id}`);
+        await page.getByTestId("cover").first().waitFor();
+        await openHis("Krabat");
+        await sheet.getByTestId("friendReport").click();
+        await page.getByTestId("reportReason_abuse").check();
+        undo = await instead(page, "shelfmark_block", (route) => route.abort());
+        sent.length = 0;
+        await page.getByTestId("reportSend").click();
+        await page.getByTestId("report-problem").waitFor();
+        await undo();
+        await page.getByTestId("reportSend").click();
+        await page.waitForURL(`${WEB}/friends`);
+        await notice(page, "Rolf is blocked.").waitFor();
+        await page.getByTestId(`unblock_${rolf.session.id}`).waitFor();
+        equal(JSON.stringify(sent), JSON.stringify([["report", { p_person: rolf.session.id, p_reason: "abuse", p_words: "", p_book: 71 }], ["block", { p_person: rolf.session.id }], ["block", { p_person: rolf.session.id }]]), "what was sent about the review");
+        await context.close();
+      },
+      () => bp,
+    );
+
+    await test(
+      "whoever runs the server is told once when a report waits, and the friends page has a line about it; nobody else hears of any",
+      async () => {
+        const { context, page } = await twoFriends("Olga", "Pete");
+        const line = page.getByTestId("reportsWaiting");
+        const told = notice(page, "waiting");
+        await page.goto(`${WEB}/friends`);
+        await page.getByTestId("friend-card").waitFor();
+        equal(`${await line.count()} ${await told.count()}`, "0 0", "what somebody who does not run the server is told");
+        // The server says it to those in its table of operators alone. Here its answer is written for her.
+        let waiting = 2;
+        await context.route("**/rest/v1/rpc/shelfmark_sync", async (route) => {
+          try {
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { ...(await response.json()), reports: waiting } });
+          } catch {
+            // The page has gone to another address in the meantime, and wants no answer any more.
+          }
+        });
+        await lookNow(page);
+        await line.waitFor();
+        equal(await line.innerText(), "2 reports are waiting. You find it in Supabase, table shelfmark.reports.", "the line on the friends page");
+        assert(await line.evaluate((element) => element.previousElementSibling?.matches(".page-head") ?? false), "it stands at the top of the page");
+        await notice(page, "2 reports are waiting").waitFor();
+        equal(await told.count(), 1, "notices about it");
+        deepAudit(await audit(page), "the friends page of whoever runs the server");
+        // On the shelf there is no line, and the same two are not told again, not after a reload either.
+        await page.goto(`${WEB}/`);
+        await page.getByTestId("greeting").waitFor();
+        await lookNow(page);
+        await page.waitForTimeout(900);
+        equal(`${await line.count()} ${await told.count()}`, "0 0", "after they were told");
+        // One more is news, and leads to the friends page.
+        waiting = 3;
+        await until(async () => {
+          await lookNow(page);
+          return (await notice(page, "3 reports are waiting").count()) === 1;
+        }, "the third one is told");
+        assert((await notice(page, "3 reports are waiting").innerText()).includes("You find it in Supabase, table shelfmark.reports."), "where they are found");
+        await notice(page, "3 reports are waiting").click();
+        await line.waitFor();
+        equal(page.url(), `${WEB}/friends`, "where the notice leads");
+        // All of them are dealt with: the line goes.
+        waiting = 0;
+        await until(async () => {
+          await lookNow(page);
+          return (await line.count()) === 0;
+        }, "the line goes once none is left");
+        await context.close();
+      },
+      () => bp,
+    );
+
+    await test(
+      "blocking and reporting on a phone in German, light and dark: the menu, both dialogs and whom one has blocked",
+      async () => {
+        for (const theme of ["paper", "ember"]) {
+          const { me, them, context, page } = await twoFriends(`Jana${theme}`, `Kurt${theme}`, SAME, { theme, profileName: "Jana" }, ["Grauenhaft, und du auch.", "Versager"]);
+          await rpc(them.session.token, "shelfmark_hello", { p_name: "Kurt" });
+          await ask(them, me, 902, "Walden", "Gib her, sonst passiert was.");
+          await page.goto(`${WEB}/friends`);
+          const card = page.getByTestId("friend-card");
+          await card.waitFor();
+          await page.locator(".toast").first().waitFor();
+          await until(async () => (await page.locator(".toast").count()) === 0, "the news is over", 25);
+          await card.scrollIntoViewIfNeeded();
+          await card.getByTestId("friendMenu").click();
+          equal((await card.locator(".menu-item").allInnerTexts()).join(" "), "Entfernen Blockieren Melden", "the menu in German");
+          // All of it can be seen: nothing of it lies behind the navigation.
+          const [menu, nav] = await Promise.all([card.locator(".menu").boundingBox(), page.locator(".bottombar").boundingBox()]);
+          assert(menu.y >= 0 && menu.y + menu.height <= nav.y, `the menu above the navigation: ${JSON.stringify([menu, nav])}`);
+          await page.waitForTimeout(250);
+          await shot(page, `friend-menu-${theme}`);
+          await page.getByTestId("friendBlock").click();
+          await page.waitForTimeout(400);
+          await shot(page, `block-dialog-${theme}`);
+          deepAudit(await audit(page), "the question before blocking, in German");
+          await page.keyboard.press("Escape");
+          await fromFriendMenu(card, "friendReport");
+          await page.getByTestId("reportReason_abuse").check();
+          await page.getByTestId("reportWords").fill("Er schreibt mir jeden Tag so etwas.");
+          await page.waitForTimeout(400);
+          await shot(page, `report-dialog-${theme}`);
+          deepAudit(await audit(page), "the dialog to report, in German");
+          await page.keyboard.press("Escape");
+          // His words on a loan, and his shelf with the menu in its title bar.
+          await page.goto(`${WEB}/friends/loans`);
+          await page.getByTestId("friendReport").waitFor();
+          await page.waitForTimeout(300);
+          await shot(page, `report-loan-${theme}`);
+          await page.goto(`${WEB}/friends/library?id=${them.session.id}`);
+          await page.getByTestId("cover").first().waitFor();
+          await page.waitForTimeout(1500);
+          await page.getByTestId("friendMenu").click();
+          await page.waitForTimeout(250);
+          await shot(page, `friend-library-menu-${theme}`);
+          deepAudit(await audit(page), "the menu on the shelf of a friend");
+          await page.keyboard.press("Escape");
+          await page.locator('.bookcase [aria-label^="Krabat"]').first().click();
+          await page.getByTestId("friend-book").getByTestId("friendReport").waitFor();
+          await page.waitForTimeout(400);
+          await shot(page, `report-review-${theme}`);
+          await page.keyboard.press("Escape");
+          await fromFriendMenu(page.locator(".page-head"), "friendBlock");
+          await page.getByTestId("blockConfirm").click();
+          await page.waitForURL(`${WEB}/friends`);
+          await page.getByTestId("blockedPeople").waitFor();
+          await until(async () => (await page.locator(".toast").count()) === 0, "the notice is over", 25);
+          await page.getByTestId("blockedPeople").scrollIntoViewIfNeeded();
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await page.waitForTimeout(300);
+          await shot(page, `blocked-people-${theme}`);
+          deepAudit(await audit(page), "whom one has blocked, in German");
+          await context.close();
+        }
+      },
+      () => bp,
     );
   }
 

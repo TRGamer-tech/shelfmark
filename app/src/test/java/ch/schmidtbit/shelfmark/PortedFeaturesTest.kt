@@ -10,6 +10,7 @@ import ch.schmidtbit.shelfmark.data.importer.ImportPlan
 import ch.schmidtbit.shelfmark.data.importer.PlannedBook
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
+import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.Purchase
@@ -479,7 +480,7 @@ class PortedFeaturesTest {
         // Lists named in the file exist afterwards, an existing one is reused whatever its case.
         val shelves = library.shelves.first()
         assertEquals(setOf("Sci-Fi", "favorites"), shelves.map { it.name }.toSet())
-        assertEquals(shelves.map { it.id }.toSet(), library.shelfIdsOf(knownId).first().toSet())
+        assertEquals(shelves.map { it.id }.toSet(), library.linksOf(knownId).first().map { it.shelfId }.toSet())
 
         // Importing the same file again changes nothing.
         assertEquals(0 to 3, library.previewImport(plan))
@@ -656,6 +657,24 @@ class PortedFeaturesTest {
         assertTrue(library.purchases.first().isEmpty())
         library.deleteOrnament(plantId)
         assertEquals(listOf(OrnamentKind.MUG), library.ornaments.first().map { it.kind })
+    }
+
+    @Test fun aBackupKnowsHowABookStandsOnEachOfItsShelves() = runBlocking {
+        val lists = listOf("Fantasy", "Ferien", "Von früher").map { library.createShelf(it) }
+        val dune = library.addBook(Book(title = "Dune"), lists.take(2))
+        library.turn(dune, shelfId = null, out = true, faceOutReading = false)
+        library.turn(dune, lists.first(), out = true, faceOutReading = false)
+        // A place on a list from before lists had a say.
+        db.shelves().link(BookShelf(dune, lists.last()))
+        val zip = ByteArrayOutputStream().also { BackupManager(db, covers).export(it) }.toByteArray()
+        val other = AppDatabase.inMemory(context)
+        try {
+            assertEquals(1, BackupManager(other, covers).restore(ByteArrayInputStream(zip)))
+            assertTrue(other.books().all().single().faceOut)
+            assertEquals(listOf(true, false, null), other.shelves().allLinks().sortedBy { lists.indexOf(it.shelfId) }.map { it.faceOut })
+        } finally {
+            other.close()
+        }
     }
 
     @Test fun booksWithoutCoverGetOneInTheBackground() = runBlocking {

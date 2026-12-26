@@ -13,7 +13,7 @@ import { emptyVault, prefsOf, readVault, writeVault } from "../src/lib/model.ts"
 import { utcZone } from "../src/lib/dates.ts";
 import type { Loan } from "../src/lib/loans.ts";
 import { followLoans, loanBookId, readLoan } from "../src/lib/loans.ts";
-import { addBook, addOrnament, createShelf, logSession, saveCustomTheme, saveGoal, saveNote, savePurchase, saveQuote, setFaceOut, setOnShelf, setPrefs, setStatus } from "../src/lib/mutations.ts";
+import { addBook, addOrnament, createShelf, logSession, saveCustomTheme, saveGoal, saveNote, savePurchase, saveQuote, setFaceOut, setFaceOutOnList, setOnShelf, setPrefs, setStatus } from "../src/lib/mutations.ts";
 import { scaledSize } from "../src/lib/picture.ts";
 import { book, goal, purchase, session } from "./helpers.ts";
 
@@ -40,7 +40,7 @@ const VAULT: Shape = {
   exportedAt: ["long", true],
   books: [{ list: BOOK }, true],
   shelves: [{ list: { id: ["long", false], name: ["string", true], position: ["int", false], createdAt: ["long", false] } }, true],
-  links: [{ list: { bookId: ["long", true], shelfId: ["long", true] } }, true],
+  links: [{ list: { bookId: ["long", true], shelfId: ["long", true], faceOut: ["boolean", false] } }, true],
   quotes: [{ list: { id: ["long", false], bookId: ["long", true], text: ["string", true], page: ["int", false], note: ["string", false], fromOcr: ["boolean", false], createdAt: ["long", false] } }, true],
   sessions: [{ list: { id: ["long", false], bookId: ["long", true], startedAt: ["long", false], startPage: ["int", false], endPage: ["int", false], minutes: ["float", false], note: ["string", false] } }, false],
   notes: [{ list: { id: ["long", false], bookId: ["long", true], title: ["string", false], text: ["string", true], page: ["int", false], createdAt: ["long", false] } }, false],
@@ -126,6 +126,8 @@ test("whatever the website does to a library, the app can read the result", () =
     addOrnament(1795400000000010, "READ", "CANDLE", 0),
     // A book turned face out, the books being read face out, and no festive season.
     setFaceOut(1795400000000003, true, 1795400000008),
+    // And one that shows its cover on a list and its spine on the shelf of its status.
+    setFaceOutOnList(novel.id, 1795400000000002, true),
     setPrefs({ faceOutReading: true, festive: false }),
     // A wallpaper of the reader's own, apart from the theme.
     setPrefs({ wallpaper: "rose" }),
@@ -149,6 +151,7 @@ test("whatever the website does to a library, the app can read the result", () =
   assert.equal(prefsOf(back).sort, "RATING");
   assert.equal(prefsOf(back).motion, false);
   assert.equal(back.books.find((b) => b.id === 1795400000000003)!.faceOut, true);
+  assert.deepEqual(back.links.map((l) => [l.bookId, l.faceOut]), [[novel.id, true], [1795400000000003, false]]);
   assert.equal(prefsOf(back).faceOutReading, true);
   assert.equal(prefsOf(back).festive, false);
   assert.equal(prefsOf(back).wallpaper, "rose");
@@ -177,6 +180,7 @@ test("the vault a real session of the website left on the server is one the app 
   assert.ok(vault.books.some((b: Record<string, unknown>) => typeof b.loanId === "string" && b.loanId !== ""), "a book with a loan");
   assert.equal(typeof vault.prefs.profileName, "string");
   assert.ok(vault.books.some((b: Record<string, unknown>) => b.faceOut === true), "a book face out");
+  assert.ok(vault.links.every((l: Record<string, unknown>) => l.faceOut === undefined || typeof l.faceOut === "boolean"), "how it stands on a list is yes, no or not said");
   // Reading it here and writing it back changes nothing.
   assert.deepEqual(writeVault(readVault(vault)), vault);
 });

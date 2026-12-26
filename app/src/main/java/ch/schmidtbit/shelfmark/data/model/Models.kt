@@ -93,7 +93,8 @@ data class Book(
     val favorite: Boolean = false,
     /**
      * Turned to show its cover in the spine view, the way a bookshop puts a book face out
-     * between the others (see "Face out" in supabase/README.md).
+     * between the others (see "Face out" in supabase/README.md). This is about the shelf of its
+     * status. On a list of the reader's own the link has a say: [BookShelf.faceOut].
      */
     @ColumnInfo(defaultValue = "0") val faceOut: Boolean = false,
     /** Genres and tags as display strings, separated by ", ". */
@@ -130,8 +131,18 @@ data class Shelf(
     ],
     indices = [Index("shelfId")],
 )
+/** A book on a list of the reader's own. */
 @Serializable
-data class BookShelf(val bookId: Long, val shelfId: Long)
+data class BookShelf(
+    val bookId: Long,
+    val shelfId: Long,
+    /**
+     * Whether the book shows its cover on this list in the spine view. Null for a link from
+     * before lists had a say of their own, or from an older app: there the book stands as it does
+     * on the shelf of its status (see "Face out" in supabase/README.md).
+     */
+    val faceOut: Boolean? = null,
+)
 
 @Entity(
     tableName = "quotes",
@@ -350,3 +361,16 @@ data class Loan(
     /** The book is out and the day it was wanted back by has come. */
     fun dueBy(today: Long): Boolean = state.out && dueOn != null && dueOn <= today
 }
+
+/**
+ * Somebody the reader blocked, by the name they had then, as the server last said it (see
+ * "Blocking and reporting" in supabase/README.md). Remembered like the loans, so that there is
+ * something to show without a connection.
+ */
+@Entity(tableName = "blocked")
+data class Blocked(
+    @PrimaryKey val id: String,
+    val name: String,
+    /** When, in milliseconds. */
+    val at: Long = 0,
+)

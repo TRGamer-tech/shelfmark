@@ -223,6 +223,34 @@ class LibraryJoinTest {
         assertEquals(3, joined.ornaments.map { it.id }.toSet().size)
     }
 
+    @Test fun onAListOfBothABookStandsAsTheAccountSays() {
+        val list = Shelf(id = 7, name = "Fantasy", position = 0, createdAt = 1)
+        fun account(faceOut: Boolean?) = library(book(1, "Dune"), shelves = listOf(list), links = listOf(BookShelf(1, 7, faceOut)))
+        fun device(faceOut: Boolean?) = library(book(50, "Dune"), book(51, "Momo"), shelves = listOf(list.copy(id = 70)), links = listOf(BookShelf(50, 70, faceOut), BookShelf(51, 70, true)))
+        // Dune is on it once, however it stands on the device, and Momo comes with the way it stood.
+        for (mine in listOf(true, false)) for (theirs in listOf(null, true, false)) {
+            assertEquals(listOf(BookShelf(1, 7, mine), BookShelf(51, 7, true)), LibraryJoin.join(account(mine), device(theirs), counter()).links)
+        }
+    }
+
+    @Test fun aPlaceOnAListThatSaysNothingLooksAsItDidBefore() {
+        val list = Shelf(id = 7, name = "Fantasy", position = 0, createdAt = 1)
+        val dune = Book(id = 1, title = "Dune", status = ReadingStatus.READING, addedAt = 1, updatedAt = 100)
+        val onAccount = library(dune, shelves = listOf(list), links = listOf(BookShelf(1, 7)))
+        // The device's copy is the later one, and was turned to show its cover. The account's list showed the spine, and goes on doing so.
+        val turned = library(dune.copy(id = 50, faceOut = true, updatedAt = 200))
+        val joined = LibraryJoin.join(onAccount, turned, counter())
+        assertTrue(joined.books.single().faceOut)
+        assertEquals(listOf(BookShelf(1, 7, faceOut = false)), joined.links)
+        // On the account books that are being read show their covers: so that is what its list showed.
+        assertEquals(listOf(BookShelf(1, 7, faceOut = true)), LibraryJoin.join(onAccount.copy(prefs = VaultPrefs(faceOutReading = true)), turned, counter()).links)
+        // Where the book stands as it stood, the link goes on saying nothing.
+        assertEquals(listOf(BookShelf(1, 7)), LibraryJoin.join(onAccount, library(dune.copy(id = 50, updatedAt = 200)), counter()).links)
+        // The same the other way round: the account's copy counts, and the list is the device's.
+        val lists = library(dune.copy(id = 50, faceOut = true), shelves = listOf(list.copy(id = 70)), links = listOf(BookShelf(50, 70)))
+        assertEquals(listOf(BookShelf(1, 70, faceOut = true)), LibraryJoin.join(library(dune.copy(updatedAt = 200)), lists, counter()).links)
+    }
+
     @Test fun ornamentsAndGoalsOfBothAreKeptAndIdenticalOnesOnce() {
         val year = Goal(id = 1, kind = GoalKind.BOOKS, target = 12, startDay = 0, endDay = 0, repeat = GoalRepeat.YEARLY, createdAt = 5)
         val account = library(goals = listOf(year), ornaments = listOf(Ornament(1, "READING", OrnamentKind.CANDLE, 0), Ornament(2, "READ", OrnamentKind.TROPHY, 3)))

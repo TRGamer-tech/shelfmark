@@ -33,7 +33,7 @@ import {
   surnameOf,
 } from "../src/lib/shelf.ts";
 import { CASE, PANEL_FRONT, TIMBER, TIMBER_LENGTH, boardSeed, caseCount, caseWidth, casesFor, compartmentHeight, cutsOf, rowHeight, rowRoom } from "../src/lib/wood.ts";
-import { BOOK_FACE_DEPTH, PAPER, WALL_SCALE, depthOf, eyeAcross, footprint, frozenEye, liftOf, showsRight, sideColour, sideFaces, topPlanes } from "../src/lib/room.ts";
+import { BOOK_FACE_DEPTH, PAPER, PULLED, PULL_MS, WALL_SCALE, depthOf, eyeAcross, facingSides, footprint, frozenEye, liftOf, pulledAfter, pulledOut, showsRight, sideColour, sideFaces, topPlanes } from "../src/lib/room.ts";
 import type { Room, Standing } from "../src/lib/room.ts";
 import { BOOK_DEPTH, CASE_DEPTH, EYE_AWAY, SET_BACK, project } from "../src/lib/light.ts";
 import type { ThemePreset } from "../src/lib/theme.ts";
@@ -348,6 +348,75 @@ test("the tops and the sides of the books that are seen: upright ones, and only 
   // A book stands 18 back and is 97 deep, an ornament stands on a smaller foot.
   assert.deepEqual(footprint(room.things[0]), { x0: 12, x1: 42, d0: 18, d1: 115 });
   assert.equal(footprint(room.things[3]).d0, 24);
+});
+
+test("a chosen book is pulled up out of its row: its head and its side go along, and the room its light is worked out from stays as it is", () => {
+  const book = (x: number, h: number, more: Partial<Standing> = {}): Standing => ({ ...DRY, x, w: 30, h, ...more });
+  // Four stand left of the eye, where right sides are seen: that of the second is hidden by the third, which is as high. Behind a globe one stands right of the eye.
+  const room = roomOf([book(12, 180), book(44, 160), book(76, 160), book(108, 150), { ...DRY, kind: "deco", ornament: "GLOBE", x: 150, w: 40, h: 60 }, book(300, 170)]);
+  const sides = (of: Room) => sideFaces(of).map((face) => `${face.book}${face.right ? "r" : "l"}`).join(" ");
+  const before = JSON.stringify(room);
+  assert.equal(pulledOut(room, new Set()), room, "nobody is chosen: the very same room");
+  assert.equal(sides(room), "0r 5l 2r 3r");
+  // Pulled out by a finger's width its head is as high as that of a higher book, and its side shows over its neighbour.
+  const out = pulledOut(room, new Set([1]));
+  assert.equal(PULLED, 10);
+  assert.deepEqual(topPlanes(out), [{ high: 150, books: [3] }, { high: 160, books: [2] }, { high: 170, books: [1, 5] }, { high: 180, books: [0] }]);
+  assert.equal(sides(out), "0r 5l 1r 2r 3r");
+  // Both of them: they are as high as each other again.
+  assert.equal(sides(pulledOut(room, new Set([1, 2]))), "0r 5l 2r 3r");
+  // The scene has every side from the start, and is told which of them show.
+  assert.deepEqual(facingSides(room).map(({ book: n, shows }) => `${n} ${shows}`), ["0 true", "5 true", "1 false", "2 true", "3 true"]);
+  // The light is kept by what the room is (Space.tsx): choosing never gets into that.
+  assert.equal(JSON.stringify(room), before);
+  assert.ok(!/pulledOut/.test(read("../src/components/Space.tsx")));
+});
+
+test("the depth of a chosen book follows its front, as far, in the same time and along the same curve", () => {
+  const css = stylesheet("../src/app/globals.css");
+  assert.match(rule(css, '.spine[aria-checked="true"]'), new RegExp(`translate: 0 -${PULLED}px;`));
+  for (const book of [".spine", ".face-out", ".cover-link", ".cover-slot > .ribbon"]) assert.match(rule(css, book), new RegExp(`translate 0\\.${PULL_MS / 10}s ease-out`), book);
+  assert.equal(pulledAfter(0, PULLED, 0), 0);
+  assert.equal(pulledAfter(0, PULLED, PULL_MS), PULLED);
+  assert.equal(pulledAfter(0, PULLED, 10_000), PULLED);
+  // Points of cubic-bezier(0, 0, 0.58, 1), by its own formula: at the moment x(s) the height is y(s).
+  for (const s of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+    const x = 3 * (1 - s) * s * s * 0.58 + s ** 3;
+    const y = 3 * (1 - s) * s * s + s ** 3;
+    assert.ok(Math.abs(pulledAfter(0, PULLED, x * PULL_MS) - y * PULLED) < 1e-3, `${s} of the curve`);
+  }
+  // Let go on its way, it goes back from where it is, and takes as much less time, as the browser has it.
+  assert.equal(pulledAfter(5, 0, 0), 5);
+  assert.equal(pulledAfter(5, 0, PULL_MS / 2), 0);
+  assert.ok(pulledAfter(5, 0, PULL_MS / 4) > 0);
+  // One that is where it is to be stays there.
+  assert.equal(pulledAfter(PULLED, PULLED, 0), PULLED);
+});
+
+test("the mark of a chosen book stands out in every theme, and its row in the list can be read as well as the others", () => {
+  const css = stylesheet("../src/app/globals.css");
+  const mark = rule(css, ".chosen-mark");
+  for (const part of [/width: 22px;/, /height: 22px;/, /background: var\(--primary\);/, /color: var\(--on-primary\);/, /box-shadow: 0 0 0 2px var\(--bg\);/, /pointer-events: none;/]) assert.match(mark, part);
+  assert.match(rule(css, ".book-row.chosen"), /--muted: var\(--count\);\s*background: color-mix\(in srgb, var\(--accent\) 12%, var\(--bg\)\);/);
+  assert.match(rule(css, ".book-row.chosen .status-word"), /color-mix\(in srgb, var\(--accent-text\) 80%, var\(--text\)\)/);
+  assert.match(rule(css, ".book-row.chosen .star-on"), /color-mix\(in srgb, var\(--star-text\) 80%, var\(--text\)\)/);
+  for (const preset of ALL_THEMES) {
+    const palette = paletteOf(preset);
+    const c = (name: string) => rgbOfCss(palette[name]);
+    const row = mix(c("--bg"), c("--accent"), 0.12);
+    const seen: [string, Parameters<typeof contrast>[0], Parameters<typeof contrast>[1], number][] = [
+      ["the check on the mark", c("--on-primary"), c("--primary"), 3],
+      ["the title", c("--text"), row, 4.5],
+      ["the author", c("--count"), row, 4.5],
+      ["the status", mix(c("--accent-text"), c("--text"), 0.2), row, 4.5],
+      ["the stars", mix(c("--star-text"), c("--text"), 0.2), row, 3],
+      ["the outline of a book that is away", c("--away"), row, 3],
+    ];
+    for (const [what, ink, ground, least] of seen) {
+      const ratio = contrast(ink, ground);
+      assert.ok(ratio >= least, `${preset.key}: ${what} has ${ratio.toFixed(2)}`);
+    }
+  }
 });
 
 test("in a wide window the shelves stand in two bookcases that end at the same floor", () => {

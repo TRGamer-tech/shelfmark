@@ -49,7 +49,7 @@ async function frontElsewhere(): Promise<boolean> {
 export interface Telling {
   notices: Notice[];
   /** Says something in a line that passes. */
-  notify: (text: string, more?: { about?: string; detail?: string; href?: string }) => void;
+  notify: (text: string, more?: Omit<Notice, "id" | "text">) => void;
   /** Tells a piece of news: in the page, and by the browser while the page is not in front. */
   tell: (news: News) => void;
   /** Takes back whatever was said about something, in the page and by the browser. */
@@ -67,7 +67,7 @@ export interface Telling {
 }
 
 export function useTelling(): Telling {
-  const { t, lang, locale } = useI18n();
+  const { t, plural, lang, locale } = useI18n();
   const router = useRouter();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [state, setState] = useState<NotifyState>(CANNOT_NOTIFY);
@@ -79,8 +79,8 @@ export function useTelling(): Telling {
   const timers = useRef(new Map<number, number>());
   const noticesRef = useRef<Notice[]>([]);
   noticesRef.current = notices;
-  const say = useRef({ t, locale });
-  say.current = { t, locale };
+  const say = useRef({ t, plural, locale });
+  say.current = { t, plural, locale };
 
   const readState = useCallback((): NotifyState => {
     able.current ??= canNotify(window);
@@ -133,7 +133,7 @@ export function useTelling(): Telling {
   }, [browser]);
 
   const notify = useCallback(
-    (text: string, more: { about?: string; detail?: string; href?: string } = {}) => {
+    (text: string, more: Omit<Notice, "id" | "text"> = {}) => {
       const notice: Notice = { id: Date.now() + Math.random(), text, ...more };
       setNotices((current) => withNotice(current, notice));
       if (isVisible()) arm(notice);
@@ -143,7 +143,8 @@ export function useTelling(): Telling {
 
   const words = useCallback((said: Words | undefined): string => {
     if (!said) return "";
-    return say.current.t(said.key, ...said.args.map((arg) => (typeof arg === "string" ? arg : formatDay(arg.day, say.current.locale))));
+    const args = said.args.map((arg) => (typeof arg === "string" ? arg : formatDay(arg.day, say.current.locale)));
+    return said.count === undefined ? say.current.t(said.key, ...args) : say.current.plural(said.key, said.count, ...args);
   }, []);
 
   const tell = useCallback(
@@ -249,7 +250,7 @@ export function useTelling(): Telling {
   return { notices, notify, tell, unsay, dismiss, offer: offerOf(state, putAway), allowNotifications, putOfferAway, mayLook };
 }
 
-/** The notices at the foot of the page. One that leads somewhere is a link, and following it takes it away. */
+/** The notices at the foot of the page. One that leads somewhere is a link, one can carry a button to take back what it tells of, and either takes it away. */
 export function Notices({ notices, onFollow }: { notices: Notice[]; onFollow: (id: number) => void }) {
   return (
     <div className="toasts" role="status" aria-live="polite">
@@ -260,6 +261,24 @@ export function Notices({ notices, onFollow }: { notices: Notice[]; onFollow: (i
             {notice.detail ? <span className="toast-detail">{notice.detail}</span> : null}
           </>
         );
+        const { action } = notice;
+        if (action) {
+          return (
+            <div key={notice.id} className="toast toast-action" data-about={notice.about}>
+              <span>{body}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onFollow(notice.id);
+                  action.run();
+                }}
+                data-testid="notice-action"
+              >
+                {action.label}
+              </button>
+            </div>
+          );
+        }
         return notice.href ? (
           <Link key={notice.id} href={notice.href} className="toast toast-link" onClick={() => onFollow(notice.id)} data-about={notice.about}>
             {body}

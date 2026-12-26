@@ -4,9 +4,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { BookCover } from "@/components/BookCover";
+import { ChoosingShelves, ChosenMark, useChoose, useChosen } from "@/components/choosing";
 import type { DecorateTab } from "@/components/DecorateView";
 import { DecorateView, PANEL_FROM, SHEET_SHARE } from "@/components/DecorateView";
 import { Icon } from "@/components/icons";
@@ -15,22 +16,23 @@ import { sortKeyOf, statusKey, viewKey } from "@/components/labels";
 import { useCart } from "@/components/cart";
 import { useLibrary } from "@/components/library";
 import { RatingBar } from "@/components/Ratings";
+import { SelectBar, SelectHead } from "@/components/Selecting";
 import type { ShelfItem, ShelfSection } from "@/components/Shelves";
 import { CoverShelf, FestiveShelves, SmallCase, SpineShelf, compartmentOf } from "@/components/Shelves";
 import { ShelfSpace, ShelfWall } from "@/components/Space";
 import { Fireworks } from "@/components/Fireworks";
 import { useSystemDark } from "@/components/theme";
-import { Chip, IconButton, IconLink, ProgressBar } from "@/components/ui";
+import { Chip, IconButton, IconLink, ProgressBar, useMenu } from "@/components/ui";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
-import type { Book, ReadingStatus, SortOrder, Vault, ViewMode } from "@/lib/model";
+import type { Book, BookShelf, ReadingStatus, SortOrder, Vault, ViewMode } from "@/lib/model";
 import { awayOf, awayWords } from "@/lib/away";
 import { today } from "@/lib/dates";
 import { festiveGreeting, festiveGreetingKey, festivePhase } from "@/lib/festive";
 import { READING_STATUSES, SORT_ORDERS, VIEW_MODES } from "@/lib/model";
-import { setFaceOut, setPrefs } from "@/lib/mutations";
+import { setFaceOut, setFaceOutOnList, setPrefs } from "@/lib/mutations";
 import { progressOf } from "@/lib/rules";
-import { coverAddressOf, facesOut } from "@/lib/shelf";
+import { coverAddressOf, facesOut, facesOutOnList, forcedOut } from "@/lib/shelf";
 import { wallLookFor } from "@/lib/theme";
 
 /** Which part of the library an address asks for. */
@@ -57,10 +59,12 @@ function hrefOf(filter: LibraryFilter): string {
   }
 }
 
-/** With the view to decorate the shelf open or not: it is part of the address, so that Back closes it. */
-function addressOf(filter: LibraryFilter, decorating: boolean): string {
+/** What can go on over the shelf: decorating it, or choosing several books. It is part of the address, so that Back ends it. */
+type Over = "decorate" | "select";
+
+function addressOf(filter: LibraryFilter, over: Over): string {
   const href = hrefOf(filter);
-  return decorating ? `${href}${href.includes("?") ? "&" : "?"}decorate` : href;
+  return `${href}${href.includes("?") ? "&" : "?"}${over}`;
 }
 
 /** The tab the view to decorate the shelf was at last, for as long as the page is open. It begins with the wall. */
@@ -146,10 +150,14 @@ function useAwayWords(): (book: Book) => string | null {
 function BookRow({ book }: { book: Book }) {
   const { t } = useI18n();
   const away = useAwayWords()(book);
+  const { chosen, box } = useChosen(book.id);
   const progress = book.status === "READING" ? progressOf(book) : null;
   return (
-    <Link href={`/book?id=${book.id}`} className={away ? "book-row away" : "book-row"} data-testid="book-row" data-away={away ?? undefined}>
-      <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} tiny />
+    <Link href={`/book?id=${book.id}`} className={`book-row${away ? " away" : ""}${chosen ? " chosen" : ""}`} data-testid="book-row" data-away={away ?? undefined} {...box}>
+      <span className="book-row-cover">
+        <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} tiny />
+        {chosen ? <ChosenMark bookId={book.id} /> : null}
+      </span>
       <span className="book-row-text">
         <span className="book-row-title">{book.title}</span>
         {book.authors.trim() !== "" ? <span className="book-row-authors">{book.authors}</span> : null}
@@ -172,9 +180,6 @@ function BookRow({ book }: { book: Book }) {
     </Link>
   );
 }
-
-/** A book the setting for books being read turns is not turned back by itself: its page says why. */
-const forcedOut = (book: Book, faceOutReading: boolean) => faceOutReading && book.status === "READING";
 
 /** What the shelves can ask of the page. */
 interface Asks {
@@ -214,11 +219,13 @@ const ShelvedBooks = memo(function ShelvedBooks({
 }) {
   const { t } = useI18n();
   const awayText = useAwayWords();
-  const item = (book: Book): ShelfItem => ({
+  // Each shelf has a say of its own whether a book shows its cover there: [link] is the book on a list.
+  const item = (book: Book, link?: BookShelf): ShelfItem => ({
     key: book.id,
     away: awayText(book),
-    faceOut: facesOut(book, faceOutReading),
-    turnable: !forcedOut(book, faceOutReading),
+    faceOut: link ? facesOutOnList(link, book, faceOutReading) : facesOut(book, faceOutReading),
+    turnable: link !== undefined || !forcedOut(book, faceOutReading),
+    listId: link?.shelfId,
     title: book.title,
     authors: book.authors,
     cover: coverAddressOf(book),
@@ -230,43 +237,38 @@ const ShelvedBooks = memo(function ShelvedBooks({
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
   const grouped = filter.kind === "all" && !searched;
-  const section = (key: string, title: string, books: Book[], emptyHint: string | null, onOpen: (() => void) | null): ShelfSection => ({
+  const section = (key: string, title: string, items: ShelfItem[], emptyHint: string | null, onOpen: (() => void) | null): ShelfSection => ({
     key,
-    items: books.map(item),
+    items,
     title,
     onOpen,
     ornaments: ornaments.filter((o) => o.shelfKey === key).map((o) => ({ position: o.position, kind: o.kind })),
     onDecorate: () => asks.current.decorate(key),
     emptyHint,
   });
+  /** The visible books that are on a list of one's own, as they stand there. */
+  const onList = (shelfId: number): ShelfItem[] => {
+    const here = new Map(links.filter((l) => l.shelfId === shelfId).map((l) => [l.bookId, l]));
+    return visible.filter((book) => here.has(book.id)).map((book) => item(book, here.get(book.id)));
+  };
   let sections: ShelfSection[];
   if (grouped) {
     sections = [];
     for (const status of STATUS_ORDER) {
       const books = visible.filter((b) => b.status === status);
-      if (books.length > 0) sections.push(section(status, t(statusKey(status)), books, null, () => asks.current.open({ kind: "status", status })));
+      if (books.length > 0) sections.push(section(status, t(statusKey(status)), books.map((book) => item(book)), null, () => asks.current.open({ kind: "status", status })));
     }
     // Lists of one's own are shelves of their own, below the built-in ones.
     // A book that is on a list stands there as well as on the shelf of its state.
-    for (const shelf of shelves) {
-      const ids = new Set(links.filter((l) => l.shelfId === shelf.id).map((l) => l.bookId));
-      sections.push(
-        section(
-          `list_${shelf.id}`,
-          shelf.name,
-          visible.filter((b) => ids.has(b.id)),
-          t("list_empty_shelf"),
-          () => asks.current.open({ kind: "shelf", shelfId: shelf.id }),
-        ),
-      );
-    }
+    for (const shelf of shelves) sections.push(section(`list_${shelf.id}`, shelf.name, onList(shelf.id), t("list_empty_shelf"), () => asks.current.open({ kind: "shelf", shelfId: shelf.id })));
   } else if (filter.kind === "status" && !searched) {
     // A single list keeps its heading, so it can be decorated too.
-    sections = [section(filter.status, t(statusKey(filter.status)), visible, null, null)];
+    sections = [section(filter.status, t(statusKey(filter.status)), visible.map((book) => item(book)), null, null)];
   } else if (filter.kind === "shelf" && !searched) {
-    sections = [section(`list_${filter.shelfId}`, shelves.find((s) => s.id === filter.shelfId)?.name ?? "", visible, t("list_empty_shelf"), null)];
+    sections = [section(`list_${filter.shelfId}`, shelves.find((s) => s.id === filter.shelfId)?.name ?? "", onList(filter.shelfId), t("list_empty_shelf"), null)];
   } else {
-    sections = [{ key: "all", items: visible.map(item) }];
+    // What stands without a shelf stands as on the shelf of its status.
+    sections = [{ key: "all", items: visible.map((book) => item(book)) }];
   }
 
   if (viewMode === "SPINES") return <SpineShelf sections={sections} grouped={grouped} lively={lively} onTurn={(shelved) => asks.current.turn(shelved)} />;
@@ -282,7 +284,16 @@ const ShelvedBooks = memo(function ShelvedBooks({
   );
 });
 
+/** The library on its shelves. Several books of it can be chosen at once (Selecting.tsx). */
 export function ShelfPage() {
+  return (
+    <ChoosingShelves>
+      <TheLibrary />
+    </ChoosingShelves>
+  );
+}
+
+function TheLibrary() {
   const { t, plural } = useI18n();
   const { vault, prefs, mutate, notify } = useLibrary();
   const { count: carted } = useCart();
@@ -290,12 +301,13 @@ export function ShelfPage() {
   const params = useSearchParams();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { open: menuOpen, setOpen: setMenuOpen, wrap: menuRef, focusButton: focusMenu } = useMenu();
   const hour = useMemo(() => new Date().getHours(), []);
 
-  // The view to decorate the shelf stays open when another list is shown behind it.
+  // Decorating the shelf and choosing books both go on when another list is shown behind them.
   const decorating = params.has("decorate");
+  const selecting = params.has("select") && !decorating;
+  const over: Over | null = decorating ? "decorate" : selecting ? "select" : null;
   const { status, list, show } = { status: params.get("status"), list: params.get("list"), show: params.get("show") };
   const filter = useMemo<LibraryFilter>(() => {
     const requested = filterOf({ status, list, show });
@@ -303,7 +315,7 @@ export function ShelfPage() {
     return requested.kind === "shelf" && !vault.shelves.some((s) => s.id === requested.shelfId) ? { kind: "all" } : requested;
   }, [status, list, show, vault.shelves]);
   const setFilter = (next: LibraryFilter) => {
-    if (decorating) window.history.replaceState(null, "", addressOf(next, true));
+    if (over) window.history.replaceState(null, "", addressOf(next, over));
     else router.push(hrefOf(next), { scroll: false });
   };
 
@@ -314,25 +326,60 @@ export function ShelfPage() {
   // The page of a book is fetched once, not by every book on the shelf for itself.
   useEffect(() => router.prefetch("/book"), [router]);
 
+  // ---- what goes on over the shelf ----
+  /** The address it was begun over, if it was begun here. */
+  const begunOver = useRef<string | null>(null);
+  const begin = (what: Over, on: LibraryFilter) => {
+    begunOver.current = hrefOf(on);
+    // The reader walks along the shelves meanwhile: ending it must not take them back.
+    window.history.scrollRestoration = "manual";
+    window.history.pushState(null, "", addressOf(on, what));
+  };
+  const end = () => {
+    const back = begunOver.current === hrefOf(filter);
+    begunOver.current = null;
+    if (back) window.history.back();
+    else window.history.replaceState(null, "", hrefOf(filter));
+  };
   useEffect(() => {
-    if (!menuOpen) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
+    if (!over) return;
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
+      begunOver.current = null;
+      window.history.scrollRestoration = "auto";
     };
-  }, [menuOpen]);
+  }, [over]);
+
+  // ---- choosing several books ----
+  // What is chosen stays chosen while other books are shown, and is forgotten when it ends.
+  const choose = useChoose();
+  useLayoutEffect(() => {
+    if (!selecting) return;
+    choose(new Set());
+    document.documentElement.dataset.selecting = "";
+    return () => {
+      choose(null);
+      delete document.documentElement.dataset.selecting;
+      // Whoever ended it with a key on one of its bars goes on from the menu it was begun in: the bars are gone.
+      if (document.activeElement === document.body) focusMenu({ preventScroll: true });
+    };
+  }, [selecting, choose]);
+  // Escape ends it, unless something else on the page has a use for it: a menu, a dialog, a field.
+  const latestEnd = useRef(end);
+  latestEnd.current = end;
+  useEffect(() => {
+    if (!selecting) return;
+    const pressed = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .menu")) return;
+      if (!(event.target instanceof Element && event.target.matches("input, textarea, select"))) latestEnd.current();
+    };
+    document.addEventListener("keydown", pressed);
+    return () => document.removeEventListener("keydown", pressed);
+  }, [selecting]);
 
   // ---- decorating the shelf ----
   const [decor, setDecor] = useState<{ tab: DecorateTab; key: string | null }>({ tab: lastTab, key: null });
   /** The place on the shelves that changes: it is scrolled to where it can be seen. */
   const [looking, setLooking] = useState<{ key: string; books: number; at: number } | null>(null);
-  /** The address the view was opened over, if it was opened here. */
-  const opened = useRef<string | null>(null);
   const lookAt = (key: string, books: number) => setLooking({ key, books, at: performance.now() });
   const decorate = (tab: DecorateTab, key: string | null = null) => {
     lastTab = tab;
@@ -346,32 +393,23 @@ export function ShelfPage() {
       setSearching(false);
     }
     const next: LibraryFilter = hidden ? { kind: "all" } : filter;
-    if (!decorating) {
-      opened.current = hrefOf(next);
-      // The reader walks along the shelves while it is open: closing it must not take them back.
-      window.history.scrollRestoration = "manual";
-      window.history.pushState(null, "", addressOf(next, true));
-    } else if (hidden) window.history.replaceState(null, "", addressOf(next, true));
+    if (!decorating) begin("decorate", next);
+    else if (hidden) window.history.replaceState(null, "", addressOf(next, "decorate"));
   };
-  const closeDecorate = () => {
-    if (opened.current === hrefOf(filter)) window.history.back();
-    else window.history.replaceState(null, "", hrefOf(filter));
-  };
-  useEffect(() => {
-    if (!decorating) return;
-    return () => {
-      opened.current = null;
-      window.history.scrollRestoration = "auto";
-    };
-  }, [decorating]);
   // The compartment that changes is scrolled to where nothing covers it, if it is not there already:
   // once the page has it, and again when something new on the shelf has made another row.
   useEffect(() => {
-    if (!looking || performance.now() - looking.at > 1000) return;
+    if (!looking) return;
+    const late = () => performance.now() - looking.at > 1000;
+    if (late()) return;
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(function look() {
         const box = compartmentOf(looking.key, looking.books)?.getBoundingClientRect();
-        if (!box) return;
+        // A shelf that a filter hid is drawn a moment after the filter goes, and later still on a slow device.
+        if (!box) {
+          if (!late()) frame = requestAnimationFrame(look);
+          return;
+        }
         const free = window.innerHeight * (window.matchMedia(PANEL_FROM).matches ? 1 : 1 - SHEET_SHARE);
         if (box.top >= 0 && box.bottom <= free) return;
         // The board above it stays in sight.
@@ -382,13 +420,14 @@ export function ShelfPage() {
   }, [looking, vault.ornaments, prefs.motion]);
 
   const awayText = useAwayWords();
-  // A book turned from the shelf, by its context menu or a long press. It says what happened:
-  // the change can be far from where the reader looks.
-  const turn = (shelved: ShelfItem) => {
-    const book = vault.books.find((b) => b.id === shelved.key);
-    if (!book || forcedOut(book, prefs.faceOutReading)) return;
-    void mutate(setFaceOut(book.id, !book.faceOut, Date.now()));
-    notify(t(book.faceOut ? "book_face_out_off" : "book_face_out_on"));
+  // A book turned from the shelf, by its context menu or a long press, for the shelf it stands on
+  // and for no other. It says what happened and where: the change can be far from where the reader looks.
+  const turn = ({ key, listId, faceOut, turnable }: ShelfItem) => {
+    const book = vault.books.find((b) => b.id === key);
+    const list = vault.shelves.find((s) => s.id === listId);
+    if (!book || !turnable || (listId !== undefined && !list)) return;
+    void mutate(list ? setFaceOutOnList(book.id, list.id, !faceOut) : setFaceOut(book.id, !faceOut, Date.now()));
+    notify(t(faceOut ? "book_face_out_off_shelf" : "book_face_out_on_shelf", list ? list.name : t(statusKey(book.status))));
   };
 
   // Kept in one place that never changes, so that the shelves are not drawn again for it.
@@ -452,7 +491,8 @@ export function ShelfPage() {
         </div>
       </div>
       {current ? (
-        <Link href={`/book?id=${current.id}`} className={currentAway ? "continue-card away" : "continue-card"} data-testid="continue-reading" data-away={currentAway ?? undefined}>
+        // While books are chosen it leads nowhere: a tap that misses a book opens none.
+        <Link href={`/book?id=${current.id}`} className={currentAway ? "continue-card away" : "continue-card"} aria-disabled={selecting || undefined} onClick={(event) => selecting && event.preventDefault()} data-testid="continue-reading" data-away={currentAway ?? undefined}>
           <BookCover title={current.title} authors={current.authors} url={coverAddressOf(current)} tiny />
           <span className="grow">
             <span className="continue-label">{t("continue_reading")}</span>
@@ -480,6 +520,19 @@ export function ShelfPage() {
     </p>
   );
 
+  const search = (
+    <div className="field">
+      <label htmlFor="library-search" className="sr-only">
+        {t("library_search_hint")}
+      </label>
+      <input id="library-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("library_search_hint")} autoFocus data-testid="library-search" />
+    </div>
+  );
+  const leaveMenu = () => {
+    focusMenu();
+    setMenuOpen(false);
+  };
+
   return (
     <div className={wall ? "shelf-page page-wide on-wall" : "shelf-page page-wide"} style={{ margin: "0 auto" }}>
       {/* The shelf is the one place that lives: lamplight, dust in it, a candle that flickers. In
@@ -493,14 +546,11 @@ export function ShelfPage() {
         {festive ? <Snow wall={wall} /> : null}
         <FestiveShelves phase={phase}>
           <div style={{ position: "relative" }}>
-            <header className="topbar">
-              {searching ? (
-                <div className="field">
-                  <label htmlFor="library-search" className="sr-only">
-                    {t("library_search_hint")}
-                  </label>
-                  <input id="library-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("library_search_hint")} autoFocus data-testid="library-search" />
-                </div>
+            <header className={selecting ? "topbar topbar-selecting" : "topbar"}>
+              {selecting ? (
+                <SelectHead visible={visible} onEnd={end} />
+              ) : searching ? (
+                search
               ) : (
                 // On a wide screen the name stands in the sidebar already. It stays the heading of the page for screen readers.
                 <h1 className="topbar-name">Shelfmark</h1>
@@ -518,6 +568,26 @@ export function ShelfPage() {
                 <IconButton icon="tune" label={t("library_view_options")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} data-testid="view-menu" />
                 {menuOpen ? (
                   <div className="menu" role="group" aria-label={t("library_view_options")}>
+                    {selecting ? null : (
+                      <>
+                        <button
+                          type="button"
+                          className="menu-item"
+                          disabled={empty}
+                          onClick={() => {
+                            leaveMenu();
+                            begin("select", filter);
+                          }}
+                          data-testid="menuSelect"
+                        >
+                          <span className="menu-check">
+                            <Icon name="select" size={22} />
+                          </span>
+                          {t("select_books")}
+                        </button>
+                        <hr />
+                      </>
+                    )}
                     <div className="menu-heading">{t("library_view")}</div>
                     {VIEW_MODES.map((mode) => (
                       <button
@@ -553,27 +623,30 @@ export function ShelfPage() {
                         {t(sortKeyOf(order))}
                       </button>
                     ))}
-                    <hr />
-                    <button
-                      type="button"
-                      className="menu-item"
-                      onClick={() => {
-                        // The keyboard comes back to the button of the menu: this one goes with the menu.
-                        menuRef.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
-                        setMenuOpen(false);
-                        decorate("wall");
-                      }}
-                      data-testid="menu-decorate"
-                    >
-                      <span className="menu-check">
-                        <Icon name="flower" size={22} />
-                      </span>
-                      {t("decorate_title")}
-                    </button>
+                    {selecting ? null : (
+                      <>
+                        <hr />
+                        <button
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            leaveMenu();
+                            decorate("wall");
+                          }}
+                          data-testid="menu-decorate"
+                        >
+                          <span className="menu-check">
+                            <Icon name="flower" size={22} />
+                          </span>
+                          {t("decorate_title")}
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </div>
-              <IconLink href="/settings" icon="settings" label={t("settings_title")} />
+              {/* While books are chosen the search has a line of its own below what is said about them. */}
+              {selecting ? searching ? search : null : <IconLink href="/settings" icon="settings" label={t("settings_title")} />}
             </header>
 
             <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")}>
@@ -624,21 +697,25 @@ export function ShelfPage() {
         {/* In front of the books, where dust is. */}
         {festive ? null : <DustMotes />}
       </ShelfSpace>
-      {/* Out of the way while the shelf is being decorated (globals.css). */}
-      <Link href="/add" className="fab" data-testid="add-book">
-        <Icon name="add" />
-        <span>{t("add_book")}</span>
-        {/* Books that wait on the cart are counted on the way to it. */}
-        {carted > 0 ? (
-          <>
-            <span className="fab-cart" data-testid="fab-cart-count" title={plural("cart_count", carted)} aria-hidden="true">
-              <Icon name="cart" size={14} />
-              {carted}
-            </span>
-            <span className="sr-only">{plural("cart_count", carted)}</span>
-          </>
-        ) : null}
-      </Link>
+      {selecting ? (
+        <SelectBar onDone={end} />
+      ) : (
+        // Out of the way while the shelf is being decorated (globals.css).
+        <Link href="/add" className="fab" data-testid="add-book">
+          <Icon name="add" />
+          <span>{t("add_book")}</span>
+          {/* Books that wait on the cart are counted on the way to it. */}
+          {carted > 0 ? (
+            <>
+              <span className="fab-cart" data-testid="fab-cart-count" title={plural("cart_count", carted)} aria-hidden="true">
+                <Icon name="cart" size={14} />
+                {carted}
+              </span>
+              <span className="sr-only">{plural("cart_count", carted)}</span>
+            </>
+          ) : null}
+        </Link>
+      )}
       <DecorateView
         open={decorating}
         tab={decor.tab}
@@ -649,7 +726,7 @@ export function ShelfPage() {
         shelfKey={decor.key}
         onShelf={(key) => decorate("shelf", key)}
         onLook={lookAt}
-        onClose={closeDecorate}
+        onClose={end}
       />
     </div>
   );

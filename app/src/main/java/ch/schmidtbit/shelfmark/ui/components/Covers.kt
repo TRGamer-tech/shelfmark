@@ -70,7 +70,7 @@ fun BookCover(
     backing: Color = Color.Unspecified,
     /** How bright the room is that the bookcase stands in (see [roomLight]). */
     room: Float = 1f,
-    /** A ribbon hangs over its upper corner: the title of a drawn cover begins below it. */
+    /** A ribbon hangs over its upper corner, or the mark of a chosen book is there: the title of a drawn cover begins below it. */
     ribbon: Boolean = false,
 ) {
     val shape = coverShape(cornerRadius)

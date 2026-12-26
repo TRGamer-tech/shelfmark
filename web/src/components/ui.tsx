@@ -5,7 +5,7 @@
 // they do everywhere on the web.
 
 import Link from "next/link";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -49,6 +49,65 @@ export function IconLink({ href, icon, label, testId }: { href: string; icon: Ic
     <Link href={href} className="icon-btn" aria-label={label} title={label} data-testid={testId}>
       <Icon name={icon} />
     </Link>
+  );
+}
+
+/** A menu below its button: whether it is open, and what closes it, which is Escape or a press anywhere else. [wrap] goes around both. */
+export function useMenu() {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  /** Puts the keyboard on the button of the menu: what was chosen in it goes with it. */
+  const focusButton = (options?: FocusOptions) => wrap.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus(options);
+  return { open, setOpen, wrap, focusButton };
+}
+
+/** A few things that can be done, behind a button with three dots. */
+export function MoreMenu({ label, items, testId }: { label: string; items: { label: string; icon: IconName; onPick: () => void; testId: string }[]; testId: string }) {
+  const { open, setOpen, wrap, focusButton } = useMenu();
+  const menu = useRef<HTMLDivElement>(null);
+  // Below the last thing on a page there is no room for it: then it opens upwards, clear of the bar at the foot of a phone.
+  useLayoutEffect(() => {
+    const [box, bar] = [menu.current?.getBoundingClientRect(), document.querySelector(".bottombar")?.getBoundingClientRect()];
+    if (box) menu.current?.classList.toggle("menu-up", box.bottom > (bar && bar.height > 0 ? bar.top : window.innerHeight) && box.top > box.height);
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={wrap}>
+      <IconButton icon="more" label={label} aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} />
+      {open ? (
+        <div ref={menu} className="menu" role="group" aria-label={label}>
+          {items.map((item) => (
+            <button
+              key={item.testId}
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                focusButton();
+                setOpen(false);
+                item.onPick();
+              }}
+              data-testid={item.testId}
+            >
+              <span className="menu-check">
+                <Icon name={item.icon} size={22} />
+              </span>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -161,6 +220,8 @@ interface DialogProps {
   /** Buttons at the bottom, the one that confirms last. */
   actions?: ReactNode;
   wide?: boolean;
+  /** Something was written in it that would be lost: a click beside it does not close it. */
+  keep?: boolean;
   testId?: string;
 }
 
@@ -168,7 +229,7 @@ interface DialogProps {
  * A modal dialog. The browser's own dialog element keeps the keyboard inside it, closes
  * on Escape and gives the focus back to where it came from.
  */
-export function Dialog({ title, onClose, children, actions, wide, testId }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, wide, keep, testId }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { t } = useI18n();
@@ -193,11 +254,20 @@ export function Dialog({ title, onClose, children, actions, wide, testId }: Dial
       data-testid={testId}
       onCancel={(event) => {
         event.preventDefault();
+        // React hands on what happens in a dialog that was opened from this one. Escape closes that one alone.
+        if (event.target === ref.current) onClose();
+      }}
+      onClose={(event) => {
+        // Pressed again and again, Escape closes a dialog without asking it. One that has to stay for now comes back.
+        if (event.target !== ref.current || ref.current.open) return;
         onClose();
+        requestAnimationFrame(() => {
+          if (ref.current && !ref.current.open) ref.current.showModal();
+        });
       }}
       onClick={(event) => {
         // A click on the dimmed page around the dialog closes it.
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current && !keep) onClose();
       }}
     >
       <div className="dialog-inner">

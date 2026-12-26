@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.data.repo
 
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 
@@ -21,6 +22,12 @@ import ch.schmidtbit.shelfmark.data.share.VaultPrefs
  * anybody deciding about them one by one: when the book stays after all, because the other
  * side changed it, they stay as that other side has them. Gone is only what was deleted
  * where the book still stood.
+ *
+ * A place on a list is this book on this list, whichever way the book stands there
+ * ([BookShelf.faceOut]). Whoever turned it since decides how it stands, the server when both
+ * did. But turning is no word on whether it belongs there: a book that one side took off a list
+ * stays off, though the other side turned it meanwhile. (Turning it on the shelf of its status
+ * writes to its places on lists as well, without the reader having them in mind.)
  */
 object VaultMerge {
     fun merge(base: BackupPayload?, local: BackupPayload, remote: BackupPayload): BackupPayload {
@@ -39,7 +46,7 @@ object VaultMerge {
             shelves = shelves.sortedBy { it.id },
             // Whatever belonged to a book or a list that is gone goes with it.
             links = owned(base?.links, local.links, remote.links, { it.bookId to it.shelfId },
-                { it.bookId in booksHere && it.shelfId in shelvesHere }, { it.bookId in booksThere && it.shelfId in shelvesThere })
+                { it.bookId in booksHere && it.shelfId in shelvesHere }, { it.bookId in booksThere && it.shelfId in shelvesThere }, untouched = { _, _ -> true })
                 .filter { it.bookId in bookIds && it.shelfId in shelfIds }.sortedWith(compareBy({ it.bookId }, { it.shelfId })),
             quotes = owned(base?.quotes, local.quotes, remote.quotes, { it.id }, { it.bookId in booksHere }, { it.bookId in booksThere })
                 .filter { it.bookId in bookIds }.sortedBy { it.id },
@@ -85,12 +92,21 @@ object VaultMerge {
      * of an entry still exists on this device and on the server. A side without the owner
      * has no say about the entry: it counts as not having touched it.
      */
-    private fun <T : Any, K> owned(base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, here: (T) -> Boolean, there: (T) -> Boolean): List<T> {
+    private fun <T : Any, K> owned(
+        base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, here: (T) -> Boolean, there: (T) -> Boolean, untouched: (T, T) -> Boolean = { a, b -> a == b },
+    ): List<T> {
         val was = base.orEmpty()
-        return three(base, local + was.filterNot(here), remote + was.filterNot(there), key)
+        return three(base, local + was.filterNot(here), remote + was.filterNot(there), key, untouched)
     }
 
-    private fun <T : Any, K> three(base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, both: (T, T) -> T = { _, theirs -> theirs }): List<T> {
+    /**
+     * What becomes of each entry that three versions know. [untouched] says of an entry before and
+     * now whether it was left alone, for one that the other side deleted; [both] decides about one
+     * that both changed.
+     */
+    private fun <T : Any, K> three(
+        base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, untouched: (T, T) -> Boolean = { a, b -> a == b }, both: (T, T) -> T = { _, theirs -> theirs },
+    ): List<T> {
         val was = base.orEmpty().associateBy(key)
         val mine = local.associateBy(key)
         val theirs = remote.associateBy(key)
@@ -100,8 +116,8 @@ object VaultMerge {
             val l = mine[k]
             val r = theirs[k]
             val kept: T? = when {
-                l == null -> if (b == null || r != b) r else null
-                r == null -> if (b == null || l != b) l else null
+                l == null -> r?.takeIf { b == null || !untouched(b, it) }
+                r == null -> l.takeIf { b == null || !untouched(b, it) }
                 l == r -> l
                 b == null -> both(l, r)
                 l == b -> r

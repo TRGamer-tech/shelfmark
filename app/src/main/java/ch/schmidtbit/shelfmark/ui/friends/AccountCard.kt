@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,6 +90,9 @@ fun serverProblemRes(reason: String): Int = when (reason) {
     "unexpected" -> R.string.server_error_unexpected
     "key" -> R.string.server_error_key
     "unknown_code" -> R.string.server_error_unknown_code
+    "blocked" -> R.string.server_error_blocked
+    // Friends no more, and no loan between the two: there is nobody left to block or report.
+    "unknown_person" -> R.string.server_error_unknown_person
     "own_code" -> R.string.server_error_own_code
     "full" -> R.string.server_error_full
     "no_server" -> R.string.server_error_none
@@ -216,8 +220,10 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
         AnimatedVisibility(visible = problem != null) {
             Text(serverProblem(problem.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("accountProblem"))
         }
-        // Whoever creates an account should be able to read first what is kept, and where.
+        // Whoever creates an account should be able to read first what goes with it, and what is kept, and where.
         if (container.website.isNotEmpty()) {
+            Text(stringResource(R.string.rules_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            RulesLink()
             Text(stringResource(R.string.account_privacy_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { openWebsite(context, container.website, WebsitePage.PRIVACY) }, modifier = Modifier.testTag("accountPrivacy")) {
                 Text(stringResource(R.string.legal_privacy))
@@ -344,6 +350,10 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().testTag("friendCodeField"),
                 )
                 problem?.let { Text(serverProblem(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("friendCodeProblem")) }
+                if (container.website.isNotEmpty()) {
+                    Text(stringResource(R.string.rules_friends), style = MaterialTheme.typography.bodySmall)
+                    RulesLink(modifier = Modifier.offset(x = (-12).dp))
+                }
             }
         },
         confirmButton = {

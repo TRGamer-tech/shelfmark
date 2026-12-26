@@ -6,11 +6,12 @@
 // of book 5 to this text"), and adding something that is already there replaces it.
 // Ids and times are made before the change is built, never inside it.
 
-import type { Book, CustomTheme, Goal, Note, Ornament, OrnamentKind, Purchase, Quote, ReadingSession, ReadingStatus, Shelf, Vault, VaultPrefs } from "./model.ts";
-import { CUSTOM_THEME_PREFIX, THEME_SYSTEM, emptyVault, prefsOf } from "./model.ts";
+import type { Book, BookShelf, CustomTheme, Goal, Note, Ornament, OrnamentKind, Purchase, Quote, ReadingSession, ReadingStatus, Shelf, Vault, VaultPrefs } from "./model.ts";
+import { CUSTOM_THEME_PREFIX, THEME_SYSTEM, emptyVault, newLink, prefsOf } from "./model.ts";
 import type { ImportIds, ImportPlan } from "./csvImport.ts";
 import { applyImport } from "./csvImport.ts";
 import { withStatus } from "./rules.ts";
+import { facesOut } from "./shelf.ts";
 
 export type Change = (vault: Vault) => Vault;
 
@@ -25,7 +26,7 @@ export function addBook(book: Book, shelfIds: number[], now: number): Change {
     const added: Book = { ...book, addedAt: now, updatedAt: now };
     const known = new Set(vault.shelves.map((s) => s.id));
     const links = vault.links.filter((l) => l.bookId !== book.id);
-    for (const shelfId of shelfIds) if (known.has(shelfId)) links.push({ bookId: book.id, shelfId });
+    for (const shelfId of shelfIds) if (known.has(shelfId)) links.push(newLink(book.id, shelfId));
     return { ...vault, books: upsert(vault.books, added), links };
   };
 }
@@ -100,21 +101,45 @@ export function setStatus(bookId: number, status: ReadingStatus, today: number, 
   return modifyBook(bookId, (book) => withStatus(book, status, today), now);
 }
 
-/** Turns a book to show its cover in the spine view, or its spine again ("Face out" in the contract). */
+/**
+ * Turns a book on the shelf of its status to show its cover, or its spine again ("Face out" in
+ * the contract). Turning changes one shelf and no other: a list that has no say of its own yet
+ * went by this one so far, so it first gets what is shown on it at this moment.
+ */
 export function setFaceOut(bookId: number, faceOut: boolean, now: number): Change {
-  return modifyBook(bookId, (book) => ({ ...book, faceOut }), now);
+  return (vault) => {
+    const book = vault.books.find((b) => b.id === bookId);
+    if (!book || book.faceOut === faceOut) return vault;
+    const shown = facesOut(book, prefsOf(vault).faceOutReading);
+    const links = vault.links.map((l) => (l.bookId === bookId && l.faceOut === null ? { ...l, faceOut: shown } : l));
+    return modifyBook(bookId, (stored) => ({ ...stored, faceOut }), now)({ ...vault, links });
+  };
+}
+
+/** The same on a list of the reader's own, and only there. */
+export function setFaceOutOnList(bookId: number, shelfId: number, faceOut: boolean): Change {
+  return (vault) => {
+    const turns = (l: BookShelf) => l.bookId === bookId && l.shelfId === shelfId && l.faceOut !== faceOut;
+    return vault.links.some(turns) ? { ...vault, links: vault.links.map((l) => (turns(l) ? { ...l, faceOut } : l)) } : vault;
+  };
 }
 
 /** Deleting a book takes its quotes, sessions, notes, purchases and list memberships with it. */
 export function deleteBook(bookId: number): Change {
+  return deleteBooks(new Set([bookId]));
+}
+
+/** The same for several books at once, as one change. */
+export function deleteBooks(bookIds: ReadonlySet<number>): Change {
+  const stays = (part: { bookId: number }) => !bookIds.has(part.bookId);
   return (vault) => ({
     ...vault,
-    books: vault.books.filter((b) => b.id !== bookId),
-    links: vault.links.filter((l) => l.bookId !== bookId),
-    quotes: vault.quotes.filter((q) => q.bookId !== bookId),
-    sessions: vault.sessions.filter((s) => s.bookId !== bookId),
-    notes: vault.notes.filter((n) => n.bookId !== bookId),
-    purchases: vault.purchases.filter((p) => p.bookId !== bookId),
+    books: vault.books.filter((b) => !bookIds.has(b.id)),
+    links: vault.links.filter(stays),
+    quotes: vault.quotes.filter(stays),
+    sessions: vault.sessions.filter(stays),
+    notes: vault.notes.filter(stays),
+    purchases: vault.purchases.filter(stays),
   });
 }
 
@@ -143,12 +168,13 @@ export function deleteShelf(id: number): Change {
   });
 }
 
+/** Puts a book on a list, or takes it off. One that is on it already stays as it stands there. */
 export function setOnShelf(bookId: number, shelfId: number, member: boolean): Change {
   return (vault) => {
-    const without = vault.links.filter((l) => !(l.bookId === bookId && l.shelfId === shelfId));
-    if (!member) return { ...vault, links: without };
-    if (!vault.books.some((b) => b.id === bookId) || !vault.shelves.some((s) => s.id === shelfId)) return vault;
-    return { ...vault, links: [...without, { bookId, shelfId }] };
+    const there = (l: BookShelf) => l.bookId === bookId && l.shelfId === shelfId;
+    if (!member) return { ...vault, links: vault.links.filter((l) => !there(l)) };
+    if (vault.links.some(there) || !vault.books.some((b) => b.id === bookId) || !vault.shelves.some((s) => s.id === shelfId)) return vault;
+    return { ...vault, links: [...vault.links, newLink(bookId, shelfId)] };
   };
 }
 

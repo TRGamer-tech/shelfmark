@@ -199,7 +199,9 @@ Below it the note in pencil 21 and the three dots (edit, share, delete). Wide: i
 **Statistics** (`pages/stats`). `year_case` 2 below the status bar: the year in the crown, every book finished this year lies on the
 board of its month, the first at the bottom. `lying_k` is picked by pages (under 150, 250, 400, 550, 750, more; unknown: the third)
 and by the material of its spine (0 to 5 cloth, 6 to 11 leather; paperbacks: cloth), coloured like its spine, the title in Playfair
-on its marked place, `lying_gold_k` over it, up to 2.2 to the side. Stacks higher than 92 are pressed together evenly; at
+on its marked place, `lying_gold_k` over it, up to 2.2 to the side. First `lying_shadow` for every stack, its `foot` on the board, its left
+edge where that of the books is, cut off at the upright (340 of 360); then the books. Every book but the lowest darkens the one below it by a
+line of 1.2 (black at .3, running out downwards). Stacks higher than 92 are pressed together evenly; at
 most 14 are drawn, then a paper tag says how many more. A tap on a month shows its books on a slip (as in the calendar). The three
 drawers: calendar, recap, milestones. Below it `year_panel`, repeated, and on it, pinned: the ledger of the year on ruled paper with a
 red margin (this year and last year in two columns, by hand; the goals as tally marks, or as a bar of pages above 30;
@@ -208,8 +210,8 @@ paper), authors, genres, formats, ratings (tally marks), the library (typed). Wi
 
 **Calendar** (`pages/calendar`). `case_head` 6 below the status bar: the month on its label with two arrows, the days of the week
 on the rail. A `case_row` per week (0, 1, 2, 0, 1, 2), with `side_left` and `side_right` beside it. On a day somebody read its
-compartment is lit: `case_glow` added with an opacity of .35 + .65 x amount / most of the month, and the book stands in it: the cover 25
-wide, 36 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
+compartment is lit: `case_glow` added with an opacity of .45 + .40 x amount / most of the month, and the book stands in it: the cover 30
+wide, 44 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
 at .74, today on a small plate of brass, the chosen day circled. `case_foot`: the sum of the month on its label, the year as holes,
 one per day, columns are weeks, lit from behind on reading days in four strengths (`#8a5426 #c98237 #ffbf66 #fff0c4`), the
 number of reading days and the scale below. A tap on a day brings its slip: the date as a stamp, pages and time, its books to

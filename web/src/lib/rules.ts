@@ -28,6 +28,16 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
   }
 }
 
+/**
+ * Takes back a move to another list. [before] is the book as it was when it was moved: the
+ * list, the reading dates, the bookmark and the number of reads are what a move changes, and
+ * they are put back. Whatever else happened to the book since stays.
+ */
+export function withStatusOf(book: Book, before: Pick<Book, "status" | "startedOn" | "finishedOn" | "currentPage" | "readCount">): Book {
+  const { status, startedOn, finishedOn, currentPage, readCount } = before;
+  return { ...book, status, startedOn, finishedOn, currentPage, readCount };
+}
+
 /** Sensible defaults for a book that is being added to the given list. */
 export function withDefaultsFor(book: Book, newStatus: ReadingStatus, today: number): Book {
   const ownership = newStatus === "WISHLIST" ? "NOT_OWNED" : book.ownership;

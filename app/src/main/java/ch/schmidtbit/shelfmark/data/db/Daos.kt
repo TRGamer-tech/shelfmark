@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Friend
@@ -77,11 +78,18 @@ interface ShelfDao {
     @Query("SELECT * FROM book_shelf")
     suspend fun allLinks(): List<BookShelf>
 
-    @Query("SELECT shelfId FROM book_shelf WHERE bookId = :bookId")
-    fun observeShelfIds(bookId: Long): Flow<List<Long>>
+    @Query("SELECT * FROM book_shelf WHERE bookId = :bookId")
+    fun observeLinksOf(bookId: Long): Flow<List<BookShelf>>
 
+    @Query("SELECT * FROM book_shelf WHERE bookId = :bookId")
+    suspend fun linksOf(bookId: Long): List<BookShelf>
+
+    /** Puts a book on a list. One that is on it already stays as it stands there. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun link(link: BookShelf)
+
+    @Update
+    suspend fun updateLinks(links: List<BookShelf>)
 
     @Query("DELETE FROM book_shelf WHERE bookId = :bookId AND shelfId = :shelfId")
     suspend fun unlink(bookId: Long, shelfId: Long)
@@ -276,6 +284,22 @@ interface SocialDao {
 
     @Query("DELETE FROM loans")
     suspend fun clearLoans()
+
+    /** Whom the reader has blocked, as the server last said it. */
+    @Query("SELECT * FROM blocked ORDER BY name COLLATE NOCASE, id")
+    fun observeBlocked(): Flow<List<Blocked>>
+
+    @Query("SELECT * FROM blocked")
+    suspend fun blocked(): List<Blocked>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBlocked(people: List<Blocked>)
+
+    @Query("DELETE FROM blocked WHERE id = :id")
+    suspend fun deleteBlocked(id: String)
+
+    @Query("DELETE FROM blocked")
+    suspend fun clearBlocked()
 
     /** Remembers that the day this loan is due on was said, so that it is said once. */
     @Query("UPDATE loans SET dueSaid = dueOn WHERE id = :id")

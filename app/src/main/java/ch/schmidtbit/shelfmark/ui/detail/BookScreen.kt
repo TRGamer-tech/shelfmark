@@ -81,6 +81,7 @@ import ch.schmidtbit.shelfmark.ui.components.AnimatedProgress
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
+import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.Ownership
@@ -91,9 +92,11 @@ import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.Shelf
 import ch.schmidtbit.shelfmark.data.model.isAudio
+import ch.schmidtbit.shelfmark.data.model.ownedByHand
 import ch.schmidtbit.shelfmark.data.model.progress
 import ch.schmidtbit.shelfmark.data.model.canTurn
 import ch.schmidtbit.shelfmark.data.model.standsFaceOut
+import ch.schmidtbit.shelfmark.data.model.tiedDown
 import ch.schmidtbit.shelfmark.data.model.withStatus
 import ch.schmidtbit.shelfmark.data.model.withStatusOf
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -109,6 +112,7 @@ import ch.schmidtbit.shelfmark.ui.components.formatDuration
 import ch.schmidtbit.shelfmark.ui.coverModel
 import ch.schmidtbit.shelfmark.ui.formatRating
 import ch.schmidtbit.shelfmark.ui.friends.LoanButtons
+import ch.schmidtbit.shelfmark.ui.friends.LoanReport
 import ch.schmidtbit.shelfmark.ui.friends.LoanStatus
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.lists.NameDialog
@@ -133,7 +137,7 @@ fun BookScreen(
     val library = container.library
     val bookState by remember(bookId) { library.book(bookId) }.collectAsStateWithLifecycle(initialValue = null)
     val shelves by library.shelves.collectAsStateWithLifecycle(initialValue = emptyList())
-    val shelfIds by remember(bookId) { library.shelfIdsOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val links by remember(bookId) { library.linksOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val quotes by remember(bookId) { library.quotesOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by remember(bookId) { library.sessionsOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val notes by remember(bookId) { library.notesOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -231,7 +235,7 @@ fun BookScreen(
                 0 -> OverviewTab(
                     book = book,
                     shelves = shelves,
-                    shelfIds = shelfIds,
+                    links = links,
                     sessions = sessions,
                     purchases = purchases,
                     minutesPerPage = settings?.minutesPerPage ?: 1.5f,
@@ -260,10 +264,7 @@ fun BookScreen(
         )
     }
     if (confirmDelete && book != null) {
-        // A book that a loan is still about stays: the borrower's copy would be back with the
-        // next look at the server, and the lender's book is what the loan points at.
-        val onLoan = loans.any { !it.over && if (it.lender) it.bookId == book.id else book.loanId.isNotBlank() && it.id == book.loanId }
-        if (onLoan) {
+        if (book.tiedDown(loans)) {
             AlertDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(stringResource(R.string.book_delete)) },
@@ -295,31 +296,51 @@ private fun countSuffix(count: Int) = if (count > 0) " ($count)" else ""
 private val BookTabTags = listOf("bookTabOverview", "bookTabReading", "bookTabQuotes", "bookTabNotes")
 
 /**
- * Whether the book shows its cover in the spine view. A book that does so because it is being
- * read and the setting says so cannot be turned here; the words say why.
+ * Whether the book shows its cover in the spine view: one switch, or for a book that is on lists
+ * of the reader's own one for each shelf it stands on, because each of them has a say of its own.
+ * A book that shows its cover on the shelf "Reading" because the setting says so cannot be turned
+ * there; the words say why.
  */
 @Composable
-private fun FaceOutRow(book: Book, faceOutReading: Boolean, onTurn: () -> Unit) {
+private fun FaceOutSwitches(book: Book, shelves: List<Shelf>, links: List<BookShelf>, faceOutReading: Boolean) {
+    val container = LocalContainer.current
+    fun turn(shelfId: Long?, out: Boolean) { container.launch { container.library.turn(book.id, shelfId, out, faceOutReading) } }
     val turnable = book.canTurn(faceOutReading)
+    val held = if (turnable) null else stringResource(R.string.settings_face_out_reading_hint)
     val out = book.standsFaceOut(faceOutReading)
+    val title = stringResource(R.string.book_face_out)
+    val hint = stringResource(R.string.book_face_out_hint)
+    val lists = shelves.mapNotNull { shelf -> links.firstOrNull { it.shelfId == shelf.id }?.let { shelf to it } }
+    if (lists.isEmpty()) {
+        FaceOutSwitch(title, held ?: hint, out, "faceOut", turnable) { turn(null, it) }
+        return
+    }
+    Column(Modifier.padding(top = 14.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FaceOutSwitch(stringResource(book.status.labelRes()), held, out, "faceOut", turnable) { turn(null, it) }
+        lists.forEach { (shelf, link) ->
+            FaceOutSwitch(shelf.name, null, book.standsFaceOut(link, faceOutReading), "faceOutOn_${shelf.id}") { turn(shelf.id, it) }
+        }
+    }
+}
+
+@Composable
+private fun FaceOutSwitch(label: String, hint: String?, out: Boolean, tag: String, enabled: Boolean = true, onTurn: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
-            .toggleable(value = out, enabled = turnable, role = Role.Switch) { onTurn() }
-            .testTag("faceOut"),
+            .toggleable(value = out, enabled = enabled, role = Role.Switch, onValueChange = onTurn)
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.book_face_out), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(if (turnable) R.string.book_face_out_hint else R.string.settings_face_out_reading_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = out, onCheckedChange = null, enabled = turnable)
+        Switch(checked = out, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -356,7 +377,7 @@ private fun Header(book: Book) {
 private fun OverviewTab(
     book: Book,
     shelves: List<Shelf>,
-    shelfIds: List<Long>,
+    links: List<BookShelf>,
     sessions: List<ReadingSession>,
     purchases: List<Purchase>,
     minutesPerPage: Float,
@@ -393,7 +414,7 @@ private fun OverviewTab(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                FaceOutRow(book, faceOutReading) { onChange { it.copy(faceOut = !it.faceOut) } }
+                FaceOutSwitches(book, shelves, links, faceOutReading)
             }
         }
         if (book.status == ReadingStatus.READING) {
@@ -449,8 +470,7 @@ private fun OverviewTab(
                     Ownership.entries.forEach { ownership ->
                         FilterChip(
                             selected = book.ownership == ownership,
-                            // Saying by hand that a book is mine, borrowed or neither ends what a loan that is gone left on it.
-                            onClick = { onChange { it.copy(ownership = ownership, loanId = if (loan == null && ownership != it.ownership) "" else it.loanId) } },
+                            onClick = { onChange { it.ownedByHand(ownership, loans) } },
                             label = { Text(stringResource(ownership.labelRes())) },
                             modifier = Modifier.testTag("own_${ownership.name}"),
                         )
@@ -493,7 +513,7 @@ private fun OverviewTab(
             SectionCard(stringResource(R.string.book_section_lists)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     shelves.forEach { shelf ->
-                        val member = shelf.id in shelfIds
+                        val member = links.any { it.shelfId == shelf.id }
                         FilterChip(
                             selected = member,
                             onClick = { container.launch { container.library.setOnShelf(book.id, shelf.id, !member) } },
@@ -566,6 +586,7 @@ private fun LoanOfBook(loan: Loan) {
         LoanStatus(loan)
         Spacer(Modifier.height(6.dp))
         LoanButtons(loan)
+        LoanReport(loan, Modifier.align(Alignment.End))
     }
 }
 

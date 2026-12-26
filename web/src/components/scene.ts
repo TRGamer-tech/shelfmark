@@ -15,7 +15,7 @@ import { GLOWING, mixed, starsOf } from "@/lib/fireworks";
 import type { FaceName, LightPicture } from "@/lib/lightwork";
 import { fill, soften } from "@/lib/lightwork";
 import type { Room, Standing } from "@/lib/room";
-import { TUCKED, depthOf, footprint, isBook, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
+import { TUCKED, depthOf, facingSides, footprint, isBook, showsRight, sideColour, topPlanes } from "@/lib/room";
 import { channels } from "@/lib/shelf";
 import { TIMBER, TIMBER_LENGTH, cutsOf } from "@/lib/wood";
 
@@ -45,11 +45,14 @@ export interface SceneRoom {
   room: Room;
   shape: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
-  /** The faces: where each begins in the buffer; and the depth of the books behind them, with the book and the face each four points belong to. */
+  /** The faces: where each begins in the buffer; and the depth of the books behind them, with the book and the face each four points belong to, and the layer it is drawn in: the sides, over them the tops, and last the book that leans. */
   faces: { name: "wall" | "ceiling" | "floor" | "left" | "right"; from: number }[];
-  depth: { from: number; count: number; of: { book: number; top: boolean }[] };
+  depth: { from: number; count: number; of: { book: number; top: boolean; shows: boolean; layer: 0 | 1 | 2 }[] };
   lit: WebGLBuffer;
   litNow: string;
+  /** How far each point is lifted with the book it belongs to, when that is pulled out of its row. */
+  up: WebGLBuffer;
+  upNow: string;
   shadows: { wall: WebGLTexture; floor: WebGLTexture };
   /** Confetti on the floor. */
   extra: { from: number; count: number };
@@ -178,6 +181,7 @@ layout(location = 1) in vec2 aFace;
 layout(location = 2) in vec3 aColour;
 layout(location = 3) in vec2 aKind;
 layout(location = 4) in vec3 aLit;
+layout(location = 5) in float aUp;
 uniform vec2 uRoom;
 uniform float uLift;
 out vec2 vFace;
@@ -190,7 +194,7 @@ void main() {
   vColour = aColour;
   vKind = aKind;
   vLit = aLit;
-  gl_Position = place(vec3(aPlace.xy + uRoom - vec2(0.0, uLift), aPlace.z));
+  gl_Position = place(vec3(aPlace.xy + uRoom - vec2(0.0, uLift + aUp), aPlace.z));
 }`;
 
 // The top of a book is its cover with the pages between, the side is its cover running into the dark.
@@ -569,29 +573,30 @@ export class Scene {
     };
     // The corners of a top and of a side go round one way as long as the eye sees them from
     // outside, and the other way from inside: those are left out (stand, below).
-    const side = (book: number, right: boolean) => {
+    const side = (book: number, right: boolean, shows: boolean, layer: 0 | 2) => {
       const thing = room.things[book];
       const back = -depthOf(thing);
       const x = right ? thing.x + thing.w - TUCKED : thing.x + TUCKED;
       const [a, b] = [turned(thing, x, high - thing.h), turned(thing, x, high)];
       const corners: [number, number, number][] = right ? [[...b, 0], [...b, back], [...a, 0], [...a, back]] : [[...a, 0], [...a, back], [...b, 0], [...b, back]];
       quad(corners, [[0, 0], [0, 1], [0, 0], [0, 1]], rgb(sideColour(thing, right)), 1);
-      depth.of.push({ book, top: false });
+      depth.of.push({ book, top: false, shows, layer });
     };
-    const top = (book: number) => {
+    const top = (book: number, layer: 1 | 2) => {
       const thing = room.things[book];
       const back = -depthOf(thing);
       const w = thing.w - 2 * TUCKED;
       const [a, b] = [turned(thing, thing.x + TUCKED, high - thing.h), turned(thing, thing.x + TUCKED + w, high - thing.h)];
       quad([[...a, 0], [...b, 0], [...a, back], [...b, back]], [[0, 0], [w, 0], [0, 1], [w, 1]], rgb(thing.colour ?? "#000000"), thing.kind === "cover" ? 0.2 : 0, w);
-      depth.of.push({ book, top: true });
+      depth.of.push({ book, top: true, shows: true, layer });
     };
-    for (const face of sideFaces(room)) side(face.book, face.right);
-    for (const plane of topPlanes(room)) plane.books.forEach(top);
+    // A side that the book next to it hides is there as well: it shows when its book is pulled out.
+    for (const face of facingSides(room)) side(face.book, face.right, face.shows, 0);
+    for (const plane of topPlanes(room)) plane.books.forEach((book) => top(book, 1));
     room.things.forEach((thing, i) => {
       if (thing.lean === 0 || thing.away) return;
-      side(i, showsRight(room, thing));
-      top(i);
+      side(i, showsRight(room, thing), true, 2);
+      top(i, 2);
     });
     depth.count = depth.of.length;
 
@@ -610,13 +615,35 @@ export class Scene {
     const lit = this.buffer(new Float32Array((points.length / 10) * 3), true);
     gl.enableVertexAttribArray(4);
     gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 0, 0);
-    // Four points in a strip make two triangles.
+    const ups = new Float32Array(points.length / 10);
+    ups.set(liftsOf(depth, new Map()), depth.from);
+    const up = this.buffer(ups, true);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, 0);
     const order = gl.createBuffer()!;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order);
-    const quads = points.length / 40;
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint16Array.from({ length: quads * 6 }, (_, i) => Math.floor(i / 6) * 4 + [0, 1, 2, 2, 1, 3][i % 6]), gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, trianglesOf(Array.from({ length: points.length / 40 }, (_, i) => i)), gl.DYNAMIC_DRAW);
     gl.bindVertexArray(null);
-    return { room, shape, buffers: [buffer, lit, order], faces, depth, lit, litNow: "", shadows: this.shadows(room), extra };
+    return { room, shape, buffers: [buffer, lit, up, order], faces, depth, lit, litNow: "", up, upNow: "", shadows: this.shadows(room), extra };
+  }
+
+  /**
+   * Lifts the depth of the books that are pulled out of their row by as much as [up] says, as the
+   * stylesheet lifts their fronts. The side of such a book shows where the one next to it hid it,
+   * and the head that is higher now is drawn over the lower ones. Told only where it changed, and
+   * nothing else of the compartment is touched: not its shadows and not its light.
+   */
+  private pull(made: SceneRoom, up: ReadonlyMap<number, number>): void {
+    const { gl } = this;
+    const { room, depth } = made;
+    gl.bindBuffer(gl.ARRAY_BUFFER, made.up);
+    gl.bufferSubData(gl.ARRAY_BUFFER, depth.from * 4, liftsOf(depth, up));
+    const head = ({ book }: { book: number }) => room.things[book].h + (up.get(book) ?? 0);
+    const order = depth.of
+      .map((of, n) => ({ ...of, n }))
+      .sort((a, b) => a.layer - b.layer || (a.layer === 1 ? head(a) - head(b) : 0))
+      .map(({ n }) => depth.from / 4 + n);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, (depth.from / 4) * 12, trianglesOf(order));
   }
 
   /** The soft shadows of the room's own light: of the books on the wall, and of everything on the floor, both to the right. */
@@ -675,7 +702,7 @@ export class Scene {
   // ---- a frame ----
 
   /** Draws the wall, then every compartment of [rooms] cut to its opening. */
-  draw(view: View, rooms: { made: SceneRoom; left: number; top: number; wall: { x: number; y: number }; lift: number; lights: SceneLight[]; flames: { x: number; y: number }[] }[], bursts: SceneBurst[], rise: number, seconds: number): void {
+  draw(view: View, rooms: { made: SceneRoom; left: number; top: number; wall: { x: number; y: number }; lift: number; up: ReadonlyMap<number, number>; lights: SceneLight[]; flames: { x: number; y: number }[] }[], bursts: SceneBurst[], rise: number, seconds: number): void {
     const { gl, look, canvas } = this;
     if (!look || this.lost) return;
     const wall = this.pictures.get(look.wall);
@@ -714,7 +741,7 @@ export class Scene {
     this.fade(1);
 
     gl.enable(gl.SCISSOR_TEST);
-    for (const { made, left, top, wall: piece, lift, lights, flames } of rooms) {
+    for (const { made, left, top, wall: piece, lift, up, lights, flames } of rooms) {
       const { room } = made;
       // The opening, out to the next whole points: the wood in front of it covers what is too much.
       const x0 = Math.floor((left - view.x) * sharp);
@@ -797,6 +824,11 @@ export class Scene {
         }
         shine(name);
         paint();
+      }
+      const pulled = up.size === 0 ? "" : [...up].join();
+      if (pulled !== made.upNow) {
+        made.upNow = pulled;
+        this.pull(made, up);
       }
       if (made.depth.count + made.extra.count > 0) this.stand(view, made, left, top, lift, lights, strengths, rise);
       for (const { x, y } of flames) this.flicker(view, left + x, top + y - lift, seconds + x);
@@ -1026,5 +1058,15 @@ export class Scene {
 const FACES = "/shelf/timber-faces.webp";
 const PANELS = "/shelf/timber-panels.webp";
 const FLAME = "/shelf/flame.webp";
+/** So high above its place a side is that does not show: far outside the picture. */
+const OUT_OF_SIGHT = 1e5;
+/** How far each point of the depth of the books is lifted, when their books are pulled out as far as [up] says. */
+const liftsOf = ({ count, of }: SceneRoom["depth"], up: ReadonlyMap<number, number>): Float32Array => {
+  const lifts = new Float32Array(count * 4);
+  of.forEach(({ book, shows }, n) => lifts.fill(up.get(book) ?? (shows ? 0 : OUT_OF_SIGHT), n * 4, n * 4 + 4));
+  return lifts;
+};
+/** The corners of these squares, four points in a strip each, as two triangles. */
+const trianglesOf = (squares: number[]): Uint16Array => Uint16Array.from({ length: squares.length * 6 }, (_, i) => squares[Math.floor(i / 6)] * 4 + [0, 1, 2, 2, 1, 3][i % 6]);
 const RECTS = new Float32Array(LIGHTS * 4);
 const STRENGTHS = new Float32Array(LIGHTS);

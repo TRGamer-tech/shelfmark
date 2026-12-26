@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { PLURALS, STRINGS, format, langOf, localeOf, pluralise, translate } from "../src/i18n/index.ts";
 import { LOAN_SECTIONS, LOAN_STATES } from "../src/lib/loans.ts";
+import { REPORT_REASONS } from "../src/lib/report.ts";
 // @ts-expect-error A plain script without types of its own.
 import { findProblems } from "../scripts/check-style.mjs";
 
@@ -60,6 +61,8 @@ test("every text a page asks for exists", () => {
   for (const kind of ["plant", "cactus", "candle", "mug", "vase", "lamp", "globe", "clock", "trophy", "frame", "pumpkin", "bookend", "cat", "bookstack"]) {
     assert.ok(`ornament_${kind}` in STRINGS.en, kind);
   }
+  for (const reason of REPORT_REASONS) assert.ok(`report_reason_${reason}` in STRINGS.en, reason);
+  for (const key of ["reports_waiting", "select_left_alone"]) assert.ok(key in PLURALS.en, key);
   for (const reader of ["quiet", "weekend", "early", "afternoon", "evening", "night"]) assert.ok(`reader_${reader}_text` in STRINGS.en, reader);
   for (const unit of ["unit_books", "unit_pages_plural", "unit_minutes_plural"]) assert.ok(unit in PLURALS.en, unit);
   for (const lang of ["en", "de"]) assert.ok(`web_language_${lang}` in STRINGS.en, lang);
