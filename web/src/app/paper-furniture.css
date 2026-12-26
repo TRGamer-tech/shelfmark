@@ -207,7 +207,7 @@
 
 .drawer-card-own {
   --letter: min(1rem, 17px);
-  padding-inline: 8px;
+  padding-inline: 10px;
 }
 
 .drawer-card-own > .drawer-name {
@@ -1165,5 +1165,179 @@
 
   .calendar-page > .scene-content {
     padding-bottom: calc(var(--dock) + 10px);
+  }
+}
+
+/* ---- the reading pass (stats/milestones) ---- */
+
+.scene-page.milestones-page {
+  --page-width: 448px;
+}
+
+.milestones-page > .scene-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  padding-top: 6px;
+}
+
+/* A printed form has a frame: a thin line, and inside of it a wider and paler one. */
+.reading-pass::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1.6px solid rgba(24, 92, 76, 0.55);
+  box-shadow: inset 0 0 0 3.2px rgba(24, 92, 76, 0.4);
+  pointer-events: none;
+}
+
+/* The ribbon hangs beside the title. A name that has no room beside it, because the reader's letters are large, stands below it. */
+.pass-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 12px;
+  padding-left: 34px;
+}
+
+.pass-head > h2 {
+  margin: 0;
+  line-height: 1.11;
+}
+
+.pass-name {
+  display: grid;
+  flex: 1 1 3em;
+  min-width: 0;
+  line-height: 1.12;
+  text-align: right;
+}
+
+.pass-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pass-row {
+  padding-top: 11px;
+}
+
+.pass-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+/* A long word is never cut in two: the number has the room beside it. */
+.pass-kind {
+  min-width: min-content;
+  padding: 4px 0 0;
+  overflow-wrap: normal;
+  line-height: 1.25;
+  letter-spacing: 1.9px;
+  text-transform: uppercase;
+}
+
+.pass-value {
+  flex: none;
+  margin: 0 2px -0.21em 0;
+  line-height: 1;
+}
+
+.pass-value > small {
+  font-size: 0.8em;
+}
+
+/* A row of seals reaches a little further out than its name. */
+.pass-seals {
+  display: flex;
+  justify-content: space-between;
+  margin: 3px -5px 0;
+}
+
+.journey h2 {
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.journey ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey li + li {
+  border-top: 1px solid var(--rule-blue);
+}
+
+/* The stamp goes below the words where the reader's letters are so large that these had no room beside it. */
+.journey-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-height: 52px;
+  padding: 6px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.journey-line > span:first-child {
+  flex: 1 1 9em;
+}
+
+.journey-line > span:first-child > span {
+  display: block;
+  line-height: 1.25;
+}
+
+.journey-line > .stamp {
+  flex: none;
+}
+
+a.journey-line:hover > span:first-child > span:first-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Five seals need so much. On a narrower screen they are smaller. */
+@media (max-width: 355px) {
+  .pass-seals {
+    zoom: 0.87;
+  }
+}
+
+/* In a wide window the pass has two columns, and from 1200 on the way so far lies beside it. */
+@media (min-width: 840px) {
+  .scene-page.milestones-page {
+    --page-width: 748px;
+  }
+
+  .pass-rows {
+    display: grid;
+    grid-template: repeat(4, auto) / repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 52px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .scene-page.milestones-page:has(.journey) {
+    --page-width: 1136px;
+  }
+
+  .milestones-page > .scene-content:has(.journey) {
+    grid-template-columns: 720px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .journey {
+    margin-top: 28px;
   }
 }
