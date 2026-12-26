@@ -1620,6 +1620,8 @@
 /* A menu is a slip of card stock with a line for every entry. */
 .menu.paper-menu {
   --corner: 3px;
+  /* A slip lies in the page, and this one over it. */
+  position: absolute;
   right: 0;
   top: calc(100% - 4px);
   z-index: 30;
