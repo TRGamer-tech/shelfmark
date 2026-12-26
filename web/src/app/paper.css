@@ -855,7 +855,7 @@
   place-items: center;
   width: 58px;
   height: 58px;
-  background: var(--lib-blind) 0 0 / 100% 100% no-repeat;
+  background: var(--lib-blind) 50% 50% / 91% 91% no-repeat;
   color: rgba(110, 92, 70, 0.62);
   font-family: var(--serif);
   font-weight: 700;

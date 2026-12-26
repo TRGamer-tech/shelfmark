@@ -34,8 +34,8 @@ const THICK = Array.from({ length: 12 }, (_, piece) => {
 });
 /** From the place of a label to the edges of its drawer. */
 const DRAWER: FrontPlace = { beside: 10.5, above: 12, below: 37.5 };
-/** The title of a book stands a little below the middle of its spine: that is round, and one looks at it from above. */
-const TITLE_AT = 0.56;
+/** So far down the spine is the middle of the capitals of a title, and so much higher still: a spine is round, and one looks at it from above. */
+const TITLE_AT = { part: 0.565, up: 0.7 };
 
 /** Where a [month], counted from 0, is: all the room above its board, down to its name on the edge of that. */
 function placeOf(month: number): Place {
@@ -59,7 +59,7 @@ const Lying = memo(function Lying({ lying: { book, piece, shift, up, thick, look
   const [left, top, right, bottom] = places.spine;
   const flat = thick / (bottom - top);
   const title = lyingTitle(book.title.trim(), thick, right - left, measureSpine);
-  const at = (top + (bottom - top) * TITLE_AT) * flat;
+  const at = (top + (bottom - top) * TITLE_AT.part - TITLE_AT.up) * flat;
   return (
     <span className="lying" style={{ left: shift, bottom: up - (height - bottom) * flat, width, height: height * flat, visibility: picture ? undefined : "hidden" }}>
       {picture ? <img src={picture} alt="" draggable={false} /> : null}
@@ -79,7 +79,7 @@ function StackView({ stack, month }: { stack: Stack; month: number }) {
   const deck = CASE.lines.deck[Math.floor(month / 6)];
   const wide = PARTS.lying_0.width;
   return (
-    <span className="stack" style={{ left: (left + right - wide) / 2, top: deck, width: wide }}>
+    <span className="month-stack" style={{ left: (left + right - wide) / 2, top: deck, width: wide }}>
       {stack.drawn.map((lying) => (
         <Lying key={lying.book.id} lying={lying} />
       ))}
@@ -110,7 +110,7 @@ export function YearCase({ books, year, now, chosen, onMonth, drawers }: { books
   return (
     <div className="year-case" style={{ width: CASE.width, height: CASE.height }} data-testid="year-case">
       <Piece name="year_case" />
-      <h2 className="on-wood case-year" style={placeStyle(CASE.places.year)}>
+      <h2 className="pressed-in-wood case-year" style={placeStyle(CASE.places.year)}>
         <span aria-hidden="true">{year}</span>
         <span className="sr-only">{`${t("stats_books_per_month")}, ${year}`}</span>
       </h2>
@@ -130,7 +130,7 @@ export function YearCase({ books, year, now, chosen, onMonth, drawers }: { books
           const place = placeOf(month);
           const says = `${nameOfMonth(locale, month + 1)}: ${plural("book_count", stack.books.length)}`;
           const name = (
-            <span className={month === now ? "on-wood case-month case-month-now" : "on-wood case-month"} aria-hidden="true" style={{ height: CASE.places.months0[3] - CASE.places.months0[1] }}>
+            <span className={month === now ? "pressed-in-wood case-month case-month-now" : "pressed-in-wood case-month"} aria-hidden="true" style={{ height: CASE.places.months0[3] - CASE.places.months0[1] }}>
               <span className="circled">
                 {month === chosen ? <PencilCircle /> : null}
                 {shortMonth(month, lang)}

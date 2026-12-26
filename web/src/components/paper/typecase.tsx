@@ -54,7 +54,7 @@ export function CaseHead({ year, month, onTurn }: { year: number; month: number;
         </h2>
         {arrow(1, "right", t("calendar_next"), "calendar-next")}
       </div>
-      <div className="on-wood case-week" style={placeStyle(HEAD.places.week)} aria-hidden="true">
+      <div className="pressed-in-wood case-week" style={placeStyle(HEAD.places.week)} aria-hidden="true">
         {weekdayNames(locale).map((name) => (
           <span key={name}>{name}</span>
         ))}
@@ -64,7 +64,7 @@ export function CaseHead({ year, month, onTurn }: { year: number; month: number;
 }
 
 /** One day: its compartment with what stands in it, and its number on the board below. All of it is one thing to press. */
-const Day = memo(function Day({ day, number, column, row, summary, books, now, chosen, onChoose }: { day: number; number: number; column: number; row: number; summary: DaySummary | undefined; books: Map<number, Book>; now: boolean; chosen: boolean; onChoose: (day: number) => void }) {
+const Day = memo(function Day({ day, number, column, row, summary, light, books, now, chosen, onChoose }: { day: number; number: number; column: number; row: number; summary: DaySummary | undefined; light: number; books: Map<number, Book>; now: boolean; chosen: boolean; onChoose: (day: number) => void }) {
   const { locale } = useI18n();
   const amount = useDayAmount();
   const { places, lines, width } = PARTS[`case_row_${row}`];
@@ -86,11 +86,11 @@ const Day = memo(function Day({ day, number, column, row, summary, books, now, c
     >
       {standing
         .slice(0, 2)
-        .map((book, i) => <SmallCover key={book.id} book={book} width={COVER.wide} height={COVER.high} style={{ left: middle - COVER.wide / 2 + i * COVER.second, top: lines.floor[0] - COVER.high - i }} />)
+        .map((book, i) => <SmallCover key={book.id} book={book} width={COVER.wide} height={COVER.high} light={light} style={{ left: middle - COVER.wide / 2 + i * COVER.second, top: lines.floor[0] - COVER.high - i }} />)
         .reverse()}
       <span className="case-number" style={{ top, height: bottom - top }}>
         {now ? <span className="case-today" /> : null}
-        <span className={`circled ${now ? "" : "on-wood"}`} data-read={summary ? "" : undefined}>
+        <span className={`circled ${now ? "" : "pressed-in-wood"}`} data-read={summary ? "" : undefined}>
           {chosen ? <PencilCircle /> : null}
           {number}
         </span>
@@ -103,14 +103,12 @@ const Day = memo(function Day({ day, number, column, row, summary, books, now, c
 function Week({ week, days, books, most, first, now, chosen, index, onChoose }: { week: (number | null)[]; days: Map<number, DaySummary>; books: Map<number, Book>; most: number; first: number; now: number; chosen: number | null; index: number; onChoose: (day: number) => void }) {
   const light = useLight();
   const row = index % ROW_PICTURES;
+  const glows = week.map((day) => (day === null ? 0 : glowOf(days.get(day), most)));
   return (
     <div className="case-week-row" style={{ width: ROW.width, height: ROW.height }}>
       <Piece name={`case_row_${row}`} />
-      {week.map((day, column) => {
-        const glow = day === null ? 0 : glowOf(days.get(day), most);
-        return glow > 0 ? <img key={column} className="case-glow" src={pieceUrl("case_glow", light)} alt="" draggable={false} style={{ left: column * DAY_WIDE, width: PARTS.case_glow.width, height: PARTS.case_glow.height, opacity: glow }} /> : null;
-      })}
-      {week.map((day, column) => (day === null ? null : <Day key={day} day={day} number={day - first + 1} column={column} row={row} summary={days.get(day)} books={books} now={day === now} chosen={day === chosen} onChoose={onChoose} />))}
+      {glows.map((glow, column) => (glow > 0 ? <img key={column} className="case-glow" src={pieceUrl("case_glow", light)} alt="" draggable={false} style={{ left: column * DAY_WIDE, width: PARTS.case_glow.width, height: PARTS.case_glow.height, opacity: glow }} /> : null))}
+      {week.map((day, column) => (day === null ? null : <Day key={day} day={day} number={day - first + 1} column={column} row={row} summary={days.get(day)} light={glows[column]} books={books} now={day === now} chosen={day === chosen} onChoose={onChoose} />))}
     </div>
   );
 }
@@ -179,11 +177,11 @@ export function CaseFoot({ sum, year, days }: { sum: MonthSum; year: number; day
       <p className="case-sum" style={placeStyle(FOOT.places.sum)} data-testid="month-summary">
         <Fitted>{t("calendar_month_summary", sum.pages, duration(sum.minutes), sum.finished)}</Fitted>
       </p>
-      <h2 className="on-wood case-year-title" style={placeStyle(FOOT.places.title)}>
+      <h2 className="pressed-in-wood case-year-title" style={placeStyle(FOOT.places.title)}>
         {t("calendar_year", year)}
       </h2>
       <YearOfHoles holes={holes} label={`${t("calendar_year", year)}: ${said}`} />
-      <div className="on-wood case-scale" style={placeStyle(FOOT.places.foot)}>
+      <div className="pressed-in-wood case-scale" style={placeStyle(FOOT.places.foot)}>
         <span data-testid="reading-days">{said}</span>
         <span aria-hidden="true">
           {t("calendar_less")}

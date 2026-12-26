@@ -43,7 +43,7 @@
 }
 
 /* Words pressed into the wood itself. */
-.on-wood {
+.pressed-in-wood {
   color: var(--wood-ink);
   text-shadow: var(--wood-edge);
 }
@@ -217,6 +217,10 @@
 }
 
 /* Its button is 44 across. It is moved with a margin: a menu that opens in something moved in another way would lie below the next drawer. */
+.drawer-rows li {
+  position: absolute;
+}
+
 .drawer-dots {
   position: absolute;
   margin: -22px 0 0 -28px;
@@ -377,7 +381,7 @@
   overflow: hidden;
 }
 
-.stack {
+.month-stack {
   position: absolute;
   display: block;
   height: 0;
@@ -405,7 +409,9 @@
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  transform: translate(-50%, -50%) scaleY(var(--stretch));
+  /* The middle of the capitals of Playfair is so far down a line that is as high as its letters. */
+  transform: translate(-50%, -56.15%) scaleY(var(--stretch));
+  transform-origin: 50% 56.15%;
 }
 
 .lying-title[data-foil] {
@@ -1017,8 +1023,10 @@
   border-radius: 3px;
 }
 
-/* A book in its compartment throws a shadow on the floor and the back of it. */
+/* A book in its compartment throws a shadow on the floor and the back of it. By night there is no other light than that
+   of the compartment, so the cover itself is darker. */
 .small-cover {
+  --dim: rgba(0, 0, 0, 0);
   position: absolute;
   display: block;
   border-radius: 1px 1.5px 1.5px 1px;
@@ -1040,13 +1048,29 @@
   object-fit: cover;
 }
 
-/* The crease where the cover meets the spine, and the light that comes from the upper left. */
-.small-cover::after {
+:root[data-light="night"] .small-cover {
+  --dim: rgba(0, 0, 0, 0.24);
+}
+
+.small-cover::after,
+.small-cover-light {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
+}
+
+/* The light of the compartment falls on it from above, and is added to its colours. */
+.small-cover-light {
+  z-index: 1;
+  background: linear-gradient(rgb(58, 44, 26), rgba(58, 44, 26, 0) 66%);
+  mix-blend-mode: plus-lighter;
+}
+
+/* The crease where the cover meets the spine, and the light that comes from the upper left. */
+.small-cover::after {
   background:
+    linear-gradient(var(--dim), var(--dim)),
     linear-gradient(90deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.34) 5.5%, rgba(0, 0, 0, 0) 10%),
     linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%);
 }
@@ -1080,17 +1104,17 @@
 }
 
 /* The number of a day without reading is weaker. */
-.case-number > .on-wood:not([data-read]) {
+.case-number > .pressed-in-wood:not([data-read]) {
   opacity: 0.74;
 }
 
-/* Today's number is on a plate of brass, the one there is to press, two thirds as large and shorter in its middle. */
+/* Today's number is on a plate of brass, the one there is to press, a little more than half as large and shorter in its middle. */
 .case-today {
-  width: 37px;
-  height: 22.8px;
+  width: 34px;
+  height: 20.3px;
   border: solid transparent;
-  border-width: 0 11px;
-  border-image: var(--lib-press) 0 12.7% fill / 0 11px stretch;
+  border-width: 0 9px;
+  border-image: var(--lib-press) 0 12.7% fill / 0 9px stretch;
 }
 
 .case-today + .circled {

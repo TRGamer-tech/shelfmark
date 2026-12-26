@@ -19,6 +19,7 @@ import { YearCase } from "@/components/paper/yearcase";
 import { dayAndMonth, fromEpochDay, today } from "@/lib/dates";
 import { ledgerRows, spaced } from "@/lib/ledger";
 import { formatRating } from "@/lib/libraryLogic";
+import { PARTS } from "@/lib/parts";
 import { computeStats, goalProgress } from "@/lib/stats";
 import { booksOfYear } from "@/lib/yearcase";
 
@@ -108,7 +109,8 @@ export default function StatsPage() {
       <YearCase books={vault.books} year={year} now={month - 1} chosen={chosen} onMonth={(next) => setChosen(next === chosen ? null : next)} drawers={lead} />
       {/* The door below goes down to the floor. On a phone the slips are pinned to it. */}
       <div className="year-door">
-        <Piece name="year_panel" repeat="y" />
+        {/* Its picture begins as far above as the case is high: so the grain of the uprights goes on without a joint. */}
+        <Piece name="year_panel" repeat="y" style={{ backgroundPositionY: -PARTS.year_case.height }} />
         {wide ? null : <div className="pinned-slips">{pinned("ledger", "authors", "pages", "weekdays", "genres", "formats", "ratings", "library")}</div>}
       </div>
     </Furniture>

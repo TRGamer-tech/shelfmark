@@ -10,7 +10,8 @@ import { bookColor, coverAddressOf, inkOn } from "@/lib/shelf";
 import { SMALL_COVER, smallCoverText } from "@/lib/smallcover";
 import { measureSpine, useFontsReady } from "../measure";
 
-export function SmallCover({ book, width, height, style }: { book: Book; width: number; height: number; style?: CSSProperties }) {
+/** [light] is how much there is in its compartment, from 0 to 1. */
+export function SmallCover({ book, width, height, light = 0, style }: { book: Book; width: number; height: number; light?: number; style?: CSSProperties }) {
   const url = coverAddressOf(book);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
@@ -42,6 +43,7 @@ export function SmallCover({ book, width, height, style }: { book: Book; width: 
         ) : null}
       </svg>
       {url && !failed ? <img src={url} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} data-testid="cover-image" /> : null}
+      {light > 0 ? <span className="small-cover-light" style={{ opacity: light }} /> : null}
     </span>
   );
 }

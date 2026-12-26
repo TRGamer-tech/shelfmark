@@ -60,16 +60,17 @@ function OnCard({ name, count, own }: { name: string; count: number; own?: boole
 }
 
 /** A drawer of a row, whose picture begins at [from]. All of its front opens the list. */
-function OneDrawer({ drawer, piece, side, from }: { drawer: Drawer; piece: string; side: number; from: [number, number] }) {
+function OneDrawer({ drawer, piece, side, from: [fromLeft, fromTop] }: { drawer: Drawer; piece: string; side: number; from: [number, number] }) {
   const label = PARTS[piece].places[`label${side}`];
-  const [, top, right, bottom] = label;
+  const [left, top, right, bottom] = label;
+  const [x, y] = [left - FRONT.beside, top - FRONT.above];
   return (
-    <li data-testid={drawer.own ? "list-row" : undefined}>
-      <DrawerPull piece={piece} label={label} front={FRONT} from={from} href={drawer.href} data-testid={drawer.testId}>
+    <li style={{ left: fromLeft + x, top: fromTop + y, width: right - left + 2 * FRONT.beside, height: bottom - top + FRONT.above + FRONT.below }} data-testid={drawer.own ? "list-row" : undefined}>
+      <DrawerPull piece={piece} label={label} front={FRONT} from={[-x, -y]} href={drawer.href} data-testid={drawer.testId}>
         <OnCard name={drawer.name} count={drawer.count} own={!!drawer.own} />
       </DrawerPull>
       {drawer.own ? (
-        <div className={side === 0 ? "drawer-dots drawer-dots-left on-paper" : "drawer-dots on-paper"} style={{ left: from[0] + right, top: from[1] + (top + bottom) / 2 }}>
+        <div className={side === 0 ? "drawer-dots drawer-dots-left on-paper" : "drawer-dots on-paper"} style={{ left: right - x, top: (top + bottom) / 2 - y }}>
           <PaperMenu label={drawer.own.menu} items={drawer.own.items} size={18} testId="list-menu" />
         </div>
       ) : null}
