@@ -4,6 +4,7 @@ import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.stats.GoalProgress
 import ch.schmidtbit.shelfmark.data.stats.LibraryStats
 import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
+import ch.schmidtbit.shelfmark.ui.paper.TALLY_MOST
 import java.time.LocalDate
 
 // The ledger of the year (tools/render/reference/PAGES.md, "Statistics"): this year and last year beside
@@ -44,10 +45,10 @@ private const val WHOLE_HOURS_FROM = 10
 /** So many [minutes] as hours and the minutes left over. Those are null where they no longer matter, from ten hours on. */
 internal fun hoursOf(minutes: Int): Pair<Int, Int?> = (minutes / 60).let { hours -> hours to if (hours >= WHOLE_HOURS_FROM) null else minutes % 60 }
 
-/** Strokes are counted up to here at the most. More than that is a number, and a goal beyond it a bar of pages. */
-internal const val TALLY_MOST = 30
-
-/** How far a goal is, the way somebody would write it down: a stroke for each, the number alone, or the pages of a book as a bar. */
+/**
+ * How far a goal is, the way somebody would write it down: a stroke for each, the number alone, or the pages of a
+ * book as a bar for a goal beyond what one counts in strokes.
+ */
 internal enum class GoalMarks { STROKES, NUMBER, BAR }
 
 internal val GoalProgress.marks: GoalMarks
