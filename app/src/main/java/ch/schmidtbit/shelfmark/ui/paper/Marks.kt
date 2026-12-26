@@ -471,19 +471,19 @@ fun PageBar(progress: Float, modifier: Modifier = Modifier, cover: Color = bindi
         val beside = (width * 0.05f).roundToInt()
         val words = label.firstOrNull()?.measure(Constraints(maxWidth = (width - (last?.width ?: 0) - 2 * beside).coerceAtLeast(0)))
         val text = max(words?.height ?: 0, last?.height ?: 0)
-        val gap = size.gap.dp.roundToPx()
+        val at = (target * width).roundToInt()
+        // Near the end of a book the ribbon hangs where the last words would stand: then they stand before it.
+        val room = if (last == null) width else if (at > width - last.width - beside / 2) (at - beside / 2 - last.width).coerceAtLeast(0) else width - last.width
+        // Beside the ribbon: to its right while there is room, else to its left.
+        val right = at + beside
+        val x = if (words == null) 0 else if (right + words.width <= room - beside / 2) right else minOf(at, room) - beside - words.width
+        // Very large letters have room on neither side, and go below its tail.
+        val gap = (if (x < 0) size.ribbonBelow + 1f else size.gap).dp.roundToPx()
         layout(width, block.height + if (text > 0) gap + text else size.ribbonBelow.dp.roundToPx()) {
             block.place(0, 0)
             val y = block.height + gap
-            val at = (target * width).roundToInt()
-            // Near the end of a book the ribbon hangs where the last words would stand: then they stand before it.
-            val room = if (last == null) width else if (at > width - last.width - beside / 2) (at - beside / 2 - last.width).coerceAtLeast(0) else width - last.width
             last?.place(room, y)
-            if (words != null) {
-                // Beside the ribbon: to its right while there is room, else to its left.
-                val right = at + beside
-                words.place(if (right + words.width <= room - beside / 2) right else (minOf(at, room) - beside - words.width).coerceAtLeast(0), y)
-            }
+            words?.place(x.coerceAtLeast(0), y)
         }
     }
 }

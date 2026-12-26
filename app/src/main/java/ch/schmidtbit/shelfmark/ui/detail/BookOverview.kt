@@ -377,6 +377,9 @@ private fun LoanOfBook(loan: Loan) {
     }
 }
 
+/** Up to this size of letters what a detail is stands beside it. */
+private const val DETAILS_BESIDE = 1.3f
+
 /** What a library writes down about a book: what it is in small capitals, what this one has typed beside it. */
 @Composable
 private fun Details(book: Book) {
@@ -394,12 +397,18 @@ private fun Details(book: Book) {
     ).filter { it.second.isNotBlank() }
     if (rows.isEmpty()) return
     PageSection(stringResource(R.string.book_section_details)) {
-        val labels = (86f * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)).dp
+        // With large letters there is no room for two columns: what it is stands above it.
+        val beside = LocalDensity.current.fontScale <= DETAILS_BESIDE
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             rows.forEach { (label, value) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label.uppercase(), Modifier.saidAs(label).width(labels).alignByBaseline(), color = inks().faint, style = Label())
-                    Text(value, Modifier.weight(1f).alignByBaseline(), color = inks().ink, style = Typed(13f, 17f))
+                val name: @Composable (Modifier) -> Unit = { Text(label.uppercase(), Modifier.saidAs(label).then(it), color = inks().faint, style = Label()) }
+                val said: @Composable (Modifier) -> Unit = { Text(value, it, color = inks().ink, style = Typed(13f, 17f)) }
+                if (beside) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    name(Modifier.width(86.dp).alignByBaseline())
+                    said(Modifier.weight(1f).alignByBaseline())
+                } else Column(Modifier.fillMaxWidth()) {
+                    name(Modifier)
+                    said(Modifier)
                 }
             }
         }

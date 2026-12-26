@@ -89,8 +89,8 @@ private const val TO_FIRST_LINE = SCRAP_ABOVE + 13f + 12.5f
 
 /** The type of a passage: justified and with hyphens, as in a book, in the [language] of the book. */
 internal fun passageStyle(language: String): TextStyle =
-    // Lines are filled one after the other, as a browser does it: then a passage has the same lines on both sides.
-    Print(18f, 25f, weight = 400).copy(textAlign = TextAlign.Justify, hyphens = Hyphens.Auto, lineBreak = LineBreak.Simple, localeList = LocaleList(language))
+    // Android only parts words at the end of a line when it looks at the whole passage. Filled one line after the other they would have gaps instead.
+    Print(18f, 25f, weight = 400).copy(textAlign = TextAlign.Justify, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph, localeList = LocaleList(language))
 
 /** The cutting itself, with its flag [flagged] below its upper edge. [onOpenBook] is there where the page can lead to the book. */
 @Composable
