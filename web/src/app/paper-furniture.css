@@ -8,26 +8,105 @@
 
 /* Furniture has the whole width of the page, and stands on the floor behind the card index. */
 .furniture-page {
-  padding-bottom: 0;
-}
-
-.furniture-page > .scene-content {
-  max-width: none;
-  padding: 0;
-}
-
-/* What is written on the cards in brass frames. In the pictures it was printed through the paper, so it is darker by
-   night, when the paper is. */
-.furniture-page {
   --card-ink: #1f1711;
   --card-ink-soft: #453b30;
   --card-ink-hand: #172038;
+  --wood-now: #a5341f;
+  padding-bottom: 0;
 }
 
+/* What is written on the cards in brass frames was printed through the paper in the pictures, so it is darker by night,
+   when the paper is. */
 :root[data-light="night"] .furniture-page {
   --card-ink: #17100a;
   --card-ink-soft: #3a2f24;
   --card-ink-hand: #101828;
+  --wood-now: #ffb36b;
+}
+
+/* The columns are said, so that a narrow window makes the furniture smaller and not the furniture the window wider. */
+.furniture-page > .scene-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+}
+
+.furniture-page .furniture-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.furniture-page .furniture {
+  justify-self: center;
+}
+
+/* Words pressed into the wood itself. */
+.on-wood {
+  color: var(--wood-ink);
+  text-shadow: var(--wood-edge);
+}
+
+/* ---- a drawer (drawer.tsx) ----
+   All of its front is one thing to press. A second picture of the front comes out a little then, with a shade
+   around it. */
+
+.drawer-pull {
+  position: absolute;
+  display: block;
+  isolation: isolate;
+  color: var(--card-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.drawer-pull::before,
+.drawer-pull::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.drawer-pull::before {
+  background: var(--front);
+  box-shadow: 0 1px 4px 1px rgba(0, 0, 0, 0.42);
+  visibility: hidden;
+}
+
+.drawer-pull:active {
+  scale: 1.018;
+}
+
+.drawer-pull:active::before {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .drawer-pull:hover::after,
+  .box-front:hover::before {
+    background: rgba(255, 226, 178, 0.1);
+  }
+}
+
+.drawer-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drawer-label > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.drawer-pull:focus-visible,
+.box-front:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -2px;
+  border-radius: 3px;
 }
 
 /* ---- the card catalogue (catalogue.tsx) ---- */
@@ -44,8 +123,27 @@
   pointer-events: none;
 }
 
-.reading-box > a {
+/* All of the box opens the list of what is being read. */
+.box-front {
+  position: absolute;
+  top: 0;
+  width: 360px;
+  height: 128px;
+  color: var(--card-ink);
+  text-decoration: none;
   pointer-events: auto;
+  clip-path: inset(0 10px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.box-front::before {
+  content: "";
+  position: absolute;
+  inset: 61px 21px 0;
+}
+
+.box-front:active > * {
+  translate: 0 1px;
 }
 
 .cabinet {
@@ -79,59 +177,6 @@
     0 0 0 1.4px rgba(12, 8, 5, 0.94),
     0 0 2px 1.6px rgba(12, 8, 5, 0.5);
   clip-path: inset(0 -4px);
-}
-
-.drawer {
-  position: absolute;
-  width: 160px;
-  height: 87px;
-}
-
-.drawer-front,
-.box-front {
-  position: absolute;
-  display: block;
-  color: var(--card-ink);
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.drawer-front {
-  inset: 0;
-}
-
-/* The light of a hand that comes near, over all of the front. */
-.drawer-front::before,
-.box-front::before {
-  content: "";
-  position: absolute;
-  inset: 5px 4px 3px;
-  border-radius: 2px;
-  background: rgba(255, 226, 178, 0);
-  transition: background-color 0.12s;
-}
-
-.box-front::before {
-  inset: 0;
-}
-
-@media (hover: hover) {
-  :is(.drawer-front, .box-front):hover::before {
-    background: rgba(255, 226, 178, 0.1);
-  }
-}
-
-:is(.drawer-front, .box-front):active::before {
-  background: rgba(60, 30, 8, 0.12);
-}
-
-:is(.drawer-front, .box-front):focus-visible {
-  outline: none;
-}
-
-:is(.drawer-front, .box-front):focus-visible::before {
-  outline: 2.5px solid var(--wood-ink);
-  outline-offset: -1px;
 }
 
 /* The card in the brass frame: a name and a number, typed for what is always there, by hand for the reader's own.
@@ -185,10 +230,6 @@
 
 .drawer-dots .icon-btn:hover {
   background: rgba(60, 30, 8, 0.1);
-}
-
-.drawer-dots .menu.paper-menu {
-  position: absolute;
 }
 
 /* The menu of a drawer at the left opens to the right: at its other side is the edge of the window. */
@@ -260,41 +301,12 @@
   border-radius: 2px;
 }
 
-/* The box on top: its front opens the list of what is being read, a card opens its book. */
-.box-front {
-  left: calc(50% - 158px);
-  top: 62px;
-  width: 316px;
-  height: 66px;
-}
-
-.box-front > .drawer-card {
-  position: absolute;
-  left: 93.8px;
-  top: 12.1px;
-  width: 130.4px;
-  height: 32.9px;
-}
-
-.reading-card {
-  color: var(--card-ink);
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .card-tab {
   display: flex;
   align-items: center;
   justify-content: center;
   font: 700 calc(11.5 / 16 * var(--letter)) / 1.2 var(--face-typed);
   letter-spacing: -0.35px;
-}
-
-/* To a finger a tab is higher than it is. */
-.card-tab::after {
-  content: "";
-  position: absolute;
-  inset: -12px -6px -3px;
 }
 
 .card-front {
@@ -327,16 +339,6 @@
   background: #b4532a;
 }
 
-.reading-card:focus-visible {
-  outline: none;
-}
-
-.reading-card:focus-visible > .card-tab {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
-  border-radius: 3px;
-}
-
 /* What lists are good for, pinned over the first blank drawers. */
 .catalogue-hint {
   position: absolute;
@@ -344,4 +346,565 @@
   top: 16px;
   width: 272px;
   text-align: center;
+}
+
+/* ---- the case of the year (yearcase.tsx) ---- */
+
+.year-furniture {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding-top: 2px;
+}
+
+.year-case {
+  position: relative;
+}
+
+.case-year {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 12px / 1 var(--serif);
+  letter-spacing: 3px;
+}
+
+.stack-shadows {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+}
+
+.stack {
+  position: absolute;
+  display: block;
+  height: 0;
+}
+
+.lying {
+  position: absolute;
+  display: block;
+}
+
+.lying > img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+/* Stamped in gold foil, which catches some light here and there, with the edge of something pressed in above it. */
+.lying-title {
+  position: absolute;
+  color: #dcbd82;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) scaleY(var(--stretch));
+}
+
+.lying-title[data-foil] {
+  text-shadow: 0 -0.45px 0 rgba(0, 0, 0, 0.55);
+}
+
+:root[data-light="night"] .lying-title {
+  filter: brightness(0.84);
+}
+
+.lying-touch {
+  position: absolute;
+  height: 1.2px;
+  background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
+}
+
+.stack-more {
+  position: absolute;
+  left: calc(50% + 16px);
+  margin-left: -14px;
+  font: 700 10.5px / 13px var(--face-typed);
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+
+.case-months {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-months > li > * {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-months button:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.case-month {
+  font: 700 10.5px / 15px var(--sans);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.case-month-now {
+  color: var(--wood-now);
+}
+
+.case-label {
+  font: 700 calc(11.5 / 16 * var(--letter)) / 1.2 var(--face-typed);
+  letter-spacing: -0.45px;
+  text-align: center;
+}
+
+/* The door below, down to the floor. */
+.year-door {
+  position: relative;
+}
+
+.year-door > .piece {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- papers pinned to furniture and to the wall ---- */
+
+.pinned-slips {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 9px 0 calc(var(--dock) + 26px);
+}
+
+/* A ledger: ruled in blue from line to line, however large the reader's letters are, with a double red margin. */
+.ledger {
+  --line: 1.5rem;
+  width: 308px;
+}
+
+.ledger-lines {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 22px, rgba(196, 72, 60, 0.45) 22px 23px, transparent 23px 24.5px, rgba(196, 72, 60, 0.45) 24.5px 25.5px, transparent 25.5px),
+    linear-gradient(180deg, rgba(74, 110, 150, 0.3) 1px, transparent 1px) 0 calc(24px + 54rem / 16) / 100% var(--line);
+}
+
+.ledger-inside {
+  position: relative;
+  container-type: inline-size;
+  margin: 0 16px 0 30px;
+  padding: 14px 0 16px;
+}
+
+.ledger-title {
+  margin-bottom: 10px;
+  line-height: calc(22 / 26);
+  white-space: nowrap;
+}
+
+.ledger-table {
+  display: grid;
+  grid-template-columns: 1fr minmax(74px, auto) minmax(66px, auto);
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ledger-table-one {
+  grid-template-columns: 1fr minmax(74px, auto);
+}
+
+.ledger-table :is(thead, tbody, tr) {
+  display: contents;
+}
+
+.ledger-table :is(th, td) {
+  height: var(--line);
+  padding: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger-table thead > tr > * {
+  height: calc(14rem / 16);
+  color: var(--ink-faint);
+  font: 500 calc(10.5rem / 16) / calc(14rem / 16) var(--face-print);
+  letter-spacing: 1px;
+}
+
+.ledger-table tbody th {
+  color: #2c241e;
+  font: 500 calc(15.5rem / 16) / var(--line) var(--face-print);
+  text-align: left;
+}
+
+.ledger-table td {
+  font: 600 calc(21rem / 16) / var(--line) var(--face-hand);
+}
+
+.ledger-now {
+  color: var(--ink-hand);
+}
+
+.ledger-table .ledger-before {
+  color: var(--ink-hand-old);
+  font-weight: 500;
+}
+
+/* In large letters there is no room for words and numbers beside each other: then the numbers stand on the line below. */
+@container (max-width: 15rem) {
+  .ledger-table {
+    grid-template-columns: 1fr auto minmax(4rem, auto);
+  }
+
+  .ledger-table-one {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ledger-table tbody th {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .ledger-table tbody .ledger-now {
+    grid-column: 2;
+  }
+}
+
+.goal-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-height: calc(2 * var(--line, 1.5rem));
+  padding-top: 5px;
+}
+
+.goal-line > .print {
+  color: #2c241e;
+  line-height: calc(24 / 15.5);
+}
+
+.goal-done {
+  display: flex;
+  margin-left: auto;
+}
+
+.ledger-goal > .page-bar {
+  margin: 0 2px 10px 0;
+}
+
+.ledger-none {
+  display: flex;
+  align-items: center;
+  min-height: calc(2 * var(--line));
+}
+
+.ledger-said {
+  line-height: 1.2;
+}
+
+.ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: var(--line);
+}
+
+.ledger-foot > .word {
+  margin: -4px 0 -4px auto;
+}
+
+/* Something counted on every line, in tally marks. */
+.count-slip {
+  width: 300px;
+  padding: 12px 18px 18px 20px;
+}
+
+.count-slip > .by-hand,
+.chart-slip .by-hand {
+  line-height: calc(26 / 24);
+}
+
+.count-slip > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count-slip li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  border-bottom: 1px solid rgba(74, 110, 150, 0.3);
+}
+
+.count-label {
+  min-width: 0;
+  overflow: hidden;
+  color: #2c241e;
+  font: 500 calc(15.5rem / 16) / 1.45 var(--face-print);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chart on squared paper, in pencil. */
+.chart-slip {
+  max-width: 100%;
+}
+
+.chart-squares {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 10.6px, rgba(74, 110, 150, 0.2) 10.6px 11.4px, transparent 11.4px) 0 0 / 11px 100%,
+    linear-gradient(180deg, transparent 10.6px, rgba(74, 110, 150, 0.2) 10.6px 11.4px, transparent 11.4px) 0 0 / 100% 11px;
+}
+
+.chart-slip > figure {
+  position: relative;
+  margin: 0;
+  padding: 12px 22px 14px;
+}
+
+.chart-slip figcaption {
+  margin-bottom: 8px;
+  text-align: right;
+}
+
+.chart-slip svg {
+  display: block;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink-lead);
+  stroke-linecap: round;
+}
+
+.chart-strokes {
+  stroke-width: 0.9px;
+  opacity: 0.62;
+}
+
+.chart-outline {
+  stroke-width: 1.2px;
+  opacity: 0.9;
+}
+
+.chart-base {
+  stroke-width: 1.3px;
+  opacity: 0.9;
+}
+
+.chart-names {
+  display: flex;
+  padding-top: 3px;
+  color: var(--ink-soft);
+  font: 500 calc(13 / 16 * var(--letter)) / 1.23 var(--face-print);
+}
+
+.chart-names > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+/* A typed card, with dots from each word to its number. */
+.typed-slip {
+  width: 300px;
+}
+
+.typed-slip > dl {
+  margin: 0;
+}
+
+.typed-slip dl > div {
+  display: flex;
+  align-items: baseline;
+}
+
+.typed-slip dt {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  line-height: 1.48;
+}
+
+.typed-slip dt::after {
+  content: "............................................................";
+  content: "............................................................" / "";
+  flex: 1 1 0;
+  overflow: hidden;
+  margin: 0 6px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.typed-slip dd {
+  flex: none;
+}
+
+/* ---- the slip of a day or a month (rising.tsx) ----
+   On a phone it comes up from below, and its lower end stands behind the card index. */
+
+.rising {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 15;
+  width: min(420px, calc(100vw - 28px));
+  translate: -50%;
+}
+
+.rising-slip {
+  --inside: 0;
+  padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom, 0px));
+}
+
+.rising-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 6px 8px 0 20px;
+}
+
+.rising-slip > .rising-head {
+  touch-action: none;
+  user-select: none;
+}
+
+.rising-head > .icon-btn {
+  color: var(--ink-soft);
+}
+
+.rising-body {
+  max-height: 46dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 16px;
+}
+
+.rising-pinned {
+  width: 320px;
+  max-width: 100%;
+}
+
+.rising-pinned > .rising-head {
+  padding-top: 12px;
+}
+
+.rising-pinned > .rising-body {
+  max-height: none;
+}
+
+.rising-book {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rising-book + .rising-book {
+  border-top: 1px solid rgba(74, 110, 150, 0.3);
+}
+
+.rising-book > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rising-book > :first-child > .print {
+  display: block;
+  overflow: hidden;
+  line-height: 1.235;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rising-book > :last-child {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .rising-book:hover {
+    background: rgba(120, 80, 35, 0.08);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .rising-slip {
+    animation: rise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+}
+
+/* ---- wide windows ----
+   The furniture stands at the left, its door down to the floor, and the slips are pinned to the wall beside it: in one
+   column, and in two where there is room. */
+
+@media (min-width: 840px) {
+  .beside-furniture {
+    display: grid;
+    grid-template-columns: minmax(360px, 414px) 320px;
+    justify-content: center;
+    gap: 0 32px;
+  }
+
+  .wall-slips {
+    padding-top: 22px;
+  }
+
+  .wall-slips > .pinned-slips {
+    gap: 24px;
+    padding-block: 9px 0;
+  }
+
+  .wall-slips > .pinned-slips:last-child {
+    padding-block: 24px calc(var(--dock) + 40px);
+  }
+}
+
+@media (min-width: 1100px) {
+  .beside-furniture {
+    grid-template-columns: minmax(360px, 414px) auto;
+  }
+
+  .wall-slips {
+    display: grid;
+    grid-template-columns: repeat(2, 310px);
+    gap: 0 28px;
+  }
+
+  .wall-slips > .pinned-slips:is(:first-child, :last-child) {
+    padding-block: 9px calc(var(--dock) + 40px);
+  }
 }

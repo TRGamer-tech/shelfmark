@@ -5,13 +5,17 @@
 // where is worked out in lib/drawers.ts. In a wide window the cabinet is two units wide.
 
 import Link from "next/link";
+import { Fragment } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { cardsOf, drawerRows } from "@/lib/drawers";
 import type { DrawerRow } from "@/lib/drawers";
 import type { Book } from "@/lib/model";
+import type { Place } from "@/lib/parts";
 import { PARTS } from "@/lib/parts";
 import { progressOf } from "@/lib/rules";
 import { useI18n } from "../i18n";
+import type { FrontPlace } from "./drawer";
+import { DrawerPull } from "./drawer";
 import { useWide } from "./frame";
 import { Fitted, useLight } from "./light";
 import { Furniture, Piece, pieceUrl, placeStyle } from "./Piece";
@@ -42,24 +46,34 @@ export interface Drawer {
   testId?: string;
 }
 
-/** The front of a drawer, all of which opens the list. The card in its frame says the name and how many books there are. */
-function DrawerFront({ drawer, piece, side }: { drawer: Drawer; piece: number; side: number }) {
+/** From the card of a drawer to the edges of its front. */
+const FRONT: FrontPlace = { beside: 21, above: 14.7, below: 32 };
+
+/** The name of a list and how many books there are, two lines on a card. */
+function OnCard({ name, count, own }: { name: string; count: number; own?: boolean }) {
   const { plural } = useI18n();
-  const [left, top, right, bottom] = PARTS[`cat_row_${piece}`].places[`label${side}`];
-  const from = side * (ROW.width / 2);
   return (
-    <>
-      <Link href={drawer.href} className="drawer-front" data-testid={drawer.testId}>
-        <span className={drawer.own ? "drawer-card drawer-card-own" : "drawer-card"} style={placeStyle([left - from, top, right - from, bottom])}>
-          <Fitted className="drawer-name">{drawer.name}</Fitted> <span className="drawer-count">{plural("book_count", drawer.count)}</span>
-        </span>
-      </Link>
+    <span className={own ? "drawer-card drawer-card-own" : "drawer-card"}>
+      <Fitted className="drawer-name">{name}</Fitted> <span className="drawer-count">{plural("book_count", count)}</span>
+    </span>
+  );
+}
+
+/** A drawer of a row, whose picture begins at [from]. All of its front opens the list. */
+function OneDrawer({ drawer, piece, side, from }: { drawer: Drawer; piece: string; side: number; from: [number, number] }) {
+  const label = PARTS[piece].places[`label${side}`];
+  const [, top, right, bottom] = label;
+  return (
+    <li data-testid={drawer.own ? "list-row" : undefined}>
+      <DrawerPull piece={piece} label={label} front={FRONT} from={from} href={drawer.href} data-testid={drawer.testId}>
+        <OnCard name={drawer.name} count={drawer.count} own={!!drawer.own} />
+      </DrawerPull>
       {drawer.own ? (
-        <div className={side === 0 ? "drawer-dots drawer-dots-left on-paper" : "drawer-dots on-paper"} style={{ left: right - from, top: (top + bottom) / 2 }}>
+        <div className={side === 0 ? "drawer-dots drawer-dots-left on-paper" : "drawer-dots on-paper"} style={{ left: from[0] + right, top: from[1] + (top + bottom) / 2 }}>
           <PaperMenu label={drawer.own.menu} items={drawer.own.items} size={18} testId="list-menu" />
         </div>
       ) : null}
-    </>
+    </li>
   );
 }
 
@@ -79,13 +93,10 @@ function Rows({ rows, label, children }: { rows: DrawerRow<Drawer>[]; label: str
       ))}
       <ul aria-label={label}>
         {rows.map(({ pieces, drawers }, row) =>
-          drawers.map((drawer, at) =>
-            drawer ? (
-              <li key={drawer.key} className="drawer" style={{ left: at * (ROW.width / 2), top: row * ROW.height }} data-testid={drawer.own ? "list-row" : undefined}>
-                <DrawerFront drawer={drawer} piece={pieces[Math.floor(at / 2)]} side={at % 2} />
-              </li>
-            ) : null,
-          ),
+          drawers.map((drawer, at) => {
+            const unit = Math.floor(at / 2);
+            return drawer ? <OneDrawer key={drawer.key} drawer={drawer} piece={`cat_row_${pieces[unit]}`} side={at % 2} from={[unit * ROW.width, row * ROW.height]} /> : null;
+          }),
         )}
       </ul>
       {children}
@@ -115,40 +126,41 @@ function Strip({ units, onNew }: { units: number; onNew: () => void }) {
   );
 }
 
-/** The box on top of the cabinet: up to three of the books being read on cards with a tab, the one last read in at the front. */
+/** The box on top of the cabinet: up to three of the books being read on cards with a tab, the one last read in at the front. All of it opens their list. */
 function ReadingBox({ books, units }: { books: Book[]; units: number }) {
-  const { t, plural } = useI18n();
-  const reading = books.filter((book) => book.status === "READING").length;
+  const { t } = useI18n();
   const cards = cardsOf(books);
   const name = `cat${units > 1 ? "2" : ""}_top_${cards.length}`;
-  const { places } = PARTS[name];
+  const { places, width } = PARTS[name];
+  const front = cards[0];
+  const progress = front ? progressOf(front) : null;
+  // The box is in the middle of its picture, and as wide as on a phone.
+  const from = (width - PARTS.cat_top_0.width) / 2;
+  const inBox = ([left, top, right, bottom]: Place): CSSProperties => placeStyle([left - from, top, right - from, bottom]);
   return (
-    <section className="reading-box" aria-label={t("status_reading")}>
+    <div className="reading-box">
       <Piece name={name} />
-      {cards.map((book, i) => {
-        const progress = progressOf(book);
-        return (
-          // The card in front is one thing with its tab, though it lies below all three of them.
-          <Link key={book.id} href={`/book?id=${book.id}`} className="reading-card" data-testid="reading-card">
-            <span className="card-tab" style={placeStyle(places[`tab${i}`])}>
+      <Link href="/?status=READING" className="box-front" style={{ left: from }} data-testid="open-READING">
+        <span className="drawer-label" style={inBox(places.label)}>
+          <OnCard name={t("status_reading")} count={books.filter((book) => book.status === "READING").length} />
+        </span>
+        {cards.map((book, i) => (
+          <Fragment key={book.id}>
+            <span className="sr-only">, </span>
+            <span className="card-tab" style={inBox(places[`tab${i}`])} data-testid="reading-card">
               <Fitted>{book.title}</Fitted>
             </span>
-            {i === 0 ? (
-              <span className="card-front" style={placeStyle(places.body)}>
-                {" "}
-                <Fitted className="card-who">{book.authors}</Fitted> {progress === null ? null : <span>{t("lists_card_page", book.currentPage, book.pageCount)}</span>}
+            {/* What there is to say about the one in front follows its title, as it is read out. */}
+            {book === front ? (
+              <span className="card-front" style={inBox(places.body)}>
+                <Fitted className="card-who">{front.authors}</Fitted> {progress === null ? null : <span>{t("lists_card_page", front.currentPage, front.pageCount)}</span>}
                 {progress === null ? null : <span className="card-progress" style={{ "--part": progress } as CSSProperties} />}
               </span>
             ) : null}
-          </Link>
-        );
-      })}
-      <Link href="/?status=READING" className="box-front" data-testid="open-reading">
-        <span className="drawer-card">
-          <Fitted className="drawer-name">{t("status_reading")}</Fitted> <span className="drawer-count">{plural("book_count", reading)}</span>
-        </span>
+          </Fragment>
+        ))}
       </Link>
-    </section>
+    </div>
   );
 }
 
