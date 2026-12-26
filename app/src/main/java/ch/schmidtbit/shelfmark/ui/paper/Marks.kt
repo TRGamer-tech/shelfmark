@@ -307,11 +307,11 @@ private fun strokesUnder(text: TextLayoutResult, id: Int, density: Float): List<
 
 // ---- rubber stamps ----
 
-/** The picture of where a stamp leaves ink closes after this many dp. */
-private const val INK_TILE = 128f
+/** The picture of where a stamp leaves ink closes after this many dp: its worn places are smaller than a letter, or a whole figure of a date could be gone. */
+private const val INK_TILE = 64f
 
-/** Where a stamp is worn it is thin, but never gone: a date must be read, whatever letter it falls on. */
-private const val THINNEST = 0.35f
+/** Where a stamp is worn it is thin, but never gone. */
+private const val THINNEST = 0.2f
 private val Thin = ColorFilter.colorMatrix(ColorMatrix().apply { this[3, 3] = 1f - THINNEST; this[3, 4] = 255f * THINNEST })
 
 /** The ink of a rubber stamp in [colour] on the paper it is on: it lets the paper darken it, as every ink does. */
