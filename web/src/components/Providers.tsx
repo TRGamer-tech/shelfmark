@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { arrived, notStuck } from "@/lib/arrival";
 import { today } from "@/lib/dates";
 import { legalLangOf } from "@/lib/legal";
 import { serverConfig } from "@/lib/supabase/config";
@@ -14,6 +15,7 @@ import { CoverJobProvider } from "./coverJob";
 import { FrontDesk } from "./FrontDesk";
 import { I18nProvider, useI18n } from "./i18n";
 import { LibraryProvider } from "./library";
+import { LostOnTheWay } from "./Lost";
 import { Waiting } from "./paper/Waiting";
 import { ShelfPage } from "./ShelfPage";
 import { TimerProvider } from "./timer";
@@ -21,13 +23,17 @@ import { TimerProvider } from "./timer";
 /**
  * What is shown while the browser finds out who is here. No words, so no language is
  * needed yet. On the front page it is in the document from the start and the
- * stylesheet shows it only to somebody this browser remembers as signed in.
+ * stylesheet shows it only to somebody this browser remembers as signed in. If the page
+ * gets stuck here (lib/arrival.ts), a slip of paper takes the place of the turning pages.
  */
 export function Splash({ text, home = false }: { text?: string; home?: boolean }) {
+  // It goes when there is something to show.
+  useEffect(() => notStuck, []);
   return (
-    <div className={home ? "splash splash-home" : "splash"} aria-busy="true">
+    <div className={home ? "splash splash-home" : "splash"} aria-busy="true" data-working={text ? "" : undefined}>
       <p className="splash-name">Shelfmark</p>
       <Waiting text={text} />
+      <LostOnTheWay />
     </div>
   );
 }
@@ -207,7 +213,10 @@ export function Providers({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
   const home = isHome(pathname);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    arrived();
+    setMounted(true);
+  }, []);
   const config = serverConfig();
   // The imprint and the privacy notice are plain pages the server drew. They need no
   // sign-in, no script and no server of their own, and they talk to nobody.

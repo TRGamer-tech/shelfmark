@@ -21,6 +21,11 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   the first paint, from whether this browser remembers a sign-in (`src/lib/visitor.ts`),
   so that nobody sees the front page flash by on the way to their shelf.
   `src/components/Providers.tsx` then keeps the two apart.
+- A script that gets lost on the way (a weak connection, a proxy that refuses it, a site that was
+  published anew a moment ago) would leave the reader before a first screen that never ends. A
+  watch in the head (`src/lib/arrival.ts`) loads such a page anew, once in five minutes at the
+  most. If that does not help, a slip of paper says so, with a button (`src/components/Lost.tsx`);
+  the same slip stands on a page that could not be drawn (`src/app/error.tsx`).
 - The pages before the sign-in (`src/components/landing/`, `FrontDesk.tsx`,
   `Confirmed.tsx`, `src/components/legal/`, `src/app/front.css`) look the same for
   everybody: the app's Cocoa theme as the room and its Paper theme for what is read or

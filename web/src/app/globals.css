@@ -471,6 +471,31 @@ img {
   color: var(--muted);
 }
 
+/* The page is stuck here (lib/arrival.ts): the words about it take the place of the turning pages. */
+html[data-stuck] .splash > .waiting,
+.lost-waiting,
+html[data-stuck][lang="de"] .lost-waiting:lang(en),
+html[data-stuck]:not([lang="de"]) .lost-waiting:lang(de) {
+  display: none;
+}
+
+html[data-stuck] .lost-waiting {
+  display: block;
+}
+
+.lost {
+  max-width: 320px;
+  text-align: center;
+}
+
+.lost p {
+  font: 400 1.0625rem / 1.4 var(--face-print);
+}
+
+.lost .word {
+  margin-top: 12px;
+}
+
 .splash-name {
   font-family: var(--serif);
   font-weight: 700;

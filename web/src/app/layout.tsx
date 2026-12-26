@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Providers } from "@/components/Providers";
 import { siteAddress } from "@/components/landing/meta";
 import { THEME_SCRIPT } from "@/components/theme";
+import { ARRIVAL_SCRIPT } from "@/lib/arrival";
 import { VISITOR_SCRIPT } from "@/lib/visitor";
 import "./globals.css";
 import "./front.css";
@@ -33,11 +34,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The language, the colours and who is at the door are settled in the browser, which
-    // knows the reader. The server cannot. Two small scripts do it before the first paint.
+    // knows the reader. The server cannot. Two small scripts do it before the first paint. The
+    // one before them watches whether the other scripts of the page arrive.
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="preload" href="/fonts/playfair_bold.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/lato_regular.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
+        <script dangerouslySetInnerHTML={{ __html: ARRIVAL_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: VISITOR_SCRIPT }} />
       </head>

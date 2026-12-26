@@ -535,6 +535,104 @@ async function main() {
   }
 
   // ------------------------------------------------------------------------------
+  console.log("\nA script that gets lost");
+  {
+    const context = await newContext({ locale: "de-CH", viewport: PHONE });
+    const page = await context.newPage();
+    await test(
+      "a script that gets lost is fetched anew once, and a page is never left turning its pages for ever",
+      async () => {
+        const lena = account("Lena");
+        await signUpByApi(lena);
+        const scriptsOf = async (path) => [...(await (await fetch(`${WEB}${path}`)).text()).matchAll(/<script[^>]+src="([^"]+)"/g)].map((match) => match[1]);
+        // One that every page needs, and one that only the lists need.
+        const [common] = await scriptsOf("/lists");
+        const others = await scriptsOf("/settings");
+        const own = (await scriptsOf("/lists")).find((script) => !others.includes(script));
+        assert(common && own, "the page has no script to lose");
+
+        let loads = 0;
+        page.on("request", (request) => {
+          if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads++;
+        });
+        const message = page.locator('[data-testid="lost"]:visible');
+        /** Opens a page in a tab that remembers nothing, while a script is refused: the first time it is asked for, or always. */
+        const openWithout = async (path, script, always) => {
+          await page.unrouteAll();
+          await page.goto(`${WEB}/imprint`);
+          await page.evaluate(() => window.sessionStorage.clear());
+          let refused = 0;
+          await page.route(`**${script}`, (route) => (always || refused++ === 0 ? route.fulfill({ status: 403, body: "" }) : route.continue()));
+          loads = 0;
+          await page.goto(`${WEB}${path}`);
+        };
+
+        // Signed out. Refused once: the page helps itself, and nobody has to know.
+        await openWithout("/login", common, false);
+        await page.getByTestId("login-form").waitFor();
+        equal(loads, 2, "loads of a page that lost a script once");
+        equal(await message.count(), 0, "a message although the page is there");
+
+        // Refused for good: one more try, then plain words and a button.
+        await openWithout("/login", common, true);
+        await message.waitFor();
+        assert((await message.innerText()).includes("Diese Seite ist nicht ganz angekommen"), "the words are not in the language of the reader");
+        equal(await page.locator(".waiting:visible").count(), 0, "pages that turn beside the message");
+        equal(loads, 2, "loads before the reader is told");
+        await page.waitForTimeout(4000);
+        equal(loads, 2, "the page goes round in circles");
+        await shot(page, "lost-phone");
+        // The button works where nothing else does, also when it is of no use yet.
+        await page.locator('[data-testid="lost-again"]:visible').click();
+        await until(() => loads === 3, "the button loads the page again");
+        await message.waitFor();
+        await page.unrouteAll();
+        await page.locator('[data-testid="lost-again"]:visible').click();
+        await page.getByTestId("login-form").waitFor();
+        equal(await message.count(), 0, "the message once the page is there");
+
+        // The front page was drawn by the server. It stays, with every word on it.
+        await openWithout("/de", common, true);
+        await until(() => loads === 2, "the front page is loaded anew once");
+        await page.waitForTimeout(3000);
+        equal(loads, 2, "loads of the front page");
+        assert(await page.getByTestId("landing").isVisible(), "the front page is gone");
+        equal(await message.count(), 0, "a message over a page that can be read");
+
+        // Signed in, at the shelf and at a page of its own.
+        await page.unrouteAll();
+        await signInOnPage(page, lena);
+        await page.getByTestId("nav-shelf").waitFor();
+        await openWithout("/", common, false);
+        await page.getByTestId("nav-shelf").waitFor();
+        equal(loads, 2, "loads of the shelf");
+        await openWithout("/", common, true);
+        await message.waitFor();
+        await openWithout("/lists", own, true);
+        await message.waitFor();
+        equal(loads, 2, "loads of a page whose own script is refused");
+
+        // Everything is there but the script of the page the reader turns to.
+        await openWithout("/", own, true);
+        await page.getByTestId("nav-shelf").waitFor();
+        await page.getByTestId("nav-lists").click();
+        await message.waitFor();
+        assert(new URL(page.url()).pathname === "/lists", "the page that is missing is not the one that was asked for");
+        assert(loads <= 2, `loads for a page that was turned to: ${loads}`);
+        await page.unrouteAll();
+        await page.locator('[data-testid="lost-again"]:visible').click();
+        await page.getByTestId("lists-page").waitFor();
+        equal(await message.count(), 0, "the message beside the lists");
+
+        // React says in the console what it is missing. That was on purpose here.
+        problems.splice(0, problems.length, ...problems.filter((problem) => !/Failed to load chunk|ChunkLoadError/.test(problem)));
+      },
+      page,
+    );
+    await context.close();
+  }
+
+  // ------------------------------------------------------------------------------
   console.log("\nThe front page");
 
   await test(
