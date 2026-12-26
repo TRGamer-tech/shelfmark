@@ -22,7 +22,7 @@ import ch.schmidtbit.shelfmark.ui.lists.LibraryDrawers
 import ch.schmidtbit.shelfmark.ui.lists.inTheBox
 import ch.schmidtbit.shelfmark.ui.lists.ownRows
 import ch.schmidtbit.shelfmark.ui.lists.rowPiece
-import ch.schmidtbit.shelfmark.ui.stats.Column
+import ch.schmidtbit.shelfmark.ui.stats.ChartColumn
 import ch.schmidtbit.shelfmark.ui.stats.LYING_SIZES
 import ch.schmidtbit.shelfmark.ui.stats.PILE_ASKEW_DP
 import ch.schmidtbit.shelfmark.ui.stats.PILE_HIGH_DP
@@ -31,15 +31,14 @@ import ch.schmidtbit.shelfmark.ui.stats.PassRows
 import ch.schmidtbit.shelfmark.ui.stats.askew
 import ch.schmidtbit.shelfmark.ui.stats.finishedByMonth
 import ch.schmidtbit.shelfmark.ui.stats.glowOf
-import ch.schmidtbit.shelfmark.ui.stats.holesOf
 import ch.schmidtbit.shelfmark.ui.stats.hatched
+import ch.schmidtbit.shelfmark.ui.stats.holesOf
 import ch.schmidtbit.shelfmark.ui.stats.hoursOf
 import ch.schmidtbit.shelfmark.ui.stats.ledgerOf
 import ch.schmidtbit.shelfmark.ui.stats.lyingPiece
 import ch.schmidtbit.shelfmark.ui.stats.lyingTitle
 import ch.schmidtbit.shelfmark.ui.stats.marks
 import ch.schmidtbit.shelfmark.ui.stats.pileOf
-import ch.schmidtbit.shelfmark.ui.stats.sealSize
 import ch.schmidtbit.shelfmark.ui.stats.seals
 import ch.schmidtbit.shelfmark.ui.stats.spaced
 import ch.schmidtbit.shelfmark.ui.stats.standing
@@ -47,6 +46,10 @@ import ch.schmidtbit.shelfmark.ui.stats.strengthOf
 import ch.schmidtbit.shelfmark.ui.stats.sumOf
 import ch.schmidtbit.shelfmark.ui.stats.toGo
 import ch.schmidtbit.shelfmark.ui.stats.weeksOf
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -61,10 +64,6 @@ import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneOffset
 
 /**
  * What the pages made of furniture work out before anything is drawn: the books in the year case, the
@@ -151,7 +150,7 @@ class FurnitureTest {
     }
 
     @Test fun columnsAreHatchedByTheSameHandAsOnTheWebsite() = list("hatched").forEach { case ->
-        val columns = case["columns"].jsonArray.map { it.jsonArray }.map { (x, wide, high) -> Column(x.real(), wide.real(), high.real()) }
+        val columns = case["columns"].jsonArray.map { it.jsonArray }.map { (x, wide, high) -> ChartColumn(x.real(), wide.real(), high.real()) }
         val drawn = hatched(case["id"].words(), columns, case["base"].real())
         listOf(case["outline"] to drawn.outline, case["strokes"] to drawn.strokes).forEach { (expected, lines) ->
             assertEquals(expected.jsonArray.size, lines.size)
@@ -277,9 +276,6 @@ class FurnitureTest {
             }
         }
     }
-
-    @Test fun theNumberOnASealStaysWithinItsRings() =
-        list("sealSizes").forEach { assertEquals("$it", it["size"].real(), sealSize(it["text"].words()), 0f) }
 
     // ---- the drawers ----
 

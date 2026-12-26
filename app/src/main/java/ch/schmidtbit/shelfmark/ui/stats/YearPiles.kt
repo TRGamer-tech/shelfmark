@@ -7,6 +7,7 @@ import ch.schmidtbit.shelfmark.ui.components.SpineStyle
 import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.components.spineLook
 import ch.schmidtbit.shelfmark.ui.components.spineStyleOf
+import ch.schmidtbit.shelfmark.ui.paper.Chance
 import java.time.LocalDate
 
 // The books of a year lie in the case of the statistics, every one of them on the board of the month it
@@ -64,9 +65,9 @@ internal fun lyingPiece(title: String, pages: Int): Int {
  * library would lie just as far to the left.
  */
 internal fun askew(id: Long): Float {
-    val chance = HandChance(id.toString())
+    val chance = Chance(id.toString())
     chance.next()
-    return ((2 * chance.next() - 1) * PILE_ASKEW_DP).toFloat()
+    return (2 * chance.next() - 1) * PILE_ASKEW_DP
 }
 
 /**
