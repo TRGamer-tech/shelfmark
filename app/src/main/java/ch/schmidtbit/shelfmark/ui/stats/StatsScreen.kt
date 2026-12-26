@@ -62,7 +62,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun StatsScreen(onGoals: () -> Unit, onCalendar: () -> Unit, onRecap: () -> Unit, onMilestones: () -> Unit, onSettings: () -> Unit = {}) {
+fun StatsScreen(onGoals: () -> Unit, onCalendar: () -> Unit, onRecap: () -> Unit, onMilestones: () -> Unit, onSettings: () -> Unit = {}, onOpenBook: (Long) -> Unit = {}) {
     val container = LocalContainer.current
     val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())

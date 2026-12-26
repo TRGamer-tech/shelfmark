@@ -1,5 +1,8 @@
 package ch.schmidtbit.shelfmark.ui.paper
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -31,9 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,17 +53,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +86,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
+import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -330,23 +344,63 @@ fun Knob(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = 
 private val RibbonGold = Color(0xFFF3D491)
 private val InSilk = arrayOf(Edge(-0.6f, Color(60, 0, 0).copy(alpha = 0.8f)), Edge(0.6f, Color(255, 235, 180).copy(alpha = 0.35f)))
 
-/** The silk ribbon of a book in the colour of the binding, held by a tack: the way back. It stands in for BackButton. */
+/** How long the ribbon takes to wind itself up or to fall down again. */
+private const val WIND_MS = 180
+
+/** The tails of the ribbon end here, in dp from its upper edge, and wound up it ends right below its arrow, in a roll so high. */
+private const val TAILS_END = 69f
+private const val WOUND_END = 47f
+private const val ROLL = 6f
+
+/** Where the silk is on its piece, from side to side. */
+private const val SILK_LEFT = 10.2f
+private const val SILK_RIGHT = 40f
+
+/**
+ * The silk ribbon of a book in the colour of the binding, held by a tack: the way back. It stands in for BackButton. While it is [wound] up only the arrow
+ * is left of it: that is so where papers pass below it, whose words it would lie on.
+ */
 @Composable
-fun Ribbon(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun Ribbon(onBack: () -> Unit, modifier: Modifier = Modifier, wound: Boolean = false) {
     val touch = remember { MutableInteractionSource() }
     val pressed = touch.collectIsPressedAsState()
     val part = Parts.getValue("ribbon")
     val held = part.places.getValue("tack")
     val back = stringResource(R.string.action_back)
-    Box(modifier.clickable(touch, indication = null, role = Role.Button, onClickLabel = null, onClick = onBack).size(part.width.dp, part.height.dp).piece("ribbon", binding())) {
+    val up = animateFloatAsState(if (wound) 1f else 0f, if (LocalMotion.current) tween(WIND_MS) else snap(), label = "ribbon")
+    val silk = Finish.silk(byNight()).of(binding())
+    // What it does not cover any more belongs to the page again.
+    Box(modifier.clickable(touch, indication = null, role = Role.Button, onClickLabel = null, onClick = onBack).size(part.width.dp, if (wound) 48.dp else part.height.dp).wrapContentSize(Alignment.TopStart, unbounded = true)) {
         val scope = FurnitureScope(part, this)
         with(scope) {
+            Spacer(Modifier.windsUp(silk) { up.value }.size(part.width.dp, part.height.dp).piece("ribbon", binding()))
             Box(Modifier.at("arrow").goesWith(pressed), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = back, tint = RibbonGold, modifier = Modifier.engraved(*InSilk).size(23.dp))
             }
             Box(Modifier.at(held), contentAlignment = Alignment.Center) { Tack(scale = RIBBON_TACK) }
         }
     }
+}
+
+/** Shows the ribbon as far as it hangs down, and at its end the roll of what is wound [up] of it, in the colour of the [silk]. */
+private fun Modifier.windsUp(silk: Color, up: () -> Float): Modifier = drawWithContent {
+    val far = up()
+    if (far <= 0f) return@drawWithContent drawContent()
+    val end = (TAILS_END + (WOUND_END - TAILS_END) * far).dp.toPx()
+    val roll = ROLL.dp.toPx()
+    clipRect(bottom = end - roll / 2f) { this@drawWithContent.drawContent() }
+    // It is there soon: the first bit of the tails makes a roll already.
+    val there = (far * 4f).coerceAtMost(1f)
+    val left = SILK_LEFT.dp.toPx() - 0.6.dp.toPx()
+    val wide = SILK_RIGHT.dp.toPx() + 0.6.dp.toPx() - left
+    val round = CornerRadius(1.6.dp.toPx())
+    for (i in 1..4) drawRoundRect(Color(30, 10, 5), Offset(left + i * 0.9f.dp.toPx(), end - roll + i * 0.8f.dp.toPx()), Size(wide, roll), round, alpha = 0.16f * there)
+    drawRoundRect(
+        Brush.verticalGradient(
+            0f to lerp(silk, Color.Black, 0.30f), 0.30f to lerp(silk, Color.White, 0.26f), 0.62f to silk, 1f to lerp(silk, Color.Black, 0.48f), startY = end - roll, endY = end,
+        ),
+        Offset(left, end - roll), Size(wide, roll), round, alpha = there,
+    )
 }
 
 private const val RIBBON_TACK = 0.72f
@@ -517,7 +571,7 @@ fun RuledField(
         cursorBrush = SolidColor(inks.red),
     ) { written ->
         Column {
-            if (label != null) Text(label.uppercase(), color = if (isError) inks.red else inks.faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (label != null) Text(label.uppercase(), Modifier.saidAs(label), color = if (isError) inks.red else inks.faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -556,12 +610,50 @@ fun RuledField(
     }
 }
 
+// ---- a line to move along ----
+
+/** How large the tack on the line is, compared with its piece: 18 across. */
+private const val SLIDER_TACK = 1.28f
+
+/** So many small ticks are on the line, and each fourth of them is longer. */
+private const val TICKS = 20
+
+/**
+ * A ruled line with ticks and a tack of brass that is moved along it, in place of Slider and with its parameters. The way that lies behind it is drawn over
+ * in red pencil.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RuledSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier, valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
+    val inks = inks()
+    val state = remember(valueRange) { SliderState(value, 0, valueRange) }
+    state.value = value
+    Slider(
+        state, onValueChange, modifier,
+        thumb = { Box(Modifier.size(20.dp, 44.dp), contentAlignment = Alignment.Center) { Tack(scale = SLIDER_TACK) } },
+        track = { at ->
+            Spacer(
+                Modifier.fillMaxWidth().height(26.dp).drawBehind {
+                    val y = size.height / 2f
+                    for (i in 0..TICKS) {
+                        val x = size.width * i / TICKS
+                        drawLine(inks.ink, Offset(x, y), Offset(x, y + (if (i % 4 == 0) 8f else 5f).dp.toPx()), 1.dp.toPx(), alpha = 0.45f)
+                    }
+                    drawLine(inks.rule, Offset(0f, y), Offset(size.width, y), 1.4.dp.toPx(), alpha = 0.7f)
+                    val along = (at.value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+                    drawLine(inks.pencil, Offset(0f, y), Offset(size.width * along.coerceIn(0f, 1f), y), 2.2.dp.toPx(), StrokeCap.Round)
+                },
+            )
+        },
+    )
+}
+
 // ---- on a card ----
 
 /** A heading on a card that is pulled up. */
 @Composable
 fun CardHeading(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), modifier.padding(top = 15.dp, bottom = 3.dp).semantics { heading() }, color = inks().cardHead, style = Print(11f, 13f, weight = 600, spacing = 2f))
+    Text(text.uppercase(), Modifier.saidAs(text).then(modifier).padding(top = 15.dp, bottom = 3.dp).semantics { heading() }, color = inks().cardHead, style = Print(11f, 13f, weight = 600, spacing = 2f))
 }
 
 /** Something to do on a card: a line with an [icon], ruled in blue below it. The words may have more to them under them ([hint]). */

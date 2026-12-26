@@ -64,6 +64,7 @@ import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.Numbers
@@ -223,7 +224,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
                     Field(current.subtitle, { book = current.copy(subtitle = it) }, R.string.field_subtitle, capitalize = true)
                     Field(current.authors, { book = current.copy(authors = it) }, R.string.field_authors, tag = "fieldAuthors", words = true, supporting = R.string.field_authors_hint)
                     Column {
-                        Text(stringResource(R.string.field_format).uppercase(), color = inks().faint, style = Label())
+                        Text(stringResource(R.string.field_format).uppercase(), Modifier.saidAs(stringResource(R.string.field_format)), color = inks().faint, style = Label())
                         Choices {
                             listOf(BookFormat.HARDCOVER, BookFormat.PAPERBACK, BookFormat.EBOOK, BookFormat.AUDIOBOOK, BookFormat.OTHER).forEach { format ->
                                 Choice(

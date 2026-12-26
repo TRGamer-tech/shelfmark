@@ -328,6 +328,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 page<StatsRoute>(swipe, { Framed(Edge.INDEX, it) }) {
                     StatsScreen(
                         onSettings = ::openSettings,
+                        onOpenBook = { nav.navigate(BookRoute(it)) },
                         onGoals = { nav.navigate(GoalsRoute) },
                         onCalendar = { nav.navigate(CalendarRoute) },
                         onRecap = { nav.navigate(RecapRoute) },
@@ -338,7 +339,12 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 page<RecapRoute>(swipe, { Framed(Edge.FREE, it) }) { RecapScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
                 page<MilestonesRoute>(swipe, { Framed(Edge.FREE, it) }) { MilestonesScreen(onBack = back, onOpenBook = { nav.navigate(BookRoute(it)) }) }
                 page<QuotesRoute>(swipe, { Framed(Edge.INDEX, it) }) {
-                    QuotesScreen(onSettings = ::openSettings, onAdd = { nav.navigate(QuoteRoute()) }, onEdit = { nav.navigate(QuoteRoute(quoteId = it)) })
+                    QuotesScreen(
+                        onSettings = ::openSettings,
+                        onAdd = { nav.navigate(QuoteRoute()) },
+                        onEdit = { nav.navigate(QuoteRoute(quoteId = it)) },
+                        onOpenBook = { nav.navigate(BookRoute(it)) },
+                    )
                 }
                 page<FriendsRoute>(swipe, { Framed(Edge.INDEX, it) }) {
                     FriendsScreen(
