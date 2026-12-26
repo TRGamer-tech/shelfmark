@@ -137,10 +137,10 @@ export const strings: Record<string, string> = {
 };
 
 export const plurals: Record<string, { one: string; other: string }> = {
+  quote_count: { one: "%d quote", other: "%d quotes" },
   web_cart_left_out: { one: "%d book is already on your shelf and is left out", other: "%d books are already on your shelf and are left out" },
   web_covers_found: { one: "%d cover found", other: "%d covers found" },
   web_friend_books: { one: "%d book", other: "%d books" },
   web_import_found: { one: "%d book found in the file", other: "%d books found in the file" },
   web_loans_waiting: { one: "%d loan waits for you", other: "%d loans wait for you" },
-  web_quotes_found: { one: "%d quote", other: "%d quotes" },
 };

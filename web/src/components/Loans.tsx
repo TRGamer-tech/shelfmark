@@ -5,18 +5,21 @@
 // shown on the page of all loans, on the page of the book, and on a friend's shelf, so
 // that a loan reads and works the same wherever one meets it.
 
-import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { BookCover } from "./BookCover";
 import { ReportButton } from "./FriendMenu";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
-import { Button, ConfirmDialog, Dialog, Field } from "./ui";
+import { Hand } from "./paper/light";
+import { Stamp } from "./paper/marks";
+import { Choice, Choices, LeatherButton, RuledField, Word } from "./paper/press";
+import { PaperConfirm, PaperDialog } from "./paper/slips";
 import { formatDay, fromIsoDate, localZone, dayOf, toIsoDate, today } from "@/lib/dates";
-import type { Loan, LoanAction } from "@/lib/loans";
+import type { DueLine, Loan, LoanAction } from "@/lib/loans";
 import { actionsFor, dueLine, givenReason, hintOf, standingOf } from "@/lib/loans";
 import { wroteToMe } from "@/lib/report";
+import { stampDay } from "@/lib/stamps";
 import { loanProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 
@@ -39,7 +42,7 @@ const BUTTON: Partial<Record<LoanAction, string>> = {
   hide: "loan_put_away",
 };
 
-// The steps that move a loan forward are the ones a card asks for. The others are ways out, and drawn quieter.
+// The steps that move a loan forward are the ones a loan asks for: a label of leather. The others are ways out, and words.
 const FORWARD: LoanAction[] = ["agree", "hand", "receive", "give_back", "take_back"];
 
 // How long a book is lent for when the lender has no other wish: four weeks, as a library would.
@@ -64,37 +67,34 @@ function DueDialog({ title, text, initial, confirm, testId, onClose, onChosen }:
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={title}
       onClose={onClose}
       testId={testId}
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button type="submit" form={`${testId}-form`} disabled={!valid} data-testid="due-confirm">
+          </Word>
+          <Word type="submit" form={`${testId}-form`} disabled={!valid} data-testid="due-confirm">
             {confirm}
-          </Button>
+          </Word>
         </>
       }
     >
       <form id={`${testId}-form`} className="stack" onSubmit={submit}>
         {text ? <p>{text}</p> : null}
-        <fieldset className="choice">
-          <legend className="sr-only">{t("loan_due_title")}</legend>
-          <label className="choice-row">
-            <input type="radio" name="due" checked={fixed} onChange={() => setFixed(true)} data-testid="due-pick" />
-            <span>{t("loan_due_pick")}</span>
-          </label>
-          {fixed ? <Field label={t("loan_due_date")} type="date" min={toIsoDate(first)} value={day} onChange={(event) => setDay(event.target.value)} required data-testid="due-date" /> : null}
-          <label className="choice-row">
-            <input type="radio" name="due" checked={!fixed} onChange={() => setFixed(false)} data-testid="due-open" />
-            <span>{t("loan_due_open")}</span>
-          </label>
-        </fieldset>
+        <Choices className="choices-lines" label={t("loan_due_title")}>
+          <Choice selected={fixed} onClick={() => setFixed(true)} data-testid="due-pick">
+            {t("loan_due_pick")}
+          </Choice>
+          <Choice selected={!fixed} onClick={() => setFixed(false)} data-testid="due-open">
+            {t("loan_due_open")}
+          </Choice>
+        </Choices>
+        {fixed ? <RuledField label={t("loan_due_date")} type="date" min={toIsoDate(first)} value={day} onChange={(event) => setDay(event.target.value)} required data-testid="due-date" /> : null}
       </form>
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -103,18 +103,18 @@ function ReasonDialog({ title, confirm, testId, onClose, onChosen }: { title: st
   const { t } = useI18n();
   const [reason, setReason] = useState("");
   return (
-    <Dialog
+    <PaperDialog
       title={title}
       onClose={onClose}
       testId={testId}
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button type="submit" form={`${testId}-form`} data-testid="reason-confirm">
+          </Word>
+          <Word type="submit" form={`${testId}-form`} data-testid="reason-confirm">
             {confirm}
-          </Button>
+          </Word>
         </>
       }
     >
@@ -125,9 +125,9 @@ function ReasonDialog({ title, confirm, testId, onClose, onChosen }: { title: st
           onChosen(reason.trim());
         }}
       >
-        <Field label={t("loan_no_reason")} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 200))} autoFocus data-testid="reason-field" />
+        <RuledField byHand label={t("loan_no_reason")} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 200))} autoFocus data-testid="reason-field" />
       </form>
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -137,6 +137,23 @@ interface LoanViewProps {
   bookHref?: string;
   /** With the cover and the line that says which book and who: for a list of loans. */
   headline?: boolean;
+}
+
+/** The day a book is wanted back by, stamped into its sentence: in red once it has passed. */
+function DueWords({ due }: { due: NonNullable<DueLine> }) {
+  const { t, lang } = useI18n();
+  const [before, after = ""] = t(due.key, "\n").split("\n");
+  return (
+    <p className="loan-due" data-testid="loan-due" data-late={due.late}>
+      {before}
+      {due.day === null ? null : (
+        <Stamp size={14} ink={due.late ? "red" : "violet"}>
+          {stampDay(due.day, lang)}
+        </Stamp>
+      )}
+      {after}
+    </p>
+  );
 }
 
 export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
@@ -175,47 +192,49 @@ export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
   };
 
   return (
-    <div className="loan" data-testid="loan" data-loan={loan.id} data-state={loan.state} data-role={loan.role}>
-      {headline ? (
-        <div className="loan-head">
-          <BookCover title={loan.book.title} authors={loan.book.authors} url={loan.book.coverUrl.trim() !== "" ? loan.book.coverUrl : null} tiny />
-          <p className="strong" data-testid="loan-line">
+    <div className={headline ? "loan loan-headed" : "loan"} data-testid="loan" data-loan={loan.id} data-state={loan.state} data-role={loan.role}>
+      {headline ? <BookCover title={loan.book.title} authors={loan.book.authors} url={loan.book.coverUrl.trim() !== "" ? loan.book.coverUrl : null} tiny /> : null}
+      <div className="loan-words">
+        {headline ? (
+          <h3 className="loan-line" data-testid="loan-line">
             {t(loan.role === "lender" ? "loan_line_lender" : "loan_line_borrower", loan.book.title, who)}
+          </h3>
+        ) : null}
+        <p data-testid="loan-standing">{t(standing.key, who, standing.moment === null ? "" : formatDay(dayOf(standing.moment, localZone), locale))}</p>
+        {reason !== "" ? (
+          <p className="loan-aside" data-testid="loan-reason">
+            {t("loan_reason", reason)}
           </p>
-        </div>
-      ) : null}
-      <p data-testid="loan-standing">{t(standing.key, who, standing.moment === null ? "" : formatDay(dayOf(standing.moment, localZone), locale))}</p>
-      {reason !== "" ? (
-        <p className="muted" data-testid="loan-reason">
-          {t("loan_reason", reason)}
-        </p>
-      ) : null}
-      {due ? (
-        <p className={due.late ? "loan-late" : "muted"} data-testid="loan-due" data-late={due.late}>
-          {due.day === null ? t(due.key) : t(due.key, formatDay(due.day, locale))}
-        </p>
-      ) : null}
-      {loan.note.trim() !== "" ? (
-        <p className="loan-note" data-testid="loan-note">
-          {t("loan_note", loan.note)}
-        </p>
-      ) : null}
-      {hint ? (
-        <p className="small muted" data-testid="loan-hint">
-          {t(hint, who)}
-        </p>
-      ) : null}
+        ) : null}
+        {due ? <DueWords due={due} /> : null}
+        {loan.note.trim() !== "" ? (
+          <Hand as="p" size={21} weight={500} className="loan-note" data-testid="loan-note">
+            {t("loan_note", loan.note)}
+          </Hand>
+        ) : null}
+        {hint ? (
+          <p className="loan-aside" data-testid="loan-hint">
+            {t(hint, who)}
+          </p>
+        ) : null}
+      </div>
       {actions.length > 0 || bookHref ? (
         <div className="loan-actions">
-          {actions.map((action) => (
-            <Button key={action} variant={FORWARD.includes(action) ? "filled" : action === "decline" ? "outline" : "text"} disabled={busy} onClick={() => press(action)} data-testid={`loan-${action}`}>
-              {t(BUTTON[action] ?? action)}
-            </Button>
-          ))}
+          {actions.map((action) =>
+            FORWARD.includes(action) ? (
+              <LeatherButton key={action} disabled={busy} onClick={() => press(action)} data-testid={`loan-${action}`}>
+                {t(BUTTON[action] ?? action)}
+              </LeatherButton>
+            ) : (
+              <Word key={action} disabled={busy} onClick={() => press(action)} data-testid={`loan-${action}`}>
+                {t(BUTTON[action] ?? action)}
+              </Word>
+            ),
+          )}
           {bookHref ? (
-            <Link href={bookHref} className="btn btn-text" data-testid="loan-open-book">
+            <Word quiet href={bookHref} data-testid="loan-open-book">
               {t("loan_open_book")}
-            </Link>
+            </Word>
           ) : null}
         </div>
       ) : null}
@@ -235,7 +254,7 @@ export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
       {asking === "cancel" ? (
         <ReasonDialog title={t("loan_cancel_title")} confirm={t("loan_cancel")} testId="loan-cancel-dialog" onClose={() => setAsking(null)} onChosen={(text) => void act("cancel", { reason: text })} />
       ) : null}
-      {asking === "close" ? <ConfirmDialog title={t("loan_close")} text={t("loan_close_text", who)} confirm={t("loan_close")} testId="loan-close-dialog" onClose={() => setAsking(null)} onConfirm={() => void act("close")} /> : null}
+      {asking === "close" ? <PaperConfirm title={t("loan_close")} text={t("loan_close_text", who)} confirm={t("loan_close")} testId="loan-close-dialog" onClose={() => setAsking(null)} onConfirm={() => void act("close")} /> : null}
     </div>
   );
 }

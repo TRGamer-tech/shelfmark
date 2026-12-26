@@ -134,10 +134,10 @@ export const strings: Record<string, string> = {
 };
 
 export const plurals: Record<string, { one: string; other: string }> = {
+  quote_count: { one: "%d Zitat", other: "%d Zitate" },
   web_cart_left_out: { one: "%d Buch steht schon in deinem Regal und wird ausgelassen", other: "%d Bücher stehen schon in deinem Regal und werden ausgelassen" },
   web_covers_found: { one: "%d Cover gefunden", other: "%d Cover gefunden" },
   web_friend_books: { one: "%d Buch", other: "%d Bücher" },
   web_import_found: { one: "%d Buch in der Datei gefunden", other: "%d Bücher in der Datei gefunden" },
   web_loans_waiting: { one: "%d Ausleihe wartet auf dich", other: "%d Ausleihen warten auf dich" },
-  web_quotes_found: { one: "%d Zitat", other: "%d Zitate" },
 };

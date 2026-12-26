@@ -223,3 +223,674 @@
   align-self: flex-start;
   margin-top: -6px;
 }
+
+/* ---- papers beside each other ----
+   One column on a phone. In a wide window papers do not get larger, there are more of them side by side. */
+
+.paper-columns {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+}
+
+.paper-column {
+  flex: 0 1 432px;
+  min-width: 0;
+}
+
+.paper-column,
+.papers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.papers-white {
+  gap: 14px;
+}
+
+@media (min-width: 840px) {
+  .paper-column {
+    flex-basis: 380px;
+  }
+}
+
+/* Whatever nothing else is said about is printed. */
+:is(.friends-page, .loans-page, .quotes-page, .timer-page) .paper-slip {
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+:is(.friends-page, .loans-page, .timer-page) .paper-slip > .small-heading:first-child {
+  margin-bottom: 10px;
+}
+
+/* Letters by hand hang out of their boxes, and are not cut off there. */
+.by-hand > .fitted {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+
+/* What was opened from a card lies over the page, and is no part of the card. */
+.paper-dialog {
+  --corner: 2px;
+  background: none;
+}
+
+.row-between > .word {
+  flex: none;
+}
+
+/* The smallest print of a form, above what is filled in. */
+.card-label {
+  display: block;
+  color: var(--ink-faint);
+  font: 400 calc(9.5rem / 16) / 1.26 var(--sans);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+/* A few words to tap at the foot of a slip, the one that goes ahead last. */
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 24px;
+  margin-top: 10px;
+}
+
+/* Words to choose from that are whole phrases: one to a line. */
+.choices-lines {
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 4px;
+  padding-left: 10px;
+}
+
+.choices-lines .pick {
+  white-space: normal;
+  text-align: left;
+}
+
+/* ---- friends ---- */
+
+.friends-page > .scene-content {
+  padding-top: calc(var(--line) + 9px);
+}
+
+@media (min-width: 840px) {
+  .friends-page > .scene-content {
+    max-width: 1240px;
+    padding-top: 28px;
+  }
+}
+
+/* The card of a library. Its green is printed: the paper shows through. */
+.library-card-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 31px;
+  padding: 3px 16px;
+  border-radius: 9px 9px 0 0;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    linear-gradient(180deg, #254f45, #2c4f47),
+    var(--dye-card);
+  background-blend-mode: multiply;
+  color: #efe1c0;
+}
+
+:root[data-light="night"] .library-card-band {
+  color: #d3b886;
+}
+
+.library-card-band h2 {
+  min-width: 0;
+  margin: 0;
+  font: 700 calc(11 / 16 * var(--letter)) / 1.2 var(--sans);
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+.library-card-band .on-cover {
+  letter-spacing: 0.3px;
+}
+
+/* The reader's own: name and code at the left, the same code as bars at the right. */
+.own-card {
+  margin-inline: 2px;
+}
+
+.own-card-upper,
+.own-card-lower {
+  display: flex;
+  justify-content: space-between;
+  gap: 0 14px;
+  padding: 0 16px;
+}
+
+.own-card-upper {
+  padding-top: 10px;
+}
+
+.own-card-name {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+
+.own-card-name > .by-hand {
+  display: flow-root;
+  height: calc(29rem / 16);
+  border-bottom: 1px solid rgba(80, 60, 40, 0.45);
+  line-height: calc(26 / 29);
+}
+
+/* A name that is written smaller stays on its line. */
+.own-card-name .fitted > span {
+  vertical-align: baseline;
+}
+
+.own-card-bars {
+  flex: none;
+  padding-top: 3px;
+}
+
+/* The card is turned a little: its bars are smooth, not cut into steps. */
+.own-card .bar-code {
+  shape-rendering: auto;
+}
+
+.own-card-lower {
+  flex-wrap: wrap;
+  min-height: 76px;
+  padding: 9px 8px 9px 16px;
+}
+
+.own-card-code > .typed {
+  color: #221b16;
+  letter-spacing: 0.6px;
+  line-height: calc(23 / 21);
+  white-space: nowrap;
+}
+
+/* Copy, hand on, and three dots, as signs printed on the card. */
+.own-card-signs {
+  align-self: flex-end;
+  display: flex;
+  margin-left: auto;
+  color: #3b2f26;
+}
+
+.own-card-signs .icon-btn {
+  width: 40px;
+  height: 40px;
+  color: inherit;
+}
+
+/* The blank card: whoever is to be added is written on its dotted line. */
+.blank-card {
+  margin: 1px 6px 0 4px;
+}
+
+.blank-card > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 4px 18px 4px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+}
+
+.blank-card .by-hand {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 2px 3px;
+  border-bottom: 1.3px dotted rgba(80, 60, 40, 0.6);
+  line-height: calc(26 / 24);
+}
+
+.blank-card > button:hover .by-hand {
+  border-bottom-color: var(--ink-pencil);
+}
+
+/* The card of a friend, with a band in their colour at its left. */
+.friend-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 11px;
+  border-radius: 9px 0 0 9px;
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    linear-gradient(color-mix(in srgb, var(--band) 90%, #fff) 0 0),
+    var(--dye-card);
+  background-blend-mode: multiply;
+}
+
+.friend-card-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 66px;
+  padding: 6px 44px 6px 26px;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The number of books stands beside a short name and below a long one, and in large letters the stamp below both. */
+.friend-card-words {
+  flex: 1 1 7rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+
+.friend-card-name {
+  max-width: 100%;
+  min-width: 68px;
+  line-height: calc(32 / 28);
+}
+
+.friend-card-books {
+  color: #4a3e34;
+  letter-spacing: -0.6px;
+  line-height: calc(16 / 12.5);
+}
+
+.friend-card-since {
+  flex: none;
+  /* A blue that has nothing of the violet of the dates. */
+  color: #3d4f8a;
+  letter-spacing: -0.2px;
+}
+
+.friend-card-menu {
+  position: absolute;
+  right: -1px;
+  top: calc(50% - 22px);
+  color: #6d5f53;
+}
+
+.friend-card-menu > .icon-btn {
+  color: inherit;
+}
+
+/* ---- the pocket with the loans ---- */
+
+.loan-pocket {
+  margin-top: 9px;
+}
+
+.loan-pocket-open {
+  position: relative;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A form of its own size: in large letters it is filled in a little larger, no more. All of it stands on the page of the loans as well. */
+.due-slip {
+  --row: calc(33 / 16 * var(--letter));
+  margin: 0 24px;
+}
+
+.due-slip :is(.print, .by-hand, .stamp) {
+  font-size: calc(var(--size) / 16 * var(--letter));
+}
+
+.due-slip-title {
+  margin-bottom: 5px;
+  color: #3a2f27;
+  font-weight: 600;
+  line-height: calc(16 / 13);
+  letter-spacing: 2.6px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* A form with a line for every book. What is filled in stands on the lines, between two rules in red. */
+.due-slip-lines {
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) minmax(36px, 66px) max-content;
+  margin: 0 -16px;
+  background: repeating-linear-gradient(180deg, rgba(110, 80, 60, 0.36) 0 1px, transparent 1px var(--row));
+}
+
+.due-slip-lines > span {
+  min-width: 0;
+  height: var(--row);
+  padding: 0 6px 0 5px;
+  border-left: 1px solid rgba(170, 60, 50, 0.45);
+  line-height: var(--row);
+  white-space: nowrap;
+}
+
+.due-slip-lines > span:nth-child(3n + 1) {
+  overflow: hidden;
+  padding-left: 16px;
+  border-left: 0;
+  color: #2b231d;
+  text-overflow: ellipsis;
+}
+
+.due-slip-lines > span:nth-child(3n) {
+  padding-right: 14px;
+}
+
+.due-slip-lines > .due-slip-head {
+  height: calc(10 / 16 * var(--letter));
+  color: #6b5c4c;
+  font: 400 calc(9.5 / 16 * var(--letter)) / calc(12 / 9.5) var(--sans);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.due-slip-lines .stamp {
+  letter-spacing: -0.3px;
+  vertical-align: middle;
+}
+
+/* No date was agreed on: a dash with the pen. */
+.due-slip-dash {
+  display: inline-block;
+  width: 22px;
+  height: 1.8px;
+  margin-left: 18px;
+  border-radius: 1px;
+  background: var(--ink-hand);
+  vertical-align: middle;
+  rotate: -3deg;
+}
+
+/* What is left of the form goes on into the pocket. */
+.due-slip-lines > .due-slip-rest {
+  height: calc(var(--row) + 33px);
+}
+
+.due-slip-late {
+  position: absolute;
+  left: 14px;
+  bottom: 30px;
+}
+
+.pocket {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin: -40px 4px 0;
+  filter: drop-shadow(0 -1.2px 1.3px rgba(50, 25, 5, 0.42)) drop-shadow(0 3px 5px rgba(40, 20, 5, 0.34)) drop-shadow(2px 9px 11px rgba(30, 15, 5, 0.25));
+  rotate: -0.3deg;
+}
+
+.pocket-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 88px;
+  padding: 41px 12px 12px;
+  clip-path: polygon(0 0, 7% 0, 17% 25px, 83% 25px, 93% 0, 100% 0, 100% 100%, 0 100%);
+  background:
+    linear-gradient(180deg, rgba(255, 245, 215, 0.4), rgba(255, 240, 200, 0) 30%),
+    var(--paper-light),
+    url("/library/paper_rough.webp") 0 0 / 360px 400px,
+    var(--dye-manila);
+  background-blend-mode: normal, normal, multiply;
+  text-align: center;
+}
+
+.pocket-title {
+  color: var(--pocket-title, #5b3c17);
+  font: 600 calc(15rem / 16) / 1.2 var(--face-print);
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.pocket-inside {
+  min-height: calc(14rem / 16);
+  color: var(--pocket-inside, #624217);
+  font: 400 calc(11rem / 16) / calc(14 / 11) var(--sans);
+}
+
+:root[data-light="night"] .pocket {
+  --pocket-title: #3f2810;
+  --pocket-inside: #3f2810;
+}
+
+/* An empty pocket: one sees its back through the notch. */
+.loan-pocket[data-lines="0"] .pocket {
+  margin-top: 0;
+}
+
+.loan-pocket[data-lines="0"] .pocket::before {
+  content: "";
+  position: absolute;
+  inset: 1px 5% auto;
+  height: 32px;
+  background:
+    linear-gradient(180deg, rgba(60, 30, 5, 0.16), rgba(60, 30, 5, 0.42)),
+    url("/library/paper_rough.webp") 0 0 / 360px 400px,
+    var(--dye-manila);
+  background-blend-mode: normal, multiply;
+}
+
+/* How much waits for an answer, on a small red flag stuck to a corner. */
+.count-flag {
+  position: absolute;
+  right: 18px;
+  top: -5px;
+  z-index: 2;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 40%), var(--ink-stamp-red);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.45),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.4);
+  color: #fff;
+  font: 700 11px / 16px var(--sans);
+  text-align: center;
+  rotate: 4deg;
+}
+
+.loan-pocket[data-lines="0"] .count-flag {
+  right: -2px;
+}
+
+/* ---- white slips below the cards ---- */
+
+/* Below something else they keep a little more away from it. */
+* + .papers-white {
+  margin-top: 14px;
+}
+
+.blocked-person {
+  margin-top: 8px;
+}
+
+.reports-slip {
+  --inside: 14px 18px 12px;
+  margin: 6px 14px 6px;
+}
+
+.problem-slip {
+  --inside: 12px 18px;
+}
+
+.problem-slip > .problem {
+  margin: 0;
+}
+
+.code-field input {
+  font-size: calc(19rem / 16);
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* ---- loans ----
+   The same loan is shown on the page of all loans, on the page of its book and on the shelf of a friend. */
+
+.loan {
+  font: 500 1rem / 1.375 var(--face-print);
+}
+
+.loan p {
+  margin: 0 0 6px;
+}
+
+.loan-headed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 14px;
+}
+
+.loan-headed > .cover {
+  width: 52px;
+  height: 78px;
+  border-radius: 1px 2px 2px 1px;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.4),
+    1px 2px 3px rgba(40, 20, 5, 0.45);
+}
+
+.loan-headed > :not(.cover, .loan-words) {
+  grid-column: 1 / -1;
+}
+
+.loan-line {
+  margin: -2px 0 4px;
+  font: 600 calc(19rem / 16) / 1.2 var(--face-print);
+  overflow-wrap: anywhere;
+}
+
+.loan .loan-aside {
+  color: var(--ink-soft);
+  font-size: calc(14.5rem / 16);
+}
+
+.loan-due[data-late="true"] {
+  color: var(--ink-red);
+}
+
+.loan-due .stamp {
+  margin-inline: 2px;
+}
+
+.loan .loan-note {
+  margin: 8px 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.loan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-top: 8px;
+}
+
+/* Its shadow counts to the leather: beside words it stands where its edge is. */
+.loan-actions > .leather {
+  margin: -4px -8px;
+}
+
+.report-word {
+  font-size: calc(14rem / 16);
+}
+
+.loans-page .loans-head {
+  position: relative;
+}
+
+.loans-head > .page-title {
+  margin-bottom: 2px;
+  padding-right: 40px;
+}
+
+.loans-head > .typed {
+  padding-left: 30px;
+}
+
+.loans-head > :is(.print, .problem) {
+  margin: 12px 0 0;
+}
+
+.loans-head > .icon-btn {
+  position: absolute;
+  right: 8px;
+  top: 10px;
+  color: var(--ink-soft);
+}
+
+.loan-section,
+.loan-section + .paper-slip {
+  margin-top: 20px;
+}
+
+/* Between the slips stands a divider of card stock, its name printed on the tab. The slips lie before it. */
+.divider {
+  position: relative;
+  display: flex;
+  height: 46px;
+  margin: 0 0 -8px;
+  padding-left: 14px;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: 29px 0 0;
+  border-radius: 3px;
+}
+
+.divider > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 2px 18px 0;
+  border-radius: 9px 9px 0 0;
+  color: #3a2c20;
+  font: 600 calc(12 / 16 * var(--letter)) / 1.2 var(--face-print);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.divider > span,
+.divider::after {
+  background:
+    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--dye-ochre);
+  background-blend-mode: multiply;
+  box-shadow:
+    0 1px 0 rgba(255, 252, 240, 0.6) inset,
+    1px -1px 3px rgba(20, 8, 2, 0.3);
+}
+
+.loan-slips {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 840px) {
+  .loan-slips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+}

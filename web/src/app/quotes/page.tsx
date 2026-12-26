@@ -147,7 +147,7 @@ export default function QuotesPage() {
         <Slip as="div" tack className="searched" testId="quotes-searched">
           <Hand size={23}>{query.trim()}</Hand>
           <Typed size={12.5} ink="soft" role="status">
-            {plural("web_quotes_found", quotes.length)}
+            {plural("quote_count", quotes.length)}
           </Typed>
           <IconButton icon="close" size={20} label={t("action_clear")} onClick={() => setQuery("")} data-testid="quotes-search-clear" />
         </Slip>
