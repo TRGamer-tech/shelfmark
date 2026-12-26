@@ -10,7 +10,7 @@ import { monthName, weekdayNames } from "@/components/Charts";
 import { useDuration, useI18n } from "@/components/i18n";
 import { useLibrary } from "@/components/library";
 import { Album } from "@/components/paper/Album";
-import { SlipColumns, useColumnsWidth } from "@/components/paper/columns";
+import { SlipColumns, useColumnsWidth } from "@/components/paper/SlipColumns";
 import { DeskPage, useWide } from "@/components/paper/frame";
 import { Cover, Hand, Print } from "@/components/paper/light";
 import { Stars } from "@/components/paper/marks";

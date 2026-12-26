@@ -8,7 +8,7 @@ import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/icons";
 import { goalUnitKey, repeatKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
-import { SlipColumns, useColumnsWidth } from "@/components/paper/columns";
+import { SlipColumns, useColumnsWidth } from "@/components/paper/SlipColumns";
 import { DeskPage, useWide } from "@/components/paper/frame";
 import { Hand, Print, SmallHeading } from "@/components/paper/light";
 import { PageBar, Stamp, Tally } from "@/components/paper/marks";

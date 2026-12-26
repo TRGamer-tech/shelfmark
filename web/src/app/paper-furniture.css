@@ -1342,7 +1342,7 @@ a.journey-line:hover > span:first-child > span:first-child {
   }
 }
 
-/* ---- slips in columns (columns.tsx) ---- */
+/* ---- slips in columns (SlipColumns.tsx) ---- */
 
 .slip-columns {
   display: flex;
