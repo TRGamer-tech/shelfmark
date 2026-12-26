@@ -105,6 +105,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -128,6 +129,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -305,7 +307,7 @@ private const val CARD_FOOT = 27f
 private const val CARD_LEAVES = 120f
 
 /** On a wide screen it is no wider than this and stands above its tab. */
-private const val CARD_WIDEST = 480f
+private const val CARD_WIDEST = 460f
 
 /** On a wide screen the tabs stand in the middle and are together no wider than this. */
 private const val INDEX_WIDEST = 640f
@@ -386,6 +388,7 @@ private fun IndexLayout(
 ) {
     val gestures = WindowInsets.navigationBars
     val keyboard = WindowInsets.navigationBars.union(WindowInsets.ime)
+    val sides = AtTheSides
     Layout(
         contents = listOf(
             { if (card != null && beside != null) Beside(state, beside) },
@@ -403,8 +406,10 @@ private fun IndexLayout(
         val under = (if (state.out) keyboard else gestures).getBottom(this)
         // The lower edge as the pictures have it: the bar for gestures and the keyboard are below it.
         val base = h - under
-        val index = minOf(w, px(INDEX_WIDEST))
-        val left = (w - index) / 2
+        val side = sides.getLeft(this, layoutDirection)
+        val clear = w - side - sides.getRight(this, layoutDirection)
+        val index = minOf(clear, px(INDEX_WIDEST))
+        val left = side + (clear - index) / 2
         val veil = dark.map { it.measure(Constraints.fixed(w, h)) }
         // It goes on behind the tabs down into the box.
         val behind = strips.map { it.measure(Constraints.fixed(index - 2 * px(TABS_SIDE), px(STRIP_FROM + STRIP_HIGH - EDGES_FROM))) }
@@ -417,7 +422,7 @@ private fun IndexLayout(
             tab.measure(if (alone) Constraints(px(OPEN_WIDE), free, high, high) else Constraints.fixed(widths[i], high))
         }
         val most = (base - px(CARD_LEAVES)).coerceAtLeast(px(CARD_LEAVES))
-        val room = w - 2 * px(CARD_SIDE)
+        val room = clear - 2 * px(CARD_SIDE)
         val wide = if (room > px(INDEX_WIDEST)) px(CARD_WIDEST) else room
         val sheet = pulled.map { it.measure(Constraints(wide, wide, 0, most)) }
         // The tab goes up by what is on the card; the card itself goes on behind the box.
@@ -434,7 +439,8 @@ private fun IndexLayout(
             }
             standing.forEachIndexed { i, tab -> if (i != selected) tab.place(places[i], base - px(TABS_FROM) - tab.height) }
             // It begins a little before its tab.
-            val from = if (wide == room) px(CARD_SIDE) else ((places.getOrNull(selected) ?: left) - px(CARD_SIDE)).coerceIn(px(CARD_SIDE), px(CARD_SIDE) + room - wide)
+            val first = side + px(CARD_SIDE)
+            val from = if (wide == room) first else ((places.getOrNull(selected) ?: left) - px(CARD_SIDE)).coerceIn(first, first + room - wide)
             sheet.forEach { it.placeWithLayer(from, base - it.height) { translationY = (1f - state.rise) * it.height } }
             standing.getOrNull(selected)?.let { tab ->
                 tab.placeWithLayer(places[selected], base - px(TABS_FROM) - tab.height) { translationY = -state.rise * state.high }
@@ -850,6 +856,13 @@ fun PageTitle(text: String, modifier: Modifier = Modifier) {
 private val COLUMN_WIDEST = 560.dp
 
 /**
+ * What a phone on its side has at the sides of its screen: the bar with the three keys, and the camera. The wall and the desk go on behind them, everything
+ * there is to read or to press stays clear of them.
+ */
+internal val AtTheSides: WindowInsets
+    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+
+/**
  * The slips of a page, one below the other, that scroll as a whole: for pages that are not lists. [padding] is what the page gave its content. While somebody writes
  * the column ends at the keyboard, so that the line that is written on is always in sight.
  */
@@ -866,7 +879,7 @@ fun SlipColumn(padding: PaddingValues, modifier: Modifier = Modifier, content: @
 
 /**
  * A page that lies on the desk. It has no bar: its [title] is a heading for screen readers alone, unless the page is [titled] and shows it itself (see [TitleSlip]).
- * [back] hangs the ribbon at its upper left; the first thing on such a page leaves 62 free at the left. [action] is the main button, hung up at the lower
+ * [back] hangs the ribbon at its upper left; the first thing on such a page leaves 62 free at the left. On a wide screen, where the papers stand in the middle, it hangs on the [TitleSlip]. [action] is the main button, hung up at the lower
  * right, and [messages] what passes. The [content] fills the screen under the status bar and the bar for gestures and gets how much of it they and the index cover:
  * papers scroll below them, and the desk with the papers.
  */
@@ -929,30 +942,32 @@ private fun ScenePage(
     StatusSigns(dark, byNight())
     Box(modifier.fillMaxSize()) {
         scene()
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)).nestedScroll(scroll.connection)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(AtTheSides).onPlaced { scroll.page = it }.nestedScroll(scroll.connection)) {
             CompositionLocalProvider(LocalSceneScroll provides scroll) {
                 content(PaddingValues(top = above, bottom = maxOf(gestures + index, keyboard) + if (action == null) 0.dp else ACTION_ROOM.dp))
             }
         }
         if (lamp) Lamp(Modifier.matchParentSize())
         StatusShade(dark, above, scroll)
-        // First the way back and the name of the page, as they stood in the bar, then the page.
-        if (back != null) {
-            val under = LocalDensity.current.density * RIBBON_WINDS_FROM
-            val wound by remember(scroll, under) { derivedStateOf { scroll.gone >= under } }
-            Ribbon(back, Modifier.offset(x = 4.dp, y = above).semantics { traversalIndex = -2f }, wound)
+        Box(Modifier.matchParentSize().windowInsetsPadding(AtTheSides)) {
+            // First the way back and the name of the page, as they stood in the bar, then the page.
+            if (back != null) {
+                val under = LocalDensity.current.density * RIBBON_WINDS_FROM
+                val wound by remember(scroll, under) { derivedStateOf { scroll.gone >= under } }
+                Ribbon(back, Modifier.offset { IntOffset(scroll.titleAt + 4.dp.roundToPx(), above.roundToPx()) }.semantics { traversalIndex = -2f }, wound)
+            }
+            if (!titled) Spacer(Modifier.offset(y = above).size(1.dp).semantics { heading(); text = AnnotatedString(title); traversalIndex = -1f })
+            // Above the keyboard while one is open.
+            val foot = when {
+                keyboard > gestures + index -> keyboard + 6.dp
+                index >= INDEX_HIGH -> gestures + index - INDEX_HIGH + ACTION_OVER_INDEX.dp
+                else -> gestures + index + ACTION_ALONE.dp
+            }
+            // While something is said there, the button makes way for the slip that says it.
+            var said by remember { mutableIntStateOf(0) }
+            val lift = animateIntAsState(said, if (LocalMotion.current) tween(PULL_MS) else snap(), label = "lift")
+            if (action != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = ACTION_RIGHT.dp, bottom = foot).graphicsLayer { translationY = -lift.value.toFloat() }) { action() }
+            if (messages != null) PassingSlip(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(gestures + index, keyboard)).onSizeChanged { said = it.height })
         }
-        if (!titled) Spacer(Modifier.offset(y = above).size(1.dp).semantics { heading(); text = AnnotatedString(title); traversalIndex = -1f })
-        // Above the keyboard while one is open.
-        val foot = when {
-            keyboard > gestures + index -> keyboard + 6.dp
-            index >= INDEX_HIGH -> gestures + index - INDEX_HIGH + ACTION_OVER_INDEX.dp
-            else -> gestures + index + ACTION_ALONE.dp
-        }
-        // While something is said there, the button makes way for the slip that says it.
-        var said by remember { mutableIntStateOf(0) }
-        val lift = animateIntAsState(said, if (LocalMotion.current) tween(PULL_MS) else snap(), label = "lift")
-        if (action != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = ACTION_RIGHT.dp, bottom = foot).graphicsLayer { translationY = -lift.value.toFloat() }) { action() }
-        if (messages != null) PassingSlip(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(gestures + index, keyboard)).onSizeChanged { said = it.height })
     }
 }

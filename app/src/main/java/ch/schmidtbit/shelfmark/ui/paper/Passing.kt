@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -157,7 +158,7 @@ fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, shee
                     .paper(Paper.CARD, Corners(8f, 0f), TabColour.CREAM.of(byNight()), Shades.PULLED, light = false)
                     .lit(8f, above = 0.8f, shaded = false)
                     .padding(CardInside)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(AtTheSides))
                     .padding(bottom = 18.dp),
                 content = content,
             )

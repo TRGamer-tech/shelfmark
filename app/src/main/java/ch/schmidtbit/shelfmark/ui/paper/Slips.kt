@@ -31,6 +31,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,7 +49,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -454,7 +457,8 @@ fun SlipSection(
  */
 @Composable
 fun TitleSlip(title: String, modifier: Modifier = Modifier, kind: Paper = Paper.WHITE, content: @Composable ColumnScope.() -> Unit = {}) {
-    Slip(modifier.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, padding = PaddingValues(SLIP_INSIDE), toRead = true) {
+    val scene = LocalSceneScroll.current
+    Slip(modifier.onPlaced { scene?.titled(it) }.padding(horizontal = PAGE_SIDE, vertical = PAGE_BETWEEN / 2).fillMaxWidth(), kind, padding = PaddingValues(SLIP_INSIDE), toRead = true) {
         Column(Modifier.fillMaxWidth()) {
             PageTitle(title, Modifier.padding(start = 62.dp - PAGE_SIDE - SLIP_INSIDE, bottom = 10.dp))
             content()
@@ -478,6 +482,17 @@ class SceneScroll {
 
     /** How much of the page has gone under the status bar: nothing at rest, at its beginning. */
     val gone: Float get() = from?.invoke() ?: past
+
+    /** The page itself, by which it is measured where something lies on it. */
+    internal var page: LayoutCoordinates? = null
+
+    /** How far from the left edge of the page the slip with its title begins, in pixels: on a wide screen the papers stand in the middle. The ribbon hangs there. */
+    internal var titleAt by mutableIntStateOf(0)
+        private set
+
+    internal fun titled(slip: LayoutCoordinates) {
+        titleAt = page?.takeIf { it.isAttached }?.localPositionOf(slip, Offset.Zero)?.x?.roundToInt() ?: 0
+    }
 
     /** Around everything that scrolls, it hears of every bit that did. */
     val connection = object : NestedScrollConnection {

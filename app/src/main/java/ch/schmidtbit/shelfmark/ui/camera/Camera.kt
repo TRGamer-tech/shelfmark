@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -66,6 +67,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import ch.schmidtbit.shelfmark.R
+import ch.schmidtbit.shelfmark.ui.paper.AtTheSides
 import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.Ribbon
 import ch.schmidtbit.shelfmark.ui.paper.Slip
@@ -113,17 +115,19 @@ fun PicturePage(hint: String, onBack: () -> Unit, beside: (@Composable () -> Uni
             SideEffect { seen = true }
             Box(Modifier.fillMaxSize(), content = picture)
         }
-        Slip(Modifier.align(Alignment.TopCenter).padding(start = 62.dp, top = above + 14.dp, end = 14.dp).widthIn(max = 420.dp).fillMaxWidth()) {
-            Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (beside == null) 16.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(hint, Modifier.weight(1f).padding(vertical = 8.dp), style = Print(16f, 20f))
-                beside?.invoke()
+        Box(Modifier.fillMaxSize().windowInsetsPadding(AtTheSides)) {
+            Slip(Modifier.align(Alignment.TopCenter).padding(start = 62.dp, top = above + 14.dp, end = 14.dp).widthIn(max = 420.dp).fillMaxWidth()) {
+                Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (beside == null) 16.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(hint, Modifier.weight(1f).padding(vertical = 8.dp), style = Print(16f, 20f))
+                    beside?.invoke()
+                }
             }
+            Ribbon(onBack, Modifier.offset(x = 4.dp, y = above))
+            Column(
+                Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().navigationBarsPadding().imePadding().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) { slips(seen) }
         }
-        Ribbon(onBack, Modifier.offset(x = 4.dp, y = above))
-        Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().navigationBarsPadding().imePadding().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        ) { slips(seen) }
     }
 }
 

@@ -53,14 +53,19 @@ abstract class PageScreenTest : ShelfScreenTest() {
         turn(12)
     }
 
-    /** Gives the screen a status bar of 28, and a bar for gestures and a keyboard of so many dp, as a phone has them. */
-    protected fun bars(gestures: Int = 0, keyboard: Int = 0) {
+    /**
+     * Gives the screen a status bar of 28, and a bar for gestures and a keyboard of so many dp, as a phone has them. On its side it may have its
+     * [camera] at the left and the bar with the three [keys] at the right.
+     */
+    protected fun bars(gestures: Int = 0, keyboard: Int = 0, camera: Int = 0, keys: Int = 0) {
         scenario!!.onActivity {
-            fun inset(top: Int, bottom: Int) = Insets.of(0, (top * px).toInt(), 0, (bottom * px).toInt())
+            val dp = it.resources.displayMetrics.density
+            fun inset(left: Int = 0, top: Int = 0, right: Int = 0, bottom: Int = 0) = Insets.of((left * dp).toInt(), (top * dp).toInt(), (right * dp).toInt(), (bottom * dp).toInt())
             val insets = WindowInsets.Builder()
-                .setInsets(WindowInsets.Type.statusBars(), inset(28, 0))
-                .setInsets(WindowInsets.Type.navigationBars(), inset(0, gestures))
-                .setInsets(WindowInsets.Type.ime(), inset(0, keyboard))
+                .setInsets(WindowInsets.Type.statusBars(), inset(top = 28))
+                .setInsets(WindowInsets.Type.navigationBars(), inset(bottom = gestures, right = keys))
+                .setInsets(WindowInsets.Type.displayCutout(), inset(left = camera))
+                .setInsets(WindowInsets.Type.ime(), inset(bottom = keyboard))
                 .setVisible(WindowInsets.Type.ime(), keyboard > 0)
                 .build()
             it.window.decorView.dispatchApplyWindowInsets(insets)

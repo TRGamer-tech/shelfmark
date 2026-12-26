@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.BarChart
@@ -119,6 +120,7 @@ import ch.schmidtbit.shelfmark.ui.nav.SearchRoute
 import ch.schmidtbit.shelfmark.ui.nav.SettingsRoute
 import ch.schmidtbit.shelfmark.ui.nav.StatsRoute
 import ch.schmidtbit.shelfmark.ui.nav.TimerRoute
+import ch.schmidtbit.shelfmark.ui.paper.AtTheSides
 import ch.schmidtbit.shelfmark.ui.paper.CardHeading
 import ch.schmidtbit.shelfmark.ui.paper.CardIndex
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
@@ -427,7 +429,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             Rising(alone && timer != null, STRIP_ALONE, Modifier.align(Alignment.BottomCenter)) {
                 // It goes on under the bar for gestures.
                 val gestures = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                timer?.let { timed -> TimedBook(timed, Modifier.padding(horizontal = 13.dp).widthIn(max = 480.dp).fillMaxWidth(), gestures) { nav.navigate(TimerRoute(timed.bookId)) { launchSingleTop = true } } }
+                timer?.let { timed -> TimedBook(timed, Modifier.windowInsetsPadding(AtTheSides).padding(horizontal = 13.dp).widthIn(max = 480.dp).fillMaxWidth(), gestures) { nav.navigate(TimerRoute(timed.bookId)) { launchSingleTop = true } } }
             }
         }
         DecorateView(libraryViewModel, decorating)

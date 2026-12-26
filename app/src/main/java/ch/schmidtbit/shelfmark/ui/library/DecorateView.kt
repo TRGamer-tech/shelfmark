@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -103,6 +104,7 @@ import ch.schmidtbit.shelfmark.ui.components.WallSwatch
 import ch.schmidtbit.shelfmark.ui.components.WallpaperPicker
 import ch.schmidtbit.shelfmark.ui.components.labelRes
 import ch.schmidtbit.shelfmark.ui.labelRes
+import ch.schmidtbit.shelfmark.ui.paper.AtTheSides
 import ch.schmidtbit.shelfmark.ui.paper.CardHeading
 import ch.schmidtbit.shelfmark.ui.paper.Choice
 import ch.schmidtbit.shelfmark.ui.paper.Cover
@@ -215,7 +217,7 @@ private fun Decorations(viewModel: LibraryViewModel, shown: Decorating, modifier
 /** The view as a card at the right edge of a wide screen, as high as the screen. */
 @Composable
 private fun Panel(viewModel: LibraryViewModel, shown: Decorating) {
-    Decorations(viewModel, shown, Modifier.width(PANEL_WIDTH).fillMaxHeight().statusBarsPadding().padding(top = 10.dp, end = CARD_AWAY)) { Title(Modifier, viewModel::closeDecorate) }
+    Decorations(viewModel, shown, Modifier.windowInsetsPadding(AtTheSides).width(PANEL_WIDTH).fillMaxHeight().statusBarsPadding().padding(top = 10.dp, end = CARD_AWAY)) { Title(Modifier, viewModel::closeDecorate) }
 }
 
 /** The view as a card over the lower part of a phone. Pulled at its head it gets larger, or goes. */
@@ -242,6 +244,7 @@ private fun Sheet(viewModel: LibraryViewModel, shown: Decorating) {
                 val placeable = measurable.measure(constraints.copy(minHeight = now, maxHeight = now))
                 layout(placeable.width, now) { placeable.place(0, 0) }
             }
+            .windowInsetsPadding(AtTheSides)
             .padding(horizontal = CARD_AWAY),
     ) {
         Column(
