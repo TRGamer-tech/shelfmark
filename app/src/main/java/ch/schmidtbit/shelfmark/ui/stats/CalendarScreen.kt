@@ -262,7 +262,7 @@ private val Engraved = Color(0xFF2B1C07)
 private val InBrass = Edge(0.7f, Color(255, 232, 170).copy(alpha = 0.6f))
 
 /** The number of a day nobody read on is weaker. */
-private const val WITHOUT = 0.74f
+private const val WITHOUT = 0.9f
 
 /** One day: its compartment and its number, as one thing to tap and one for a screen reader. */
 @Composable

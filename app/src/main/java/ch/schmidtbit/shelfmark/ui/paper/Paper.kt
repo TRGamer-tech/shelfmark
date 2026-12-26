@@ -122,7 +122,7 @@ internal val DayInks = Inks(
     hand = Color(0xFF1F3566), handOld = Color(0xFF59657E),
     red = Color(0xFFA5341F), pencil = Color(0xFFC0352A).copy(alpha = 0.85f), green = Color(0xFF1C5A4B),
     stamp = Color(0xFF5A2D86), stampRed = Color(0xFFC0271D), stampBlue = Color(0xFF2F5D9A), lead = Color(0xFF50505A),
-    onWood = Color(0xFF5F3615), woodEdge = Edge(0.8f, Color(255, 240, 215).copy(alpha = 0.75f)),
+    onWood = Color(0xFF4A280C), woodEdge = Edge(0.8f, Color(255, 240, 215).copy(alpha = 0.75f)),
 )
 
 internal val NightInks = Inks(
@@ -130,7 +130,7 @@ internal val NightInks = Inks(
     hand = Color(0xFF1F3566), handOld = Color(0xFF414655),
     red = Color(0xFF7F2918), pencil = Color(0xFFA32A20).copy(alpha = 0.9f), green = Color(0xFF1B4F41),
     stamp = Color(0xFF5A2D86), stampRed = Color(0xFF891E15), stampBlue = Color(0xFF284773), lead = Color(0xFF48464E),
-    onWood = Color(0xFFEFD0AD), woodEdge = Edge(-0.7f, Color(30, 12, 4).copy(alpha = 0.75f)),
+    onWood = Color(0xFFFFECD2), woodEdge = Edge(-0.7f, Color(30, 12, 4).copy(alpha = 0.75f)),
 )
 
 /** The inks of the time of day that is on. */
