@@ -1,3 +1,5 @@
+<img src="web/public/icon.png" width="96" align="right" alt="The icon of the app: three books on an oak board">
+
 # Shelfmark
 
 A personal library and reading tracker that tries to feel like a real bookshelf: an Android
