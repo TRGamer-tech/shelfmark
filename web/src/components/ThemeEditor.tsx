@@ -8,7 +8,7 @@ import type { CustomTheme } from "@/lib/model";
 import { argbOfRgb, coloursWall, hexOf, hsvOfRgb, parseHex, rgbOfArgb, rgbOfHsv } from "@/lib/theme";
 import { useI18n } from "./i18n";
 import { SmallHeading, Typed } from "./paper/light";
-import { RuledField, Word } from "./paper/press";
+import { RuledField, RuledSlider, Word } from "./paper/press";
 import { PaperDialog } from "./paper/slips";
 import { WallpaperPicker } from "./WallSwatches";
 
@@ -45,15 +45,15 @@ function ColourPicker({ initial, onPick, onClose }: { initial: number; onPick: (
       <div className="colour-big" style={{ background: hexOf(argb) }} />
       <div className="ruled">
         <label htmlFor="slider-hue">{t("theme_hue")}</label>
-        <input id="slider-hue" className="slider-hue" type="range" min={0} max={360} step={1} value={hsv[0]} onChange={(event) => slide(0, Number(event.target.value))} />
+        <RuledSlider id="slider-hue" min={0} max={360} step={1} value={hsv[0]} onChange={(event) => slide(0, Number(event.target.value))} />
       </div>
       <div className="ruled">
         <label htmlFor="slider-saturation">{t("theme_saturation")}</label>
-        <input id="slider-saturation" type="range" min={0} max={1} step={0.01} value={hsv[1]} onChange={(event) => slide(1, Number(event.target.value))} />
+        <RuledSlider id="slider-saturation" min={0} max={1} step={0.01} value={hsv[1]} onChange={(event) => slide(1, Number(event.target.value))} />
       </div>
       <div className="ruled">
         <label htmlFor="slider-brightness">{t("theme_brightness")}</label>
-        <input id="slider-brightness" type="range" min={0} max={1} step={0.01} value={hsv[2]} onChange={(event) => slide(2, Number(event.target.value))} />
+        <RuledSlider id="slider-brightness" min={0} max={1} step={0.01} value={hsv[2]} onChange={(event) => slide(2, Number(event.target.value))} />
       </div>
       <RuledField
         label={t("theme_hex")}

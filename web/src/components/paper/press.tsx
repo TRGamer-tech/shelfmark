@@ -384,6 +384,12 @@ export function RuledArea({ label, hint, error, className, id, byHand = true, ro
   );
 }
 
+/** A ruled line with small marks and a tack of brass to push along it. The way that lies behind the tack is drawn over in red pencil. */
+export function RuledSlider({ value, min = 0, max = 1, className, style, ...rest }: { value: number; min?: number; max?: number } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "min" | "max">) {
+  const at = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  return <input type="range" className={join("ruled-slider", className)} style={{ ...style, "--at": at } as CSSProperties} value={value} min={min} max={max} {...rest} />;
+}
+
 /** One of several, chosen on a line. */
 export function RuledSelect({ label, hint, error, className, id, children, ...rest }: Around & SelectHTMLAttributes<HTMLSelectElement>) {
   const made = useId();

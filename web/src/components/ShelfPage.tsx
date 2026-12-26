@@ -313,7 +313,8 @@ function TheLibrary() {
   const setFilter = (next: LibraryFilter) =>
     showing(() => {
       if (over) window.history.replaceState(null, "", addressOf(next, over));
-      else if (!sameFilter(next, filter)) window.history.pushState(null, "", hrefOf(next));
+      // The list that is shown already is no step of its own. That is asked when it is its turn: another choice may come first.
+      else if (hrefOf(next) !== window.location.pathname + window.location.search) window.history.pushState(null, "", hrefOf(next));
     });
 
   const viewMode: ViewMode = (VIEW_MODES as string[]).includes(prefs.viewMode) ? prefs.viewMode : "COVERS";

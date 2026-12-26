@@ -463,7 +463,8 @@ async function framesOf(page, body, limit) {
   await done;
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await cdp.detach();
-  const main = events.find((e) => e.name === "FireAnimationFrame");
+  // A page that draws nothing by itself has no such event. Then it is the thread that takes part in the frames.
+  const main = events.find((e) => e.name === "FireAnimationFrame") ?? events.find((e) => e.name === "WebFrameWidgetImpl::BeginMainFrame");
   assert(main, "no frame was drawn");
   const mine = events.filter((e) => e.pid === main.pid && e.tid === main.tid);
   const starts = mine.filter((e) => e.name === "WebFrameWidgetImpl::BeginMainFrame").map((e) => e.ts).sort((a, b) => a - b);
@@ -7580,19 +7581,22 @@ async function main() {
         // Let go of, it glides the rest of the way.
         await phone.evaluate(() => window.addEventListener("pointerup", () => requestAnimationFrame(() => (window.__glides = document.querySelector(".index-card").getAnimations().length > 0)), { once: true }));
         await pull(phone, tab, 300);
+        await phone.waitForFunction(() => window.__glides !== undefined);
         equal(await phone.evaluate(() => window.__glides), true, "the card glides on where a hand lets go of it");
         await isDown(phone, "pushed down by its tab");
         await pull(phone, tab, -24, 500);
         await isDown(phone, "a little and slowly is not enough");
 
         // The browser takes the step of a card back in its own time. One that is pulled up again before that stays up all the same.
-        await phone.evaluate(() => {
-          const back = window.history.back.bind(window.history);
-          window.history.back = () => {
-            window.history.back = back;
-            window.setTimeout(back, 500);
-          };
-        });
+        const slowBack = () =>
+          phone.evaluate(() => {
+            const back = window.history.back.bind(window.history);
+            window.history.back = () => {
+              window.history.back = back;
+              window.setTimeout(back, 500);
+            };
+          });
+        await slowBack();
         for (let i = 0; i < 3; i++) await tab.click();
         await phone.waitForTimeout(900);
         now = await index(phone);
@@ -7626,6 +7630,21 @@ async function main() {
         await onCard(phone, "filter-list_61");
         await phone.waitForURL(`${WEB}/?list=61`);
         assert((await phone.getByTestId("shelf-found").innerText()).startsWith("Summer"), "the note says which list it is");
+        // Of two quick choices the second one counts, however slow the browser is.
+        await cardUp(phone);
+        await slowBack();
+        await phone.evaluate(async () => {
+          for (const choice of ["filter-NONE", "filter-list_61"]) {
+            document.querySelector(`[data-testid="${choice}"]`).click();
+            await new Promise((done) => setTimeout(done, 40));
+          }
+        });
+        await phone.waitForTimeout(900);
+        equal(phone.url(), `${WEB}/?list=61`, "the list that was chosen last");
+        await phone.goBack();
+        await phone.waitForURL(`${WEB}/?status=NONE`);
+        await phone.goBack();
+        await phone.waitForURL(`${WEB}/?list=61`);
         // Each list is a step in the history, the card is none any more.
         await phone.goBack();
         await phone.waitForURL(`${WEB}/?status=READ`);
@@ -7859,6 +7878,14 @@ async function main() {
             await open(page, "/settings", "settings-page");
             await take("settings");
             await take("settings-whole", { fullPage: true });
+            await page.getByTestId("new-theme").click();
+            await page.getByTestId("theme-name").waitFor();
+            await take("theme");
+            await page.getByTestId("colour-accent").click();
+            await page.getByTestId("colour-hex").waitFor();
+            await take("theme-colour");
+            await page.keyboard.press("Escape");
+            await page.keyboard.press("Escape");
             await open(page, "/add", "add-page");
             await take("add");
             await found(page);

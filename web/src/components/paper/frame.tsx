@@ -200,9 +200,13 @@ export function CardIndex({ tabs, current, behind = false, label, strip, peeps =
   );
   latest.current = { go, up, standing };
   const push = useCallback((after?: () => void) => {
-    if (!latest.current.up || latest.current.standing) return after?.();
-    then.current = after ?? null;
-    latest.current.go(false);
+    if (latest.current.up && !latest.current.standing) {
+      then.current = after ?? null;
+      return latest.current.go(false);
+    }
+    // A second tap can come before the browser has taken the step of the card out of the history.
+    if (leaving.current) void leaving.current.then(() => after?.());
+    else after?.();
   }, []);
 
   // It looks out of the box once and goes back, and a hand that takes it meanwhile has it.
