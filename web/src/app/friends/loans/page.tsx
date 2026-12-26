@@ -54,20 +54,22 @@ export default function LoansPage() {
         ) : null}
         {loans.length === 0 && lastSync > 0 ? <Print>{t("loans_empty")}</Print> : null}
       </TitleSlip>
-      {sections.map(({ section, loans: listed }) => (
-        <section key={section} className="loan-section" data-testid={`loans-${section}`}>
-          <h2 className="divider">
-            <span>{t(`loans_section_${section}`)}</span>
-          </h2>
-          <div className="loan-slips">
-            {listed.map((loan) => (
-              <Slip key={loan.id} as="article" testId="loan-card">
-                <LoanView loan={loan} bookHref={hrefOf(loan)} headline />
-              </Slip>
-            ))}
-          </div>
-        </section>
-      ))}
+      <div className="loan-sections">
+        {sections.map(({ section, loans: listed }) => (
+          <section key={section} data-testid={`loans-${section}`}>
+            <h2 className="divider">
+              <span>{t(`loans_section_${section}`)}</span>
+            </h2>
+            <div className="loan-slips">
+              {listed.map((loan) => (
+                <Slip key={loan.id} as="article" testId="loan-card">
+                  <LoanView loan={loan} bookHref={hrefOf(loan)} headline />
+                </Slip>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
       <NotifyCard />
     </DeskPage>
   );

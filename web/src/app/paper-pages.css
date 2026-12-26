@@ -803,8 +803,8 @@
   color: var(--ink-soft);
 }
 
-.loan-section,
-.loan-section + .paper-slip {
+.loan-sections > section,
+.loan-sections + .paper-slip {
   margin-top: 20px;
 }
 
@@ -854,11 +854,22 @@
   gap: 14px;
 }
 
+/* In a wide window two slips lie beside each other, or two dividers with one slip each. */
 @media (min-width: 840px) {
-  .loan-slips {
+  .loan-sections,
+  .loan-slips:has(> :nth-child(2)) {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 0 16px;
     align-items: start;
+  }
+
+  .loan-slips:has(> :nth-child(2)) {
+    row-gap: 16px;
+  }
+
+  .loan-sections > :has(.loan-slips > :nth-child(2)) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1285,7 +1296,7 @@
   margin: 0;
 }
 
-.small-print {
+.page-note {
   margin: 0;
   color: var(--ink-soft);
   font-size: calc(13.5rem / 16);
@@ -1452,7 +1463,7 @@
   margin-top: 24px;
 }
 
-.cover-shown > .small-print {
+.cover-shown > .page-note {
   margin-top: 5px;
 }
 

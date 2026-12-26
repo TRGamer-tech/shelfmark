@@ -182,7 +182,7 @@ function CoverShown({ book }: { book: Book }) {
           </TickWord>
         ))}
       </div>
-      <p id={`${id}-hint`} className="small-print">
+      <p id={`${id}-hint`} className="page-note">
         {t(forced ? "settings_face_out_reading_hint" : "book_face_out_hint")}
       </p>
     </PageSection>
@@ -409,7 +409,7 @@ function Overview({ book, purchases, onLog, onDelete }: { book: Book; purchases:
                 </Choice>
               ))}
             </Choices>
-            {book.readCount > 1 ? <p className="small-print">{plural("times_read", book.readCount)}</p> : null}
+            {book.readCount > 1 ? <p className="page-note">{plural("times_read", book.readCount)}</p> : null}
           </PageSection>
 
           {book.status === "READING" ? (
