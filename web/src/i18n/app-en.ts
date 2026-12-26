@@ -791,7 +791,7 @@ export const plurals: Record<string, { one: string; other: string }> = {
   select_owned: { one: "%1$d book: %2$s", other: "%1$d books: %2$s" },
   selected_count: { one: "%1$d selected", other: "%1$d selected" },
   slip_away: { one: "%1$d with friends", other: "%1$d with friends" },
-  slip_here: { one: "%1$d with you", other: "%1$d with you" },
+  slip_here: { one: "%1$d book with you", other: "%1$d books with you" },
   times_read: { one: "Read %d time", other: "Read %d times" },
   unit_books: { one: "book", other: "books" },
   unit_minutes_plural: { one: "minute", other: "minutes" },

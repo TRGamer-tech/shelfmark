@@ -226,7 +226,7 @@ nothing) looks out of a pocket of manila card with `loans_title` and how many ar
 Below: what friends may see (tick boxes), notifications, the file to share, people one has blocked, the house rules, each on a white slip.
 Signed out, the first card is the form for a library card: e-mail, password, the leather label `account_sign_in`, the word `account_sign_up`.
 
-**Book** (`pages/book`). The open book lies on the desk and fills the screen: `open_top` 38 below the status bar, `open_body` repeated below it
+**Book** (`pages/book`). The open book lies on the desk and fills the screen: `open_top` 34 below the status bar (the page itself begins 10 lower), `open_body` repeated below it
 as long as the page is. Both have their fold 29 from the left; for other widths 60 at the left and 40 at the right stay, the middle
 is stretched. Four paper tabs stand up behind the page: overview (white), reading (sage), quotes (ochre), notes (rose), 68 by 30, the open one 36 high.
 Text runs from 58 to 28 before the right edge. The cover as a plate, 98 by 147; title Garamond 600, 40 on 40 (smaller down to 24 until it takes at most
