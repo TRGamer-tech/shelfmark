@@ -140,10 +140,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (status === "failed") return <LoadFailed />;
 
   // Loans that wait for the reader's own word: a question to answer, a hand-over or a return to confirm. They are
-  // counted on the way to the friends, and books on the cart on the way to the shelf, where the add page is.
+  // counted on the way to the friends, and books on the cart on the way to the shelf, where the page to add books is.
+  // That page counts them itself, on the way from there to the cart.
   const waiting = waitingCount(loans);
+  const adding = pathname === "/add" || pathname.startsWith("/add/");
   const tabs: IndexTab[] = [
-    { key: "shelf", href: "/", icon: "book", label: t("tab_library"), colour: "cream", testId: "nav-shelf", flag: carted > 0 ? { count: carted, icon: "cart", label: plural("cart_count", carted), testId: "nav-cart-count" } : null },
+    { key: "shelf", href: "/", icon: "book", label: t("tab_library"), colour: "cream", testId: "nav-shelf", flag: carted > 0 && !adding ? { count: carted, icon: "cart", label: plural("cart_count", carted), testId: "nav-cart-count" } : null },
     { key: "lists", href: "/lists", icon: "bookmarks", label: t("tab_lists"), colour: "sage", testId: "nav-lists" },
     { key: "stats", href: "/stats", icon: "chart", label: t("tab_stats"), colour: "blue", testId: "nav-stats" },
     { key: "quotes", href: "/quotes", icon: "quote", label: t("tab_quotes"), colour: "ochre", testId: "nav-quotes" },

@@ -144,7 +144,7 @@ function View({ open, tab, onTab, shelfKey, onShelf, onLook, onClose, onGone }: 
             <span />
           </button>
           <h2 id={`${id}-title`}>{t("decorate_title")}</h2>
-          <IconButton icon="close" size={20} label={t("action_close")} onClick={onClose} data-testid="decorate-close" />
+          <IconButton icon="close" size={24} label={t("action_close")} onClick={onClose} data-testid="decorate-close" />
         </div>
         <div key={tab} className="decorate-contents" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} data-testid="decorate-contents">
           {tab === "shelf" ? <OnTheShelf shelfKey={shelfKey} onShelf={onShelf} onLook={onLook} /> : tab === "wall" ? <TheWall /> : <TheMood />}

@@ -26,7 +26,7 @@ import { useLibrary } from "./library";
 import { DeskPage } from "./paper/frame";
 import { Print, SmallHeading } from "./paper/light";
 import { Slip, TitleSlip } from "./paper/papers";
-import { Choice, Choices, LeatherButton, RuledArea, RuledField, Word } from "./paper/press";
+import { Choice, Choices, LeatherButton, RuledArea, RuledField, TickWord, Word } from "./paper/press";
 import { PaperDialog } from "./paper/slips";
 import { Waiting } from "./paper/Waiting";
 import { digits } from "./ui";
@@ -56,16 +56,13 @@ export function ListChoice({ status, onStatus, listIds, onLists, card = false }:
           <SmallHeading card={card} as="h3" id={`${id}-lists`}>
             {t("web_add_lists")}
           </SmallHeading>
-          <Choices several aria-labelledby={`${id}-lists`}>
-            {vault.shelves.map((shelf) => {
-              const on = listIds.includes(shelf.id);
-              return (
-                <Choice key={shelf.id} selected={on} onClick={() => onLists(on ? listIds.filter((each) => each !== shelf.id) : [...listIds, shelf.id])} data-testid={`pick-list-${shelf.id}`}>
-                  {shelf.name}
-                </Choice>
-              );
-            })}
-          </Choices>
+          <div role="group" aria-labelledby={`${id}-lists`} className="tick-words">
+            {vault.shelves.map((shelf) => (
+              <TickWord key={shelf.id} checked={listIds.includes(shelf.id)} onChange={(on) => onLists(on ? [...listIds, shelf.id] : listIds.filter((each) => each !== shelf.id))} testId={`pick-list-${shelf.id}`}>
+                {shelf.name}
+              </TickWord>
+            ))}
+          </div>
         </>
       ) : null}
     </div>
@@ -339,7 +336,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
             </div>
           </TitleSlip>
 
-          <Slip className="ruled-lines">
+          <Slip read className="ruled-lines">
             <RuledField label={t("field_title")} value={book.title} onChange={(event) => set({ title: event.target.value })} required autoFocus={isNew} data-testid="field-title" />
             <RuledField label={t("field_subtitle")} value={book.subtitle} onChange={(event) => set({ subtitle: event.target.value })} data-testid="field-subtitle" />
             <RuledField label={t("field_authors")} value={book.authors} onChange={(event) => set({ authors: event.target.value })} hint={t("field_authors_hint")} data-testid="field-authors" />
@@ -379,7 +376,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
           </Slip>
 
           {isNew ? (
-            <Slip as="div">
+            <Slip as="div" read>
               <ListChoice status={status} onStatus={setStatus} listIds={listIds} onLists={setListIds} />
               {deeds}
             </Slip>

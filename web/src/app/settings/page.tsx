@@ -31,20 +31,33 @@ import { removeAllCovers } from "@/lib/supabase/covers";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
-import { THEME_PRESETS, cssOf, presetOfCustom } from "@/lib/theme";
+import { THEME_PRESETS, cssOf, presetFor, presetOfCustom } from "@/lib/theme";
 
-/** A theme as a bookbinder shows it: a piece of cloth in the colour of its pages with a title label on it. The name of the chosen one is circled. */
-function Swatch({ preset, selected, onPick, label, testId }: { preset: ThemePreset | null; selected: boolean; onPick: () => void; label: string; testId: string }) {
-  const colours = preset ? ({ "--cloth": cssOf(preset.background), "--label": cssOf(preset.card), "--print": cssOf(preset.text), "--band": cssOf(preset.accent) } as CSSProperties) : undefined;
+/** The outline of a sample cut with pinking shears: small teeth all around, 2 deep and about 6 wide on a sample of 88 by 46. */
+const PINKED = (() => {
+  const [across, down, deep] = [15, 8, "2px"];
+  const at = (i: number, of: number) => `${((i / of) * 100).toFixed(2)}%`;
+  const teeth = (of: number, point: (near: string, between: string) => string[]) => Array.from({ length: of }, (_, i) => point(at(i, of), at(i + 0.5, of))).flat();
+  return `polygon(${[
+    ...teeth(across, (x, between) => [`${x} 0`, `${between} ${deep}`]),
+    ...teeth(down, (y, between) => [`100% ${y}`, `calc(100% - ${deep}) ${between}`]),
+    ...teeth(across, (x, between) => [`calc(100% - ${x}) 100%`, `calc(100% - ${between}) calc(100% - ${deep})`]),
+    ...teeth(down, (y, between) => [`0 calc(100% - ${y})`, `${deep} calc(100% - ${between})`]),
+  ].join(",")})`;
+})();
+
+/** A theme as a bookbinder shows it: a sample of cloth in the colour of its pages, with a seal in its accent. With [night] it is sewn together from two, corner to corner. The name of the chosen one is circled. */
+function Swatch({ preset, night, selected, onPick, label, testId }: { preset: ThemePreset; night?: ThemePreset; selected: boolean; onPick: () => void; label: string; testId: string }) {
+  const colours = {
+    "--cloth": cssOf(preset.background),
+    "--seal": cssOf(preset.accent),
+    ...(night ? { "--cloth-night": cssOf(night.background), "--seal-night": cssOf(night.accent) } : {}),
+    "--pinked": PINKED,
+  } as CSSProperties;
   return (
     <button type="button" className="cloth-sample" aria-pressed={selected} onClick={onPick} data-testid={testId}>
-      <span className={preset ? "cloth" : "cloth cloth-system"} style={colours} aria-hidden="true">
-        {preset ? (
-          <span className="cloth-label">
-            <i />
-            <i />
-          </span>
-        ) : null}
+      <span className="cloth" style={colours} aria-hidden="true">
+        <span className={night ? "cloth-cut cloth-both" : "cloth-cut"} />
       </span>
       <span className="cloth-name circled">
         {selected ? <PencilCircle /> : null}
@@ -211,7 +224,7 @@ export default function SettingsPage() {
 
           <Slip title={t("settings_theme")} testId="theme-card">
             <div className="cloth-samples">
-              <Swatch preset={null} selected={prefs.theme === THEME_SYSTEM} onPick={() => pickTheme(THEME_SYSTEM)} label={t("settings_theme_system")} testId="theme-system" />
+              <Swatch preset={presetFor(THEME_SYSTEM, false, [])} night={presetFor(THEME_SYSTEM, true, [])} selected={prefs.theme === THEME_SYSTEM} onPick={() => pickTheme(THEME_SYSTEM)} label={t("settings_theme_system")} testId="theme-system" />
               {THEME_PRESETS.map((preset) => (
                 <Swatch key={preset.key} preset={preset} selected={prefs.theme === preset.key} onPick={() => pickTheme(preset.key)} label={preset.name} testId={`theme-${preset.key}`} />
               ))}

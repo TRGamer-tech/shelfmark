@@ -14,7 +14,7 @@ import { useI18n } from "@/components/i18n";
 import { sortKeyOf, statusKey, viewKey } from "@/components/labels";
 import { useCart } from "@/components/cart";
 import { useLibrary } from "@/components/library";
-import { CardHeading, CardLine, CardLines, CardSearch, IndexCard, IndexFlag, WallPage, useIndexCard } from "@/components/paper/frame";
+import { CardHeading, CardLine, CardLines, CardSearch, IndexCard, WallPage, useIndexCard } from "@/components/paper/frame";
 import { Hand, Print } from "@/components/paper/light";
 import { Choice, Choices, LeatherButton, Word } from "@/components/paper/press";
 import { SelectCard } from "@/components/Selecting";
@@ -26,7 +26,7 @@ import { Fireworks } from "@/components/Fireworks";
 import { useSystemDark } from "@/components/theme";
 import type { LibraryFilter } from "@/lib/libraryLogic";
 import { STATUS_ORDER, applyFilter } from "@/lib/libraryLogic";
-import type { Book, BookShelf, ReadingStatus, SortOrder, Vault, ViewMode } from "@/lib/model";
+import type { Book, BookShelf, ReadingStatus, SortOrder, Vault, VaultPrefs, ViewMode } from "@/lib/model";
 import { awayOf, awayWords } from "@/lib/away";
 import { today } from "@/lib/dates";
 import { festiveGreeting, festiveGreetingKey, festivePhase } from "@/lib/festive";
@@ -302,15 +302,26 @@ function TheLibrary() {
     // A list that was deleted while selected falls back to everything.
     return requested.kind === "shelf" && !vault.shelves.some((s) => s.id === requested.shelfId) ? { kind: "all" } : requested;
   }, [status, list, show, vault.shelves]);
-  const setFilter = (next: LibraryFilter) => {
-    // The card goes back first: it is a step of its own in the history, and what goes on over the shelf is the one below it.
-    if (over) card.push(() => window.history.replaceState(null, "", addressOf(next, over)));
-    // Otherwise it stays up, so that one can go on choosing.
-    else if (!card.turnTo(hrefOf(next))) router.push(hrefOf(next), { scroll: false });
-  };
+  // Whoever has said what the shelf is to show wants to see it: the card goes back into its box, and what is shown
+  // begins at its top, where the note says what it is.
+  const showing = (change?: () => void) =>
+    card.push(() => {
+      change?.();
+      window.scrollTo(0, 0);
+    });
+  // The place on the page belongs to the address before it, so that Back leads to where one was.
+  const setFilter = (next: LibraryFilter) =>
+    showing(() => {
+      if (over) window.history.replaceState(null, "", addressOf(next, over));
+      else if (!sameFilter(next, filter)) window.history.pushState(null, "", hrefOf(next));
+    });
 
   const viewMode: ViewMode = (VIEW_MODES as string[]).includes(prefs.viewMode) ? prefs.viewMode : "COVERS";
   const sort: SortOrder = prefs.sort;
+  const setView = (view: Partial<Pick<VaultPrefs, "viewMode" | "sort">>) => {
+    if (Object.entries(view).some(([key, value]) => prefs[key as keyof typeof view] !== value)) void mutate(setPrefs(view));
+    showing();
+  };
   const visible = useMemo(() => applyFilter(vault.books, vault.links, filter, query, sort), [vault.books, vault.links, filter, query, sort]);
 
   // The page of a book is fetched once, not by every book on the shelf for itself.
@@ -453,15 +464,14 @@ function TheLibrary() {
   if (count({ kind: "borrowed" }) > 0 || filter.kind === "borrowed") chips.push({ filter: { kind: "borrowed" }, label: t("filter_borrowed"), key: "borrowed" });
   for (const shelf of vault.shelves) chips.push({ filter: { kind: "shelf", shelfId: shelf.id }, label: shelf.name, key: `list_${shelf.id}` });
 
-  // What looks for books: on the card of the shelf, and on the one for several books where it is unfolded.
+  // What is shown and how: on the card of the shelf, and on the one for several books where it is unfolded.
   const finding = (
     <>
       <CardSearch
         label={t("library_search_hint")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        // What was found is on the shelf behind the card.
-        onKeyDown={(event) => event.key === "Enter" && card.push()}
+        onKeyDown={(event) => event.key === "Enter" && showing()}
         onClear={() => setQuery("")}
         testId="library-search"
       />
@@ -470,6 +480,22 @@ function TheLibrary() {
         {chips.map((chip) => (
           <Choice key={chip.key} selected={sameFilter(filter, chip.filter)} count={count(chip.filter)} onClick={() => setFilter(chip.filter)} data-testid={`filter-${chip.key}`}>
             {chip.label}
+          </Choice>
+        ))}
+      </Choices>
+      <CardHeading>{t("library_view")}</CardHeading>
+      <Choices label={t("library_view")}>
+        {VIEWS.map((mode) => (
+          <Choice key={mode} selected={mode === viewMode} onClick={() => setView({ viewMode: mode })} data-testid={`view-${mode}`}>
+            {t(viewKey(mode))}
+          </Choice>
+        ))}
+      </Choices>
+      <CardHeading>{t("library_sort")}</CardHeading>
+      <Choices label={t("library_sort")}>
+        {SORT_ORDERS.map((order) => (
+          <Choice key={order} selected={order === sort} onClick={() => setView({ sort: order })} data-testid={`sort-${order}`}>
+            {t(sortKeyOf(order))}
           </Choice>
         ))}
       </Choices>
@@ -498,9 +524,11 @@ function TheLibrary() {
       className="shelf-page on-wall"
       action={
         selecting ? null : (
-          // Out of the way while the shelf is being decorated (globals.css). Books that wait on the cart are counted on the way to it.
-          <LeatherButton icon="add" href="/add" flag={carted > 0 ? <IndexFlag count={carted} icon="cart" label={plural("cart_count", carted)} testId="fab-cart-count" /> : null} data-testid="add-book">
+          // Out of the way while the shelf is being decorated (globals.css). Books that wait on the cart are counted on the tab of
+          // the shelf. The way to them goes through here, so it is said here as well.
+          <LeatherButton icon="add" href="/add" data-testid="add-book">
             {t("add_book")}
+            {carted > 0 ? <span className="sr-only">{plural("cart_count", carted)}</span> : null}
           </LeatherButton>
         )
       }
@@ -559,22 +587,6 @@ function TheLibrary() {
       ) : (
         <IndexCard>
           {finding}
-          <CardHeading>{t("library_view")}</CardHeading>
-          <Choices label={t("library_view")}>
-            {VIEWS.map((mode) => (
-              <Choice key={mode} selected={mode === viewMode} onClick={() => mode !== viewMode && void mutate(setPrefs({ viewMode: mode }))} data-testid={`view-${mode}`}>
-                {t(viewKey(mode))}
-              </Choice>
-            ))}
-          </Choices>
-          <CardHeading>{t("library_sort")}</CardHeading>
-          <Choices label={t("library_sort")}>
-            {SORT_ORDERS.map((order) => (
-              <Choice key={order} selected={order === sort} onClick={() => order !== sort && void mutate(setPrefs({ sort: order }))} data-testid={`sort-${order}`}>
-                {t(sortKeyOf(order))}
-              </Choice>
-            ))}
-          </Choices>
           <CardLines>
             <CardLine icon="select" disabled={empty} onClick={() => card.push(() => begin("select", filter))} data-testid="menuSelect">
               {t("select_books")}
@@ -584,7 +596,7 @@ function TheLibrary() {
                 {t("decorate_title")}
               </CardLine>
             )}
-            <CardLine icon="settings" href="/settings">
+            <CardLine icon="settings" href="/settings" data-testid="card-settings">
               {t("settings_title")}
             </CardLine>
           </CardLines>

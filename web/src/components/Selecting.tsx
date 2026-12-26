@@ -5,7 +5,7 @@
 // (lib/several.ts). Afterwards nothing is chosen any more, a notice says what happened, and it can be
 // taken back there, all but deleting.
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -15,17 +15,17 @@ import type { Deed, ListWishes, OnList } from "@/lib/several";
 import { allChosen, becomeFavourites, chosenBooks, favourBooks, listBooks, moveBooks, onList, ownBooks, removeBooks, shared, toggledAll } from "@/lib/several";
 import { useAllChosen, useChoose } from "./choosing";
 import { useI18n } from "./i18n";
+import { Icon } from "./icons";
 import { STATUS_CHIPS, ownershipKey, statusKey } from "./labels";
 import { useLibrary } from "./library";
 import { CardDeed, CardDeeds, CardHeading, IndexCard } from "./paper/frame";
 import { Choice, Choices, TickLine, Word } from "./paper/press";
 import { PaperConfirm, PaperNameDialog, PulledCard } from "./paper/slips";
-import { IconButton } from "./ui";
 
 /**
  * The card for several books. While they are chosen it stands in the place of the card index: how many they are is on
  * its tab, with the way out, and on it are the word for all or none of those that can be seen now and what can be done
- * with them. [finding] is what looks for books, unfolded where it is wanted.
+ * with them. What the card of the shelf has to look for books, and to show them another way ([finding]), unfolds here too.
  */
 export function SelectCard({ visible, finding, onDone }: { visible: Book[]; finding: ReactNode; onDone: () => void }) {
   const { t, plural } = useI18n();
@@ -34,6 +34,7 @@ export function SelectCard({ visible, finding, onDone }: { visible: Book[]; find
   const choose = useChoose();
   const [open, setOpen] = useState<"list" | "ownership" | "delete" | null>(null);
   const [looking, setLooking] = useState(false);
+  const id = useId();
   const seen = visible.map((book) => book.id);
   const books = chosenBooks(vault, chosen);
   const liked = books.length > 0 && !becomeFavourites(books);
@@ -66,14 +67,19 @@ export function SelectCard({ visible, finding, onDone }: { visible: Book[]; find
   const none = books.length === 0;
   return (
     <>
-      <IndexCard standing icon="select" label={plural("selected_count", books.length)} testId="selectCount" onEnd={onDone} endLabel={t("select_end")}>
+      <IndexCard standing label={plural("selected_count", books.length)} testId="selectCount" onEnd={onDone} endLabel={t("select_end")}>
         <div className="select-head">
+          <Word quiet aria-expanded={looking} aria-controls={`${id}-finding`} onClick={() => setLooking(!looking)} data-testid="selectShow">
+            {t("library_show")}
+            <Icon name="left" size={18} className="select-arrow" />
+          </Word>
           <Word onClick={() => choose(toggledAll(chosen, seen))} disabled={seen.length === 0} data-testid="selectAll">
             {t(allChosen(chosen, seen) ? "select_none" : "select_all")}
           </Word>
-          <IconButton icon={looking ? "close" : "search"} size={21} label={looking ? t("action_close") : t("library_search_hint")} aria-expanded={looking} onClick={() => setLooking(!looking)} data-testid="toggle-search" />
         </div>
-        {looking ? <div className="select-finding">{finding}</div> : null}
+        <div id={`${id}-finding`} hidden={!looking} className="select-finding">
+          {looking ? finding : null}
+        </div>
         <CardDeeds label={t("select_books")} testId="selectBar">
           <CardDeed icon="bookmarks" disabled={none} onClick={() => setOpen("list")} data-testid="selectList">
             {t("book_section_list")}

@@ -6,7 +6,7 @@
 // and fields took (components/ui.tsx).
 
 import Link from "next/link";
-import { createContext, useContext, useId, useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, CSSProperties, HTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import type { IconName } from "../icons";
 import { Icon } from "../icons";
@@ -129,14 +129,29 @@ export function Knob({ icon = "flower", label, className, ...rest }: { icon?: Ic
   );
 }
 
-/** The way back: the silk ribbon of a book, held by a tack, that hangs from the upper edge of the window. */
+/** Once so much of a page is scrolled away, words pass where the tails of the ribbon hang. */
+const WINDS_FROM = 48;
+
+/**
+ * The way back: the silk ribbon of a book, held by a tack, that hangs from the upper edge of the window. When the
+ * page is scrolled it winds itself up to right below its arrow, so that it does not lie on what is written there.
+ */
 export function Ribbon({ label, className, style, ...rest }: { label: string } & Pressable) {
   const light = useLight();
   const colour = finished("ribbon", light, useBinding());
   const silk = useTinted("ribbon", light, colour);
+  const [wound, setWound] = useState(false);
+  useEffect(() => {
+    const look = () => setWound(window.scrollY >= WINDS_FROM);
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    return () => window.removeEventListener("scroll", look);
+  }, []);
   const own = { ...style, "--thread": colour, ...(silk ? { "--silk": `url("${silk}")` } : {}) } as CSSProperties;
   return (
-    <Press className={join("way-back", className)} style={own} aria-label={label} title={label} data-tinted={silk ? "" : undefined} {...rest}>
+    <Press className={join("way-back", className)} style={own} aria-label={label} title={label} data-tinted={silk ? "" : undefined} data-wound={wound ? "" : undefined} {...rest}>
+      <span className="ribbon-silk" />
+      <span className="ribbon-roll" />
       <Tack />
       <Engraved name="back" size={23} />
     </Press>

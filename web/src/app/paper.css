@@ -423,11 +423,12 @@
 /* ---- papers ---- */
 
 .paper-slip {
+  --grain: url("/library/paper_fine.webp");
   position: relative;
   padding: var(--inside, 18px);
   border-radius: var(--corner, 2px);
   background:
-    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--grain) 0 0 / 360px 400px,
     var(--dye);
   background-blend-mode: multiply;
   box-shadow: var(--paper-shadow);
@@ -450,7 +451,7 @@
 .slip-book {
   --paper: var(--paper-book);
   --dye: var(--dye-book);
-  background-image: url("/library/paper_book.webp");
+  --grain: url("/library/paper_book.webp");
 }
 
 .slip-card {
@@ -462,7 +463,21 @@
 .slip-manila {
   --paper: var(--paper-manila);
   --dye: var(--dye-manila);
-  background-image: url("/library/paper_rough.webp");
+  --grain: url("/library/paper_rough.webp");
+}
+
+/* On a slip with much to read the light falls on the paper alone. Over the writing, as on a photograph, it would
+   make the small labels at the upper left too pale. */
+.slip-read {
+  background:
+    var(--paper-light),
+    var(--grain) 0 0 / 360px 400px,
+    var(--dye);
+  background-blend-mode: normal, multiply;
+}
+
+.slip-read::after {
+  content: none;
 }
 
 /* A slip with a menu open on it lies over those that come after it. */
@@ -497,17 +512,9 @@
   position: relative;
   padding: var(--inside, 18px);
   background:
-    url("/library/paper_fine.webp") 0 0 / 360px 400px,
+    var(--grain) 0 0 / 360px 400px,
     var(--dye);
   background-blend-mode: multiply;
-}
-
-.slip-book > .slip-face {
-  background-image: url("/library/paper_book.webp");
-}
-
-.slip-manila > .slip-face {
-  background-image: url("/library/paper_rough.webp");
 }
 
 /* A tack of brass: its head is 13 wide, the rest of the picture is its shadow. */
@@ -1281,6 +1288,13 @@
   white-space: nowrap;
 }
 
+/* Several of them in a row, any number of which can be ticked. */
+.tick-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
 .tick-line {
   display: flex;
   align-items: center;
@@ -1452,7 +1466,8 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
-/* The silk ribbon of a book: the way back. */
+/* The silk ribbon of a book: the way back. Its tails end 69 below its upper edge. Wound up it ends at 47, right below
+   its arrow, in a roll 6 high, and what it does not cover any more belongs to the page again. */
 .way-back {
   position: fixed;
   left: 4px;
@@ -1463,11 +1478,30 @@ input[type="range"]::-moz-range-thumb {
   height: 76px;
   padding: 0;
   border: 0;
-  background: var(--silk, none) 0 0 / 100% 100% no-repeat;
+  background: none;
   color: #f3d491;
 }
 
-.way-back:not([data-tinted])::before {
+.way-back[data-wound] {
+  height: 48px;
+}
+
+.ribbon-silk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 50px;
+  height: 76px;
+  background: var(--silk, none) 0 0 / 100% 100% no-repeat;
+  clip-path: inset(0);
+  transition: clip-path 0.18s ease-out;
+}
+
+.way-back[data-wound] .ribbon-silk {
+  clip-path: inset(0 0 32px);
+}
+
+.way-back:not([data-tinted]) .ribbon-silk::before {
   content: "";
   position: absolute;
   left: 10px;
@@ -1476,6 +1510,31 @@ input[type="range"]::-moz-range-thumb {
   height: 61px;
   background: var(--thread);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+}
+
+/* What is wound up of it. It is there as soon as the tails begin to go, and goes when they are down again. */
+.ribbon-roll {
+  position: absolute;
+  left: 9.6px;
+  top: 41px;
+  width: 31px;
+  height: 6px;
+  border-radius: 1.6px;
+  background: linear-gradient(color-mix(in srgb, #000 30%, var(--thread)), color-mix(in srgb, #fff 26%, var(--thread)) 30%, var(--thread) 62%, color-mix(in srgb, #000 48%, var(--thread)));
+  box-shadow: 1.8px 1.6px 2.4px rgba(30, 10, 5, 0.5);
+  opacity: 0;
+  translate: 0 22px;
+  transition:
+    translate 0.18s ease-out,
+    opacity 0.05s 0.13s;
+}
+
+.way-back[data-wound] .ribbon-roll {
+  opacity: 1;
+  translate: none;
+  transition:
+    translate 0.18s ease-out,
+    opacity 0.05s;
 }
 
 .way-back .tack {
@@ -1665,6 +1724,11 @@ input[type="range"]::-moz-range-thumb {
   overscroll-behavior: contain;
   padding: 6px 18px calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
   font: 500 1rem / 1.375 var(--face-print);
+}
+
+/* Where there is more on it than it has room for, it scrolls: nothing on it is pressed together. */
+:is(.pulled-card-body, .paper-dialog-body) > * {
+  flex: none;
 }
 
 /* A menu is a slip of card stock with a line for every entry. */
@@ -2410,12 +2474,15 @@ button.index-tab {
   .index-card,
   .index-tab[data-on],
   .index-shade,
-  .page-action {
+  .page-action,
+  .save-state,
+  .ribbon-silk,
+  .ribbon-roll {
     transition: none;
   }
 }
 
-html[data-motion="off"] :is(.index-card, .index-tab[data-on], .index-shade, .page-action, .save-state) {
+html[data-motion="off"] :is(.index-card, .index-tab[data-on], .index-shade, .page-action, .save-state, .ribbon-silk, .ribbon-roll) {
   transition: none;
 }
 

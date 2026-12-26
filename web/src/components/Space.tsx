@@ -556,8 +556,6 @@ export class Space {
   private measure(area: DOMRect | undefined): void {
     const { setting, wall } = this;
     this.measured = true;
-    const nav = document.querySelector<HTMLElement>(".bottombar");
-    const bar = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().height : 0;
     const across = wall && area ? area.width / (wall.offsetWidth || 1) : 1;
     const rooms = [...this.rooms.values()];
     const boxes = rooms.map((entry) => entry.element.getBoundingClientRect());
@@ -570,7 +568,7 @@ export class Space {
     const first = rooms.find((entry) => entry.room.number === 0);
     this.size = first?.scale ?? across;
     this.across = across;
-    this.seen.high = (window.innerHeight - bar) / this.size;
+    this.seen.high = window.innerHeight / this.size;
     this.area = { width: (area?.width ?? window.innerWidth) / this.size, height: (area?.height ?? 0) / this.size };
     const below = this.stillBelow;
     const root = wall?.closest<HTMLElement>(".space");
