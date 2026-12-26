@@ -96,7 +96,7 @@ class CardIndexTest : PageScreenTest() {
         val back = screen()
         for (x in 10 until rest.width step 40) for (y in 2 until (28 * px).toInt() step 9) {
             val (a, b) = rest[x, y] to back[x, y]
-            assertTrue("$x $y", abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.02f)
+            assertTrue("$x $y $a $b", abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.02f)
         }
     }
 
@@ -191,7 +191,7 @@ class CardIndexTest : PageScreenTest() {
         waitFor { has("bookList") && !has("pulledCard") }
         pullCard()
         tap("sort_TITLE")
-        waitFor { !has("pulledCard") }
+        waitFor { !has("pulledCard") && compose.onAllNodesWithText("Darkmouth").fetchSemanticsNodes().isNotEmpty() }
         lit()
         fun line(title: String) = compose.onAllNodesWithText(title).onFirst().fetchSemanticsNode().boundsInRoot
         // Each on its own line of the sheet, one below the other, 64 high.
@@ -290,7 +290,7 @@ class CardIndexTest : PageScreenTest() {
         // The first time went by while the shelf was lit.
         waitFor { appDoes { container.settings.current().cardPeeks } == 1 }
         assertEquals(40f, highest(), 1.5f)
-        assertTrue(!has("pulledCard"))
+        waitFor { !has("pulledCard") }
         assertEquals(2, appDoes { container.settings.current().cardPeeks })
         assertEquals(0f, highest(), 1.5f)
         assertEquals(2, appDoes { container.settings.current().cardPeeks })

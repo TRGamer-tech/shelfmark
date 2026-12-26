@@ -163,8 +163,11 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
                                 }
                             }
                             if (empty) {
-                                // The hint is paper: it is as large as the drawers, and letters as large as the reader likes find room on it.
-                                CompositionLocalProvider(LocalDensity provides Density(measure.density * scale, measure.fontScale)) { NoLists(Modifier.align(Alignment.TopCenter)) }
+                                // It hangs down over the next drawers and takes no room between them. The hint is paper: it is as large as the
+                                // drawers, and letters as large as the reader likes find room on it.
+                                Box(Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true), contentAlignment = Alignment.TopCenter) {
+                                    CompositionLocalProvider(LocalDensity provides Density(measure.density * scale, measure.fontScale)) { NoLists() }
+                                }
                             }
                         }
                     }
@@ -216,7 +219,7 @@ private fun rowName(row: Int) = "cat_row_${rowPiece(row)}"
 private fun DrawerRow(row: Int, from: Int, over: String? = null, drawer: @Composable FurnitureScope.(Int) -> Unit) {
     val name = rowName(row)
     val part = Parts.getValue(name)
-    Box(Modifier.size(360.dp, part.height.dp).uprights(from)) {
+    Box(Modifier.size(360.dp, part.height.dp).uprights(from).testTag("drawers_$row")) {
         // What stood over the lists of the library before: the wood says it to nobody's eyes, so a screen reader hears it.
         if (over != null) Spacer(Modifier.size(1.dp).semantics { heading(); contentDescription = over })
         Furniture(name, Modifier.offset(ROW_AT.dp)) { repeat(DRAWERS_IN_A_ROW) { drawer(it) } }
@@ -387,8 +390,8 @@ private fun InFront(book: Book, modifier: Modifier) {
 
 /** The hint on a slip that is pinned over the first blank drawers. */
 @Composable
-private fun NoLists(modifier: Modifier) {
-    Slip(modifier.padding(top = 22.dp).width(272.dp).testTag("noLists"), tilt = -0.8f, tack = Tacked.MIDDLE) {
+private fun NoLists() {
+    Slip(Modifier.padding(top = 22.dp).width(272.dp).testTag("noLists"), tilt = -0.8f, tack = Tacked.MIDDLE) {
         Text(stringResource(R.string.lists_custom_empty), Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp), color = inks().ink, style = Print(17f, 23f), textAlign = TextAlign.Center)
     }
 }

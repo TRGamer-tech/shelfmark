@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Slips that come and go: a question, a card from below, a menu, a word that passes. How they open,
 // close and tell a screen reader of it is Material's and Android's, as it was; what one sees is paper.
@@ -142,11 +144,14 @@ fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, shee
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         // The shadow needs room above the card: a sheet cuts off what is beyond its edge.
+        val scope = rememberCoroutineScope()
+        val gone by rememberUpdatedState(onDismissRequest)
         PaperTheme(Paper.CARD) {
             Column(
-                modifier
-                    // It has no handle to tell a screen reader of: the card itself can be put away.
-                    .semantics { dismiss { onDismissRequest(); true } }
+                // Material offers this at the handle of a sheet, which a card does not have.
+                Modifier
+                    .semantics { dismiss { scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) gone() }; true } }
+                    .then(modifier)
                     .padding(start = 6.dp, end = 6.dp, top = 28.dp)
                     .fillMaxWidth()
                     .paper(Paper.CARD, Corners(8f, 0f), TabColour.CREAM.of(byNight()), Shades.PULLED, light = false)

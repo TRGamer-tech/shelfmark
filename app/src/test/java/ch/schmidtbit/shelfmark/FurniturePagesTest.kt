@@ -247,6 +247,20 @@ class FurniturePagesTest {
     @Test fun theListsByDay() = picturesOfTheLists(false)
     @Test fun theListsAtNight() = picturesOfTheLists(true)
 
+    /** The hint is pinned over the drawers: they go on behind it without a gap, down to the lower edge of the screen. */
+    private fun picturesWithoutLists(night: Boolean) {
+        lists(night)
+        waitFor { has("noLists") }
+        shot("lists_none", night)
+        val rows = (2..9).mapNotNull { all("drawers_$it").firstOrNull()?.boundsInRoot }
+        assertTrue(rows.size >= 4)
+        rows.zipWithNext { above, below -> assertEquals(above.bottom, below.top, 0f) }
+        assertEquals(780 * 3f, rows.last().bottom, 0f)
+    }
+
+    @Test fun theHintByDay() = picturesWithoutLists(false)
+    @Test fun theHintAtNight() = picturesWithoutLists(true)
+
     // ---- the statistics ----
 
     private fun picturesOfTheYear(night: Boolean) {
@@ -595,7 +609,7 @@ class FurniturePagesTest {
         goals()
         waitFor { all("goalCard").size == 3 }
         assertTrue(shows("Ziel erreicht") && shows("Zeitraum abgelaufen") && shows("Im Rückstand"))
-        assertTrue(shows("23 von 24 Bücher · 95 %") && shows("Ein Buch alle 6 Tage bringt dich ans Ziel"))
+        assertTrue(shows("23 von 24 Bücher · 95\u00A0%") && shows("Ein Buch alle 6 Tage bringt dich ans Ziel"))
     }
 
     // ---- large letters on a small phone ----

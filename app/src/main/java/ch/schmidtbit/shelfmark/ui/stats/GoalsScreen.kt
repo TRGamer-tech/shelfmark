@@ -164,7 +164,7 @@ private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () ->
                 }
                 Beside(Modifier.fillMaxWidth().padding(top = 6.dp), wraps = true, below = Alignment.Start, gap = 12.dp) {
                     Text(
-                        stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)) + " · ${(progress.fraction * 100).toInt()} %",
+                        stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)) + " · ${(progress.fraction * 100).toInt()}\u00A0%",
                         Modifier.testTag("goalDone"), color = inks.ink, style = Print(17f, 22f),
                     )
                     GoalStamp(progress)
