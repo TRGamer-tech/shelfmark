@@ -101,7 +101,7 @@ def cat_row(w, lands, k):
     """Two drawers side by side, with the rail above them. Rows stand one below the other, 87 dp each.
     0 and 2 are the first row of a block; the others follow another row, whose cups throw their shadow on them."""
     rng = np.random.default_rng(20 + k)
-    plank("behind", -16.2, 16.2, 1.2, 2.0, -9, 0.2, w.dark, 0)
+    plank("behind", -16.2, 16.2, 1.2, 2.0, -14, 0.2, w.dark, 0)
     plank("rail", -16.4, 16.4, 0.05, 2, -0.40, 0.0, w.frame, 0.05, shift=(5 * k + 20, 1.4))
     plank("mid", -0.22, 0.22, 0.03, 2, -9.2, 0.3, w.side, 0.05, True, (12 + 8.7 * k, 0.8))
     marks = {}
@@ -120,6 +120,7 @@ def cat_row(w, lands, k):
 def cat_strip(w, lands, k):
     """Between the lists that are always there and those of one's own: a plate with their name, and one to press for a new list."""
     plank("rail", -16.4, 16.4, 0.05, 2, -0.40, 0.0, w.frame, 0.05, shift=(33, 1.4))
+    plank("behind", -16.2, 16.2, 1.2, 2.0, -9, 0.2, w.dark, 0)
     plank("strip", -15.8, 15.8, -0.16, 1, -3.90, -0.42, w.face(1), 0.12, shift=(22, 5.0))
     for x in (-8.04, 8.04):
         w.cup(x, 0.85, -0.42)

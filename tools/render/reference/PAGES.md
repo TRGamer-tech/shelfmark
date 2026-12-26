@@ -181,7 +181,7 @@ In the view as a list the books stand on one long ruled sheet pinned to the wall
 An empty library: the still life on the board as before, the words on a pinned note.
 
 **Lists** (`pages/lists`). The card catalogue. `cat_top` (the box of the books being read with 0 to 3 tabs, title on each tab
-typed 11.5, author and page on the front card, "Am Lesen" on its label), 32 below the status bar; the drawers begin 149
+typed 11.5, author and page on the front card, "Am Lesen" on its label), 32 below the status bar; the drawers begin 147
 below its upper edge and are drawn before it, so that its shadow falls on them. `cat_row` holds two: 0 is the first row
 under the crown, 2 the first under the strip, otherwise 1, 3, 4, 5 in turn. `cat_strip` between the lists that are always
 there and one's own: the plate `lists_custom` and the plate to press `lists_new`. Below it one's own, handwritten 21, with
