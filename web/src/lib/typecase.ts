@@ -40,16 +40,16 @@ export function monthSum(days: Map<number, DaySummary>, year: number, month: num
   };
 }
 
-/** The light on a day with the least of reading. */
-const GLOW_LEAST = 0.35;
+/** The light on a day with the least of reading, and how much more there is on the day with the most. */
+const GLOW = { least: 0.45, more: 0.4 };
 
 /**
- * How strong the light in a compartment is, 0 for a dark one. On the day with the most it is full, and even a
- * day with a single page is lit well enough to see its book. So is one on which a book was only marked as finished.
+ * How strong the light in a compartment is, 0 for a dark one. Even a day with a single page is lit well enough
+ * to see its book, and so is one on which a book was only marked as finished.
  */
 export function glowOf(summary: DaySummary | undefined, most: number): number {
   if (!summary) return 0;
-  return GLOW_LEAST + (most > 0 ? ((1 - GLOW_LEAST) * dayAmount(summary)) / most : 0);
+  return GLOW.least + (most > 0 ? (GLOW.more * dayAmount(summary)) / most : 0);
 }
 
 /** The books of a day that are still in the library. The first one stands in front, a second one looks out behind it. */

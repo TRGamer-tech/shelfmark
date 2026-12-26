@@ -6,14 +6,15 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HATCH, chance, hatched } from "../src/lib/byhand.ts";
+import { HATCH, hatched } from "../src/lib/byhand.ts";
 import { toEpochDay, utcZone, weekdayOf } from "../src/lib/dates.ts";
 import { cardsOf, drawerRows } from "../src/lib/drawers.ts";
 import type { DaySummary, MilestoneCategory } from "../src/lib/insights.ts";
 import { MILESTONE_CATEGORIES, MILESTONE_TIERS, daySummaries, milestone } from "../src/lib/insights.ts";
 import { goalMark, ledgerRows, ledgerTime, spaced, toGo } from "../src/lib/ledger.ts";
 import type { Book, GoalKind, ReadingStatus } from "../src/lib/model.ts";
-import { PASS_ROWS, sealSize, sealsOf } from "../src/lib/seals.ts";
+import { sealSize, tierText } from "../src/lib/paper.ts";
+import { PASS_ROWS, sealsOf } from "../src/lib/seals.ts";
 import type { SpineMeasure } from "../src/lib/shelf.ts";
 import { spineLook, spineStyle } from "../src/lib/shelf.ts";
 import type { YearStats } from "../src/lib/stats.ts";
@@ -39,6 +40,10 @@ interface Cases {
   rows: MilestoneCategory[];
   seals: { kind: MilestoneCategory; value: number; seals: [number, boolean][] }[];
   drawers: number[];
+  titles: { title: string; thick: number; long: number; text: string; size: number; stretch: number }[];
+  hatched: { id: string; columns: [number, number, number][]; base: number; outline: number[][]; strokes: number[][] }[];
+  late: { kind: GoalKind; target: number; done: number; daysLeft: number; toGo: number | null }[];
+  sealSizes: { text: string; size: number }[];
 }
 
 const cases = JSON.parse(fixture("furniture-cases.json")) as Cases;
@@ -49,30 +54,25 @@ test("the copy of the shared cases is the original", () => {
   if (existsSync(original)) assert.equal(fixture("furniture-cases.json"), readFileSync(original, "utf8"));
 });
 
-// ---- chance ----
+// ---- by hand ----
 
-test("chance is the same for the same id, everywhere", () => {
-  // |hash("7")| is 55, so the row starts with 56.
-  const next = chance("7");
-  close(next(), (56 * 16807) / 2147483647);
-  close(next(), ((56 * 16807 * 16807) % 2147483647) / 2147483647);
-  const row = (id: string) => {
-    const one = chance(id);
-    return Array.from({ length: 200 }, one);
-  };
-  assert.deepEqual(row("Dune"), row("Dune"));
-  assert.notDeepEqual(row("Dune"), row("Emma"));
-  const all = [...row("Dune"), ...row("Emma"), ...row("1795400000000123")];
-  assert.ok(all.every((r) => r > 0 && r < 1));
-  const mean = all.reduce((a, b) => a + b, 0) / all.length;
-  assert.ok(mean > 0.4 && mean < 0.6, `the mean is ${mean}`);
-  // The hash that is furthest from 0 on the JVM has no positive twin there. It must not stop the row either.
-  assert.ok(row("polygenelubricants").every((r) => r > 0 && r < 1));
+/** The strokes of a path, each from x, y to x, y. */
+const strokesOf = (path: string) => Array.from(path.matchAll(/M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)/g), (stroke) => stroke.slice(1).map(Number));
+
+test("a chart is hatched like the one in the app, stroke by stroke", () => {
+  for (const { id, columns, base, outline, strokes } of cases.hatched) {
+    const drawn = hatched(id, columns.map(([x, wide, high]) => ({ x, wide, high })), base);
+    for (const [path, wanted] of [[drawn.outline, outline], [drawn.strokes, strokes]] as [string, number[][]][]) {
+      const all = strokesOf(path);
+      assert.equal(all.length, wanted.length, id);
+      all.forEach((stroke, i) => stroke.forEach((at, k) => close(at, wanted[i][k], `${id}, stroke ${i}`, 0.051)));
+    }
+  }
 });
 
 test("a hatched column stays within its outline, but for the slips of the hand", () => {
   const { outline, strokes } = hatched("pages", [{ x: 10, wide: 12, high: 40 }, { x: 30, wide: 12, high: 0 }, { x: 50, wide: 12, high: 5 }], 100);
-  const points = (path: string) => Array.from(path.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g), (m) => [Number(m[1]), Number(m[2])]);
+  const points = (path: string) => strokesOf(path).flatMap(([x0, y0, x1, y1]) => [[x0, y0], [x1, y1]]);
   // Three strokes for each of the two columns that have a height.
   assert.equal(outline.match(/M/g)!.length, 6);
   assert.ok(strokes.match(/M/g)!.length > 15);
@@ -154,6 +154,12 @@ test("nobody lays books down exactly one on the other", () => {
 test("the title of a lying book is as large as its spine allows, and never wider than its place", () => {
   // Every letter is half as wide as high.
   const measure: SpineMeasure = (text, size) => text.length * size * 0.5;
+  for (const { title, thick, long, text, size, stretch } of cases.titles) {
+    const set = lyingTitle(title, thick, long, measure);
+    assert.equal(set.text, text);
+    close(set.size, size, title);
+    close(set.stretch, stretch, title);
+  }
   const long = 47;
   const room = long * LYING_TITLE.room;
   const short = lyingTitle("Emma", 11.2, long, measure);
@@ -274,8 +280,10 @@ test("a small goal is counted in tally marks, a large one is a bar, and the last
     assert.equal(goalMark(progress), marks, what);
     assert.equal(progress.reached, reached, what);
     assert.equal(toGo(progress), left, what);
-    // Too late to cheer anybody on.
-    assert.equal(toGo({ ...progress, daysLeft: 0 }), null, what);
+  }
+  for (const { kind, target, done, daysLeft, toGo: left } of cases.late) {
+    const progress = { ...goalProgress(goal({ kind, target, repeat: "ONCE" }), [], [], 0, utcZone), done, daysLeft, reached: done >= target, remaining: target - done };
+    assert.equal(toGo(progress), left, `${done} of ${target}, ${daysLeft} days left`);
   }
 });
 
@@ -296,7 +304,8 @@ test("a row has five seals, gold up to where the reader got, and the next one is
 });
 
 test("the number on a seal fits into its ring", () => {
-  assert.deepEqual(["1", "10", "100", "1000", spaced(10_000), spaced(100_000)].map(sealSize), [20, 20, 17, 13.5, 12, 10]);
+  for (const { text, size } of cases.sealSizes) assert.equal(sealSize(text), size, text);
+  for (const tier of Object.values(MILESTONE_TIERS).flat()) assert.equal(sealSize(tierText(tier)), sealSize(spaced(tier)), `${tier}`);
 });
 
 // ---- the card catalogue ----

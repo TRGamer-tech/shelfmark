@@ -3,9 +3,9 @@
 // set. All sizes are pixels of a screen 360 wide; the piece of furniture is scaled as a whole. The app
 // counts the same, and both are held against tools/render/reference/furniture-cases.json.
 
-import { chance } from "./byhand.ts";
 import { fromEpochDay } from "./dates.ts";
 import type { Book } from "./model.ts";
+import { chance } from "./paper.ts";
 import type { SpineLook, SpineMeasure } from "./shelf.ts";
 import { shortened, spineLook, spineStyle } from "./shelf.ts";
 import { finishedOnce } from "./stats.ts";
@@ -77,7 +77,7 @@ export interface Stack {
 
 /** How far a book sticks out of its stack. The first number of a short id is always close to 0, so it is the second one that counts: else every book of a small library would stick out to the left. */
 function shiftOf(book: Book): number {
-  const next = chance(String(book.id));
+  const next = chance(book.id);
   next();
   return (next() * 2 - 1) * STACK_SHIFT;
 }

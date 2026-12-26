@@ -2,6 +2,7 @@
 // before in two columns, written by hand, and below them how far the goals are. The app counts the
 // same, and both are held against tools/render/reference/furniture-cases.json.
 
+import { TALLY_MOST } from "./paper.ts";
 import type { GoalProgress, LibraryStats } from "./stats.ts";
 
 export type LedgerKey = "BOOKS" | "PAGES" | "TIME" | "STREAK" | "RECORD" | "SESSIONS";
@@ -46,10 +47,7 @@ export function spaced(number: number): string {
   return digits.length < 5 ? digits : digits.replace(/\B(?=(\d{3})+$)/g, "\u00a0");
 }
 
-/** So many tally marks can still be counted. What is more is a number, and a goal beyond them a bar of pages. */
-export const TALLY_MOST = 30;
-
-/** How far a goal is, as somebody would write it down: a stroke for each that is done, the number alone, or the pages of a book as a bar. */
+/** How far a goal is, as somebody would write it down: a stroke for each that is done, the number alone, or, beyond what strokes can still be counted, the pages of a book as a bar. */
 export function goalMark({ goal, done }: GoalProgress): "STROKES" | "NUMBER" | "BAR" {
   if (goal.target > TALLY_MOST) return "BAR";
   // None yet, or far beyond the goal, is a number.

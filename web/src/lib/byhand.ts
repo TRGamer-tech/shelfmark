@@ -1,17 +1,8 @@
-// What looks drawn or laid down by hand, the same on every visit and the same as in the app
-// (tools/render/reference/PAGES.md, "Drawn by hand"). The chance in it comes from the id of the
-// thing, never from the clock: a book that sticks out of its stack does so tomorrow as well.
+// Charts drawn with a pencil on squared paper, the same on every visit and the same as in the app: the
+// chance in them comes from the id of the chart (lib/paper.ts), and both are held against
+// tools/render/reference/furniture-cases.json.
 
-import { javaHash } from "./shelf.ts";
-
-/** Numbers from 0 to 1, always the same row of them for the same [id]. */
-export function chance(id: string): () => number {
-  let s = (Math.abs(javaHash(id)) % 2147483646) + 1;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
+import { chance } from "./paper.ts";
 
 /** How far apart the pencil strokes of a hatched column are, and how far a stroke misses its mark at either end. */
 export const HATCH = { apart: 3.2, miss: 0.6 };
