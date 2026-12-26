@@ -8043,6 +8043,7 @@ async function main() {
         assert((await phone.getByTestId("shelf-found").innerText()).startsWith("Summer"), "the note says which list it is");
         // Of two quick choices the second one counts, however slow the browser is.
         await cardUp(phone);
+        await phone.waitForTimeout(300);
         await slowBack();
         await phone.evaluate(async () => {
           for (const choice of ["filter-NONE", "filter-list_61"]) {
