@@ -181,7 +181,7 @@ In the view as a list the books stand on one long ruled sheet pinned to the wall
 An empty library: the still life on the board as before, the words on a pinned note.
 
 **Lists** (`pages/lists`). The card catalogue. `cat_top` (the box of the books being read with 0 to 3 tabs, title on each tab
-typed 11.5, author and page on the front card, "Am Lesen" on its label), 32 below the status bar; the drawers begin 149
+typed 11.5, author and page on the front card, "Am Lesen" on its label), 32 below the status bar; the drawers begin 147
 below its upper edge and are drawn before it, so that its shadow falls on them. `cat_row` holds two: 0 is the first row
 under the crown, 2 the first under the strip, otherwise 1, 3, 4, 5 in turn. `cat_strip` between the lists that are always
 there and one's own: the plate `lists_custom` and the plate to press `lists_new`. Below it one's own, handwritten 21, with
@@ -199,7 +199,9 @@ Below it the note in pencil 21 and the three dots (edit, share, delete). Wide: i
 **Statistics** (`pages/stats`). `year_case` 2 below the status bar: the year in the crown, every book finished this year lies on the
 board of its month, the first at the bottom. `lying_k` is picked by pages (under 150, 250, 400, 550, 750, more; unknown: the third)
 and by the material of its spine (0 to 5 cloth, 6 to 11 leather; paperbacks: cloth), coloured like its spine, the title in Playfair
-on its marked place, `lying_gold_k` over it, up to 2.2 to the side. Stacks higher than 92 are pressed together evenly; at
+on its marked place, `lying_gold_k` over it, up to 2.2 to the side. First `lying_shadow` for every stack, its `foot` on the board, its left
+edge where that of the books is, cut off at the upright (340 of 360); then the books. Every book but the lowest darkens the one below it by a
+line of 1.2 (black at .3, running out downwards). Stacks higher than 92 are pressed together evenly; at
 most 14 are drawn, then a paper tag says how many more. A tap on a month shows its books on a slip (as in the calendar). The three
 drawers: calendar, recap, milestones. Below it `year_panel`, repeated, and on it, pinned: the ledger of the year on ruled paper with a
 red margin (this year and last year in two columns, by hand; the goals as tally marks, or as a bar of pages above 30;
@@ -208,8 +210,8 @@ paper), authors, genres, formats, ratings (tally marks), the library (typed). Wi
 
 **Calendar** (`pages/calendar`). `case_head` 6 below the status bar: the month on its label with two arrows, the days of the week
 on the rail. A `case_row` per week (0, 1, 2, 0, 1, 2), with `side_left` and `side_right` beside it. On a day somebody read its
-compartment is lit: `case_glow` added with an opacity of .35 + .65 x amount / most of the month, and the book stands in it: the cover 25
-wide, 36 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
+compartment is lit: `case_glow` added with an opacity of .45 + .40 x amount / most of the month, and the book stands in it: the cover 30
+wide, 44 high, on the floor mark, with its shadow; a second one looks out behind it, 6 to the right. The number stands on the board: `no reading`
 at .74, today on a small plate of brass, the chosen day circled. `case_foot`: the sum of the month on its label, the year as holes,
 one per day, columns are weeks, lit from behind on reading days in four strengths (`#8a5426 #c98237 #ffbf66 #fff0c4`), the
 number of reading days and the scale below. A tap on a day brings its slip: the date as a stamp, pages and time, its books to
@@ -224,7 +226,7 @@ nothing) looks out of a pocket of manila card with `loans_title` and how many ar
 Below: what friends may see (tick boxes), notifications, the file to share, people one has blocked, the house rules, each on a white slip.
 Signed out, the first card is the form for a library card: e-mail, password, the leather label `account_sign_in`, the word `account_sign_up`.
 
-**Book** (`pages/book`). The open book lies on the desk and fills the screen: `open_top` 38 below the status bar, `open_body` repeated below it
+**Book** (`pages/book`). The open book lies on the desk and fills the screen: `open_top` 34 below the status bar (the page itself begins 10 lower), `open_body` repeated below it
 as long as the page is. Both have their fold 29 from the left; for other widths 60 at the left and 40 at the right stay, the middle
 is stretched. Four paper tabs stand up behind the page: overview (white), reading (sage), quotes (ochre), notes (rose), 68 by 30, the open one 36 high.
 Text runs from 58 to 28 before the right edge. The cover as a plate, 98 by 147; title Garamond 600, 40 on 40 (smaller down to 24 until it takes at most
@@ -257,7 +259,32 @@ title of the page: Playfair 700, 27, `green`, 62 from the left to make room for 
 - **Decorating**: the panel is a pulled card; its three tabs are paper tabs. What it does stays as in DECORATE.md.
 - **The first start, signing in, a new password**: the form for a library card.
 
-## 8. What must survive
+## 8. Wide windows (website, 840 and more)
+
+There is no picture for them, so here is what they look like. The scene fills the window, furniture and papers keep
+the size they have on a phone (scale 1 to 1.15) and there is more of them side by side, in the middle of the window.
+Nothing gets stretched, no sidebar comes back.
+
+- The dock stands in the middle, 640 wide, with all five names, on every page; its rim runs across the window. The
+  card that is pulled up is 460 wide above its tab. The key `/` pulls it up and puts the cursor into the search line.
+- The ribbon hangs from the upper edge of the window, 24 from the left; from 1100 on it hangs at the left edge of the content.
+- **Shelf**: note at the upper left over the first bookcase, the bookcases beside each other as before, the leather label at
+  the lower right corner of the window, 24 from both edges.
+- **Lists**: the catalogue is two units wide (`cat2_top` over rows of four drawers, the uprights at both ends, one between the units).
+- **Statistics**: the case at the left, its door goes down to the floor and stays empty; beside it, 32 away, the slips are pinned to
+  the wall in one column (from 840) or two (from 1100).
+- **Calendar**: the case at 1.15, the slip of the chosen day (today at first) pinned to the wall beside it, 320 wide.
+- **Quotes**: two columns of cuttings, three from 1100, filled one after the other so that the order stays readable; the highlighter
+  at the lower right corner.
+- **Friends**: at the left one's own card, the blank card and the loans, at the right the cards of the friends; from 1200 a third column
+  with the white slips, below 1200 they go on below the right column.
+- **Book**: from 1100 the open book with both pages (`open2`, 1040 wide): on the left page the plate and title, list, progress, rating, review
+  and dates, on the right one where the cover shows, ownership, lists, details, blurb. The other tabs begin on the left page and go on on
+  the right one. Below 1100 the one page as on a phone, 560 wide in the middle, with its fold and the page before it.
+- **Milestones**: the pass is 720 wide with its rows in two columns, the way so far on its sheet beside it from 1200, else below.
+- **Pages without a mock-up**: slips in two columns of 380, forms in one of 460. A dialog stays 312 to 420 wide.
+
+## 9. What must survive
 
 Every function, every text, every name a screen reader says, every tag of a test. 48 for a finger. 4.5:1 for text.
 Gentle movement off means none. Nothing of this may make scrolling slower than the shelf is: pictures are decoded once at the size they are drawn,

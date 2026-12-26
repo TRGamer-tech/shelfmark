@@ -101,7 +101,7 @@ def cat_row(w, lands, k):
     """Two drawers side by side, with the rail above them. Rows stand one below the other, 87 dp each.
     0 and 2 are the first row of a block; the others follow another row, whose cups throw their shadow on them."""
     rng = np.random.default_rng(20 + k)
-    plank("behind", -16.2, 16.2, 1.2, 2.0, -9, 0.2, w.dark, 0)
+    plank("behind", -16.2, 16.2, 1.2, 2.0, -14, 0.2, w.dark, 0)
     plank("rail", -16.4, 16.4, 0.05, 2, -0.40, 0.0, w.frame, 0.05, shift=(5 * k + 20, 1.4))
     plank("mid", -0.22, 0.22, 0.03, 2, -9.2, 0.3, w.side, 0.05, True, (12 + 8.7 * k, 0.8))
     marks = {}
@@ -120,6 +120,7 @@ def cat_row(w, lands, k):
 def cat_strip(w, lands, k):
     """Between the lists that are always there and those of one's own: a plate with their name, and one to press for a new list."""
     plank("rail", -16.4, 16.4, 0.05, 2, -0.40, 0.0, w.frame, 0.05, shift=(33, 1.4))
+    plank("behind", -16.2, 16.2, 1.2, 2.0, -9, 0.2, w.dark, 0)
     plank("strip", -15.8, 15.8, -0.16, 1, -3.90, -0.42, w.face(1), 0.12, shift=(22, 5.0))
     for x in (-8.04, 8.04):
         w.cup(x, 0.85, -0.42)
@@ -190,21 +191,21 @@ def year_panel(w, lands, k):
 THICK = (0.62, 0.85, 1.12, 1.45, 1.85, 2.40)
 
 
-@part("lying", 5.6, 3.2, 44.0, variants=12)
+@part("lying", 5.6, 3.7, 44.0, variants=12)
 def lying(w, lands, k):
     """A closed book on its back cover, spine to the reader: six in cloth, six in leather, thin to thick.
     White, so that the client can give it the colour of the book. The gold is a piece of its own."""
     return lying_book(w, lands, k, gold=False)
 
 
-@part("lying-gold", 5.6, 3.2, 44.0, variants=12)
+@part("lying-gold", 5.6, 3.7, 44.0, variants=12)
 def lying_gold(w, lands, k):
     return lying_book(w, lands, k, gold=True)
 
 
 def lying_book(w, lands, k, gold):
     kind, t = divmod(k, 6)
-    t, long, foot = THICK[t], 4.70, -2.90
+    t, long, foot = THICK[t], 4.70, -3.40
     raw = make_spines.leather_height()[0] if kind else make_spines.cloth_height()
     raw = picture("relief", (raw - raw.min()) / np.ptp(raw))
     white = (0.86, 0.86, 0.86)
@@ -230,9 +231,22 @@ def lying_book(w, lands, k, gold):
     else:
         for o in lines:
             bpy.data.objects.remove(o)
-        catcher((0, 0, foot), (0, 0, 0))
     y0 = lands(0, 0.3, foot + t)[1]
     return {"spine": [round(v, 1) for v in (28 - long * 5, y0, 28 + long * 5, lands(0, 0.3, foot)[1])]}
+
+
+@part("lying-shadow", 9.0, 2.4, 44.0)
+def lying_shadow(w, lands, k):
+    """What a stack of books throws on its board. One for the whole stack, as no book in it has a board of its own; its left edge is that of the books."""
+    foot = -2.0
+    o = st.box("stack", (4.7, 3.5, 4.5), (-1.7, 2.3, foot + 2.25), w.dark, 0.04)
+    o.visible_camera = False
+    # Only the board catches it: behind that is the wall, far away.
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 2.9, foot))
+    board = bpy.context.object
+    board.scale = (40, 6.5, 1)
+    board.is_shadow_catcher = True
+    return {"foot": 20.0}
 
 
 # --- the type case ---------------------------------------------------------------------------

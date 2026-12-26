@@ -71,6 +71,11 @@ data class Settings(
     val lastSyncAt: Long = 0,
     /** This device has looked at the loans of the account before, so a change to one can be told from one that was always there. */
     val loansSeen: Boolean = false,
+    /**
+     * How many reports were waiting when the server was last asked: only whoever runs it is told. It
+     * is also how many they have been told of, so that only more of them is news.
+     */
+    val reports: Int = 0,
     /** Epoch day of the last daily check that keeps the server awake. */
     val lastPingDay: Long = 0,
     /**
@@ -175,6 +180,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             vaultHash = p[VAULT_HASH].orEmpty(),
             lastSyncAt = p[LAST_SYNC] ?: 0,
             loansSeen = p[LOANS_SEEN] ?: false,
+            reports = p[REPORTS] ?: 0,
             lastPingDay = p[LAST_PING] ?: 0,
             signedOutNotice = p[SIGNED_OUT_NOTICE] ?: false,
             notifyNoDialog = p[NOTIFY_NO_DIALOG] ?: false,
@@ -220,6 +226,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC).forEach { p.remove(it) }
                 p.remove(VAULT_REVISION)
                 p.remove(LOANS_SEEN)
+                p.remove(REPORTS)
             }
         }
     }
@@ -233,6 +240,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH).forEach { p.remove(it) }
             listOf(TOKEN_EXPIRES, LAST_SYNC).forEach { p.remove(it) }
             p.remove(LOANS_SEEN)
+            p.remove(REPORTS)
         }
     }
 
@@ -293,6 +301,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setPublishedHash(hash: String) { store.edit { it[PUBLISHED_HASH] = hash } }
     suspend fun setLastSync(at: Long) { store.edit { it[LAST_SYNC] = at } }
     suspend fun setLoansSeen() { store.edit { it[LOANS_SEEN] = true } }
+    suspend fun setReports(waiting: Int) { store.edit { p -> if (waiting > 0) p[REPORTS] = waiting else p.remove(REPORTS) } }
     suspend fun setLastPingDay(day: Long) { store.edit { it[LAST_PING] = day } }
 
     suspend fun setTheme(key: String) { store.edit { it[THEME] = key } }
@@ -380,6 +389,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val VAULT_HASH = stringPreferencesKey("vault_hash")
         val LAST_SYNC = longPreferencesKey("last_sync")
         val LOANS_SEEN = booleanPreferencesKey("loans_seen")
+        val REPORTS = intPreferencesKey("reports_waiting")
         val LAST_PING = longPreferencesKey("last_ping_day")
         val SIGNED_OUT_NOTICE = booleanPreferencesKey("signed_out_notice")
         val NOTIFY_NO_DIALOG = booleanPreferencesKey("notify_no_dialog")

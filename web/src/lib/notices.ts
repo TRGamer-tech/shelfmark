@@ -13,6 +13,8 @@ export interface Notice {
    * takes the place of the older one, and the notice goes when that thing is dealt with.
    */
   about?: string;
+  /** A button on it, to take back what it tells of. Pressed once, the notice goes. */
+  action?: { label: string; run: () => void };
 }
 
 /** How many notices stand on the page at once. */
@@ -21,9 +23,9 @@ export const NOTICES_AT_ONCE = 3;
 /** How long a notice stays, in milliseconds. Only the time the page can be seen counts. */
 export const NOTICE_MS = 6000;
 
-/** A notice with a second line takes longer to read. */
-export function stayOf(notice: Pick<Notice, "detail">): number {
-  return notice.detail ? NOTICE_MS * 2 : NOTICE_MS;
+/** A notice with a second line takes longer to read, and one that can be taken back time to think. */
+export function stayOf(notice: Pick<Notice, "detail" | "action">): number {
+  return notice.detail || notice.action ? NOTICE_MS * 2 : NOTICE_MS;
 }
 
 /**

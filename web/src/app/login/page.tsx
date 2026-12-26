@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth";
 import { FrontDesk, LangButtons } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
+import { RulesLine } from "@/components/LegalLinks";
 import { OrnamentView } from "@/components/Ornaments";
 import { ShelfBoard } from "@/components/Shelves";
 import { Button, Chip, Field } from "@/components/ui";
@@ -199,6 +200,7 @@ export default function LoginPage() {
               {afterLink}
             </p>
           ) : null}
+          {mode === "up" ? <RulesLine lang={lang} sentence="rules_account" /> : null}
 
           {problem ? (
             <p className="problem" role="alert" data-testid="login-problem">

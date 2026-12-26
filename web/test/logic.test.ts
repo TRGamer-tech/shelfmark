@@ -22,8 +22,8 @@ const books = [
   book({ id: 5, title: "Momo", authors: "Michael Ende", ownership: "BORROWED", addedAt: 50 }),
 ];
 const links = [
-  { bookId: 1, shelfId: 7 },
-  { bookId: 4, shelfId: 7 },
+  { bookId: 1, shelfId: 7, faceOut: null },
+  { bookId: 4, shelfId: 7, faceOut: false },
 ];
 
 const titles = (filter: LibraryFilter, query = "", sort: SortOrder = "TITLE") => applyFilter(books, links, filter, query, sort).map((b) => b.title);

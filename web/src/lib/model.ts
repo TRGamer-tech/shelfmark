@@ -104,7 +104,7 @@ export interface Book {
   currentPage: number;
   readCount: number;
   favorite: boolean;
-  /** In the spine view the book shows its cover instead of its spine (lib/shelf.ts, "Face out" in the contract). */
+  /** On the shelf of its status the book shows its cover instead of its spine (lib/shelf.ts, "Face out" in the contract). Each list has a say of its own: BookShelf. */
   faceOut: boolean;
   genres: string;
   tags: string;
@@ -123,9 +123,16 @@ export interface Shelf {
   _extra?: Extra;
 }
 
+/** A book on a list of the reader's own. */
 export interface BookShelf {
   bookId: number;
   shelfId: number;
+  /**
+   * How the book stands on this list in the spine view: with its cover to the front, or with
+   * its spine. Null for a link from before lists had a say of their own: there it stands as
+   * on the shelf of its status (lib/shelf.ts, facesOutOnList).
+   */
+  faceOut: boolean | null;
   _extra?: Extra;
 }
 
@@ -500,7 +507,8 @@ export const bookCodec = codec<Book>([
 
 export const shelfCodec = codec<Shelf>([opt("id", "number", 0), req("name", "string"), opt("position", "number", 0), opt("createdAt", "number", 0)]);
 
-export const linkCodec = codec<BookShelf>([req("bookId", "number"), req("shelfId", "number")]);
+// Both answers of a link are written out: only one that has none leaves the field out.
+export const linkCodec = codec<BookShelf>([req("bookId", "number"), req("shelfId", "number"), maybe("faceOut", "boolean")]);
 
 export const quoteCodec = codec<Quote>([
   opt("id", "number", 0),
@@ -659,6 +667,11 @@ export function prefsOf(vault: Vault): VaultPrefs {
 /** A new book with every field at its default. */
 export function newBook(fields: Partial<Book> & { title: string }): Book {
   return { ...bookCodec.read({ title: fields.title }), ...fields };
+}
+
+/** A book that is put on a list. It starts there with its spine, however it stands elsewhere. */
+export function newLink(bookId: number, shelfId: number): BookShelf {
+  return { bookId, shelfId, faceOut: false };
 }
 
 export function readVault(raw: unknown): Vault {

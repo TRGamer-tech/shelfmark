@@ -7,6 +7,7 @@ import type { VaultVersion } from "../history.ts";
 import { readVersions } from "../history.ts";
 import type { Loan, LoanAction, LoanBook } from "../loans.ts";
 import { readLoan } from "../loans.ts";
+import type { Report } from "../report.ts";
 import type { PullAnswer, VaultApi } from "../sync.ts";
 import { ServerError } from "../sync.ts";
 import type { ServerConfig } from "./config.ts";
@@ -92,6 +93,21 @@ export function makeApi(client: SupabaseClient) {
     },
     async removeFriend(friendId: string): Promise<void> {
       await call(client, "shelfmark_remove_friend", { p_friend: friendId });
+    },
+    /**
+     * Blocks somebody the reader has to do with: the friendship ends for both and stays ended.
+     * Gives back the reader's friend code, which is a new one, so that the old one lets nobody in.
+     */
+    async block(personId: string): Promise<string> {
+      return text((await call(client, "shelfmark_block", { p_person: personId })).code);
+    },
+    /** Takes a block back. That alone makes nobody friends again. */
+    async unblock(personId: string): Promise<void> {
+      await call(client, "shelfmark_unblock", { p_person: personId });
+    },
+    /** Reports somebody, or a book or a loan of theirs. The same thing reported again replaces the report that is open. */
+    async report({ person, reason, words, bookId, loanId }: Report): Promise<void> {
+      await call(client, "shelfmark_report", { p_person: person, p_reason: reason, p_words: words, ...(bookId === undefined ? {} : { p_book: bookId }), ...(loanId === undefined ? {} : { p_loan: loanId }) });
     },
     async publish(library: Record<string, unknown>): Promise<void> {
       await call(client, "shelfmark_publish", { p_library: library });

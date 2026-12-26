@@ -11,9 +11,9 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
 
 ## How it is built
 
-- The front page (`/`, and `/de` in German), the imprint and the privacy notice are
-  drawn by the server and read without scripts. Everything of the library is drawn in
-  the browser after signing in. Those pages are static, and the server only answers the
+- The front page (`/`, and `/de` in German), the imprint, the privacy notice and the
+  house rules are drawn by the server and read without scripts. Everything of the library
+  is drawn in the browser after signing in. Those pages are static, and the server only answers the
   book search (`/api/books/...`), the download link (`/download`) and the daily check
   (`/api/keepalive`).
 - The address of the site itself serves two pages: the front page for a visitor and the
@@ -31,8 +31,10 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   from the address by replacing the entry in the history, and only then takes the
   sign-in, so that neither a reload nor the Back button plays a link again. The link of a
   confirmation mail, and any link that does not work any more, ends on `/confirmed`.
-- The imprint (`/imprint`, `/de/impressum`) and the privacy notice (`/privacy`,
-  `/de/datenschutz`) take their words from `src/i18n/legal.ts`. Whoever runs the site is
+- The imprint (`/imprint`, `/de/impressum`), the privacy notice (`/privacy`,
+  `/de/datenschutz`), the page about deleting an account (`/delete-account`,
+  `/de/konto-entfernen`) and the house rules (`/rules`, `/de/regeln`) take their words from
+  `src/i18n/legal.ts`. The app links to them as well, so their addresses stay. Whoever runs the site is
   named in one file, `src/lib/operator.ts`: an e-mail address, and a name and a postal
   address that are shown once they are filled in. The privacy notice says only what the
   code does, and tests hold some of it against the code (which entries the site keeps in
@@ -40,9 +42,10 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   is stored or sent changes the sentence about it, in both languages, and the date in
   `src/lib/legal.ts`.
 - `src/lib` holds the logic, free of React and tested by itself: the library document and
-  its defaults (`model.ts`), every change a reader can make (`mutations.ts`), saving by
+  its defaults (`model.ts`), every change a reader can make (`mutations.ts`), what is done to
+  several books at once (`several.ts`), saving by
   revision with the conflict path (`sync.ts`), what friends get (`share.ts`, `social.ts`),
-  loans between friends (`loans.ts`), what is news and how the reader is told (`news.ts`,
+  loans between friends (`loans.ts`), what can be reported (`report.ts`), what is news and how the reader is told (`news.ts`,
   `notices.ts`, `browserNotices.ts`), the earlier versions the server keeps (`history.ts`),
   statistics (`stats.ts`, `insights.ts`), the shelf (`shelf.ts`), which books are away
   (`away.ts`), the book cart (`cart.ts`), the festive season (`festive.ts`,
@@ -142,19 +145,24 @@ cover does to a book, which pictures a save leaves without a book and the reques
 uploaded pictures, loans between friends (who may take which step, what is news and
 that it is told once, what waits and what is due, how the books follow the loans, with
 the values the app is tested with as well), friends who join and books that are due
-(told once, never from an answer that comes in late), the notices at the foot of the
+(told once, never from an answer that comes in late), blocking and reporting (what is sent,
+where the other side wrote something, when blocking is proposed, and that only whoever runs
+the server hears of a report), the notices at the foot of the
 page, notifications of the browser (when the reader is asked, what goes to the
 browser and what stays in the page, one per loan, what a click leads to, against a
 stand-in for the browser), earlier versions of the library, what the address says after every kind of mail link and where
 each kind leads, the script that decides between front page and shelf, picking the newest
-release of the app, the words, numbers and colours of the front page, the imprint and the
-privacy notice (who is named on them, and what they say about the code), the reading
-timer, which books are away (every case of the contract, the loans that move a book in
+release of the app, the words, numbers and colours of the front page, the imprint, the
+privacy notice and the house rules (who is named on them, and what they say about the code),
+the reading timer, which books are away (every case of the contract, the loans that move a book in
 and out of it, and that its outline can be seen in every theme), the book cart (putting
 books on it and off, the settings for all and for one, books that stand on the shelf
 already, shelving as one change, and what the browser keeps of it, also when it is
-damaged), books that stand face out (the rule, their size, that they never lean and nobody
-leans on them), the festive season and its three phases against the table of the
+damaged), books that stand face out (the rule, for each shelf by itself and for libraries
+from before that, their size, that they never lean and nobody
+leans on them), several books at once (which are chosen, that every deed is one change that
+can be made again on a fresh document, and that taking it back leaves alone what happened in
+the meantime), how far a chosen book is pulled out and what is seen of it then, the festive season and its three phases against the table of the
 contract (`test/fixtures/samples/festive-season.json`), with its lights, snow and
 fireworks kept still where no movement is wanted, the plan of the fireworks (never more
 than three bursts at once, never two within 1.2 seconds), how the light of a burst rises
@@ -242,7 +250,9 @@ that file to prove that the app understands what the website writes.
   names no page, as older versions of the app send them, leads to the site URL itself,
   and the site takes the reader on to `/confirmed` or `/reset` from there.
 - `src/lib/operator.ts` says who runs the site. The imprint and the privacy notice show
-  the e-mail address alone until a name and a postal address are filled in there.
+  the e-mail address alone until a name and a postal address are filled in there. The house
+  rules promise that every report is looked at: `../supabase/README.md`, "Blocking and
+  reporting", says how to be told of them and where they are read.
 - `/download` redirects to the newest `.apk` among the releases of the project on
   GitHub, pre-releases included, and to the list of releases when GitHub cannot be
   asked. The front page names the version and size from the same answer, which is kept
@@ -305,13 +315,37 @@ The website does what the app does, with these exceptions:
   is taken off the server when the book leaves the cart without being shelved.
 - Face out (`../supabase/README.md`, "Face out"). In the spine view a book can show its
   cover instead of its spine: as tall as its spine would be and as wide as a cover of that
-  height, upright, and nobody leans on it. It is turned on its page ("Show the cover on
-  the shelf"), and on the shelf by its context menu: a right click, the context menu key or
+  height, upright, and nobody leans on it. Every shelf it stands on has a say of its own
+  (`faceOut` on the book for the shelf of its status, on the link for a list): it can show its
+  cover among the unread books and its spine on a list. It is turned on its page ("Show the
+  cover on the shelf": one switch, or one for each shelf when the book is on lists), and on
+  the shelf, for that shelf alone, by its context menu: a right click, the context menu key or
   Shift+F10 on a book that has the focus (the focus stays on it), or a long press on a
-  touch screen. A notice says which way it turned. "Show what I am reading with its
-  cover", under "Decorate the shelf", turns every book that is being read; such a book is
-  not turned back by itself, and its page says why. The cover view and the list do not
-  change.
+  touch screen. A notice says which way it turned, and where. A link from before lists had a
+  say follows the shelf of the status until the book is turned there; then what was seen on
+  the list is written down first (`setFaceOut` in `mutations.ts`), so that nothing else on the
+  shelves moves. "Show what I am reading with its cover", under "Decorate the shelf", turns
+  every book on the shelf "Reading"; there such a book is not turned back by itself, and its
+  page says why. The cover view and the list do not change.
+- Several books at once (`src/lib/several.ts`, `src/components/choosing.tsx`,
+  `Selecting.tsx`). "Select several" is the first entry of the menu of the shelf. Then a tap
+  on a book, or the space bar, chooses it or lets it go, on every shelf it stands on and in
+  every view, and opens nothing; what stands on the shelf, the names of the shelves and
+  "Continue reading" rest. Filters, search and order go on working, and what is chosen stays
+  chosen when it is out of sight. The bar at the foot moves the books to another list, puts
+  them on lists of one's own (a box is half where only some of them are on the list, and
+  changes nothing unless it is touched), says whose they are, makes them favourites, or
+  deletes them after a question. Each of these is one change and one save, and a notice offers
+  to take it back, all but deleting. A book that is out on a loan is left alone where the page
+  of the book would not let it be changed either, and the notice says how many. It is part of the
+  address (`/?select`), so Back ends it, as Escape and the cross do. There is no long press to
+  begin it: on the website that turns a book, or belongs to the browser. What is chosen is kept
+  beside the state of the page, and each book asks for itself whether it is among it, so a tap
+  draws that book anew and nothing else. A chosen book is pulled out of its row by ten pixels
+  (`PULLED` in `room.ts`). It is no part of what the light is worked out from: the scene lifts
+  the planes of that one book, on the clock of its CSS transition, and keeps every light and
+  picture it has (`pull` in `Space.tsx` and `scene.ts`); without WebGL a class of the
+  stylesheet does the same.
 - The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
   From the first Sunday of Advent to 6 January, decided in the browser from the reader's
   own calendar day each time the shelf is drawn and stored nowhere, snow falls over the
@@ -451,6 +485,20 @@ The website does what the app does, with these exceptions:
   signing in tells nobody. Which friends a browser has seen is kept with what it saw
   of the loans, under the same rules (`src/lib/news.ts`): once per browser, and an
   answer that comes in late changes nothing.
+- Blocking and reporting (`../supabase/README.md`, "Blocking and reporting";
+  `src/lib/report.ts`, `src/components/FriendMenu.tsx`). A friend has a menu on their card and
+  in the title bar of their shelf: remove, block, report. Something they wrote can also be
+  reported where it is read: a review or the name of a list in the sheet of a book of theirs,
+  a note or a reason at the foot of a loan. A report needs one of six reasons and offers to
+  block the person in the same go, but not while a book of one of the two is out. First the
+  report is sent, then the person is blocked; what fails is said in the dialog, which stays as
+  it was filled in. After a block the page is right at once, without waiting for a look at the
+  server: the friend and their shelf are gone, and the friend code is the new one. Whom one has
+  blocked stands at the end of the friends page, with the way back. Whoever runs the server is
+  told of reports that wait, by a notice like other news and by a line on the friends page;
+  nobody else is told that there is such a thing. How many were told is kept with the rest of
+  the news (`reports` in `NewsMemory`), in the browser of that one person only. The house rules
+  (`/rules`, `/de/regeln`) are linked where an account is made and where a friend is added.
 - Notifications (`src/lib/browserNotices.ts`, `src/components/telling.tsx`). Every
   piece of news is a notice at the foot of the page. A notice that was put up while
   the page could not be seen waits there for the reader: its time only runs while the

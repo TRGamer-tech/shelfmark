@@ -199,12 +199,12 @@ test("shelving is one change: every book with its status, ownership and lists, e
   assert.deepEqual([library.books[2].finishedOn, library.books[2].readCount], [null, 0]);
   // Stamped with the moment of shelving.
   for (const shelved of library.books) assert.deepEqual([shelved.addedAt, shelved.updatedAt], [777, 777]);
-  // On the lists that were chosen. A list that is gone by now is simply not there.
+  // On the lists that were chosen, with its spine on each. A list that is gone by now is simply not there.
   assert.deepEqual(library.links, [
-    { bookId: 1000, shelfId: 6 },
-    { bookId: 1001, shelfId: 6 },
-    { bookId: 1002, shelfId: 5 },
-    { bookId: 1002, shelfId: 6 },
+    { bookId: 1000, shelfId: 6, faceOut: false },
+    { bookId: 1001, shelfId: 6, faceOut: false },
+    { bookId: 1002, shelfId: 5, faceOut: false },
+    { bookId: 1002, shelfId: 6, faceOut: false },
   ]);
   // Applied a second time, after another device saved in between, it changes nothing more.
   assert.deepEqual(writeVault(change(library)), writeVault(library));

@@ -10,18 +10,30 @@ import ch.schmidtbit.shelfmark.data.model.Goal
 import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.Ornament
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.QuoteWithBook
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.Shelf
+import ch.schmidtbit.shelfmark.data.model.linksToSettle
+import ch.schmidtbit.shelfmark.data.model.outOnLoan
+import ch.schmidtbit.shelfmark.data.model.ownedByHand
+import ch.schmidtbit.shelfmark.data.model.tiedDown
 import ch.schmidtbit.shelfmark.data.model.withStatus
+import ch.schmidtbit.shelfmark.data.model.withStatusOf
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Ids
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+
+/**
+ * What was done to several books at once: to how many ([count]), and how many of those that were
+ * meant were left alone. [undo] is the way back, or null where there is none.
+ */
+class Deed(val count: Int, val leftAlone: Int = 0, val undo: (suspend () -> Unit)? = null)
 
 /** Everything about the user's own books, custom lists and quotes. */
 class LibraryRepository(private val db: AppDatabase, private val covers: CoverStore) {
@@ -35,7 +47,8 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     val ornaments: Flow<List<Ornament>> = db.ornaments().observeAll()
 
     fun book(id: Long): Flow<Book?> = db.books().observe(id)
-    fun shelfIdsOf(bookId: Long): Flow<List<Long>> = db.shelves().observeShelfIds(bookId)
+    /** The lists of the reader's own that a book is on, and how it stands on each. */
+    fun linksOf(bookId: Long): Flow<List<BookShelf>> = db.shelves().observeLinksOf(bookId)
     fun quotesOf(bookId: Long): Flow<List<Quote>> = db.quotes().observeForBook(bookId)
     fun sessionsOf(bookId: Long): Flow<List<ReadingSession>> = db.sessions().observeForBook(bookId)
     fun notesOf(bookId: Long): Flow<List<Note>> = db.notes().observeForBook(bookId)
@@ -48,7 +61,7 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     suspend fun addBook(book: Book, shelfIds: Collection<Long> = emptyList()): Long = db.withTransaction {
         val now = System.currentTimeMillis()
         val id = db.books().insert(book.copy(id = Ids.next(), addedAt = now, updatedAt = now))
-        shelfIds.forEach { db.shelves().link(BookShelf(id, it)) }
+        shelfIds.forEach { db.shelves().link(newLink(id, it)) }
         id
     }
 
@@ -61,7 +74,7 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
         val now = System.currentTimeMillis()
         books.map { (book, shelfIds) ->
             val id = db.books().insert(book.copy(id = Ids.next(), addedAt = now, updatedAt = now))
-            shelfIds.filter { it in lists }.forEach { db.shelves().link(BookShelf(id, it)) }
+            shelfIds.filter { it in lists }.forEach { db.shelves().link(newLink(id, it)) }
             id
         }
     }
@@ -95,16 +108,122 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
         covers.delete(book.coverPath)
     }
 
-    suspend fun createShelf(name: String): Long {
-        val position = (db.shelves().all().maxOfOrNull { it.position } ?: -1) + 1
-        return db.shelves().insert(Shelf(id = Ids.next(), name = name.trim(), position = position))
+    // ---- several books at once ----
+    //
+    // Each of these is one change: the books are written together, so the account gets them with one
+    // sync. What it gives back knows the way back. That puts back what was changed and nothing else,
+    // and only where that still stands: what happened to a book in the meantime stays.
+
+    /** Moves the books to another built-in list, each as [setStatus] would. */
+    suspend fun moveBooks(ids: Set<Long>, status: ReadingStatus): Deed {
+        val today = Dates.today()
+        return changeEach(ids, { it.withStatus(status, today) }, stands = { it.status == status }, back = { withStatusOf(it) })
     }
+
+    /** Says whose the books are, each as on its page. One that is out on a loan between friends is left alone: there the loan says it. */
+    suspend fun ownBooks(ids: Set<Long>, ownership: Ownership): Deed {
+        val loans = db.social().loans()
+        return changeEach(
+            ids, { it.ownedByHand(ownership, loans) }, leave = { it.outOnLoan(loans) }, stands = { it.ownership == ownership },
+            // It carries the loan again that it carried before, unless it has another one by now.
+            back = { before -> copy(ownership = before.ownership, loanId = loanId.ifBlank { before.loanId }) },
+        )
+    }
+
+    /** Makes all of the books favourites, or none of them. */
+    suspend fun favourBooks(ids: Set<Long>, favourite: Boolean): Deed =
+        changeEach(ids, { it.copy(favorite = favourite) }, stands = { it.favorite == favourite }, back = { copy(favorite = it.favorite) })
+
+    /**
+     * Changes each of the books by itself, all of them in one go. [leave] says which are left alone, and
+     * one that stands as wanted already is not touched. On the way back each that still [stands] as it
+     * was left gets what it had before.
+     */
+    private suspend fun changeEach(
+        ids: Set<Long>, edit: (Book) -> Book, leave: (Book) -> Boolean = { false }, stands: (Book) -> Boolean, back: Book.(before: Book) -> Book,
+    ): Deed = db.withTransaction {
+        val (left, free) = db.books().all().filter { it.id in ids }.partition(leave)
+        val touched = free.filter { edit(it) != it }
+        touched.forEach { db.books().update(edit(it).copy(updatedAt = System.currentTimeMillis())) }
+        Deed(free.size, left.size) {
+            db.withTransaction {
+                touched.forEach { before ->
+                    val now = db.books().get(before.id)?.takeIf(stands) ?: return@forEach
+                    db.books().update(now.back(before).copy(updatedAt = System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+
+    /**
+     * Puts the books on lists of the reader's own and takes them off others: all of them on a list that
+     * [wanted] says true about, and none on one it says false about. A list it does not name stays as
+     * it is, also one that only some of the books are on. [made] are lists that are new with this.
+     */
+    suspend fun listBooks(ids: Set<Long>, wanted: Map<Long, Boolean>, made: List<Shelf> = emptyList()): Deed = db.withTransaction {
+        val first = nextPosition()
+        made.forEachIndexed { i, list -> db.shelves().insert(list.copy(position = first + i)) }
+        val books = db.books().all().filter { it.id in ids }
+        val lists = db.shelves().all().mapTo(HashSet()) { it.id }
+        val links = db.shelves().allLinks().filter { it.bookId in ids }
+        val there = links.mapTo(HashSet()) { it.bookId to it.shelfId }
+        val added = wanted.filter { (list, on) -> on && list in lists }.keys.flatMap { list -> books.map { newLink(it.id, list) } }.filter { (it.bookId to it.shelfId) !in there }
+        val removed = links.filter { wanted[it.shelfId] == false }
+        added.forEach { db.shelves().link(it) }
+        removed.forEach { db.shelves().unlink(it.bookId, it.shelfId) }
+        Deed(books.size) {
+            db.withTransaction {
+                added.forEach { db.shelves().unlink(it.bookId, it.shelfId) }
+                // A link comes back as it was, so that the book stands on the list as it stood there.
+                val left = db.shelves().all().mapTo(HashSet()) { it.id }
+                removed.filter { it.shelfId in left && db.books().get(it.bookId) != null }.forEach { db.shelves().link(it) }
+                // A list that was made for this goes again, unless something stands on it by now.
+                val used = db.shelves().allLinks().mapTo(HashSet()) { "list_${it.shelfId}" } + db.ornaments().all().map { it.shelfKey }
+                made.filter { "list_${it.id}" !in used }.forEach { db.shelves().delete(it.id) }
+            }
+        }
+    }
+
+    /** Deletes the books, each as on its page: one that a loan is still about stays. There is no way back. */
+    suspend fun deleteBooks(ids: Set<Long>): Deed {
+        val (left, gone) = db.withTransaction {
+            val loans = db.social().loans()
+            db.books().all().filter { it.id in ids }.partition { it.tiedDown(loans) }.also { (_, gone) -> gone.forEach { db.books().delete(it.id) } }
+        }
+        gone.forEach { covers.delete(it.coverPath) }
+        return Deed(gone.size, left.size)
+    }
+
+    private suspend fun nextPosition(): Int = (db.shelves().all().maxOfOrNull { it.position } ?: -1) + 1
+
+    suspend fun createShelf(name: String): Long = db.shelves().insert(Shelf(id = Ids.next(), name = name.trim(), position = nextPosition()))
 
     suspend fun renameShelf(shelf: Shelf, name: String) = db.shelves().update(shelf.copy(name = name.trim()))
     suspend fun deleteShelf(id: Long) = db.shelves().delete(id)
 
     suspend fun setOnShelf(bookId: Long, shelfId: Long, member: Boolean) {
-        if (member) db.shelves().link(BookShelf(bookId, shelfId)) else db.shelves().unlink(bookId, shelfId)
+        if (member) db.shelves().link(newLink(bookId, shelfId)) else db.shelves().unlink(bookId, shelfId)
+    }
+
+    /** A book that is put on a list starts there with its spine, however it stands elsewhere. */
+    private fun newLink(bookId: Long, shelfId: Long) = BookShelf(bookId, shelfId, faceOut = false)
+
+    /**
+     * Turns a book on one of its shelves and on no other: on the list [shelfId] of the reader's own,
+     * or without one on the shelf of its status. [out]: from now on it shows its cover there. The
+     * lists that have no say of their own yet went by the shelf of the status so far, so before that
+     * one changes they get what they show, which [faceOutReading], the setting for books being read,
+     * decides as well.
+     */
+    suspend fun turn(bookId: Long, shelfId: Long?, out: Boolean, faceOutReading: Boolean) = db.withTransaction {
+        val book = db.books().get(bookId) ?: return@withTransaction
+        val links = db.shelves().linksOf(bookId)
+        if (shelfId != null) {
+            db.shelves().updateLinks(links.filter { it.shelfId == shelfId }.map { it.copy(faceOut = out) })
+        } else if (book.faceOut != out) {
+            db.shelves().updateLinks(book.linksToSettle(links, faceOutReading))
+            db.books().update(book.copy(faceOut = out, updatedAt = System.currentTimeMillis()))
+        }
     }
 
     suspend fun getQuote(id: Long): Quote? = db.quotes().get(id)
@@ -206,7 +325,7 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
             }
             planned.lists.forEach { name ->
                 val listId = lists.getOrPut(name.lowercase()) { createShelf(name) }
-                db.shelves().link(BookShelf(bookId, listId))
+                db.shelves().link(newLink(bookId, listId))
             }
         }
         added.size to completed.size

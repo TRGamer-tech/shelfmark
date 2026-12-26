@@ -24,7 +24,7 @@ import type { Pass } from "@/lib/lightwork";
 import { SHARP, passesOn } from "@/lib/lightwork";
 import { ornamentPicture, ornamentSpec } from "@/lib/ornaments";
 import type { Room } from "@/lib/room";
-import { FROZEN_HEIGHT, WALL_SCALE, frozenEye, liftOf } from "@/lib/room";
+import { FROZEN_HEIGHT, PULLED, WALL_SCALE, frozenEye, liftOf, pulledAfter } from "@/lib/room";
 import type { LightGroup } from "@/lib/roomlights";
 import { FLICKER_LOOP, FLICKER_MAX, TWINKLE_LEAST, TWINKLE_PERIODS, burstLights, flicker, lightGroups } from "@/lib/roomlights";
 import type { WallLook } from "@/lib/walls";
@@ -119,6 +119,14 @@ export interface Entry {
   lift: number;
   laid: Map<string, Laid>;
 }
+
+/** A book on its way out of its row or back into it: from how high to how high, and since when, on the clock of the document. */
+interface Pull {
+  from: number;
+  to: number;
+  since: number;
+}
+const NOBODY: ReadonlyMap<number, number> = new Map();
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
@@ -288,6 +296,10 @@ export class Space {
   /** The eye that stands still, for the first compartment. */
   private still = 0;
   private columns: Entry[][] = [];
+  /** The books that are pulled out of their row, by their place in the compartment, and what stood in it then. */
+  private readonly pulls = new WeakMap<HTMLElement, { things: string; books: Map<number, Pull> }>();
+  /** Those of them that set out since the last frame. */
+  private readonly setOut: Pull[] = [];
   private readonly arrivals: (() => void)[] = [];
   /** The light that was taken away last, by its signature: who goes back to the wall of before, or closes the panel beside the shelf, has it at once. */
   private readonly kept = new Map<string, Lit>();
@@ -336,6 +348,56 @@ export class Space {
       this.rooms.delete(element);
       this.changed();
     };
+  }
+
+  /**
+   * Says which books of a compartment are pulled out of their row now, by their places in it, and
+   * which [things] stand there. The stylesheet moves the fronts, the light on them goes along, and
+   * the depth behind them follows in the scene in the same time. Nothing else is touched: no light
+   * is worked out for it.
+   */
+  pull(element: HTMLElement, out: ReadonlySet<number>, things: string): void {
+    const before = this.pulls.get(element);
+    // With other things in the compartment its books are where they are to be, and so without the scene.
+    const known = before?.things === things && this.live ? before.books : null;
+    const books = new Map<number, Pull>();
+    for (const book of new Set([...out, ...(known?.keys() ?? [])])) {
+      const to = out.has(book) ? PULLED : 0;
+      const now = known?.get(book);
+      if (now?.to === to || !known) {
+        books.set(book, now ?? { from: to, to, since: 0 });
+        continue;
+      }
+      const pull = { from: now ? this.reached(now) : 0, to, since: this.clock };
+      books.set(book, pull);
+      this.setOut.push(pull);
+    }
+    this.pulls.set(element, { things, books });
+    if (books.size === 0 && !before?.books.size) return;
+    // The tops and the sides of the stylesheet's bookcase may be new elements now, without their light.
+    const entry = this.rooms.get(element);
+    if (entry) this.shadeBooks(entry);
+    this.schedule();
+  }
+
+  private reached({ from, to, since }: Pull): number {
+    return pulledAfter(from, to, this.clock - since);
+  }
+
+  /** How far the books of a compartment are pulled out at this moment, and whether one of them is still on its way. */
+  private pulled(element: HTMLElement): { up: ReadonlyMap<number, number>; moving: boolean } {
+    const books = this.pulls.get(element)?.books;
+    if (!books) return { up: NOBODY, moving: false };
+    const up = new Map<number, number>();
+    let moving = false;
+    for (const [book, pull] of books) {
+      const high = this.reached(pull);
+      if (high !== pull.to) moving = true;
+      if (high > 0) up.set(book, high);
+      // Back in its row, and at rest.
+      else if (pull.to === 0) books.delete(book);
+    }
+    return { up, moving };
   }
 
   set(setting: Setting): void {
@@ -617,6 +679,8 @@ export class Space {
     }
     const view: View = { x: 0, y: this.from, width: width / sharp, height: height / sharp, eyeX: this.middle, eyeY: eye, crown: this.crown };
     const clock = this.clock;
+    // The stylesheet moves the front of a book from this frame on. So it is with the depth behind it.
+    for (const pull of this.setOut.splice(0)) pull.since = clock;
     let flames = false;
     let fades = false;
     const rooms: Parameters<Scene["draw"]>[1] = [];
@@ -630,7 +694,9 @@ export class Space {
         lights.push(laid.scene);
         if (clock - laid.since < 200) fades = true;
       }
-      rooms.push({ made, left: entry.left, top: entry.top, wall: entry.wall, lift: entry.lift, lights, flames: entry.flames });
+      const { up, moving } = this.pulled(entry.element);
+      if (moving) fades = true;
+      rooms.push({ made, left: entry.left, top: entry.top, wall: entry.wall, lift: entry.lift, up, lights, flames: entry.flames });
       if (entry.flames.length > 0 && entry.top < seen.to && entry.top + entry.room.high > seen.from) flames = true;
     }
     // The books come to their places first, and their depth with them.

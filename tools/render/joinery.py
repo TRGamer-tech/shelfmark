@@ -5,7 +5,7 @@ The timber comes out of the same trunk as the shelves (make_timber.py), only saw
 """
 
 import math
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import bmesh
 import bpy
@@ -25,10 +25,16 @@ def lin(colour):
     return tuple(((v / 255) / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4) for v in colour)
 
 
+@lru_cache(maxsize=24)
+def sawn(seed, px, start, depth, tilt):
+    """Sawing takes longer than rendering, and the same boards come up by day and by night."""
+    return tuple(a.astype(np.float32) for a in make_timber.cut(seed, px, start, depth, tilt))
+
+
 def timber(name, seed, high, theme, start=3.0, depth=2.0, tilt=1.6, rough=0.44, coat=0.14, tint=1.0):
     """A sawn piece, [high] units across the grain. Along the grain it closes after 2048 pixels, 30 to a unit."""
     px = max(48, int(high * 30) + 6)
-    c, relief = make_timber.cut(seed, px, start, depth, tilt)
+    c, relief = sawn(seed, px, start, depth, tilt)
     c = np.clip(c / c.mean() * 0.86, 0, 1) * (np.array(WOODS[theme]) / 255 / 0.86 * tint)
     gy, gx = np.gradient(relief)
     n = np.stack([-gx * 1.3, gy * 1.3, np.ones_like(gx)], -1)
@@ -37,7 +43,7 @@ def timber(name, seed, high, theme, start=3.0, depth=2.0, tilt=1.6, rough=0.44, 
     nt, b, nodes, links = st.nodes(m)
     st.colour_from(m, textured(m, picture(name + "-c", np.clip(c, 0, 1), True), (1, 1)).outputs[0])
     k = nodes.new("ShaderNodeNormalMap")
-    k.inputs["Strength"].default_value = 0.8
+    k.inputs["Strength"].default_value = 0.6
     links.new(textured(m, picture(name + "-n", n / 2 + 0.5), (1, 1)).outputs[0], k.inputs["Color"])
     links.new(k.outputs[0], b.inputs["Normal"])
     m["px"] = px

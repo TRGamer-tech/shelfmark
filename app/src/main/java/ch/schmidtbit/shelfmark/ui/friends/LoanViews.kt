@@ -262,5 +262,7 @@ fun LoanCard(loan: Loan, onOpenBook: (() -> Unit)?, modifier: Modifier = Modifie
         LoanStatus(loan)
         Spacer(Modifier.height(8.dp))
         LoanButtons(loan)
+        // Words of the other side can be reported where they are read.
+        LoanReport(loan, Modifier.align(Alignment.End))
     }
 }

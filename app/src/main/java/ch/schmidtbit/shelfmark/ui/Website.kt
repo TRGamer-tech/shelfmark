@@ -8,6 +8,7 @@ import android.net.Uri
 enum class WebsitePage(private val english: String, private val german: String) {
     HOME("", ""),
     PRIVACY("/privacy", "/de/datenschutz"),
+    RULES("/rules", "/de/regeln"),
     IMPRINT("/imprint", "/de/impressum");
 
     /** [website] is the address of the site without a slash at the end, [language] a code like "de". */

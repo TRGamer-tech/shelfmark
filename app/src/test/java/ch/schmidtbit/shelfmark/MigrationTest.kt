@@ -5,11 +5,15 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.standsFaceOut
+import ch.schmidtbit.shelfmark.data.repo.CoverStore
+import ch.schmidtbit.shelfmark.data.repo.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -18,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +109,10 @@ class MigrationTest {
 
             // Version 5: it shows its spine, as every book did before.
             assertFalse(book.faceOut)
+
+            // Version 6: its list has no say of its own yet, and nobody is blocked.
+            assertNull(db.shelves().allLinks().single().faceOut)
+            assertTrue(db.social().blocked().isEmpty())
         } finally {
             db.close()
         }
@@ -198,6 +207,51 @@ class MigrationTest {
             // And it can be turned to show its cover.
             db.books().update(dune.copy(faceOut = true))
             assertTrue(db.books().get(7)!!.faceOut)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun aLibraryOfVersionFiveLooksTheSameUntilABookIsTurned() = runBlocking {
+        createOldDatabase(5) { db ->
+            // Emma was turned to show her cover, Dune was not, and both are on the list as well.
+            db.execSQL("INSERT INTO shelves (id, name, position, createdAt) VALUES (3, 'Favoriten', 0, 5000)")
+            for ((id, title, faceOut) in listOf(Triple(7, "Emma", 1), Triple(8, "Dune", 0))) {
+                db.execSQL(
+                    "INSERT INTO books (id, title, subtitle, authors, isbn, publisher, publishedYear, language, pageCount, format, description, " +
+                        "coverUrl, coverPath, status, ownership, borrowedFrom, lendable, lentTo, lentSince, loanId, rating, spice, review, startedOn, finishedOn, " +
+                        "currentPage, readCount, favorite, faceOut, genres, tags, series, seriesPosition, addedAt, updatedAt) VALUES " +
+                        "($id, '$title', '', '', '', '', '', '', 300, 'PAPERBACK', '', " +
+                        "'', '', 'NONE', 'OWNED', '', 1, '', NULL, '', 0, 0, '', NULL, NULL, 0, 0, 0, $faceOut, '', '', '', 0, 1000, 2000)",
+                )
+                db.execSQL("INSERT INTO book_shelf (bookId, shelfId) VALUES ($id, 3)")
+            }
+            db.execSQL("INSERT INTO friends (id, name, sharedAt, importedAt, includesStatus, includesRatings, online, serverAt) VALUES ('friend-1', 'Ben', 6000, 7000, 1, 0, 1, 42)")
+        }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            // The places on the list are there and say nothing, so each book stands there as it stood before.
+            val links = db.shelves().allLinks().associateBy { it.bookId }
+            assertEquals(setOf(7L, 8L), links.keys)
+            assertTrue(links.values.all { it.faceOut == null })
+            assertTrue(db.books().get(7)!!.standsFaceOut(links.getValue(7), faceOutReading = false))
+            assertFalse(db.books().get(8)!!.standsFaceOut(links.getValue(8), faceOutReading = false))
+
+            // Turned back on the shelf of its status, Emma still shows her cover on the list, and so on.
+            val library = LibraryRepository(db, CoverStore(context))
+            library.turn(7, shelfId = null, out = false, faceOutReading = false)
+            library.turn(8, shelfId = 3, out = true, faceOutReading = false)
+            assertEquals(mapOf(7L to false, 8L to false), db.books().all().associate { it.id to it.faceOut })
+            assertEquals(mapOf<Long, Boolean?>(7L to true, 8L to true), db.shelves().allLinks().associate { it.bookId to it.faceOut })
+
+            // Nobody is blocked, and somebody can be.
+            assertEquals("Ben", db.social().getFriend("friend-1")!!.name)
+            assertTrue(db.social().blocked().isEmpty())
+            db.social().upsertBlocked(listOf(Blocked("ben", "Ben", 9000), Blocked("anna", "anna", 8000)))
+            assertEquals(listOf("anna", "Ben"), db.social().observeBlocked().first().map { it.name })
+            db.social().deleteBlocked("anna")
+            assertEquals(listOf(Blocked("ben", "Ben", 9000)), db.social().blocked())
         } finally {
             db.close()
         }

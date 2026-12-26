@@ -73,6 +73,8 @@ test("a vault is read with every default filled in", () => {
   assert.equal(vault.goals[0].name, "");
   assert.equal(vault.goals[0].archived, false);
   assert.equal(vault.purchases[0].note, "");
+  // Each list says for itself how a book stands on it, both ways written out.
+  assert.deepEqual(vault.links.map((link) => [link.bookId, link.shelfId, link.faceOut]), [[1, 1, false], [3, 1, true]]);
   // Dune is out on a loan between friends and says which. A book no loan has touched carries none.
   assert.equal(dune.loanId, "3f2a9c1e-7b4d-4e8a-9c0d-112233445566");
   assert.equal(vorleser.loanId, "");

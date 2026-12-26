@@ -9,12 +9,14 @@ import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { BookCover } from "./BookCover";
+import { ReportButton } from "./FriendMenu";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
 import { Button, ConfirmDialog, Dialog, Field } from "./ui";
 import { formatDay, fromIsoDate, localZone, dayOf, toIsoDate, today } from "@/lib/dates";
 import type { Loan, LoanAction } from "@/lib/loans";
 import { actionsFor, dueLine, givenReason, hintOf, standingOf } from "@/lib/loans";
+import { wroteToMe } from "@/lib/report";
 import { loanProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 
@@ -217,6 +219,9 @@ export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
           ) : null}
         </div>
       ) : null}
+
+      {/* What the other side wrote can be reported. */}
+      {wroteToMe(loan) ? <ReportButton about={{ kind: "loan", person: loan.peer, name: who, loan }} /> : null}
 
       {asking === "agree" ? (
         <DueDialog title={t("loan_yes_title", loan.book.title, who)} text={t("loan_yes_text", who)} initial={undefined} confirm={t("loan_yes")} testId="loan-yes-dialog" onClose={() => setAsking(null)} onChosen={(day) => void act("agree", { due: day })} />

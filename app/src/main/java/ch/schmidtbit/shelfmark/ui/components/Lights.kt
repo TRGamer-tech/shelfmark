@@ -169,7 +169,7 @@ private fun LightLayer(place: Place, strength: () -> Float, sources: (LightRoom)
                 val height = sight.height / density
                 val put = drawing[0]?.takeIf { it.fits(width, height) } ?: LightDrawing(place.row, width, height).also { drawing[0] = it }
                 scale(size.width / sight.width, size.height / sight.height, Offset.Zero) {
-                    inDp { put.draw(it, sight.eye(height - BOARD_FRONT_DP, density), lit, wall = fireworks == null, silhouettes) }
+                    inDp { put.draw(it, sight.eye(height - BOARD_FRONT_DP, density), lit, wall = fireworks == null, silhouettes, place.pulled) }
                 }
             },
     )
