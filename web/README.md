@@ -281,12 +281,31 @@ The website does what the app does, with these exceptions:
 
 ## Notes
 
-- The reading timer (`/book/timer`, reached from the "Reading" tab of a book) is kept in
-  the storage of the browser, one per account: which book, when it was started, and what
-  was counted before the last pause. It goes on through other pages, a reload and a
-  closed tab, and a line in the frame of the site leads back to it. It is not part of
-  the library, a stopwatch on one screen means nothing on another. "Stop and log" opens
-  the form for a reading session with the minutes filled in.
+- The pages are places (`../tools/render/reference/PAGES.md`, which the app follows as well;
+  `src/components/paper/`, `src/app/paper.css`). No page has a bar. Things lie on a desk or hang
+  in front of the wall, and the way around is a card index at the lower edge (`frame.tsx`): five
+  tabs, and a tap on the tab of the open page, a pull at it or the key `/` pulls up its card.
+  What the bars held stands there, and each page puts it there itself (`IndexCard`). While a card
+  is up it is one more step in the history, so Back puts it down; whoever chooses on it what the
+  shelf is to show finds it put back and the shelf at its top. The first two times the site is
+  opened in a browser the card of the shelf looks out of the box for a moment (`shelfmark.card`).
+  A page behind one of the five has a ribbon as its way back, which winds itself up when words
+  pass below it, and on a phone no index. A dark theme is the night: the papers lie under a lamp,
+  the desk is walnut (`data-light`), and leather and ribbon have the colour of the theme
+  (`bindingOf` in `src/lib/paper.ts`). The pictures in `public/library` and the places on them
+  (`src/lib/parts.ts`) come from `../tools/render/pack_library.py`. A paper is a grey texture
+  multiplied with a colour in its own background, white pieces get their colour once on a canvas
+  (`tint.ts`), and nothing is blurred, masked or turned anew while a page scrolls.
+- A book without a picture has a cover of cloth with its title printed on it
+  (`src/lib/coverPrint.ts`, the same rules as in the app). The title gets smaller until its
+  longest word fits, and only a word that does not fit even then is parted, with a hyphen and
+  where one would when speaking.
+- The reading timer (`/book/timer`, reached from the "Reading" tab of a book) is kept in the
+  storage of the browser, one per account: which book, when it was started, and what was counted
+  before the last pause. It goes on through other pages, a reload and a closed tab, and a strip
+  of paper behind the tabs of the card index, or at the lower edge of a page without one, leads
+  back to it. It is not part of the library, a stopwatch on one screen means nothing on another.
+  "Stop and log" opens the form for a reading session with the minutes filled in.
 - Books that are away (`../supabase/README.md`, "Books that are away"; `src/lib/away.ts`).
   A book that is lent, by a loan or by hand, and a borrowed book that was given back
   before it was finished stand see-through with a dashed outline in the colour `--away`,
@@ -298,21 +317,21 @@ The website does what the app does, with these exceptions:
   part of the name of a spine or a cover, and written next to the book where there is
   room. The change between away and here fades, unless the reader turned the lively
   shelf off or the system asks for less movement.
-- The book cart (`/add/cart`, `src/lib/cart.ts`, `src/components/cart.tsx`). Every
-  search result, a book found by its ISBN and a book typed in by hand can go onto the
-  cart instead of straight onto the shelf. On the cart, status, ownership and the
-  reader's own lists are set for all books at once, and a book that is opened and
-  changed keeps its own settings from then on (a list chosen where the book was found or
-  typed in counts as such a change). A book that stands on the shelf already, by the
-  rule of the import below, is marked and left out unless it is wanted all the same.
-  Shelving is one change to the library and so one save. The covers that are missing
-  are looked for afterwards and saved together. Shelving or emptying the cart takes the
-  books off it and leaves the settings for all as they were, for the next pile, as the
-  app does. The cart is kept in the storage of the browser, one per account
-  (`shelfmark.cart.<user id>`), never on the server, and goes when the reader signs out. While it holds books, the add pages show a bar that leads
-  to it, and the shelf's entry in the navigation and the button that adds a book count
-  them. A picture uploaded for a book typed in by hand goes onto the cart with it, and
-  is taken off the server when the book leaves the cart without being shelved.
+- The book cart (`/add/cart`, `src/lib/cart.ts`, `src/components/cart.tsx`). Every search
+  result, a book found by its ISBN and a book typed in by hand can go onto the cart instead of
+  straight onto the shelf. On the cart, status, ownership and the reader's own lists are set for
+  all books at once, and a book that is opened and changed keeps its own settings from then on
+  (a list chosen where the book was found or typed in counts as such a change). A book that
+  stands on the shelf already, by the rule of the import below, is marked and left out unless it
+  is wanted all the same. Shelving is one change to the library and so one save. The covers that
+  are missing are looked for afterwards and saved together. Shelving or emptying the cart takes
+  the books off it and leaves the settings for all as they were, for the next pile, as the app
+  does. The cart is kept in the storage of the browser, one per account (`shelfmark.cart.<user
+  id>`), never on the server, and goes when the reader signs out. While it holds books, a
+  leather label on the page to add books leads to it and counts them, and on every other page a
+  small flag on the tab of the shelf does. A picture uploaded for a book typed in by hand goes
+  onto the cart with it, and is taken off the server when the book leaves the cart without being
+  shelved.
 - Face out (`../supabase/README.md`, "Face out"). In the spine view a book can show its
   cover instead of its spine: as tall as its spine would be and as wide as a cover of that
   height, upright, and nobody leans on it. Every shelf it stands on has a say of its own
@@ -327,80 +346,80 @@ The website does what the app does, with these exceptions:
   shelves moves. "Show what I am reading with its cover", under "Decorate the shelf", turns
   every book on the shelf "Reading"; there such a book is not turned back by itself, and its
   page says why. The cover view and the list do not change.
-- Several books at once (`src/lib/several.ts`, `src/components/choosing.tsx`,
-  `Selecting.tsx`). "Select several" is the first entry of the menu of the shelf. Then a tap
-  on a book, or the space bar, chooses it or lets it go, on every shelf it stands on and in
-  every view, and opens nothing; what stands on the shelf, the names of the shelves and
-  "Continue reading" rest. Filters, search and order go on working, and what is chosen stays
-  chosen when it is out of sight. The bar at the foot moves the books to another list, puts
-  them on lists of one's own (a box is half where only some of them are on the list, and
-  changes nothing unless it is touched), says whose they are, makes them favourites, or
-  deletes them after a question. Each of these is one change and one save, and a notice offers
-  to take it back, all but deleting. A book that is out on a loan is left alone where the page
-  of the book would not let it be changed either, and the notice says how many. It is part of the
-  address (`/?select`), so Back ends it, as Escape and the cross do. There is no long press to
-  begin it: on the website that turns a book, or belongs to the browser. What is chosen is kept
-  beside the state of the page, and each book asks for itself whether it is among it, so a tap
-  draws that book anew and nothing else. A chosen book is pulled out of its row by ten pixels
-  (`PULLED` in `room.ts`). It is no part of what the light is worked out from: the scene lifts
-  the planes of that one book, on the clock of its CSS transition, and keeps every light and
-  picture it has (`pull` in `Space.tsx` and `scene.ts`); without WebGL a class of the
-  stylesheet does the same.
-- The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`).
-  From the first Sunday of Advent to 6 January, decided in the browser from the reader's
-  own calendar day each time the shelf is drawn and stored nowhere, snow falls over the
-  painted wall and behind the shelves (in the list behind the page). The season has three
-  phases. Until 26 December every board carries a string of fairy lights below the books,
-  which light the board and what stands under it, and breathe slowly in two groups that are
-  never in step. On 31 December and 1 January the room is dark and fireworks burst in the
-  bookcase (`src/components/Fireworks.tsx`, `src/lib/fireworks.ts`), between the wall and the
-  books: real shells, a golden willow, a peony and a crown, whose stars fly out, slow down
-  and fall. Each is placed in a gap between the books and lights the wall, the wood, the
-  books and what stands beside them, and they throw their shadows. Its light is worked out
-  before it bursts; then only its strength changes. There are never more than three at once
-  and never two within 1.2 seconds, so that nothing flashes. Confetti lies still on every
-  board, the same on every visit. On the other days (27 to 30 December, 2 to 6 January)
-  there is only the snow. 24 to 26 December, 31 December and 1 January greet the reader with
-  a greeting of their own. With the lively shelf off or less movement asked for the bulbs
-  glow, no snow falls and the bursts stand still, each at its best moment, and light the
-  shelf as lamps do. On a device whose frames take longer than 20 milliseconds the
-  fireworks step down: first two bursts with half their stars, then bursts that stand still,
-  then light without glints, and never up again in the same visit. It is all decoration,
-  hidden from screen readers and from the pointer. "Festive decoration" under "Decorate the
-  shelf" switches it off for the account and is only there during the season. The front page's
-  shelves are festive too, without movement, as everything there stands still once the books
-  have settled. The server draws none of it, the browser adds it on the days of the season.
+- Several books at once (`src/lib/several.ts`, `src/components/choosing.tsx`, `Selecting.tsx`).
+  "Select several" is the first thing to do on the card of the shelf. Then a tap on a book, or
+  the space bar, chooses it or lets it go, on every shelf it stands on and in every view, and
+  opens nothing; what stands on the shelf, the names of the shelves and "Continue reading" rest.
+  Filters, search, view and order go on working ("Show" unfolds them), and what is chosen stays
+  chosen when it is out of sight. A card that stands at the foot in place of the card index,
+  with how many they are on its tab, moves the books to another list, puts them on lists of
+  one's own (a box is half where only some of them are on the list, and changes nothing unless
+  it is touched), says whose they are, makes them favourites, or deletes them after a question.
+  Each of these is one change and one save, and a notice offers to take it back, all but
+  deleting. A book that is out on a loan is left alone where the page of the book would not let
+  it be changed either, and the notice says how many. It is part of the address (`/?select`), so
+  Back ends it, as Escape and the cross do. There is no long press to begin it: on the website
+  that turns a book, or belongs to the browser. What is chosen is kept beside the state of the
+  page, and each book asks for itself whether it is among it, so a tap draws that book anew and
+  nothing else. A chosen book is pulled out of its row by ten pixels (`PULLED` in `room.ts`). It
+  is no part of what the light is worked out from: the scene lifts the planes of that one book,
+  on the clock of its CSS transition, and keeps every light and picture it has (`pull` in
+  `Space.tsx` and `scene.ts`); without WebGL a class of the stylesheet does the same.
+- The festive season (`../supabase/README.md`, "The festive season"; `src/lib/festive.ts`). From
+  the first Sunday of Advent to 6 January, decided in the browser from the reader's own calendar
+  day each time the shelf is drawn and stored nowhere, snow falls over the painted wall and
+  behind the shelves (in the list behind the sheet). The season has three phases. Until 26
+  December every board carries a string of fairy lights below the books, which light the board
+  and what stands under it, and breathe slowly in two groups that are never in step. On 31
+  December and 1 January the room is dark and fireworks burst in the bookcase
+  (`src/components/Fireworks.tsx`, `src/lib/fireworks.ts`), between the wall and the books: real
+  shells, a golden willow, a peony and a crown, whose stars fly out, slow down and fall. Each is
+  placed in a gap between the books and lights the wall, the wood, the books and what stands
+  beside them, and they throw their shadows. Its light is worked out before it bursts; then only
+  its strength changes. There are never more than three at once and never two within 1.2
+  seconds, so that nothing flashes. Confetti lies still on every board, the same on every visit.
+  On the other days (27 to 30 December, 2 to 6 January) there is only the snow. 24 to 26
+  December, 31 December and 1 January greet the reader with a greeting of their own. With the
+  lively shelf off or less movement asked for the bulbs glow, no snow falls and the bursts stand
+  still, each at its best moment, and light the shelf as lamps do. On a device whose frames take
+  longer than 20 milliseconds the fireworks step down: first two bursts with half their stars,
+  then bursts that stand still, then light without glints, and never up again in the same visit.
+  It is all decoration, hidden from screen readers and from the pointer. "Festive decoration"
+  under "Decorate the shelf" switches it off for the account and is only there during the
+  season. The front page's shelves are festive too, without movement, as everything there stands
+  still once the books have settled. The server draws none of it, the browser adds it on the
+  days of the season.
 - The bookcase (`src/lib/shelf.ts`, `src/lib/wood.ts`, `src/components/Shelves.tsx`, "the
-  bookcase" in `src/app/globals.css`). Wherever books stand on shelves (the spine and the
-  cover view, a friend's library, the front page and its two frames) they stand in a wooden
-  bookcase: every row of books is a compartment, with its heading on a paper label at the top
-  left and the button to decorate it at the top right, and the compartments of one column
-  touch and make one bookcase, with a crown on top, side panels down to the floor and a
-  plinth at the foot. In a window from 600 pixels on, the shelves of the library stand in
-  two bookcases 24 pixels apart, the shorter filled up with empty compartments so that both
-  end at the same floor; on a phone the bookcase is as wide as the screen but 6 pixels on
-  either side. The back is open: the wall is seen through every compartment, darker inside.
-  The wood is three pictures of timber, `public/shelf/timber-*.webp`, multiplied with the
-  wood of the theme and cut at a place of its own for every board (`cutsOf`). Each spine is
-  cloth, leather, a paperback or in a jacket, from its title, the same as in the app
-  (`../supabase/samples/spine-styles.json`): round, with its title printed on the spine or
-  stamped in foil and never on a label, and the surname of its author at the foot where the
-  title still fits beside it. Where two books touch there is a crease.
+  bookcase" in `src/app/globals.css`). Wherever books stand on shelves (the spine and the cover
+  view, a friend's library, the front page and its two frames) they stand in a wooden bookcase:
+  every row of books is a compartment, with its name on a label in a brass frame at the top left
+  and the brass knob that decorates it at the top right, and the compartments of one column
+  touch and make one bookcase, with a crown on top, side panels down to the floor and a plinth
+  at the foot. In a window from 600 pixels on, the shelves of the library stand in two bookcases
+  24 pixels apart, the shorter filled up with empty compartments so that both end at the same
+  floor; on a phone the bookcase is as wide as the screen but 6 pixels on either side. The back
+  is open: the wall is seen through every compartment, darker inside. The wood is three pictures
+  of timber, `public/shelf/timber-*.webp`, multiplied with the wood of the theme and cut at a
+  place of its own for every board (`cutsOf`). Each spine is cloth, leather, a paperback or in a
+  jacket, from its title, the same as in the app (`../supabase/samples/spine-styles.json`):
+  round, with its title printed on the spine or stamped in foil and never on a label, and the
+  surname of its author at the foot where the title still fits beside it. Where two books touch
+  there is a crease.
 - The space of the bookcase (`src/lib/room.ts`, `src/components/Space.tsx`, `scene.ts`). Every
-  number of it is from `../tools/render/reference/README.md`, which the app follows as well.
-  A compartment is an open box 186 pixels deep, seen from an eye 1192 in front of it, in the
-  middle of the shelf area and 112 pixels below the top of the window plus 0.30 of the height
-  that is left above the navigation, as a grown-up stands before a shelf. The wall, the wood behind the front edges, the tops and the sides of the books and
-  their shadows are drawn on one canvas with WebGL, behind the page; the fronts of the
-  boards, the books, the ornaments and the labels are ordinary elements in front of it, so
-  that they can be read, clicked and heard as before. While the page scrolls the canvas is
-  drawn anew and every row is lifted a little by its transform, and nothing is laid out or
-  rendered by React. It is drawn only when something has changed, never while another tab is
-  in front, and stays on the page while it scrolls, so that a board and the books on it
-  cannot come apart. Without WebGL, for as long as a phone has taken its context away, with
-  the lively shelf off, with less movement asked for and on the front page, the stylesheet
-  draws the same bookcase with the same measures ("the bookcase" in `src/app/globals.css`),
-  seen from an eye that stands still.
+  number of it is from `../tools/render/reference/README.md`, which the app follows as well. A
+  compartment is an open box 186 pixels deep, seen from an eye 1192 in front of it, in the
+  middle of the shelf area and 112 pixels below the top of the window plus 0.30 of its height,
+  as a grown-up stands before a shelf. The wall, the wood behind the front edges, the tops and
+  the sides of the books and their shadows are drawn on one canvas with WebGL, behind the page;
+  the fronts of the boards, the books, the ornaments and the labels are ordinary elements in
+  front of it, so that they can be read, clicked and heard as before. While the page scrolls the
+  canvas is drawn anew and every row is lifted a little by its transform, and nothing is laid
+  out or rendered by React. It is drawn only when something has changed, never while another tab
+  is in front, and stays on the page while it scrolls, so that a board and the books on it
+  cannot come apart. Without WebGL, for as long as a phone has taken its context away, with the
+  lively shelf off, with less movement asked for and on the front page, the stylesheet draws the
+  same bookcase with the same measures ("the bookcase" in `src/app/globals.css`), seen from an
+  eye that stands still.
 - The light of the bookcase (`src/lib/light.ts`, `lightwork.ts`, `roomlights.ts`,
   `src/components/lighthouse.ts`, `light.worker.ts`). A candle, a lamp, the old computer, the
   fairy lights and the fireworks are light sources: they light the wall, the wood, the books
@@ -420,37 +439,37 @@ The website does what the app does, with these exceptions:
   of the room and once for every side a lamp can stand on. The tea steams, the cat breathes,
   the cursor of the computer blinks, the clock tells the time, and the sand of the hourglass
   runs while the reading timer does.
-- The wall (`../supabase/README.md`, "The wall"; `src/lib/walls.ts`). Behind the bookcase of
-  the spine and the cover view, and of a friend's library, hangs a wall. There are eleven
-  kinds, all described in one place with their picture, their relief, the size of a tile and
-  whether they are light or dark: four wallpapers in ten colours each, and seven walls with a
-  look of their own. They are painted by `../tools/wallpaper` (`public/shelf/walls.json`).
-  Without a choice it is willow in the colour of the theme. The kind the reader chooses is
-  `prefs.wall`, the colour of a wallpaper `prefs.wallpaper`, both saved and synced like every
-  other setting; a theme of one's own can come with a colour of its own (the theme editor). A
-  kind from a newer version is shown as willow and written back as it was. The browser loads
-  only the wall that hangs, and its relief only where a lamp shines on it; a new one fades in
-  over 200 milliseconds, after which the old one is let go. The wall is as far behind the front
-  of the bookcase as the bookcase is deep, so it is seen smaller, and moves slower while a
-  lively shelf scrolls. The night sky is no wall: no light falls on it, no shadow and no veil,
-  and the fireworks of New Year burn in it at full strength. Words on the wall (the greeting,
-  the names of the shelves, the count of books) stand on paper labels, so that they can be read
-  over every point of every wall. Snow and confetti take their light or dark colours from the
-  wall, not from the theme.
+- The wall (`../supabase/README.md`, "The wall"; `src/lib/walls.ts`). Behind the shelf in all of
+  its views, and behind a friend's library, hangs a wall. There are eleven kinds, all described
+  in one place with their picture, their relief, the size of a tile and whether they are light
+  or dark: four wallpapers in ten colours each, and seven walls with a look of their own. They
+  are painted by `../tools/wallpaper` (`public/shelf/walls.json`). Without a choice it is willow
+  in the colour of the theme. The kind the reader chooses is `prefs.wall`, the colour of a
+  wallpaper `prefs.wallpaper`, both saved and synced like every other setting; a theme of one's
+  own can come with a colour of its own (the theme editor). A kind from a newer version is shown
+  as willow and written back as it was. The browser loads only the wall that hangs, and its
+  relief only where a lamp shines on it; a new one fades in over 200 milliseconds, after which
+  the old one is let go. The wall is as far behind the front of the bookcase as the bookcase is
+  deep, so it is seen smaller, and moves slower while a lively shelf scrolls. The night sky is
+  no wall: no light falls on it, no shadow and no veil, and the fireworks of New Year burn in it
+  at full strength. Words stand on paper, so that they can be read over every point of every
+  wall: the greeting, and what is shown when it is not everything, on a note that is pinned
+  above the shelves, the books of the list on a sheet. Snow and confetti take their light or
+  dark colours from the wall, not from the theme.
 - Decorating the shelf (`src/components/DecorateView.tsx`, `WallSwatches.tsx`;
   `../tools/render/reference/DECORATE.md`, which the app follows as well). Everything that
-  changes how the shelf looks is in one view, with the shelf in sight, and each tap changes it at
-  once. It has three tabs: what stands on a shelf, the wall, and the mood (the theme, whether
+  changes how the shelf looks is in one view, with the shelf in sight, and each tap changes it
+  at once. It has three tabs: what stands on a shelf, the wall, and the mood (the theme, whether
   anything moves, whether books being read show their cover, the festive season). The flower on
-  every shelf opens it for that shelf, the last entry of the shelf's menu at the wall, and a row
-  in the settings at the tab used last. On a phone it is a sheet over the lower 46 percent of the
-  screen, which gets larger or goes when it is pulled at its head; from 900 pixels on a panel of
-  380 at the right edge, beside which the bookcase makes room. Nothing is darkened or locked: the
-  shelf scrolls, and a shelf that is decorated is scrolled to where it can be seen. It is part of
-  the address (`/?decorate`), so Back closes it, as Escape does. The walls are chosen by small
-  squares (`public/shelf/swatch-*.webp`), never by the walls themselves. Opening it works out no
-  light on a phone, and the shelves are not drawn again for anything that does not change them
-  (`ShelvedBooks` in `ShelfPage.tsx`).
+  every shelf opens it for that shelf, a line on the card of the shelf at the wall, and a row in
+  the settings at the tab used last. On a phone it is a card with three tabs of paper over the
+  lower 46 percent of the screen, which gets larger or goes when it is pulled at its head; from
+  900 pixels on a panel of 380 at the right edge, beside which the bookcase makes room. Nothing
+  is darkened or locked: the shelf scrolls, and a shelf that is decorated is scrolled to where
+  it can be seen. It is part of the address (`/?decorate`), so Back closes it, as Escape does.
+  The walls are chosen by small squares (`public/shelf/swatch-*.webp`), never by the walls
+  themselves. Opening it works out no light on a phone, and the shelves are not drawn again for
+  anything that does not change them (`ShelvedBooks` in `ShelfPage.tsx`).
 - Lists from other apps are imported in the settings ("Import from other apps"): a
   Goodreads or StoryGraph export, or any CSV with a title column. The file is read in
   the browser. A preview says how many books were found, which are new, which are here
@@ -458,25 +477,23 @@ The website does what the app does, with these exceptions:
   were understood. The import is one change to the library and so one save. "Find
   missing covers" then asks the catalogues for every book without a cover and saves what
   it finds ten books at a time.
-- Loans (`/friends/loans`; the old address `/friends/requests` leads there): what waits
-  for the reader's word, what is on its way, what is lent out, what is borrowed, and
-  what is over. The Friends item of the navigation counts what waits. A yes comes with
-  the day the book is wanted back by, or with no fixed date. A page that asks for a step
-  the loan has moved past says so and shows where the loan stands. What a browser last
-  saw of each loan is kept in its storage (`shelfmark.loans.<user id>`), with the
-  server's time of the answer that said so, and goes when the reader signs out. From
-  that the page tells what is new (`takeLoanAnswer` in `src/lib/loans.ts`): a step of
-  the other side is announced once per browser, in the window that sees it first, and
-  never by the first look after signing in. An answer that is older than what the
-  browser has seen already (two looks that crossed, in one window or in two) changes
-  nothing, or the news told in between would be new again. There is one notice per
-  loan (`src/lib/notices.ts`): the next step takes the place of the one before, and
-  the notice goes when the reader answers it, here or on another device, as the
-  notifications of the app do. A book that is due is told once for the day it was
-  due on, to the lender and to the borrower, as the phone reminds. Borrow requests as they were
-  before, kept in the library and sent as messages or files, are gone: a library that
-  still carries them is read and written without them, and such a file is told that it
-  comes from an older version.
+- Loans (`/friends/loans`; the old address `/friends/requests` leads there): what waits for the
+  reader's word, what is on its way, what is lent out, what is borrowed, and what is over. A
+  flag on the tab of the friends counts what waits. A yes comes with the day the book is wanted
+  back by, or with no fixed date. A page that asks for a step the loan has moved past says so
+  and shows where the loan stands. What a browser last saw of each loan is kept in its storage
+  (`shelfmark.loans.<user id>`), with the server's time of the answer that said so, and goes
+  when the reader signs out. From that the page tells what is new (`takeLoanAnswer` in
+  `src/lib/loans.ts`): a step of the other side is announced once per browser, in the window
+  that sees it first, and never by the first look after signing in. An answer that is older than
+  what the browser has seen already (two looks that crossed, in one window or in two) changes
+  nothing, or the news told in between would be new again. There is one notice per loan
+  (`src/lib/notices.ts`): the next step takes the place of the one before, and the notice goes
+  when the reader answers it, here or on another device, as the notifications of the app do. A
+  book that is due is told once for the day it was due on, to the lender and to the borrower, as
+  the phone reminds. Borrow requests as they were before, kept in the library and sent as
+  messages or files, are gone: a library that still carries them is read and written without
+  them, and such a file is told that it comes from an older version.
 - A friend who joins is news (`../supabase/README.md`, "Friends who join"). Whoever
   types in a friend code is connected at once and its owner is never asked, so the
   owner is told: a friend the server marks as `joined` whom this browser has not seen
@@ -486,19 +503,20 @@ The website does what the app does, with these exceptions:
   of the loans, under the same rules (`src/lib/news.ts`): once per browser, and an
   answer that comes in late changes nothing.
 - Blocking and reporting (`../supabase/README.md`, "Blocking and reporting";
-  `src/lib/report.ts`, `src/components/FriendMenu.tsx`). A friend has a menu on their card and
-  in the title bar of their shelf: remove, block, report. Something they wrote can also be
-  reported where it is read: a review or the name of a list in the sheet of a book of theirs,
-  a note or a reason at the foot of a loan. A report needs one of six reasons and offers to
-  block the person in the same go, but not while a book of one of the two is out. First the
-  report is sent, then the person is blocked; what fails is said in the dialog, which stays as
-  it was filled in. After a block the page is right at once, without waiting for a look at the
-  server: the friend and their shelf are gone, and the friend code is the new one. Whom one has
-  blocked stands at the end of the friends page, with the way back. Whoever runs the server is
-  told of reports that wait, by a notice like other news and by a line on the friends page;
-  nobody else is told that there is such a thing. How many were told is kept with the rest of
-  the news (`reports` in `NewsMemory`), in the browser of that one person only. The house rules
-  (`/rules`, `/de/regeln`) are linked where an account is made and where a friend is added.
+  `src/lib/report.ts`, `src/components/FriendMenu.tsx`). A friend can be removed, blocked and
+  reported from the menu on their card, and from the card with their name on their shelf.
+  Something they wrote can also be reported where it is read: a review or the name of a list in
+  the sheet of a book of theirs, a note or a reason at the foot of a loan. A report needs one of
+  six reasons and offers to block the person in the same go, but not while a book of one of the
+  two is out. First the report is sent, then the person is blocked; what fails is said in the
+  dialog, which stays as it was filled in. After a block the page is right at once, without
+  waiting for a look at the server: the friend and their shelf are gone, and the friend code is
+  the new one. Whom one has blocked stands at the end of the friends page, with the way back.
+  Whoever runs the server is told of reports that wait, by a notice like other news and by a
+  line on the friends page; nobody else is told that there is such a thing. How many were told
+  is kept with the rest of the news (`reports` in `NewsMemory`), in the browser of that one
+  person only. The house rules (`/rules`, `/de/regeln`) are linked where an account is made and
+  where a friend is added.
 - Notifications (`src/lib/browserNotices.ts`, `src/components/telling.tsx`). Every
   piece of news is a notice at the foot of the page. A notice that was put up while
   the page could not be seen waits there for the reader: its time only runs while the

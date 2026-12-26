@@ -1757,9 +1757,9 @@ async function main() {
         const label = middle('[data-testid="shelf-READ"] .brass-label');
         const knob = middle('[data-testid="decorate-READ"]');
         const books = Math.min(...Array.from(compartment.querySelectorAll(".spine, .face-out")).map((book) => book.getBoundingClientRect().top));
-        return { label: [label[0], label[2]], knob: [knob[1], knob[2]], free: books - label[3] > 20 && books - knob[3] > 20 };
+        return { label: [label[0], label[2]], knob: [knob[1], knob[2]], free: books - Math.max(label[3], knob[3]) > 8 };
       });
-      equal(JSON.stringify(heading), JSON.stringify({ label: [-1, 42], knob: [-4, 39], free: true }), "the label and the knob of a shelf");
+      equal(JSON.stringify(heading), JSON.stringify({ label: [-1, 42], knob: [-3, 39], free: true }), "the label and the knob of a shelf");
       equal(await ivyPage.locator('[data-testid="shelf-READ"] h2').innerText().then((words) => words.replace(/\s+/g, " ")), "Read 6", "what is on the label");
       // Every title is printed on its spine: nothing behind it has a colour, a jacket's least of all.
       const titles = await ivyPage.evaluate(() =>
@@ -1809,7 +1809,7 @@ async function main() {
       // its board every book stays where it was.
       const seen = () =>
         ivyPage.evaluate(() => {
-          const first = document.querySelector('[data-testid="shelf-READING"]').closest(".room");
+          const first = document.querySelector('[data-testid="shelf-READING"]');
           const high = window.innerHeight;
           return Array.from(first.closest(".case").querySelectorAll(".room")).map((room) => {
             const stand = new DOMMatrix(getComputedStyle(room.querySelector(".stand")).transform);
@@ -1916,7 +1916,7 @@ async function main() {
       const walls = ivyPage.getByRole("radiogroup", { name: "Wall", exact: true });
       const names = (group) => group.getByRole("radio").evaluateAll((all) => all.map((radio) => radio.getAttribute("aria-label")).join(", "));
       equal(await names(walls), "Willow, Marbled endpaper, Satin stripes, Forest floor, Oak panelling, Walnut panelling, Brick, Whitewashed brick, Pixel planks, Book pages, Night sky", "the names of the walls");
-      equal((await walls.getByRole("heading").allInnerTexts()).join(", "), "Wallpaper, Other walls", "the headings of the walls");
+      equal((await walls.getByRole("heading").allTextContents()).join(", "), "Wallpaper, Other walls", "the headings of the walls");
       assert(await walls.getByRole("radio", { name: "Willow" }).isChecked(), "without a choice of her own the wall is willow");
       // The colours last, "Like the theme" first among them.
       const colours = ivyPage.getByRole("radiogroup", { name: "Colour" });
@@ -2742,7 +2742,7 @@ async function main() {
   );
 
   await test(
-    "scrolling a full library with a candle and a lamp on the screen, and New Year's Eve, keep to their time on a processor four times as slow",
+    "scrolling a full library with a candle and a lamp on the screen, its list, the settings, and New Year's Eve, keep to their time on a processor four times as slow",
     async () => {
       // A hundred and fifty books, a candle, a lamp and a computer among them.
       const statuses = ["READ", "READ", "READ", "NONE", "NONE", "WISHLIST", "READING"];
@@ -2752,13 +2752,17 @@ async function main() {
       });
       const ornaments = [["READ", "CANDLE", 3], ["READ", "GLOBE", 9], ["READ", "CAT", 22], ["NONE", "LAMP", 2], ["NONE", "CLOCK", 8], ["READING", "COMPUTER", 3], ["READING", "PLANT", 6]].map(([shelfKey, kind, position], i) => ({ id: i + 1, shelfKey, kind, position }));
       const full = (festive, wall = "") => ({ ...showcase, books, ornaments, links: [], prefs: { ...showcase.prefs, theme: "ember", wall, festive } });
-      for (const [name, festive, day, options, limit, wall, open] of [
+      for (const [name, festive, day, options, limit, wall, open, elsewhere] of [
         ["scrolling a full library, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7],
         ["scrolling a full library, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7],
         ["scrolling in front of pixel planks, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7, "cubes"],
         ["scrolling in front of pixel planks, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "cubes"],
         ["scrolling while it is decorated, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7, "cubes", true],
         ["scrolling while it is decorated, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "cubes", true],
+        // The books on their long sheet, and a page of slips with twenty samples of cloth.
+        ["scrolling the list, 1440 x 900", false, "2026-12-14T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 16.7, "", false, "list"],
+        ["scrolling the list, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "", false, "list"],
+        ["scrolling the settings, 411 x 914", false, "2026-12-14T10:08:30Z", { viewport: { width: 411, height: 914 } }, 16.7, "", false, "settings"],
         ["New Year's Eve, 1440 x 900", true, "2026-12-31T10:08:30Z", { viewport: DESKTOP, deviceScaleFactor: 1 }, 20],
         ["New Year's Eve, 411 x 914", true, "2026-12-31T10:08:30Z", { viewport: { width: 411, height: 914 } }, 20],
       ]) {
@@ -2766,6 +2770,11 @@ async function main() {
         lp0 = its;
         await litUp(its);
         if (open) await decorate(its, "wall");
+        if (elsewhere === "list") await onCard(its, "view-LIST");
+        if (elsewhere === "settings") {
+          await its.goto(`${WEB}/settings`);
+          await its.getByTestId("settings-page").waitFor();
+        }
         await its.waitForTimeout(3000);
         let best = null;
         for (let round = 0; round < 3 && !(best && best.share >= 95); round++) {
@@ -4841,7 +4850,7 @@ async function main() {
       // And on a desktop the width is used: all five names in the card index, and shelves side by side.
       await page.goto(`${WEB}/`);
       await page.locator('.shelf-page [data-testid="spine-shelf"]').waitFor();
-      equal((await page.locator(".index-tab .index-name").allTextContents()).join(", "), "Shelf, Lists, Statistics, Quotes, Friends", "the names in the card index");
+      equal((await page.locator(".index-tab .index-name").allTextContents()).join(", "), "Shelf, Lists, Stats, Quotes, Friends", "the names in the card index");
       const columns = await page.locator(".bookcase").evaluate((bookcase) => getComputedStyle(bookcase).gridTemplateColumns.split(" ").length);
       equal(columns, 2, "bays of the bookcase side by side");
       await page.waitForTimeout(600);
@@ -5346,7 +5355,7 @@ async function main() {
       assert(/<link rel="alternate" hrefLang="de" href="[^"]*\/de\/datenschutz"/i.test(english), "the German notice is named as the other language");
 
       // Somebody opens the privacy notice from a link, in a browser that has never seen the site.
-      const context = await newContext();
+      const context = await newContext({ peeps: true });
       const page = await context.newPage();
       const asked = [];
       page.on("request", (request) => asked.push(request.url()));
@@ -6245,7 +6254,7 @@ async function main() {
       const closed = qp.getByTestId("load-failed");
       await closed.waitFor();
       equal(await closed.getAttribute("data-problem"), "newer", "why the library was closed");
-      equal(await closed.locator("h2").innerText(), "Your library was not opened", "the headline");
+      equal(await closed.locator("h1").innerText(), "Your library was not opened", "the headline");
       equal(await qp.getByTestId("load-problem").innerText(), "It was last saved by a newer version of Shelfmark than this website knows. The website needs an update before it can open it. Nothing was changed.", "what the page says");
       deepAudit(await audit(qp), "page for a library that was not opened");
       await qp.waitForTimeout(300);
@@ -6276,7 +6285,7 @@ async function main() {
       const kaputt = gp.getByTestId("load-failed");
       await kaputt.waitFor();
       equal(await kaputt.getAttribute("data-problem"), "unreadable", "why the library was not opened");
-      equal(await kaputt.locator("h2").innerText(), "Deine Bibliothek wurde nicht geöffnet", "the headline, in German");
+      equal(await kaputt.locator("h1").innerText(), "Deine Bibliothek wurde nicht geöffnet", "the headline, in German");
       equal(await gp.getByTestId("load-problem").innerText(), "Sie lässt sich nicht lesen: Sie ist beschädigt oder so geschrieben, wie es diese Website nicht kennt. Es wurde nichts verändert, und von hier aus wird nichts darüber geschrieben.", "what the page says, in German");
       await gp.waitForTimeout(800);
       equal(canon((await onServer(quin)).payload), canon(damaged), "the damaged library, as it was left");
@@ -6399,7 +6408,7 @@ async function main() {
       await edit("Ronja");
       const unused = await upload(second);
       equal(await answers(unused), 200, "the picture that is only in the form");
-      await sp.locator('[data-testid="book-form"] header a').first().click();
+      await sp.getByTestId("back").click();
       await sp.getByTestId("book-page").waitFor();
       await gone(unused, "the address of the picture that was never saved stops answering");
       equal(await answers(second), 200, "the cover the book still shows");
@@ -6701,9 +6710,10 @@ async function main() {
      */
     const drawn = (locator) =>
       locator.evaluate((element) => {
+        // On paper it is another colour than on the wall.
         const probe = document.createElement("span");
         probe.style.color = "var(--away)";
-        document.body.append(probe);
+        element.parentElement.append(probe);
         const line = getComputedStyle(probe).color;
         probe.remove();
         const style = getComputedStyle(element);
@@ -7109,7 +7119,7 @@ async function main() {
         equal(JSON.stringify(await kept()), JSON.stringify({ forAll: { status: "READ", ownership: "OWNED", listIds: [41, 42] }, items: [] }), "what the browser keeps of a shelved cart");
         await cp.goto(`${WEB}/add/cart`);
         const empty = await cp.getByTestId("cart-empty").innerText();
-        assert(empty.startsWith("The cart is empty. Search for books or type them in, put them on the cart, and shelve them all at once."), `the empty cart: ${empty}`);
+        assert(empty.includes("The cart is empty. Search for books or type them in, put them on the cart, and shelve them all at once."), `the empty cart: ${empty}`);
         equal(await cp.getByTestId("cart-empty").getByRole("link").innerText(), "Search online", "the way on from an empty cart");
       },
       () => cp,
@@ -7860,7 +7870,10 @@ async function main() {
         await pull(phone, tab, -260);
         await until(async () => (await index(phone)).up, "pulled up by its tab");
         await phone.waitForTimeout(300);
+        // Let go of, it glides the rest of the way.
+        await phone.evaluate(() => window.addEventListener("pointerup", () => requestAnimationFrame(() => (window.__glides = document.querySelector(".index-card").getAnimations().length > 0)), { once: true }));
         await pull(phone, tab, 300);
+        equal(await phone.evaluate(() => window.__glides), true, "the card glides on where a hand lets go of it");
         await isDown(phone, "pushed down by its tab");
         await pull(phone, tab, -24, 500);
         await isDown(phone, "a little and slowly is not enough");
@@ -7963,7 +7976,7 @@ async function main() {
         await wide.getByTestId("greeting").waitFor();
         await wide.goto(`${WEB}/settings`);
         await wide.getByTestId("settings-page").waitFor();
-        equal((await wide.locator(".index-tab .index-name").allTextContents()).join(" "), "Shelf Lists Statistics Quotes Friends", "the names in the index, on a page behind another");
+        equal((await wide.locator(".index-tab .index-name").allTextContents()).join(" "), "Shelf Lists Stats Quotes Friends", "the names in the index, on a page behind another");
         equal(await wide.locator(".index-tab[data-on]").count(), 0, "a tab of the settings");
         equal(await wide.getByTestId("back").count(), 1, "the ribbon");
         await wide.getByTestId("nav-lists").click();
@@ -8025,6 +8038,251 @@ async function main() {
         await calm.close();
       },
       () => cp0,
+    );
+  }
+
+  // ------------------------------------------------------------------------------
+  console.log("\nThe pages of the shelf, for laying them beside the app");
+  {
+    let fp0 = null;
+    // The library with a whole year from which app and website take the pictures of their pages.
+    const ivys = JSON.parse(readFileSync(new URL("../../tools/render/reference/showcase-pages.json", import.meta.url), "utf8"));
+    const DAY = "2026-12-26T14:49:00Z";
+    const WIDE_WINDOW = { width: 1280, height: 900 };
+    /** An account with [vault], signed in, and a friend who has the same books. */
+    const withFriend = async (name, vault, options) => {
+      const [who, anna] = [account(name), account(`Annabel${name}`)];
+      await signUpByApi(who, "Ivy");
+      await signUpByApi(anna, "Annabel");
+      await rpc(who.session.token, "shelfmark_vault_push", { p_payload: vault, p_expected: 0 });
+      const books = vault.books.map((book, i) => ({ id: book.id, title: book.title, authors: book.authors, status: book.status, pages: book.pageCount, format: book.format, ownership: book.ownership ?? "OWNED", available: (book.ownership ?? "OWNED") === "OWNED" && i % 3 !== 1, rating: book.rating ?? 0, review: book.review ?? "", startedOn: book.startedOn, finishedOn: book.finishedOn, shelves: i % 5 === 0 ? ["Krimis"] : [] }));
+      await rpc(anna.session.token, "shelfmark_publish", { p_library: { app: "shelfmark", v: 1, type: "library", library: { ownerId: anna.session.id, ownerName: "Annabel", createdAt: 1, includesStatus: true, includesRatings: true, books } } });
+      await rpc(who.session.token, "shelfmark_add_friend", { p_code: (await rpc(anna.session.token, "shelfmark_hello")).code });
+      const context = await newContext({ viewport: PHONE, locale: "de-CH", reducedMotion: "reduce", ...options });
+      await onTheDay(context, DAY);
+      const page = await context.newPage();
+      fp0 = page;
+      await signInOnPage(page, who);
+      await page.getByTestId("greeting").waitFor();
+      return { who, context, page, friend: `/friends/library?id=${anna.session.id}` };
+    };
+    /** Opens [path] and waits for [name] on it, its fonts and its pictures. */
+    const open = async (page, path, name) => {
+      await page.goto(`${WEB}${path}`);
+      await page.getByTestId(name).first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete || image.loading === "lazy"));
+    };
+    /** Words on covers of cloth that go on in another line without a hyphen, or are cut off at the side. */
+    const brokenWords = (page) =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll(".cover-title")).flatMap((title) => {
+          const text = title.firstChild;
+          const box = title.getBoundingClientRect();
+          return Array.from(text?.data.matchAll(/[^\s-]+-?/g) ?? [])
+            .filter((word) => {
+              const range = document.createRange();
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              const parts = Array.from(range.getClientRects()).filter((part) => part.width > 0);
+              return new Set(parts.map((part) => Math.round(part.top))).size > 1 || parts.some((part) => part.right > box.right + 1 || part.left < box.left - 1);
+            })
+            .map((word) => `${word[0]} in ${text.data}`);
+        }),
+      );
+    /** Looks for books and puts two of them on the cart, if they are not on it. */
+    const found = async (page) => {
+      await open(page, "/add", "add-page");
+      await page.getByTestId("search-field").fill("vorleser");
+      await page.getByTestId("search-submit").click();
+      await page.getByTestId("results-heading").filter({ hasText: "Ergebnisse" }).waitFor();
+      for (const index of [1, 2]) {
+        const toggle = page.getByTestId("cart-toggle").nth(index);
+        if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
+      }
+      await page.evaluate(() => document.activeElement?.blur());
+    };
+
+    await test(
+      "shelf, card, decorating, several books, settings, adding, cart, editing and the library of a friend: by day and by night, on a phone and in a wide window",
+      async () => {
+        const looks = { day: { theme: "paper", wallpaper: "sage", wall: "willow" }, night: { theme: "ember", wall: "night_sky", wallpaper: "" } };
+        const dune = ivys.books.find((book) => book.title === "Dune").id;
+        for (const [light, prefs] of Object.entries(looks)) {
+          const { context, page, friend } = await withFriend(`Frame${light}`, { ...ivys, prefs: { ...ivys.prefs, ...prefs } });
+          for (const [size, viewport] of Object.entries({ phone: PHONE, wide: WIDE_WINDOW })) {
+            await page.setViewportSize(viewport);
+            /** One page as it is now: it is in the right light and in one piece, and its picture. */
+            const take = async (name, options) => {
+              await page.waitForTimeout(350);
+              equal(await page.evaluate(() => document.documentElement.dataset.light), light, `the light of ${name}`);
+              deepAudit(await audit(page), `${name} (${light}, ${size})`);
+              equal((await brokenWords(page)).join(", "), "", `broken words on the covers of ${name} (${light}, ${size})`);
+              await shot(page, `frame-${name}-${light}-${size}`, options);
+            };
+            await open(page, "/", "spine-shelf");
+            await until(() => page.evaluate(() => document.querySelectorAll(".bookcase .light").length > 0), "the light of the shelf", 20);
+            await page.waitForTimeout(900);
+            await take("shelf");
+            await cardUp(page);
+            await take("shelf-card");
+            await cardDown(page);
+            for (const [view, name, shelf] of [["COVERS", "covers", "cover-shelf"], ["LIST", "list", "book-list"], ["SPINES", "filtered", "spine-shelf"]]) {
+              await onCard(page, `view-${view}`);
+              if (name === "filtered") await onCard(page, "filter-NONE");
+              await page.getByTestId(shelf).waitFor();
+              await page.waitForTimeout(900);
+              await take(`shelf-${name}`);
+            }
+            await cardUp(page);
+            await page.getByTestId("menuSelect").click();
+            await page.getByTestId("selectBar").waitFor();
+            for (const index of [1, 3]) await page.locator(".bookcase a.spine").nth(index).click();
+            await take("several");
+            await page.getByTestId("selectShow").click();
+            await take("several-show");
+            await page.getByTestId("selectEnd").click();
+            await page.getByTestId("selectBar").waitFor({ state: "detached" });
+            for (const tab of ["wall", "shelf", "mood"]) {
+              await decorate(page, tab);
+              await take(`decorate-${tab}`);
+            }
+            await doneDecorating(page);
+
+            await open(page, "/settings", "settings-page");
+            await take("settings");
+            await take("settings-whole", { fullPage: true });
+            await open(page, "/add", "add-page");
+            await take("add");
+            await found(page);
+            await take("add-found");
+            await page.getByTestId("search-result").nth(1).click();
+            await page.getByTestId("preview").waitFor();
+            await take("add-preview");
+            await page.keyboard.press("Escape");
+            await page.getByTestId("cart-open").click();
+            await page.getByTestId("cart-list").waitFor();
+            await take("cart");
+            await open(page, `/book/edit?id=${dune}`, "book-form");
+            await take("edit");
+            await open(page, "/add/manual", "book-form");
+            await take("edit-new", { fullPage: true });
+
+            await open(page, friend, "cover");
+            await page.waitForTimeout(900);
+            await take("friend");
+            await cardUp(page);
+            await take("friend-card");
+            await page.getByTestId("friend-filter-available").click();
+            await cardDown(page);
+            await take("friend-filtered");
+            await page.getByTestId("cover").nth(1).click();
+            await page.getByTestId("friend-book").waitFor();
+            await take("friend-book");
+          }
+          await context.close();
+        }
+      },
+      () => fp0,
+    );
+
+    await test(
+      "signing in, a new account, a forgotten and a new password, and a confirmed address lie on the desk by night, on a phone and in a wide window",
+      async () => {
+        const post = (path, body) => fetch(`${SERVER}${path}`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const lena = account("Lena");
+        equal((await post("/auth/v1/signup", { email: lena.email, password: lena.password })).status, 200, "Lena's account");
+        for (const [size, viewport] of Object.entries({ phone: PHONE, wide: WIDE_WINDOW })) {
+          // Whatever the device says: it is evening in the library before one is in it.
+          const context = await newContext({ viewport, locale: "de-CH", reducedMotion: "reduce", colorScheme: size === "phone" ? "light" : "dark" });
+          const page = await context.newPage();
+          fp0 = page;
+          const take = async (name) => {
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForTimeout(300);
+            equal(await page.locator(".desk").first().getAttribute("data-light"), "night", `the light of ${name}`);
+            deepAudit(await audit(page), `${name} (${size})`);
+            await shot(page, `frame-${name}-${size}`);
+          };
+          await open(page, "/login", "login-form");
+          await take("sign-in");
+          await page.getByTestId("mode-up").click();
+          await take("sign-up");
+          await page.getByTestId("mode-in").click();
+          await page.getByTestId("forgot").click();
+          await take("forgot");
+          const { link } = await (await post("/auth/v1/dev/recovery", { email: lena.email, redirect_to: `${WEB}/reset` })).json();
+          await page.goto(link);
+          await page.getByTestId("new-password").waitFor();
+          await take("new-password");
+          await open(page, "/confirmed", "confirmed-card");
+          await take("confirmed");
+          await context.close();
+        }
+      },
+      () => fp0,
+    );
+
+    await test(
+      "very long names, a crowded library, a narrow phone and letters twice as large: the pages of the shelf stay in one piece",
+      async () => {
+        const long = "Die unglaubliche Geschichte vom Donaudampfschifffahrtsgesellschaftskapitän und seiner Verwandlung in einen Wüstenplaneten";
+        const crowded = {
+          ...ivys,
+          books: [
+            ...ivys.books.map((book, i) => (i === 0 ? { ...book, title: long, authors: "Annemarie-Friederike von Donnersmarck-Hohenlohe, Bartholomäus Oberschwarzwälder" } : i === 1 ? { ...book, title: "Donaudampfschifffahrtsgesellschaft", faceOut: true } : book)),
+            ...Array.from({ length: 180 }, (_, i) => ({ id: 5000 + i, title: `Band ${i + 1} der gesammelten Werke`, authors: "Somebody Else", pageCount: 120 + ((i * 37) % 700), status: i % 2 ? "READ" : "NONE", addedAt: 1, updatedAt: 1 })),
+          ],
+          shelves: [...ivys.shelves, ...Array.from({ length: 24 }, (_, i) => ({ id: 6000 + i, name: i % 6 === 0 ? `Bücher, die ich mit den Kindern im Sommer am See lesen möchte (${i})` : `Liste ${i}`, position: 100 + i, createdAt: 1 }))],
+          prefs: { ...ivys.prefs, theme: "paper", profileName: "Annemarie-Friederike von Donnersmarck" },
+        };
+        const { context, page, friend } = await withFriend("Crowded", crowded, { viewport: { width: 320, height: 640 } });
+        const everyPage = async (what) => {
+          const inOnePiece = async (where) => {
+            await page.waitForTimeout(300);
+            deepAudit(await audit(page), `${where} (${what})`);
+            equal((await brokenWords(page)).join(", "), "", `broken words on the covers of ${where} (${what})`);
+          };
+          await open(page, "/", "spine-shelf");
+          await inOnePiece("the shelf");
+          await cardUp(page);
+          // More than fits is on the card: then it leaves something of the page to be seen, and scrolls.
+          const card = await page.getByTestId("index-card").boundingBox();
+          assert(card.y >= 80 && card.height <= 640 - 100, `the card of a crowded library: ${JSON.stringify(card)}`);
+          await page.getByTestId("card-settings").scrollIntoViewIfNeeded();
+          assert(await page.getByTestId("card-settings").isVisible(), "the last line of the card can be reached");
+          await inOnePiece("the card of the shelf");
+          await shot(page, `crowded-card-${what}`);
+          await cardDown(page);
+          for (const [view, shelf] of [["COVERS", "cover-shelf"], ["LIST", "book-list"], ["SPINES", "spine-shelf"]]) {
+            await onCard(page, `view-${view}`);
+            await page.getByTestId(shelf).waitFor();
+            await inOnePiece(`the shelf (${view})`);
+            await shot(page, `crowded-${view.toLowerCase()}-${what}`);
+          }
+          await cardUp(page);
+          await page.getByTestId("menuSelect").click();
+          await page.getByTestId("selectBar").waitFor();
+          await inOnePiece("the card for several books");
+          await shot(page, `crowded-several-${what}`);
+          await page.getByTestId("selectEnd").click();
+          for (const tab of ["wall", "shelf", "mood"]) {
+            await decorate(page, tab);
+            await inOnePiece(`decorating, ${tab}`);
+          }
+          await doneDecorating(page);
+          for (const [path, name] of [["/settings", "settings-page"], ["/add", "add-page"], ["/add/cart", "cart-empty"], ["/add/manual", "book-form"], [`/book/edit?id=${crowded.books[0].id}`, "book-form"], [friend, "cover"]]) {
+            await open(page, path, name);
+            await inOnePiece(path);
+            await shot(page, `crowded-${name}-${what}`);
+          }
+        };
+        await everyPage("320 wide");
+        await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: "html { font-size: 200% !important; }" }))));
+        await everyPage("in large letters");
+        await context.close();
+      },
+      () => fp0,
     );
   }
 

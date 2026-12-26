@@ -160,7 +160,7 @@ export default function CartPage() {
       title={t("cart_title")}
       titled
       back="/add"
-      width={802}
+      width={count > 0 ? 802 : undefined}
       testId="cart-page"
       action={
         count > 0 ? (
