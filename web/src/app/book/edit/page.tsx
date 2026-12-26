@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookForm } from "@/components/BookForm";
 import { useI18n } from "@/components/i18n";
 import { useLibrary } from "@/components/library";
-import { EmptyHint } from "@/components/ui";
+import { DeskPage } from "@/components/paper/frame";
+import { Print } from "@/components/paper/light";
+import { TitleSlip } from "@/components/paper/papers";
+import { Word } from "@/components/paper/press";
 
 export default function EditBookPage() {
   const { t } = useI18n();
@@ -15,12 +17,14 @@ export default function EditBookPage() {
   const book = vault.books.find((b) => b.id === id);
   if (!book) {
     return (
-      <div className="page">
-        <EmptyHint>{t("web_book_missing")}</EmptyHint>
-        <Link href="/" className="btn btn-text">
-          {t("web_to_shelf")}
-        </Link>
-      </div>
+      <DeskPage title={t("edit_title")} titled back="/">
+        <TitleSlip title={t("edit_title")}>
+          <Print>{t("web_book_missing")}</Print>
+          <div className="deeds">
+            <Word href="/">{t("web_to_shelf")}</Word>
+          </div>
+        </TitleSlip>
+      </DeskPage>
     );
   }
   // The form starts from the book as it is now and is not disturbed while it is being filled in.

@@ -7,7 +7,9 @@ import { useState } from "react";
 import type { CustomTheme } from "@/lib/model";
 import { argbOfRgb, coloursWall, hexOf, hsvOfRgb, parseHex, rgbOfArgb, rgbOfHsv } from "@/lib/theme";
 import { useI18n } from "./i18n";
-import { Button, Dialog, Field } from "./ui";
+import { SmallHeading, Typed } from "./paper/light";
+import { RuledField, Word } from "./paper/press";
+import { PaperDialog } from "./paper/slips";
 import { WallpaperPicker } from "./WallSwatches";
 
 /** Hue, saturation and brightness sliders, plus a field for those who know their hex codes. */
@@ -25,35 +27,35 @@ function ColourPicker({ initial, onPick, onClose }: { initial: number; onPick: (
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t("theme_pick_colour")}
       onClose={onClose}
       testId="colour-picker"
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={() => onPick(argb)} data-testid="colour-ok">
+          </Word>
+          <Word onClick={() => onPick(argb)} data-testid="colour-ok">
             {t("action_ok")}
-          </Button>
+          </Word>
         </>
       }
     >
       <div className="colour-big" style={{ background: hexOf(argb) }} />
-      <div className="field">
+      <div className="ruled">
         <label htmlFor="slider-hue">{t("theme_hue")}</label>
-        <input id="slider-hue" type="range" min={0} max={360} step={1} value={hsv[0]} onChange={(event) => slide(0, Number(event.target.value))} />
+        <input id="slider-hue" className="slider-hue" type="range" min={0} max={360} step={1} value={hsv[0]} onChange={(event) => slide(0, Number(event.target.value))} />
       </div>
-      <div className="field">
+      <div className="ruled">
         <label htmlFor="slider-saturation">{t("theme_saturation")}</label>
         <input id="slider-saturation" type="range" min={0} max={1} step={0.01} value={hsv[1]} onChange={(event) => slide(1, Number(event.target.value))} />
       </div>
-      <div className="field">
+      <div className="ruled">
         <label htmlFor="slider-brightness">{t("theme_brightness")}</label>
         <input id="slider-brightness" type="range" min={0} max={1} step={0.01} value={hsv[2]} onChange={(event) => slide(2, Number(event.target.value))} />
       </div>
-      <Field
+      <RuledField
         label={t("theme_hex")}
         value={hex}
         onChange={(event) => {
@@ -66,7 +68,7 @@ function ColourPicker({ initial, onPick, onClose }: { initial: number; onPick: (
         autoCapitalize="characters"
         data-testid="colour-hex"
       />
-    </Dialog>
+    </PaperDialog>
   );
 }
 
@@ -107,27 +109,28 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t(existing ? "theme_edit" : "theme_new")}
       onClose={onClose}
+      keep
       testId="theme-editor"
       actions={
         <>
           {onDelete ? (
-            <Button variant="text" onClick={onDelete} data-testid="theme-delete">
+            <Word icon="delete" className="word-aside" onClick={onDelete} data-testid="theme-delete">
               {t("action_delete")}
-            </Button>
+            </Word>
           ) : null}
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={save} disabled={name.trim() === ""} data-testid="theme-save">
+          </Word>
+          <Word onClick={save} disabled={name.trim() === ""} data-testid="theme-save">
             {t("action_save")}
-          </Button>
+          </Word>
         </>
       }
     >
-      <Field label={t("lists_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 24))} autoFocus data-testid="theme-name" />
+      <RuledField byHand label={t("lists_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 24))} autoFocus data-testid="theme-name" />
       {/* A small preview of how the four colours work together. */}
       <div className="theme-sample" style={{ background: hexOf(colours.background) }} data-testid="theme-preview">
         <div className="theme-sample-card" style={{ background: hexOf(colours.card), color: hexOf(colours.text) }}>
@@ -143,12 +146,14 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
           <button key={part} type="button" className="colour-row" onClick={() => setPicking(part)} data-testid={`colour-${part}`}>
             <span className="colour-dot" style={{ background: hexOf(colours[part]) }} />
             <span className="grow">{t(label)}</span>
-            <span className="small muted strong">{hexOf(colours[part])}</span>
+            <Typed size={12.5} ink="soft">
+              {hexOf(colours[part])}
+            </Typed>
           </button>
         ))}
       </div>
       {/* The wall it comes with: its own choice, or the one for a light or a dark theme. */}
-      <p className="strong wallpaper-name">{t("settings_wallpaper")}</p>
+      <SmallHeading as="h3">{t("settings_wallpaper")}</SmallHeading>
       <WallpaperPicker wrap label={t("settings_wallpaper")} value={wallpaper} fallback={coloursWall(rgbOfArgb(colours.background), rgbOfArgb(colours.text))} onPick={setWallpaper} testId="theme-wallpaper" />
       {picking ? (
         <ColourPicker
@@ -160,6 +165,6 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
           }}
         />
       ) : null}
-    </Dialog>
+    </PaperDialog>
   );
 }

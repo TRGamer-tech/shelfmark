@@ -6,18 +6,23 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/BookCover";
-import { ShelfSpace, ShelfWall } from "@/components/Space";
-import { useSystemDark } from "@/components/theme";
-import { wallLookFor } from "@/lib/theme";
-import { FriendMenu, ReportButton } from "@/components/FriendMenu";
+import { ReportButton, useFriendDeeds } from "@/components/FriendMenu";
 import { useI18n } from "@/components/i18n";
 import { statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
 import { LoanView } from "@/components/Loans";
-import { RatingBar, SpiceBar } from "@/components/Ratings";
+import { CardHeading, CardLine, CardLines, IndexCard, WallPage } from "@/components/paper/frame";
+import { Hand, Print, SmallHeading, Typed } from "@/components/paper/light";
+import { Chillies, Stars } from "@/components/paper/marks";
+import { Choice, Choices, LeatherButton, RuledArea, Word } from "@/components/paper/press";
+import { PaperDialog } from "@/components/paper/slips";
+import { Waiting } from "@/components/paper/Waiting";
+import { WallNote } from "@/components/ShelfNote";
 import type { ShelfItem } from "@/components/Shelves";
 import { CoverShelf } from "@/components/Shelves";
-import { Button, Chip, Dialog, EmptyHint, PageHead, TextArea } from "@/components/ui";
+import { ShelfSpace, ShelfWall } from "@/components/Space";
+import { useSystemDark } from "@/components/theme";
+import { IconButton } from "@/components/ui";
 import { formatDay, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { myLoanOf } from "@/lib/loans";
@@ -26,8 +31,10 @@ import { newBook } from "@/lib/model";
 import { addBook } from "@/lib/mutations";
 import { withDefaultsFor } from "@/lib/rules";
 import { coverAddressOf } from "@/lib/shelf";
+import type { ServerFriend } from "@/lib/social";
 import { loanProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
+import { wallLookFor } from "@/lib/theme";
 
 type FriendFilter = { kind: "all" } | { kind: "owned" } | { kind: "available" } | { kind: "status"; status: ReadingStatus } | { kind: "list"; name: string };
 
@@ -94,36 +101,43 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
   };
 
   return (
-    <Dialog title={book.title} onClose={onClose} wide testId="friend-book">
-      <div className="preview-head">
+    <PaperDialog title={book.title} onClose={onClose} keep={note.trim() !== ""} wide testId="friend-book">
+      <div className="book-in-hand">
         <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} />
         <div>
-          {book.authors.trim() !== "" ? <p className="book-author">{book.authors}</p> : null}
-          <p style={{ marginTop: 6 }}>{t(ownership, friendName)}</p>
-          {book.status ? <p className="status-word">{t(statusKey(book.status))}</p> : null}
+          {book.authors.trim() !== "" ? (
+            <Print italic size={16.5}>
+              {book.authors}
+            </Print>
+          ) : null}
+          <Print>{t(ownership, friendName)}</Print>
+          {book.status ? (
+            <Typed as="p" size={12.5} ink="soft">
+              {t(statusKey(book.status))}
+            </Typed>
+          ) : null}
         </div>
       </div>
       {opinion ? (
         <div data-testid="friend-opinion">
-          <p className="card-title" style={{ marginBottom: 6 }}>
-            {t("friend_opinion", friendName)}
-          </p>
-          <div className="row" style={{ gap: 16 }}>
-            {book.rating > 0 ? <RatingBar rating={book.rating} size={22} /> : null}
-            {book.spice > 0 ? <SpiceBar level={book.spice} size={20} /> : null}
+          <SmallHeading as="h3">{t("friend_opinion", friendName)}</SmallHeading>
+          <div className="row opinion-foils">
+            {book.rating > 0 ? <Stars rating={book.rating} size={23} /> : null}
+            {book.spice > 0 ? <Chillies level={book.spice} size={18} /> : null}
           </div>
           {book.startedOn !== null || book.finishedOn !== null ? (
-            <p className="small muted" style={{ marginTop: 4 }}>
+            <Typed as="p" size={12.5} ink="soft">
               {[book.startedOn, book.finishedOn]
                 .filter((day): day is number => day !== null)
                 .map((day) => formatDay(day, locale))
                 .join("  -  ")}
-            </p>
+            </Typed>
           ) : null}
+          {/* A review is written by hand, by whoever wrote it. */}
           {book.review.trim() !== "" ? (
-            <p style={{ marginTop: 8, whiteSpace: "pre-line" }} data-testid="friend-review">
+            <Hand as="p" size={20} weight={500} className="opinion-words" data-testid="friend-review">
               {book.review}
-            </p>
+            </Hand>
           ) : null}
         </div>
       ) : null}
@@ -144,10 +158,10 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
           ) : null}
           {book.available ? (
             <>
-              <TextArea label={t("friend_borrow_note")} rows={2} value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} data-testid="loan-note-field" />
-              <Button wide onClick={() => void ask()} disabled={busy} data-testid="ask-to-borrow">
+              <RuledArea label={t("friend_borrow_note")} rows={2} value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} data-testid="loan-note-field" />
+              <LeatherButton wide onClick={() => void ask()} disabled={busy} data-testid="ask-to-borrow">
                 {t("friend_ask_to_borrow")}
-              </Button>
+              </LeatherButton>
             </>
           ) : (
             <p className="muted" data-testid="not-available">
@@ -161,10 +175,27 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
           {problem}
         </p>
       ) : null}
-      <Button variant="outline" wide disabled={wished} onClick={wish} data-testid="add-to-wishlist">
+      <Word wide disabled={wished} onClick={wish} data-testid="add-to-wishlist">
         {t(wished ? "friend_wishlisted" : "friend_add_to_wishlist")}
-      </Button>
-    </Dialog>
+      </Word>
+    </PaperDialog>
+  );
+}
+
+/** What can be done about the friend, as lines on their card. */
+function Deeds({ friend, onGone }: { friend: ServerFriend; onGone: () => void }) {
+  const { deeds, dialog } = useFriendDeeds(friend, onGone);
+  return (
+    <>
+      <CardLines>
+        {deeds.map(({ label, icon, onPick, testId }) => (
+          <CardLine key={testId} icon={icon} onClick={onPick} data-testid={testId}>
+            {label}
+          </CardLine>
+        ))}
+      </CardLines>
+      {dialog}
+    </>
   );
 }
 
@@ -200,6 +231,7 @@ export default function FriendLibraryPage() {
     for (const status of ["READ", "READING", "WISHLIST"] as ReadingStatus[]) chips.push({ filter: { kind: "status", status }, label: t(statusKey(status)), key: status });
     for (const list of listNames) chips.push({ filter: { kind: "list", name: list }, label: list, key: `list-${list}` });
   }
+  const chosen = chips.find((chip) => same(filter, chip.filter));
 
   /** The shelf of somebody who is no friend any more is not there to be shown. */
   const leave = () => router.replace("/friends");
@@ -215,29 +247,67 @@ export default function FriendLibraryPage() {
   }));
 
   return (
-    <div className="page page-wide on-wall" data-testid="friend-library">
+    <WallPage title={t("web_friend_shelf", name)} titled back="/friends" lamp={false} className="on-wall" testId="friend-library">
       <ShelfSpace look={look} lively={prefs.motion}>
         <ShelfWall />
-        <div style={{ position: "relative" }}>
-        <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends">
-          {friend ? <FriendMenu friend={friend} onGone={leave} /> : null}
-        </PageHead>
-        {!entry ? (
-          <EmptyHint>{friend ? t("web_friend_no_library", name) : lastSync === 0 ? t("server_syncing") : t("library_nothing_matches")}</EmptyHint>
-        ) : (
-          <>
-            <div className="chips chips-scroll" role="group" aria-label={t("book_section_list")} style={{ paddingLeft: 0 }}>
-              {chips.map((chip) => (
-                <Chip key={chip.key} selected={same(filter, chip.filter)} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => setFilter(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
-                  {chip.label}
-                </Chip>
-              ))}
+        <div className="before-wall">
+          {/* Whose shelf it is, and what is shown of it when it is not everything. */}
+          <WallNote className="wall-note-found">
+            <div>
+              <Hand as="h1" size={27}>
+                {t("web_friend_shelf", name)}
+              </Hand>
+              {!entry ? (
+                friend || lastSync !== 0 ? (
+                  <Print size={15} ink="soft">
+                    {friend ? t("web_friend_no_library", name) : t("library_nothing_matches")}
+                  </Print>
+                ) : (
+                  <Waiting text={t("server_syncing")} />
+                )
+              ) : (
+                <>
+                  {filter.kind === "all" || !chosen ? null : filter.kind === "list" ? (
+                    <Hand as="p" size={22}>
+                      {chosen.label}
+                    </Hand>
+                  ) : (
+                    <Typed as="p" size={16} weight={700}>
+                      {chosen.label}
+                    </Typed>
+                  )}
+                  {visible.length === 0 ? (
+                    <Print size={15} ink="soft">
+                      {t("library_nothing_matches")}
+                    </Print>
+                  ) : (
+                    <Typed as="p" size={12.5} ink="soft">
+                      {plural("book_count", visible.length)}
+                    </Typed>
+                  )}
+                </>
+              )}
             </div>
-            {visible.length === 0 ? <EmptyHint>{t("library_nothing_matches")}</EmptyHint> : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
-          </>
-        )}
+            {filter.kind === "all" ? null : <IconButton icon="close" size={20} label={t("library_show_all")} onClick={() => setFilter({ kind: "all" })} data-testid="show-all" />}
+          </WallNote>
+          {visible.length === 0 ? null : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
         </div>
       </ShelfSpace>
+      <IndexCard label={name} icon="person" colour="rose" testId="friend-card">
+        {entry ? (
+          <>
+            <CardHeading>{t("library_show")}</CardHeading>
+            <Choices label={t("library_show")}>
+              {chips.map((chip) => (
+                <Choice key={chip.key} selected={chip === chosen} count={books.filter((book) => matches(book, chip.filter)).length} onClick={() => setFilter(chip.filter)} data-testid={`friend-filter-${chip.key}`}>
+                  {chip.label}
+                </Choice>
+              ))}
+            </Choices>
+          </>
+        ) : null}
+        {friend ? <Deeds friend={friend} onGone={leave} /> : null}
+      </IndexCard>
       {open && entry ? (
         <FriendBookDialog
           key={open.id}
@@ -249,6 +319,6 @@ export default function FriendLibraryPage() {
           onBlocked={leave}
         />
       ) : null}
-    </div>
+    </WallPage>
   );
 }

@@ -3,11 +3,26 @@
 // Light and ink: whether it is night in the room, the colour of the binding, and the five typefaces of the
 // pages. Everything else about them is in the stylesheet (app/paper.css).
 
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CSSProperties, ElementType, HTMLAttributes, ReactNode } from "react";
 import { fitStep } from "@/lib/paper";
 
 export type Light = "day" | "night";
+
+/** A room that is not lit by the reader's theme: the pages before the library, which are the same for everybody. */
+const RoomLight = createContext<{ light: Light; binding: string } | null>(null);
+
+/** Whatever is in it has this [light] and this [binding], whatever theme the reader has. */
+export function Room({ light, binding, style, children, ...rest }: { light: Light; binding: string } & HTMLAttributes<HTMLDivElement>) {
+  const room = useMemo(() => ({ light, binding }), [light, binding]);
+  return (
+    <RoomLight.Provider value={room}>
+      <div data-light={light} style={{ "--binding": binding, ...style } as CSSProperties} {...rest}>
+        {children}
+      </div>
+    </RoomLight.Provider>
+  );
+}
 
 /** Tells when another theme is put on: it is written on the root element (components/theme.tsx). */
 function onOtherTheme(changed: () => void): () => void {
@@ -18,11 +33,13 @@ function onOtherTheme(changed: () => void): () => void {
 
 /** Day or night in the room. Papers, wood and brass come in both, and a dark theme is the night. */
 export function useLight(): Light {
-  return useSyncExternalStore(
+  const room = useContext(RoomLight);
+  const light = useSyncExternalStore(
     onOtherTheme,
-    () => (document.documentElement.dataset.light === "night" ? "night" : "day"),
-    () => "day",
+    (): Light => (document.documentElement.dataset.light === "night" ? "night" : "day"),
+    (): Light => "day",
   );
+  return room?.light ?? light;
 }
 
 export function useNight(): boolean {
@@ -31,11 +48,13 @@ export function useNight(): boolean {
 
 /** The colour of leather and ribbon in the theme that is on, as "#7e1d19" (lib/paper.ts, bindingOf). */
 export function useBinding(): string {
-  return useSyncExternalStore(
+  const room = useContext(RoomLight);
+  const binding = useSyncExternalStore(
     onOtherTheme,
     () => getComputedStyle(document.documentElement).getPropertyValue("--binding").trim() || "#7e1d19",
     () => "#7e1d19",
   );
+  return room?.binding ?? binding;
 }
 
 /** Everything in it stands on paper: ink on a light ground, whatever the theme is. A Slip does this by itself. */

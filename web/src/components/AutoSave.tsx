@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RuledArea, RuledField } from "./paper/press";
 
 interface Props {
   value: string;
@@ -11,13 +12,12 @@ interface Props {
 }
 
 /**
- * A text field that saves itself shortly after the reader stops typing, when it loses
+ * A ruled line, or several, for the reader's own words, that saves itself shortly after the reader stops typing, when it loses
  * the focus, and once more when the page is left, so nothing typed into a review gets
  * lost. What arrives from another device is shown too, unless the reader is in the
  * middle of typing: then their words win.
  */
 export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props) {
-  const id = useId();
   const [text, setText] = useState(value);
   const latest = useRef(text);
   latest.current = text;
@@ -47,14 +47,6 @@ export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props)
   // Leaving the page must not lose the last few words.
   useEffect(() => flush, []);
 
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {rows > 1 ? (
-        <textarea id={id} rows={rows} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />
-      ) : (
-        <input id={id} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />
-      )}
-    </div>
-  );
+  if (rows > 1) return <RuledArea label={label} rows={rows} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
+  return <RuledField byHand label={label} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
 }
