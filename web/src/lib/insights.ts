@@ -6,7 +6,7 @@ import type { Zone } from "./dates.ts";
 import { dayOf, localZone } from "./dates.ts";
 import { authorList, genreList, isAudio } from "./rules.ts";
 import { sessionPages } from "./readingMath.ts";
-import { ranking, streaks } from "./stats.ts";
+import { finishedOnce, ranking, streaks } from "./stats.ts";
 import type { Ranked } from "./stats.ts";
 
 /** Everything that happened on one day. */
@@ -61,8 +61,6 @@ export function timeOfDay(hour: number): TimeOfDay {
   if (hour >= 17 && hour <= 21) return "EVENING";
   return "NIGHT";
 }
-
-const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
 
 const addOnce = (ids: number[], id: number) => (ids.includes(id) ? ids : [...ids, id]);
 

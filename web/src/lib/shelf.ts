@@ -161,7 +161,7 @@ function twoLines(text: string, room: number, size: number, measure: SpineMeasur
 }
 
 /** Shortens [text] with an ellipsis until it fits [room] pixels. */
-function shortened(text: string, room: number, size: number, measure: SpineMeasure): string {
+export function shortened(text: string, room: number, size: number, measure: SpineMeasure): string {
   let end = text.length;
   while (end > 1 && measure(`${text.slice(0, end).trimEnd()}\u2026`, size, "title") > room) end--;
   return `${text.slice(0, end).trimEnd()}\u2026`;

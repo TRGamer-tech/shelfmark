@@ -12,6 +12,8 @@ export interface YearStats {
   pagesRead: number;
   minutesRead: number;
   sessions: number;
+  /** The longest run of reading days within the year. */
+  bestStreak: number;
   /** Index 0 is January. */
   booksPerMonth: number[];
   pagesPerMonth: number[];
@@ -49,7 +51,8 @@ interface DayAmount {
   minutes: number;
 }
 
-const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
+/** Whether a book counts as finished: read once, even if it is being read again. */
+export const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
 
 const average = (values: number[]) => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length);
 
@@ -90,7 +93,7 @@ function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayA
   return out;
 }
 
-function yearStats(year: number, books: Book[], sessions: ReadingSession[], amounts: DayAmount[], zone: Zone): YearStats {
+function yearStats(year: number, books: Book[], sessions: ReadingSession[], amounts: DayAmount[], days: Set<number>, zone: Zone): YearStats {
   const booksPerMonth = new Array<number>(12).fill(0);
   const pagesPerMonth = new Array<number>(12).fill(0);
   for (const book of books) {
@@ -112,6 +115,10 @@ function yearStats(year: number, books: Book[], sessions: ReadingSession[], amou
     pagesRead: pagesPerMonth.reduce((a, b) => a + b, 0),
     minutesRead: minutes,
     sessions: sessions.filter((s) => zone.parts(s.startedAt).year === year).length,
+    bestStreak: streaks(
+      Array.from(days).filter((day) => fromEpochDay(day).year === year),
+      toEpochDay(year, 12, 31),
+    )[1],
     booksPerMonth,
     pagesPerMonth,
   };
@@ -176,8 +183,8 @@ export function computeStats(books: Book[], sessions: ReadingSession[], quoteCou
       6,
     ),
     pagesByWeekday: weekday,
-    thisYear: yearStats(year, books, sessions, amounts, zone),
-    lastYear: yearStats(year - 1, books, sessions, amounts, zone),
+    thisYear: yearStats(year, books, sessions, amounts, days, zone),
+    lastYear: yearStats(year - 1, books, sessions, amounts, days, zone),
   };
 }
 
