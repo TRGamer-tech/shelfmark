@@ -60,4 +60,6 @@ test("a notice goes when what it is about is dealt with, and when its time is up
   // Two lines take longer to read than one.
   assert.equal(stayOf({}), NOTICE_MS);
   assert.ok(stayOf({ detail: "If you do not know them, remove them under Friends." }) > NOTICE_MS);
+  // And what can be taken back stays long enough to be thought about.
+  assert.ok(stayOf({ action: { label: "Undo", run: () => undefined } }) > NOTICE_MS);
 });

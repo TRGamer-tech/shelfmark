@@ -2,10 +2,8 @@
 
 package ch.schmidtbit.shelfmark.ui.friends
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,18 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -58,12 +52,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
-import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendWithCount
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.LocalImporter
-import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.components.SectionTitle
 import ch.schmidtbit.shelfmark.ui.launchOrSay
@@ -85,8 +77,8 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBoo
     val friends by container.social.friends.collectAsStateWithLifecycle(initialValue = emptyList())
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
     val library by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
+    val blocked by container.social.blocked.collectAsStateWithLifecycle(initialValue = emptyList())
     var askName by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<Friend?>(null) }
     var shareAfterName by remember { mutableStateOf(false) }
     // The card for the server only shows where there is a server to talk to.
     val hasServer = container.server.available
@@ -113,6 +105,8 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBoo
             // Always the first item, even when empty: an item that appears above the top
             // later would stay out of sight, because the list holds on to what it shows.
             item(key = "online") {
+                // Only whoever runs the server ever sees this.
+                if (settings.reports > 0) ReportsWaiting(settings.reports)
                 if (hasServer) AccountCard(settings)
                 // News from friends comes as notifications. Where it cannot, that is said here. Part of
                 // the first item, so that it is in sight when it turns up a moment after the list.
@@ -203,27 +197,8 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onOpenBoo
                     )
                 }
             }
-            items(friends, key = { it.friend.id }) { friend ->
-                FriendCard(
-                    friend,
-                    onClick = { onOpenFriend(friend.friend.id) },
-                    onRemove = { removing = friend.friend },
-                )
-            }
-        }
-    }
-
-    removing?.let { friend ->
-        ConfirmDelete(
-            title = stringResource(R.string.friends_remove_title, friend.name),
-            text = stringResource(R.string.friends_remove_text),
-            confirm = stringResource(R.string.friends_remove),
-            onDismiss = { removing = null },
-        ) {
-            removing = null
-            container.launch {
-                if (!container.server.removeFriend(friend.id)) Toast.makeText(context, R.string.server_error_network, Toast.LENGTH_LONG).show()
-            }
+            items(friends, key = { it.friend.id }) { friend -> FriendCard(friend, onClick = { onOpenFriend(friend.friend.id) }) }
+            if (blocked.isNotEmpty()) item(key = "blocked") { BlockedPeople(blocked) }
         }
     }
 
@@ -254,8 +229,7 @@ fun ToggleRow(title: String, hint: String, checked: Boolean, tag: String, onChan
 }
 
 @Composable
-private fun FriendCard(item: FriendWithCount, onClick: () -> Unit, onRemove: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun FriendCard(item: FriendWithCount, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -281,12 +255,7 @@ private fun FriendCard(item: FriendWithCount, onClick: () -> Unit, onRemove: () 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more)) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.friends_remove)) }, onClick = { menu = false; onRemove() })
-                }
-            }
+            FriendMenu(item.friend)
         }
     }
 }

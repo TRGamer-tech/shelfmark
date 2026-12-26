@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
+import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.FriendBook
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
@@ -17,6 +18,8 @@ import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.Report
+import ch.schmidtbit.shelfmark.data.model.ReportReason
 import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.data.repo.CoverStore
 import ch.schmidtbit.shelfmark.data.repo.History
@@ -115,6 +118,9 @@ class FakeServer : HttpPoster {
         var hiddenByBorrower: Boolean = false,
     )
 
+    /** A row of shelfmark.reports that nobody has dealt with yet: who reported whom, what of theirs, and why. */
+    data class Reported(val from: String, val person: String, val kind: String, val ref: String, val reason: String, val words: String)
+
     private val users = LinkedHashMap<String, User>()
     private val tokens = HashMap<String, Pair<String, Long>>()
     private val refreshTokens = HashMap<String, String>()
@@ -129,6 +135,11 @@ class FakeServer : HttpPoster {
     private val libraries = HashMap<String, Pair<Long, JsonElement>>()
     private val loans = ArrayList<LoanRow>()
     private val vaults = HashMap<String, Vault>()
+    /** Who blocked whom, the name they had at that moment, and when that was. */
+    private val blocks = HashMap<Pair<String, String>, Pair<String, Long>>()
+    /** What is waiting for whoever runs the server. */
+    val reports = ArrayList<Reported>()
+    private val operators = HashSet<String>()
     /** Cover photos by their path, "<user id>/<file name>". */
     val pictures = HashMap<String, ByteArray>()
     private var stamp = 1_000L
@@ -150,6 +161,8 @@ class FakeServer : HttpPoster {
     var beforeLoans = false
     /** A project whose schema.sql is the one from before earlier versions were kept and before it said who joined by whose code. */
     var beforeHistory = false
+    /** A project whose schema.sql is the one from before somebody could be blocked or reported. */
+    var beforeBlocking = false
     /** The storage refuses to remove anything, as it does while it is down. */
     var storageStuck = false
 
@@ -160,6 +173,8 @@ class FakeServer : HttpPoster {
     fun loanStatesOf(email: String): List<String> = users[email.lowercase()]?.let { user -> loans.filter { it.lender == user.id || it.borrower == user.id }.map { it.state } }.orEmpty()
     fun revisionOf(email: String): Long = users[email.lowercase()]?.let { vaults[it.id]?.revision } ?: 0
     fun confirm(email: String) { users.getValue(email.lowercase()).confirmed = true }
+    /** This account is entered as that of whoever runs the server. */
+    fun runBy(email: String) { operators += idOf(email) }
     /** Ends every sign-in, as changing the password would. */
     fun revokeAll() { tokens.clear(); refreshTokens.clear(); sessions.clear() }
 
@@ -288,19 +303,41 @@ class FakeServer : HttpPoster {
         }
     }
 
-    /** A loan as one of its two sides sees it, like shelfmark.loan_json. */
+    /** shelfmark.knows: whether two have anything to do with each other. Nobody can block or report a stranger. */
+    private fun knows(me: String, person: String): Boolean = me != person &&
+        ((me to person) in friendships || (me to person) in blocks || loans.any { (it.lender == me && it.borrower == person) || (it.lender == person && it.borrower == me) })
+
+    private fun endFriendship(me: String, other: String, moment: Long) {
+        for (pair in listOf(me to other, other to me)) {
+            friendships -= pair
+            friendsSince -= pair
+            joined -= pair
+        }
+        // Whoever ends the friendship ends the open questions with it: their own are taken back,
+        // the friend's are answered with a no. A book that is reserved or out stays a loan.
+        loans.filter { it.state == "asked" && ((it.lender == me && it.borrower == other) || (it.lender == other && it.borrower == me)) }.forEach {
+            it.state = if (it.borrower == me) "withdrawn" else "declined"
+            it.closedAt = moment; it.updatedAt = moment; it.updatedBy = me
+        }
+    }
+
+    /**
+     * A loan as one of its two sides sees it, like shelfmark.loan_json: without a word of somebody
+     * that side blocked, and with the name they had before.
+     */
     private fun loanJson(loan: LoanRow, me: String): JsonObject {
         val peer = if (loan.lender == me) loan.borrower else loan.lender
+        val blocked = blocks[me to peer]
         return buildJsonObject {
             put("id", loan.id)
             put("role", if (loan.lender == me) "lender" else "borrower")
             put("peer", peer)
-            put("peerName", profiles[peer]?.name.orEmpty())
+            put("peerName", blocked?.first ?: profiles[peer]?.name.orEmpty())
             put("bookId", loan.bookId)
             put("book", loan.book)
-            put("note", loan.note)
+            put("note", if (blocked != null && loan.lender == me) "" else loan.note)
             put("state", loan.state)
-            put("reason", loan.reason)
+            put("reason", if (blocked != null && loan.lender != me && loan.reason != "taken") "" else loan.reason)
             put("dueOn", loan.dueOn)
             put("askedAt", loan.askedAt)
             put("agreedAt", loan.agreedAt)
@@ -362,10 +399,12 @@ class FakeServer : HttpPoster {
         if (function == "shelfmark_ping") {
             // Housekeeping on the way: loans that are over and that both sides have put away.
             loans.removeAll { it.hiddenByLender && it.hiddenByBorrower }
-            return buildJsonObject { put("ok", true); put("schema", if (beforeLoans) 2 else if (beforeHistory) 3 else 4); put("time", moment) }
+            return buildJsonObject { put("ok", true); put("schema", if (beforeLoans) 2 else if (beforeHistory) 3 else if (beforeBlocking) 4 else 5); put("time", moment) }
         }
         if (beforeLoans && function.startsWith("shelfmark_loan_")) refuse("missing")
         if ((beforeLoans || beforeHistory) && (function == "shelfmark_vault_history" || function == "shelfmark_vault_restore")) refuse("missing")
+        val canBlock = !beforeLoans && !beforeHistory && !beforeBlocking
+        if (!canBlock && function in setOf("shelfmark_block", "shelfmark_unblock", "shelfmark_report")) refuse("missing")
         // Everything else is for somebody who is signed in.
         val me = caller ?: refuse("denied")
         val profile = profiles.getOrPut(me) { Profile("", newCode()) }
@@ -379,6 +418,9 @@ class FakeServer : HttpPoster {
                 val wanted = text("p_code").uppercase().filter { it.isLetterOrDigit() }
                 val friend = profiles.entries.firstOrNull { it.value.code == wanted } ?: refuse("unknown_code")
                 if (friend.key == me) refuse("own_code")
+                // Whoever was blocked is not told: it looks like a code nobody has. Whoever blocked is.
+                if ((friend.key to me) in blocks) refuse("unknown_code")
+                if ((me to friend.key) in blocks) refuse("blocked")
                 // Friends already: nothing changes, least of all who came by whose code.
                 if (friendships.add(me to friend.key)) {
                     friendships += friend.key to me
@@ -389,19 +431,30 @@ class FakeServer : HttpPoster {
                 }
                 buildJsonObject { put("id", friend.key); put("name", friend.value.name) }
             }
-            "shelfmark_remove_friend" -> {
-                val other = text("p_friend")
-                for (pair in listOf(me to other, other to me)) {
-                    friendships -= pair
-                    friendsSince -= pair
-                    joined -= pair
+            "shelfmark_remove_friend" -> { endFriendship(me, text("p_friend"), moment); buildJsonObject { put("ok", true) } }
+            "shelfmark_block" -> {
+                val person = text("p_person")
+                if (!knows(me, person)) refuse("unknown_person")
+                // Asked a second time, because the first answer got lost: nothing left to do.
+                if ((me to person) !in blocks) {
+                    blocks[me to person] = profiles.getValue(person).name to moment
+                    endFriendship(me, person, moment)
+                    profile.code = newCode()
                 }
-                // Whoever ends the friendship ends the open questions with it: their own are taken back,
-                // the friend's are answered with a no. A book that is reserved or out stays a loan.
-                loans.filter { it.state == "asked" && ((it.lender == me && it.borrower == other) || (it.lender == other && it.borrower == me)) }.forEach {
-                    it.state = if (it.borrower == me) "withdrawn" else "declined"
-                    it.closedAt = moment; it.updatedAt = moment; it.updatedBy = me
-                }
+                buildJsonObject { put("ok", true); put("code", profile.code) }
+            }
+            "shelfmark_unblock" -> { blocks -= me to text("p_person"); buildJsonObject { put("ok", true) } }
+            "shelfmark_report" -> {
+                val person = text("p_person")
+                val loan = text("p_loan")
+                val book = text("p_book")
+                if (!knows(me, person)) refuse("unknown_person")
+                if (text("p_reason") !in setOf("abuse", "hate", "sexual", "spam", "impostor", "other")) refuse("invalid")
+                if (loan.isNotEmpty() && loans.none { it.id == loan && setOf(it.lender, it.borrower) == setOf(me, person) }) refuse("unknown_loan")
+                val report = Reported(me, person, if (loan.isNotEmpty()) "loan" else if (book.isNotEmpty()) "book" else "person", loan.ifEmpty { book }, text("p_reason"), text("p_words").trim().take(1000))
+                val same = reports.indexOfFirst { it.from == me && it.person == person && it.kind == report.kind && it.ref == report.ref }
+                if (same < 0 && reports.count { it.from == me } >= 50) refuse("full")
+                if (same < 0) reports += report else reports[same] = report
                 buildJsonObject { put("ok", true) }
             }
             "shelfmark_publish" -> { libraries[me] = stamp to args.getValue("p_library"); buildJsonObject { put("at", stamp) } }
@@ -474,6 +527,14 @@ class FakeServer : HttpPoster {
                             .sortedWith(compareByDescending<LoanRow> { it.askedAt }.thenBy { it.id })
                             .forEach { add(loanJson(it, me)) }
                     })
+                    if (canBlock) {
+                        put("blocked", buildJsonArray {
+                            blocks.filterKeys { it.first == me }.map { (pair, about) -> Triple(pair.second, about.first, about.second) }.sortedWith(compareBy({ it.second }, { it.first }))
+                                .forEach { (id, name, at) -> add(buildJsonObject { put("id", id); put("name", name); put("at", at) }) }
+                        })
+                        // Nobody else gets the field at all.
+                        if (me in operators) put("reports", reports.size)
+                    }
                     // A leftover of the mailbox, always empty.
                     put("messages", buildJsonArray { })
                 }
@@ -524,6 +585,9 @@ class FakeServer : HttpPoster {
                 friendsSince.keys.removeAll { it.first == me || it.second == me }
                 joined.removeAll { it.first == me || it.second == me }
                 loans.removeAll { it.lender == me || it.borrower == me }
+                blocks.keys.removeAll { it.first == me || it.second == me }
+                reports.removeAll { it.from == me || it.person == me }
+                operators -= me
                 users.entries.removeAll { it.value.id == me }
                 tokens.entries.removeAll { it.value.first == me }
                 buildJsonObject { put("ok", true); put("login_kept", false) }
@@ -737,6 +801,137 @@ abstract class ServerStory {
             assertFalse(device.name, device.settings.current().faceOutReading)
             assertFalse(device.name, device.settings.current().festive)
         }
+    }
+
+    @Test fun aBookThatIsTurnedOnOneShelfIsTurnedThereOnEveryDevice() = runBlocking {
+        val phone = phone("Anna")
+        val (fantasy, holidays) = listOf("Fantasy", "Ferien").map { phone.library.createShelf(it) }
+        val dune = phone.library.addBook(Book(title = "Dune", authors = "Frank Herbert"), listOf(fantasy))
+        // A place on a list from before lists had a say of their own.
+        phone.db.shelves().link(BookShelf(dune, holidays))
+        assertTrue(phone.join() is SyncResult.Done)
+        val tablet = secondDevice(phone, "Tablet")
+        /** How the book stands: on the shelf of its status, on "Fantasy" and on "Ferien". */
+        suspend fun Phone.stands(): List<Boolean?> = listOf(library.getBook(dune)!!.faceOut) + listOf(fantasy, holidays).map { list -> db.shelves().linksOf(dune).firstOrNull { it.shelfId == list }?.faceOut }
+        suspend fun everywhere(vararg stands: Boolean?) {
+            for (device in listOf(phone, tablet, phone)) assertTrue(device.server.sync() is SyncResult.Done)
+            for (device in listOf(phone, tablet)) assertEquals(device.name, stands.toList(), device.stands())
+        }
+        everywhere(false, false, null)
+
+        // The owner's wish: the cover on "Ungelesen", the spine on "Fantasy". The list that said nothing keeps what it showed.
+        phone.library.turn(dune, shelfId = null, out = true, faceOutReading = false)
+        everywhere(true, false, false)
+        // On one list from one device, on the other from the other, while neither is looking.
+        phone.library.turn(dune, fantasy, out = true, faceOutReading = false)
+        tablet.library.turn(dune, holidays, out = true, faceOutReading = false)
+        everywhere(true, true, true)
+        // Taken off a list here and turned on the shelf of its status there: it is off that list, and turned.
+        phone.library.setOnShelf(dune, holidays, false)
+        tablet.library.turn(dune, shelfId = null, out = false, faceOutReading = false)
+        everywhere(false, true, null)
+        assertEquals(listOf(fantasy), tablet.db.shelves().linksOf(dune).map { it.shelfId })
+    }
+
+    @Test fun whoeverIsBlockedIsGoneAndDoesNotComeBackByACode() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        listOf("Emma", "Persuasion").forEach { anna.library.addBook(Book(title = it, authors = "Jane Austen")) }
+        ben.library.addBook(Book(title = "Dune"))
+        befriend(anna, ben)
+        val oldCode = anna.settings.current().friendCode
+        // Ben has one of Anna's books, and asks for the other in a way that has no place among friends.
+        val out = lend(anna, ben, "Emma", due = 20_100)
+        assertNull(ben.server.loanAsk(ben.onShelfOf(anna, "Persuasion"), "Her damit, sonst..."))
+        anna.server.sync()
+        assertEquals("Her damit, sonst...", anna.loans().first { it.title == "Persuasion" }.note)
+
+        assertNull(anna.server.block(ben.id, "Ben"))
+        // At once, before the next look: his shelf is gone, he is on the list, and Anna has another code.
+        assertTrue(anna.social.friends.first().isEmpty())
+        assertTrue(anna.social.friendBooks(ben.id).first().isEmpty())
+        assertEquals(listOf("Ben"), anna.social.blocked.first().map { it.name })
+        val newCode = anna.settings.current().friendCode
+        assertNotEquals(oldCode, newCode)
+
+        // After it: the question is answered with a no, and nothing of what he wrote is left. The book that is out stays a loan.
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(LoanState.DECLINED, anna.loans().first { it.title == "Persuasion" }.state)
+        assertEquals("", anna.loans().first { it.title == "Persuasion" }.note)
+        assertEquals(LoanState.ON_LOAN, anna.loan(out).state)
+        assertEquals("Ben", anna.library.allBooks().first { it.title == "Emma" }.lentTo)
+        assertEquals(listOf(ben.id to "Ben"), anna.social.blocked.first().map { it.id to it.name })
+        assertTrue(anna.social.blocked.first().single().at > 0)
+
+        // Ben is no friend any more either, and is told nothing: no code of Anna's leads anywhere for him.
+        assertTrue(ben.server.sync() is SyncResult.Done)
+        assertTrue(ben.social.friends.first().isEmpty())
+        assertTrue(ben.social.blocked.first().isEmpty())
+        for (code in listOf(oldCode, newCode)) assertEquals("unknown_code", (ben.server.addFriend(code).exceptionOrNull() as ServerException).reason)
+        // Anna is reminded why his does not work.
+        assertEquals("blocked", (anna.server.addFriend(ben.settings.current().friendCode).exceptionOrNull() as ServerException).reason)
+        // Whatever he calls himself now, she reads the name from before. The loan can still be ended.
+        ben.settings.setProfileName("Böser Ben")
+        ben.server.sync()
+        assertNull(ben.server.loanAct(out, LoanAction.GIVE_BACK))
+        anna.server.sync()
+        assertEquals("Ben", anna.loan(out).peerName)
+        assertNull(anna.server.loanAct(out, LoanAction.TAKE_BACK))
+        assertEquals("", anna.library.allBooks().first { it.title == "Emma" }.lentTo)
+
+        // Her other device knows whom she blocked, and blocking him once more changes nothing.
+        val tablet = secondDevice(anna, "Tablet")
+        assertEquals(listOf("Ben"), tablet.social.blocked.first().map { it.name })
+        assertNull(tablet.server.block(ben.id, "Ben"))
+        assertEquals(newCode, tablet.settings.current().friendCode)
+
+        // Taken back on the tablet, it is taken back everywhere. Friends again they are only by a code.
+        assertNull(tablet.server.unblock(ben.id))
+        assertTrue(tablet.social.blocked.first().isEmpty())
+        anna.server.sync()
+        assertTrue(anna.social.blocked.first().isEmpty())
+        assertTrue(anna.social.friends.first().isEmpty())
+        ben.server.addFriend(newCode).getOrThrow()
+        anna.server.sync()
+        assertEquals(listOf("Böser Ben"), anna.social.friends.first().map { it.friend.name })
+
+        // Signed out, nobody is on the list, and nobody can be blocked.
+        assertNull(anna.server.block(ben.id, "Ben"))
+        anna.server.signOut()
+        assertTrue(anna.social.blocked.first().isEmpty())
+        assertEquals("signed_out", anna.server.block(ben.id, "Ben"))
+    }
+
+    @Test fun aReportIsTakenFromWhoeverHasToDoWithThem() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        val cleo = phone("Cleo")
+        anna.library.addBook(Book(title = "Emma"))
+        ben.library.addBook(Book(title = "Dune", review = "Ganz schlimm."))
+        befriend(anna, ben)
+        cleo.join()
+        val dune = anna.onShelfOf(ben, "Dune")
+        assertNull(anna.server.report(Report(ben.id, ReportReason.IMPOSTOR)))
+        assertNull(anna.server.report(Report(ben.id, ReportReason.HATE, "  Das hat hier keinen Platz. ", bookId = dune.remoteId)))
+        // The same once more, in other words.
+        assertNull(anna.server.report(Report(ben.id, ReportReason.ABUSE, "Schlimmer noch.", bookId = dune.remoteId)))
+        val loan = lend(anna, ben, "Emma")
+        assertNull(anna.server.report(Report(ben.id, ReportReason.SPAM, loanId = loan)))
+        // Ben learns nothing of it, and nothing changes between the two.
+        assertFalse((ben.server.sync() as SyncResult.Done).tells)
+        assertEquals(listOf("Anna"), ben.social.friends.first().map { it.friend.name })
+
+        // Somebody Anna has nothing to do with cannot be reported or blocked, nor can a loan of others.
+        assertEquals("unknown_person", anna.server.report(Report(cleo.id, ReportReason.OTHER)))
+        assertEquals("unknown_person", anna.server.block(cleo.id, "Cleo"))
+        assertTrue(anna.social.blocked.first().isEmpty())
+        assertEquals("unknown_loan", anna.server.report(Report(ben.id, ReportReason.OTHER, loanId = "00000000-0000-4000-8000-000000000000")))
+        // After a block it still works: first one, then the other, in whichever order.
+        assertNull(anna.server.block(ben.id, "Ben"))
+        assertNull(anna.server.report(Report(ben.id, ReportReason.ABUSE)))
+        // Nobody who does not run the server hears that reports are waiting.
+        assertNull((anna.server.sync() as SyncResult.Done).reports)
+        assertEquals(0, anna.settings.current().reports)
     }
 
     @Test fun twoFriendsFindEachOtherAndSeeEachOthersShelves() = runBlocking {
@@ -1850,6 +2045,130 @@ class ServerSyncTest : ServerStory() {
         assertEquals(History.Failed("signed_out"), anna.server.history())
     }
 
+    @Test fun aServerFromBeforeBlockingSaysSoAndNamesNobody() = runBlocking {
+        server.beforeBlocking = true
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        befriend(anna, ben)
+        val code = anna.settings.current().friendCode
+        assertEquals("setup", anna.server.block(ben.id, "Ben"))
+        assertEquals("setup", anna.server.report(Report(ben.id, ReportReason.SPAM)))
+        assertEquals("setup", anna.server.unblock(ben.id))
+        // Nothing of it happened on this device either.
+        assertEquals(listOf("Ben"), anna.social.friends.first().map { it.friend.name })
+        assertTrue(anna.social.blocked.first().isEmpty())
+        assertEquals(code, anna.settings.current().friendCode)
+        assertEquals("The server is not ready for this version of the app yet.", context.getString(serverProblemRes("setup"), "setup"))
+        // And the rest goes on working, without a word about any of this.
+        assertNull((anna.server.sync() as SyncResult.Done).reports)
+        // Once schema.sql was run there, it works.
+        server.beforeBlocking = false
+        assertNull(anna.server.block(ben.id, "Ben"))
+    }
+
+    @Test fun whoeverRunsTheServerIsToldWhenMoreReportsWait() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        val owner = phone("Omar")
+        ben.library.addBook(Book(title = "Dune"))
+        befriend(anna, ben)
+        assertNull(anna.server.report(Report(ben.id, ReportReason.SPAM)))
+        // Already at the first look there is one waiting, and that is news: nobody else will say it.
+        owner.join()
+        server.runBy(owner.email)
+        assertEquals(1, (owner.server.sync() as SyncResult.Done).reports)
+        assertEquals(1, owner.settings.current().reports)
+        // Said once. The same thing reported again is no new report.
+        assertNull((owner.server.sync() as SyncResult.Done).reports)
+        assertNull(anna.server.report(Report(ben.id, ReportReason.ABUSE, "Schon wieder.")))
+        assertNull((owner.server.sync() as SyncResult.Done).reports)
+        assertEquals(FakeServer.Reported(anna.id, ben.id, "person", "", "abuse", "Schon wieder."), server.reports.single())
+        // Another one, and one more: it says how many there are by now.
+        assertNull(anna.server.report(Report(ben.id, ReportReason.HATE, bookId = 7)))
+        assertNull(ben.server.report(Report(anna.id, ReportReason.OTHER)))
+        assertEquals(3, (owner.server.sync() as SyncResult.Done).reports)
+        // Dealt with some of them: what was said is no longer so, and that is worth a word to the notification.
+        server.reports.removeAll { it.from == anna.id }
+        val after = owner.server.sync() as SyncResult.Done
+        assertEquals(0, after.reports)
+        assertTrue(after.tells)
+        assertEquals(1, owner.settings.current().reports)
+        assertNull((owner.server.sync() as SyncResult.Done).reports)
+        server.reports.clear()
+        owner.server.sync()
+        assertEquals(0, owner.settings.current().reports)
+        // The next one is news again.
+        assertNull(anna.server.report(Report(ben.id, ReportReason.SPAM)))
+        assertEquals(1, (owner.server.sync() as SyncResult.Done).reports)
+        // Nobody else ever hears of it, and signed out it is forgotten.
+        for (other in listOf(anna, ben)) {
+            assertNull((other.server.sync() as SyncResult.Done).reports)
+            assertEquals(0, other.settings.current().reports)
+        }
+        owner.server.signOut()
+        assertEquals(0, owner.settings.current().reports)
+    }
+
+    @Test fun aBlockWhoseAnswerGotLostIsDoneAtTheNextTry() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        befriend(anna, ben)
+        val code = anna.settings.current().friendCode
+        // The server did it, and the phone never heard of that.
+        anna.line.after("shelfmark_block") { throw IOException("the train went into a tunnel") }
+        assertEquals("network", anna.server.block(ben.id, "Ben"))
+        assertEquals(1, anna.social.friends.first().size)
+        assertNull(anna.server.block(ben.id, "Ben"))
+        assertTrue(anna.social.friends.first().isEmpty())
+        assertNotEquals(code, anna.settings.current().friendCode)
+        // An answer that was on its way while Cleo was blocked still brings her. The next one knows better.
+        val cleo = phone("Cleo")
+        befriend(anna, cleo)
+        anna.line.after("shelfmark_sync") {
+            ServerApi(config, poster, anna.settings.current().accessToken).block(cleo.id)
+            anna.db.social().deleteFriend(cleo.id)
+        }
+        anna.server.sync()
+        assertEquals(listOf("Cleo"), anna.social.friends.first().map { it.friend.name })
+        anna.server.sync()
+        assertTrue(anna.social.friends.first().isEmpty())
+        assertEquals(setOf("Ben", "Cleo"), anna.social.blocked.first().map { it.name }.toSet())
+    }
+
+    @Test fun whatIsDoneToSeveralBooksIsSavedOnce() = runBlocking {
+        val anna = phone("Anna")
+        val ids = (1..12).map { anna.library.addBook(Book(title = "Band $it")) }.toSet()
+        val list = anna.library.createShelf("Reihe")
+        anna.join()
+        assertEquals(1L, server.revisionOf(anna.email))
+        // Twelve books, one version of the library, one step in its history, and so for each of the four.
+        val moved = anna.library.moveBooks(ids, ReadingStatus.READ)
+        anna.server.sync()
+        assertEquals(2L, server.revisionOf(anna.email))
+        anna.library.ownBooks(ids, Ownership.BORROWED)
+        anna.server.sync()
+        anna.library.favourBooks(ids, true)
+        anna.server.sync()
+        anna.library.listBooks(ids, mapOf(list to true))
+        anna.server.sync()
+        assertEquals(5L, server.revisionOf(anna.email))
+        moved.undo!!()
+        anna.server.sync()
+        assertEquals(6L, server.revisionOf(anna.email))
+        val tablet = secondDevice(anna, "Tablet")
+        assertTrue(tablet.library.allBooks().all { it.status == ReadingStatus.NONE && it.finishedOn == null && it.readCount == 0 && it.ownership == Ownership.BORROWED && it.favorite })
+        assertEquals(12, tablet.library.links.first().size)
+        // What stands as wanted already is not saved again.
+        anna.library.favourBooks(ids, true)
+        anna.server.sync()
+        assertEquals(6L, server.revisionOf(anna.email))
+        anna.library.deleteBooks(ids)
+        anna.server.sync()
+        assertEquals(7L, server.revisionOf(anna.email))
+        tablet.server.sync()
+        assertTrue(tablet.titles().isEmpty())
+    }
+
     @Test fun theListOfEarlierVersionsStaysShortHoweverOftenIsSaved() = runBlocking {
         val anna = phone("Anna", clock = { server.time })
         val book = anna.library.addBook(Book(title = "Emma"))
@@ -2226,6 +2545,9 @@ class ServerSyncTest : ServerStory() {
         assertEquals("This version of Shelfmark is too old for its server. Please update the app.", words("outdated"))
         assertEquals("The server is not ready for this version of the app yet.", words("setup"))
         assertEquals("No connection to the server.", words("network"))
+        // Blocking and reporting have words of their own too.
+        assertEquals("You have blocked this person. Take that back first, further down on this page.", words("blocked"))
+        assertEquals("You have nothing to do with this person any more. They cannot reach you.", words("unknown_person"))
         // What has no words of its own is at least named.
         assertEquals("The server reported a problem (invalid).", words("invalid"))
         // An answer that is no loan is not taken for one.

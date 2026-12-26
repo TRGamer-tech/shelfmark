@@ -8,7 +8,7 @@ import { toEpochDay } from "../src/lib/dates.ts";
 import type { Loan, LoanState } from "../src/lib/loans.ts";
 import { readLoan } from "../src/lib/loans.ts";
 import type { NewsMemory } from "../src/lib/news.ts";
-import { FRIENDS_PAGE, LOANS_PAGE, aboutDue, aboutFriend, aboutLoan, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "../src/lib/news.ts";
+import { ABOUT_REPORTS, FRIENDS_PAGE, LOANS_PAGE, aboutDue, aboutFriend, aboutLoan, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "../src/lib/news.ts";
 import type { ServerFriend } from "../src/lib/social.ts";
 import { readSyncAnswer } from "../src/lib/social.ts";
 
@@ -34,8 +34,8 @@ function browser() {
   const told: string[] = [];
   const untold: string[] = [];
   return {
-    look(answer: { loans?: Loan[]; friends?: ServerFriend[]; time: number }, today = DAY) {
-      const look = takeAnswer(memory, { loans: answer.loans ?? [], friends: answer.friends ?? [], time: answer.time }, today);
+    look(answer: { loans?: Loan[]; friends?: ServerFriend[]; reports?: number | null; time: number }, today = DAY) {
+      const look = takeAnswer(memory, { loans: answer.loans ?? [], friends: answer.friends ?? [], reports: answer.reports, time: answer.time }, today);
       if (look.late) return false;
       memory = look.memory;
       for (const news of newsOf(look, today, "Someone")) told.push(`${news.title.key} ${news.about}`);
@@ -228,4 +228,54 @@ test("each piece of news says what it is about, in which words, and where it lea
   assert.deepEqual(unsaidOf(gone), [aboutLoan(L1), aboutFriend(CLARA), aboutDue(L2)]);
   // A loan, its reminder and a friend are three different things, also with the same id.
   assert.equal(new Set([aboutLoan(L1), aboutDue(L1), aboutFriend(L1)]).size, 3);
+});
+
+test("whoever runs the server is told of reports when more of them wait than before, and nobody else hears of any", () => {
+  const me = browser();
+  // At the first look as well: nobody has told them yet, and somebody is waiting for an answer.
+  me.look({ reports: 2, time: 100 });
+  assert.deepEqual(me.told, [`reports_waiting ${ABOUT_REPORTS}`]);
+  // As long as they are the same ones there is nothing to say, in this window or after a reload.
+  me.look({ reports: 2, time: 110 });
+  me.memory = readNewsMemory(JSON.stringify(me.memory));
+  me.look({ reports: 2, time: 120 });
+  assert.equal(me.told.length, 1);
+  // One more.
+  me.look({ reports: 3, time: 200 });
+  assert.equal(me.told.length, 2);
+  assert.deepEqual(me.untold, []);
+  // Two are dealt with: what was said about three of them is taken back, and the next one is news again.
+  me.look({ reports: 1, time: 300 });
+  assert.equal(me.told.length, 2);
+  assert.deepEqual(me.untold, [ABOUT_REPORTS]);
+  me.look({ reports: 2, time: 400 });
+  assert.equal(me.told.length, 3);
+  me.look({ reports: 0, time: 500 });
+  assert.equal(me.memory?.reports, 0);
+  // An answer from before that comes in late says nothing again.
+  assert.equal(me.look({ reports: 2, time: 450 }), false);
+  me.look({ reports: 0, time: 510 });
+  assert.equal(me.told.length, 3);
+
+  // A step in a loan and a friend that is added leave what was told as it is.
+  const told = { time: 300, loans: {}, friends: [], due: {}, reports: 2 };
+  assert.equal(rememberNewsStep(told, loan({ updatedAt: 400 }), false, DAY)?.reports, 2);
+  assert.equal(rememberFriend(told, CLARA)?.reports, 2);
+
+  // What it says: how many there are, where they are to be found, and the friends page has the same line.
+  const look = takeAnswer(null, { loans: [], friends: [], reports: 2, time: 1 }, DAY);
+  assert.deepEqual(newsOf(look, DAY, "Someone"), [{ about: ABOUT_REPORTS, title: { key: "reports_waiting", args: [], count: 2 }, detail: { key: "reports_waiting_text", args: [] }, href: FRIENDS_PAGE }]);
+
+  // Everybody else: the server does not say, nothing is told, and nothing is remembered.
+  const other = browser();
+  other.look({ time: 100 });
+  other.look({ reports: null, time: 200 });
+  assert.deepEqual(other.told, []);
+  assert.equal("reports" in other.memory!, false);
+  // Whoever does not run it any more is told no more, and the notice goes.
+  const former = browser();
+  former.look({ reports: 1, time: 100 });
+  former.look({ reports: null, time: 200 });
+  assert.deepEqual(former.untold, [ABOUT_REPORTS]);
+  assert.equal("reports" in former.memory!, false);
 });

@@ -91,6 +91,12 @@ export function serverProblemKey(reason: string): string {
       return "server_error_own_code";
     case "full":
       return "server_error_full";
+    // A code that was typed in belongs to somebody the reader has blocked.
+    case "blocked":
+      return "server_error_blocked";
+    // Neither a friend nor the other side of a loan any more: there is nobody to block or to report.
+    case "unknown_person":
+      return "server_error_unknown_person";
     case "taken":
       return "loan_error_taken";
     // The loan has moved on since the page last looked.

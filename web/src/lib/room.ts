@@ -30,6 +30,8 @@ export interface Standing {
   labelled?: boolean;
   /** The kind of an ornament. */
   ornament?: string;
+  /** How far the book is pulled up out of its row (pulledOut). Never part of the room itself: its light and its shadows stay as they are. */
+  up?: number;
 }
 
 /** A compartment: its place in its bookcase, its size inside, and what stands in it. */
@@ -98,6 +100,32 @@ export function footprint(thing: Standing): Footprint {
   return { x0: thing.x + thing.w * 0.12, x1: thing.x + thing.w * 0.88, d0: SET_BACK + 6, d1: SET_BACK + 6 + Math.min(44, thing.w * 0.7) };
 }
 
+/** A book that is chosen among several is pulled up out of its row by a finger's width (Shelves.tsx), in this time, in milliseconds. */
+export const PULLED = 10;
+export const PULL_MS = 150;
+
+/** A compartment with the books at the places [out] pulled out of their row. */
+export function pulledOut(room: Room, out: ReadonlySet<number>): Room {
+  return out.size === 0 ? room : { ...room, things: room.things.map((thing, i) => (out.has(i) ? { ...thing, up: PULLED } : thing)) };
+}
+
+/** How far a book has come on its way [from] one height [to] another, [ms] after it set out: as "ease-out" of the stylesheet moves its front. A way that is shorter takes less time. */
+export function pulledAfter(from: number, to: number, ms: number): number {
+  const t = Math.min(1, ms / ((PULL_MS * Math.abs(to - from)) / PULLED));
+  if (!(t < 1)) return to;
+  // cubic-bezier(0, 0, 0.58, 1): the moment t of the curve is looked for, and its height is the share of the way.
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 20; i++) {
+    const s = (low + high) / 2;
+    if (3 * (1 - s) * s * s * 0.58 + s ** 3 < t) low = s;
+    else high = s;
+  }
+  return from + (to - from) * low * low * (3 - 2 * low);
+}
+
+/** How high the head of a thing is above the board. */
+const headOf = (thing: Standing): number => thing.h + (thing.up ?? 0);
+
 /** Whether the eye sees the right side of a thing rather than its left one: the side that faces the middle. */
 export const showsRight = (room: Room, thing: Standing): boolean => thing.x + thing.w / 2 < room.eye;
 
@@ -112,9 +140,10 @@ export function topPlanes(room: Room): TopPlane[] {
   const planes: TopPlane[] = [];
   room.things.forEach((thing, i) => {
     if (!isBook(thing) || thing.away || thing.lean !== 0) return;
-    const plane = planes.find((p) => Math.abs(p.high - thing.h) < 0.05);
+    const high = headOf(thing);
+    const plane = planes.find((p) => Math.abs(p.high - high) < 0.05);
     if (plane) plane.books.push(i);
-    else planes.push({ high: thing.h, books: [i] });
+    else planes.push({ high, books: [i] });
   });
   // The lower ones first: a higher one next to it hides them.
   return planes.sort((a, b) => a.high - b.high);
@@ -127,20 +156,23 @@ export interface SideFace {
 }
 
 /**
- * The sides of the upright books that show: next to a lower book, an ornament, a book that is away
- * or leans, or nothing. A side is there down to the board: over the top of the lower book beside it
- * the eye sees it farther down the farther back it looks.
+ * The sides of the upright books that face the eye, and whether each of them shows: next to a lower
+ * book, an ornament, a book that is away or leans, or nothing. A side is there down to the board:
+ * over the top of the lower book beside it the eye sees it farther down the farther back it looks.
  */
-export function sideFaces(room: Room): SideFace[] {
-  const faces: SideFace[] = [];
+export function facingSides(room: Room): (SideFace & { shows: boolean })[] {
+  const faces: (SideFace & { shows: boolean })[] = [];
   room.things.forEach((thing, i) => {
     if (!isBook(thing) || thing.away || thing.lean !== 0) return;
     const right = showsRight(room, thing);
     const beside = room.things[right ? i + 1 : i - 1];
-    const hidden = beside && isBook(beside) && !beside.away && beside.lean === 0 ? beside.h : 0;
-    if (thing.h - hidden > 0.5) faces.push({ book: i, right });
+    const hidden = beside && isBook(beside) && !beside.away && beside.lean === 0 ? headOf(beside) : 0;
+    faces.push({ book: i, right, shows: headOf(thing) - hidden > 0.5 });
   });
   // From the outside towards the eye, so that nearer ones cover farther ones.
   const away = (face: SideFace) => Math.abs(room.things[face.book].x + room.things[face.book].w / 2 - room.eye);
   return faces.sort((a, b) => away(b) - away(a));
 }
+
+/** The sides that show. */
+export const sideFaces = (room: Room): SideFace[] => facingSides(room).flatMap(({ book, right, shows }) => (shows ? [{ book, right }] : []));

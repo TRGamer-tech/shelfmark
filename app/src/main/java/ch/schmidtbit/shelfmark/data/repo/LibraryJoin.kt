@@ -3,6 +3,7 @@ package ch.schmidtbit.shelfmark.data.repo
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
+import ch.schmidtbit.shelfmark.data.model.linksToSettle
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.util.Ids
 
@@ -68,7 +69,23 @@ object LibraryJoin {
                 free(shelf.id, shelfIds, newId).also { id -> shelves += shelf.copy(id = id, position = position++) }
             }
         }
-        val links = (account.links + device.links.mapNotNull { link -> BookShelf(bookOf[link.bookId] ?: return@mapNotNull null, shelfOf[link.shelfId] ?: return@mapNotNull null) }).distinct()
+        // A link that says nothing goes by its book (see "Face out" in supabase/README.md). Where two
+        // copies became one, the book may stand the other way than one of the two libraries had it:
+        // there the link says from now on what was shown.
+        val stands = books.associate { it.id to it.faceOut }
+        fun settled(library: BackupPayload, idOf: (Long) -> Long?): List<BookShelf> {
+            val copies = library.books.associateBy { it.id }
+            return library.links.map { link ->
+                val copy = copies[link.bookId] ?: return@map link
+                if (stands[idOf(copy.id)] == copy.faceOut) link
+                else copy.linksToSettle(listOf(link), library.prefs?.faceOutReading == true).firstOrNull() ?: link
+            }
+        }
+        val fromDevice = settled(device) { bookOf[it] }.mapNotNull { link ->
+            link.copy(bookId = bookOf[link.bookId] ?: return@mapNotNull null, shelfId = shelfOf[link.shelfId] ?: return@mapNotNull null)
+        }
+        // A place on a list that both have is one place, and the book stands there as the account says.
+        val links = (settled(account) { it } + fromDevice).distinctBy { it.bookId to it.shelfId }
 
         // An ornament stands on a shelf, and a list of the reader's own is named by its number.
         fun keyOf(shelfKey: String): String? {

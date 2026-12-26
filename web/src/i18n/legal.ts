@@ -1,5 +1,5 @@
-// The imprint, the privacy notice and the page about deleting an account, in English and
-// German. Like the front page they are drawn by the server and read without scripts.
+// The imprint, the privacy notice, the page about deleting an account and the house rules, in
+// English and German. Like the front page they are drawn by the server and read without scripts.
 //
 // The privacy notice says only what the code does. Whoever changes what is stored, sent
 // or kept in the browser changes the sentence about it here, in both languages, and the
@@ -8,7 +8,7 @@
 // A text can carry marks in curly brackets, which the page turns into links or numbers:
 // {email} the address of whoever runs the site, {repository} the address of the code,
 // {count} the number of catalogues a search asks, {signin|words} a link to the sign-in page,
-// and {privacy|words}, {imprint|words} or {removal|words} a link to that page with those words on it.
+// and {privacy|words}, {imprint|words}, {removal|words} or {rules|words} a link to that page with those words on it.
 
 import type { Lang } from "./index.ts";
 
@@ -47,6 +47,7 @@ export interface LegalTexts {
   imprint: LegalPage;
   privacy: LegalPage;
   removal: LegalPage;
+  rules: LegalPage;
 }
 
 // A place where a word may break when the line is too short for it. Nothing is shown unless it breaks there.
@@ -164,6 +165,8 @@ const en: LegalTexts = {
               "Your whole library, as one document that only you get: books with your ratings, reviews and reading dates, lists, notes, quotes, reading sessions, goals, purchases with price and shop, the ornaments on your shelf, your themes and your settings.",
               "Up to ten earlier versions of that library, so that a mistake can be undone: a few from the last hours and one for each of the last days on which it changed. Only you can list them and bring one back. What you delete from your library can therefore still be in an earlier version, until newer versions have taken its place or the account is deleted.",
               "Who your friends are, and for each of them since when, and whether they came by your code or you by theirs.",
+              "Whom you have blocked, with their name at that moment and the day. They are not told.",
+              "If you report somebody: who reported whom, the reason, what you wrote, and what there was to see (the name, the review or the note). Only the person who runs Shelfmark reads it. It is deleted 90 days after it was dealt with, and when either of the two accounts is deleted.",
               "Cover photos you upload. They are kept as files, and a picture can be loaded by anybody who has its full address, without signing in. That is how friends get to see the covers on a shared shelf. The address is long and random, so it cannot be guessed. A picture is removed when its book is deleted or gets another cover, unless another book of yours still shows it.",
             ],
           },
@@ -294,7 +297,7 @@ const en: LegalTexts = {
       {
         id: "gone",
         title: "What is deleted",
-        blocks: [{ p: "Your e-mail address and your password, your name, your library with its earlier versions, every cover photo you uploaded, what you shared with friends, your loans and your connections to friends." }],
+        blocks: [{ p: "Your e-mail address and your password, your name, your library with its earlier versions, every cover photo you uploaded, what you shared with friends, your loans, your connections to friends, whom you blocked and what you reported." }],
       },
       {
         id: "stays",
@@ -308,6 +311,46 @@ const en: LegalTexts = {
         id: "part",
         title: "Deleting only a part",
         blocks: [{ p: "Books, lists, quotes, notes, reading sessions and cover photos can be deleted one by one, in the app and on the website, without deleting the account." }],
+      },
+    ],
+  },
+  rules: {
+    title: "House rules",
+    heading: "House rules",
+    description: "What has no place among friends on Shelfmark, and what you can do about it.",
+    lead: "On Shelfmark you show friends your shelf. These rules are about everything other people can see of you: your name, your lists, your reviews and the notes that go with a loan. With an account you accept them.",
+    sections: [
+      {
+        id: "no",
+        title: "What has no place here",
+        blocks: [
+          {
+            list: [
+              "Insults, harassment and threats.",
+              "Hate against people for where they come from, what they believe, whom they love or who they are.",
+              "Sexual content about minors, always and without exception, and sexual content sent to somebody who did not ask for it.",
+              "Spam, fraud and everything else that is against the law.",
+              "Pretending to be somebody else.",
+              "Private details of other people, and pictures you may not share.",
+            ],
+          },
+          { p: "Books are books. A brutal thriller or an erotic novel on your shelf breaks no rule, and neither does an honest, scathing review." },
+        ],
+      },
+      {
+        id: "block",
+        title: "Blocking somebody",
+        blocks: [{ p: "On the friends page, in the menu next to the name. Your connection ends, the other person cannot connect with you again and is not told." }],
+      },
+      {
+        id: "report",
+        title: "Reporting something",
+        blocks: [
+          {
+            p: "In the same menu, at a book on a friend's shelf and at a loan. The report goes to the person who runs Shelfmark, together with what there was to see. Every report is looked at. What breaks these rules is deleted, in serious cases the whole account.",
+          },
+          { p: "You can also write to {email}." },
+        ],
       },
     ],
   },
@@ -425,6 +468,8 @@ const de: LegalTexts = {
               "Deine ganze Bibliothek als ein Dokument, das nur du bekommst: Bücher mit deinen Bewertungen, Rezensionen und Lesedaten, Listen, Notizen, Zitate, Lesesitzungen, Ziele, Käufe mit Preis und Laden, die Deko auf deinem Regal, deine Designs und deine Einstellungen.",
               "Bis zu zehn frühere Stände dieser Bibliothek, damit sich ein Fehler rückgängig machen lässt: einige aus den letzten Stunden und je einer der letzten Tage, an denen sie sich geändert hat. Nur du kannst sie auflisten und einen zurückholen. Was du aus deiner Bibliothek löschst, kann darum noch in einem früheren Stand stehen, bis neuere Stände an seine Stelle getreten sind oder das Konto gelöscht wird.",
               "Mit wem du befreundet bist, jeweils seit wann, und ob die Person über deinen Code dazugekommen ist oder du über ihren.",
+              "Wen du blockiert hast, mit dem Namen von damals und dem Tag. Die Person erfährt es nicht.",
+              "Wenn du jemanden meldest: wer wen gemeldet hat, der Grund, was du dazu schreibst und was zu sehen war (der Name, die Rezension oder die Notiz). Das liest nur die Person, die Shelfmark betreibt. Es wird 90 Tage nach der Bearbeitung gelöscht, und auch, wenn eines der beiden Konten gelöscht wird.",
               "Cover-Fotos, die du hochlädst. Sie liegen als Dateien vor, und ein Bild kann laden, wer seine vollständige Adresse hat, ohne Anmeldung. So sehen Freunde die Cover eines geteilten Regals. Die Adresse ist lang und zufällig, erraten lässt sie sich nicht. Ein Bild wird entfernt, wenn sein Buch gelöscht wird oder ein anderes Cover bekommt, es sei denn, ein anderes deiner Bücher zeigt es noch.",
             ],
           },
@@ -555,7 +600,7 @@ const de: LegalTexts = {
       {
         id: "gone",
         title: "Was gelöscht wird",
-        blocks: [{ p: "Deine E-Mail-Adresse und dein Passwort, dein Name, deine Bibliothek mit ihren früheren Ständen, alle Cover-Fotos, die du hochgeladen hast, was du mit Freunden geteilt hast, deine Ausleihen und deine Verbindungen zu Freunden." }],
+        blocks: [{ p: "Deine E-Mail-Adresse und dein Passwort, dein Name, deine Bibliothek mit ihren früheren Ständen, alle Cover-Fotos, die du hochgeladen hast, was du mit Freunden geteilt hast, deine Ausleihen, deine Verbindungen zu Freunden, wen du blockiert und was du gemeldet hast." }],
       },
       {
         id: "stays",
@@ -569,6 +614,46 @@ const de: LegalTexts = {
         id: "part",
         title: "Nur einen Teil löschen",
         blocks: [{ p: "Bücher, Listen, Zitate, Notizen, Lesesitzungen und Cover-Fotos kannst du einzeln löschen, in der App und auf der Website, ohne das Konto zu löschen." }],
+      },
+    ],
+  },
+  rules: {
+    title: "Hausregeln",
+    heading: "Hausregeln",
+    description: "Was unter Freunden auf Shelfmark nichts verloren hat und was du dagegen tun kannst.",
+    lead: "Auf Shelfmark zeigst du Freunden dein Regal. Diese Regeln gelten für alles, was andere von dir sehen: deinen Namen, deine Listen, deine Rezensionen und die Notizen zu einer Ausleihe. Mit einem Konto nimmst du sie an.",
+    sections: [
+      {
+        id: "no",
+        title: "Was hier nichts verloren hat",
+        blocks: [
+          {
+            list: [
+              "Beleidigungen, Belästigung und Drohungen.",
+              "Hass gegen Menschen wegen ihrer Herkunft, ihres Glaubens, ihrer Liebe oder weil sie sind, wer sie sind.",
+              "Sexuelle Inhalte mit Minderjährigen, immer und ohne Ausnahme, und sexuelle Inhalte an Leute, die nicht danach gefragt haben.",
+              "Spam, Betrug und alles andere, was verboten ist.",
+              "Sich als jemand anderes ausgeben.",
+              "Private Angaben über andere und Bilder, die du nicht teilen darfst.",
+            ],
+          },
+          { p: "Bücher sind Bücher. Ein brutaler Thriller oder ein erotischer Roman in deinem Regal verstösst gegen keine Regel, und eine ehrliche, vernichtende Rezension auch nicht." },
+        ],
+      },
+      {
+        id: "block",
+        title: "Jemanden blockieren",
+        blocks: [{ p: "Auf der Seite «Freunde», im Menü neben dem Namen. Eure Verbindung endet, die andere Person kann sich nicht wieder mit dir verbinden und erfährt nichts davon." }],
+      },
+      {
+        id: "report",
+        title: "Etwas melden",
+        blocks: [
+          {
+            p: "Im selben Menü, bei einem Buch im Regal von Freunden und bei einer Ausleihe. Die Meldung geht an die Person, die Shelfmark betreibt, zusammen mit dem, was zu sehen war. Jede Meldung wird angeschaut. Was gegen diese Regeln verstösst, wird gelöscht, in schweren Fällen das ganze Konto.",
+          },
+          { p: "Du kannst auch an {email} schreiben." },
+        ],
       },
     ],
   },
