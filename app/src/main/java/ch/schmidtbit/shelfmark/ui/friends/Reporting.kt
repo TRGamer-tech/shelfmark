@@ -3,33 +3,23 @@ package ch.schmidtbit.shelfmark.ui.friends
 import android.content.Context
 import android.content.res.Resources
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,17 +28,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import ch.schmidtbit.shelfmark.AppContainer
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Blocked
@@ -61,8 +54,18 @@ import ch.schmidtbit.shelfmark.data.model.ReportReason
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.WebsitePage
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
-import ch.schmidtbit.shelfmark.ui.components.SectionTitle
 import ch.schmidtbit.shelfmark.ui.openWebsite
+import ch.schmidtbit.shelfmark.ui.paper.Choice
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.PaperMenuItem
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.PrintedDots
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.TickLine
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.inks
 
 // Friends read each other's words: names, the names of lists, reviews, the note of a question for a
 // book. Whoever meets something there that has no place among friends can do two things: block the
@@ -84,6 +87,9 @@ class ReportAbout(val personId: String, val name: String, val book: FriendBook? 
 
 private enum class Asking { REMOVE, BLOCK, REPORT }
 
+/** The dots on a friend's card are printed lighter than its words. */
+private val Dots = Color(0xFF6D5F53)
+
 /**
  * What can be done about a friend, behind a button with three dots, and what is asked before it is
  * done. [onGone]: they are no friend any more, and their shelf is gone from this device.
@@ -92,19 +98,16 @@ private enum class Asking { REMOVE, BLOCK, REPORT }
 fun FriendMenu(friend: Friend, onGone: () -> Unit = {}) {
     val container = LocalContainer.current
     val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("friendMenu")) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            @Composable
-            fun entry(@StringRes label: Int, tag: String, what: Asking) =
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { open = false; asking = what }, modifier = Modifier.testTag(tag))
-            entry(R.string.friends_remove, "friendRemove", Asking.REMOVE)
-            if (friend.online) {
-                entry(R.string.friends_block, "friendBlock", Asking.BLOCK)
-                entry(R.string.report_action, "friendReport", Asking.REPORT)
-            }
+    // With more than one of these it is heard whose it is.
+    PrintedDots(Icons.Rounded.MoreVert, "${stringResource(R.string.action_more)}: ${friend.name}", tint = Dots, tag = "friendMenu") { close ->
+        @Composable
+        fun entry(@StringRes label: Int, icon: ImageVector, tag: String, what: Asking) =
+            PaperMenuItem({ Text(stringResource(label)) }, { close(); asking = what }, Modifier.testTag(tag), { Icon(icon, contentDescription = null) })
+        entry(R.string.friends_remove, Icons.Rounded.Delete, "friendRemove", Asking.REMOVE)
+        if (friend.online) {
+            entry(R.string.friends_block, Icons.Rounded.Block, "friendBlock", Asking.BLOCK)
+            entry(R.string.report_action, Icons.Rounded.Flag, "friendReport", Asking.REPORT)
         }
     }
     when (asking) {
@@ -141,7 +144,7 @@ private fun BlockDialog(id: String, name: String, onDismiss: () -> Unit, onBlock
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.friends_block_title, name)) },
         text = {
@@ -151,7 +154,7 @@ private fun BlockDialog(id: String, name: String, onDismiss: () -> Unit, onBlock
             }
         },
         confirmButton = {
-            TextButton(
+            Word(
                 enabled = !busy,
                 onClick = {
                     busy = true
@@ -165,7 +168,7 @@ private fun BlockDialog(id: String, name: String, onDismiss: () -> Unit, onBlock
                 modifier = Modifier.testTag("blockConfirm"),
             ) { Text(stringResource(R.string.friends_block)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
         modifier = Modifier.testTag("blockDialog"),
     )
 }
@@ -177,9 +180,8 @@ private fun Problem(reason: String?) {
     Text(
         // A loan can be gone by now. Everything else is about people and the server.
         stringResource(if (reason == "unknown_loan") loanProblemRes(reason) else serverProblemRes(reason), reason),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 8.dp).testTag("reportProblem"),
+        Modifier.padding(top = 8.dp).testTag("reportProblem").semantics { liveRegion = LiveRegionMode.Polite },
+        color = inks().red, style = Print(15f, 19f, weight = 600),
     )
 }
 
@@ -216,56 +218,42 @@ fun ReportDialog(about: ReportAbout, onDismiss: () -> Unit, onReported: (blocked
     var problem by remember { mutableStateOf<String?>(null) }
     // What went through already. After a block that did not work the same report is not sent a second time.
     var sent by remember { mutableStateOf<Report?>(null) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+    PaperDialog(
         // A finger beside it does not throw away what was written.
-        properties = DialogProperties(dismissOnClickOutside = words.isBlank()),
+        onDismissRequest = { if (!busy && words.isBlank()) onDismiss() },
         title = { Text(titleOf(LocalResources.current, about)) },
         text = {
+            // The way back does, as before.
+            BackHandler(enabled = !busy && words.isNotBlank(), onBack = onDismiss)
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.report_about), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() })
-                Column(Modifier.selectableGroup()) {
+                Text(stringResource(R.string.report_about), Modifier.padding(bottom = 4.dp).semantics { heading() }, style = Print(16f, 22f, weight = 600))
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     ReportReason.entries.forEach { each ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(selected = reason == each, enabled = !busy, role = Role.RadioButton) { reason = each }
-                                .padding(vertical = 8.dp)
-                                .testTag("reportReason_${each.word}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = reason == each, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(stringResource(each.labelRes()), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        }
+                        Choice(
+                            reason == each, onClick = { reason = each }, label = { Text(stringResource(each.labelRes()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.padding(start = 9.dp, end = 9.dp).testTag("reportReason_${each.word}"), enabled = !busy, several = false,
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                RuledField(
                     value = words,
                     onValueChange = { words = it.take(Report.MOST_WORDS) },
-                    label = { Text(stringResource(R.string.report_words)) },
+                    label = stringResource(R.string.report_words),
                     minLines = 2,
                     maxLines = 6,
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().testTag("reportWords"),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).testTag("reportWords"),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).toggleable(value = block, enabled = !busy, role = Role.Switch) { block = it }.padding(vertical = 4.dp).testTag("reportBlockToo"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.report_block_too, about.name), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Switch(checked = block, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
-                }
-                Text(stringResource(R.string.report_text, about.name), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                TickLine(stringResource(R.string.report_block_too, about.name), null, block, "reportBlockToo", Modifier.padding(top = 6.dp), enabled = !busy) { block = it }
+                Text(stringResource(R.string.report_text, about.name), Modifier.padding(top = 4.dp), color = inks().soft, style = Print(13.5f, 17f))
                 Problem(problem)
             }
         },
         confirmButton = {
-            TextButton(
+            Word(
                 enabled = reason != null && !busy,
                 onClick = {
-                    val report = about.report(reason ?: return@TextButton, words)
+                    val report = about.report(reason ?: return@Word, words)
                     val blockToo = block
                     busy = true
                     problem = null
@@ -285,16 +273,16 @@ fun ReportDialog(about: ReportAbout, onDismiss: () -> Unit, onReported: (blocked
                 modifier = Modifier.testTag("reportSend"),
             ) { Text(stringResource(R.string.report_send)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { Word(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
         modifier = Modifier.testTag("reportDialog"),
     )
 }
 
-/** A small button to report something, where it is seen, and the dialog behind it. */
+/** A quiet word to report something, where it is seen, and the dialog behind it. */
 @Composable
 fun ReportButton(about: ReportAbout, modifier: Modifier = Modifier, onBlocked: () -> Unit = {}) {
     var asking by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }, modifier = modifier.testTag("friendReport")) { Text(stringResource(R.string.report_action)) }
+    Word(onClick = { asking = true }, quiet = true, modifier = modifier.testTag("friendReport")) { Text(stringResource(R.string.report_action), style = Print(14f, 18f, weight = 600)) }
     if (asking) ReportDialog(about, onDismiss = { asking = false }, onReported = { blocked -> asking = false; if (blocked) onBlocked() })
 }
 
@@ -309,24 +297,18 @@ fun LoanReport(loan: Loan, modifier: Modifier = Modifier, onBlocked: () -> Unit 
 
 /** Whom the reader has blocked, and the way to take it back. */
 @Composable
-fun BlockedPeople(people: List<Blocked>) {
+fun BlockedPeople(people: List<Blocked>, modifier: Modifier = Modifier) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val someone = stringResource(R.string.friends_someone)
     val unblock = stringResource(R.string.friends_unblock)
-    Column(Modifier.fillMaxWidth().testTag("blockedPeople")) {
-        SectionTitle(stringResource(R.string.friends_blocked_title))
-        Text(
-            stringResource(R.string.friends_blocked_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-        )
+    SlipSection(stringResource(R.string.friends_blocked_title), modifier.testTag("blockedPeople")) {
+        Text(stringResource(R.string.friends_blocked_hint), color = inks().soft, style = Print(15f, 20f))
         people.forEach { person ->
             val name = person.name.ifBlank { someone }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), color = inks().hand, style = Hand(23f, 27f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Word(
                     onClick = {
                         container.launch {
                             val failed = container.server.unblock(person.id)
@@ -344,10 +326,10 @@ fun BlockedPeople(people: List<Blocked>) {
 
 /** For whoever runs the server: so many reports are waiting, and where they are. */
 @Composable
-fun ReportsWaiting(count: Int) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("reportsWaiting")) {
-        Text(pluralStringResource(R.plurals.reports_waiting, count, count), style = MaterialTheme.typography.labelLarge)
-        Text(stringResource(R.string.reports_waiting_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun ReportsWaiting(count: Int, modifier: Modifier = Modifier) {
+    SlipSection(null, modifier.testTag("reportsWaiting")) {
+        Text(pluralStringResource(R.plurals.reports_waiting, count, count), color = inks().red, style = Print(17f, 22f, weight = 600))
+        Text(stringResource(R.string.reports_waiting_text), color = inks().ink, style = Print(15f, 20f))
     }
 }
 
@@ -357,5 +339,5 @@ fun RulesLink(@StringRes label: Int = R.string.rules_read, modifier: Modifier = 
     val container = LocalContainer.current
     val context = LocalContext.current
     if (container.website.isEmpty()) return
-    TextButton(onClick = { openWebsite(context, container.website, WebsitePage.RULES) }, modifier = modifier.testTag("rulesLink")) { Text(stringResource(label)) }
+    Word(onClick = { openWebsite(context, container.website, WebsitePage.RULES) }, modifier = modifier.testTag("rulesLink")) { Text(stringResource(label)) }
 }
