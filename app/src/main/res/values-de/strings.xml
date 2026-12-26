@@ -289,7 +289,6 @@
     <string name="library_search_hint">Titel oder Autor suchen</string>
     <string name="library_sort">Sortieren nach</string>
     <string name="library_view">Ansicht</string>
-    <string name="library_view_options">Ansicht und Sortierung</string>
     <string name="list_empty_shelf">Dieses Regal ist noch leer. Bücher stellst du von ihrer Seite aus hinein.</string>
     <string name="lists_custom">Eigene Listen</string>
     <string name="lists_custom_empty">Lege eigene Listen an, zum Beispiel «Ferienlektüre» oder «Lieblingsbücher».</string>

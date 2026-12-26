@@ -251,7 +251,3 @@ private fun BlankCard(text: String, modifier: Modifier, onClick: () -> Unit) {
         }
     }
 }
-
-/** What was a switch with its hint, and is a box to tick before a line now (see [TickLine]). */
-@Composable
-fun ToggleRow(title: String, hint: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) = TickLine(title, hint, checked, tag, onChange = onChange)

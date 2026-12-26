@@ -378,7 +378,7 @@ private const val SILK_LEFT = 10.2f
 private const val SILK_RIGHT = 40f
 
 /**
- * The silk ribbon of a book in the colour of the binding, held by a tack: the way back. It stands in for BackButton. While it is [wound] up only the arrow
+ * The silk ribbon of a book in the colour of the binding, held by a tack: the way back. While it is [wound] up only the arrow
  * is left of it: that is so where papers pass below it, whose words it would lie on.
  */
 @Composable
@@ -516,7 +516,7 @@ fun TickWord(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit,
 
 /**
  * What was a switch with its hint: a box to tick before a line. The whole line is the switch, so that it is as large to tap as it looks and is
- * heard with its name. The parameters are those of ToggleRow.
+ * heard with its name.
  */
 @Composable
 fun TickLine(title: String, hint: String?, checked: Boolean, tag: String, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Boolean) -> Unit) {

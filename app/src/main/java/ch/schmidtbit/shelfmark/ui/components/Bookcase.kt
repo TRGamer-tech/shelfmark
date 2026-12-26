@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -27,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -38,7 +35,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -287,7 +283,7 @@ internal fun rowRoom(widthDp: Float): Float = widthDp - 2 * ROW_INSET_DP
 /** How far up from its bottom edge a row's books stand: on the top line of their board's front. */
 internal const val STAND_DP = BOARD_FRONT_DP
 
-/** Whether what is drawn stands in front of the painted wall, where words need a label of paper under them. */
+/** Whether what is drawn stands in front of the wall, where the dashes of a book that is away need a strip of the page's colour under them. */
 val LocalOnWall = staticCompositionLocalOf { false }
 
 // ---- the pieces of the bookcase ----
@@ -429,43 +425,12 @@ internal fun Compartment(
     }
 }
 
-// ---- words on the wall ----
-
-/** How solid the paper of a label is at the least: the page's colour, nearly all of it. */
-internal const val PLATE_ALPHA = 0.88f
-
-/** How far a label reaches beyond its words, across and up and down, and how round its corners are. */
-internal const val PLATE_ACROSS_DP = 10f
-internal const val PLATE_UPDOWN_DP = 4f
-private const val PLATE_CORNER_DP = 10f
+// ---- in front of the wall ----
 
 /**
- * Words that stand on the wall get a small label of paper under them, so that the picture never
- * gets in the way of reading them. The label reaches a little beyond the words instead of
- * pushing them aside, so that everything stays where it was. Away from the wall it is not there.
- */
-@Composable
-fun Modifier.paperLabel(): Modifier {
-    if (!LocalOnWall.current) return this
-    val scheme = MaterialTheme.colorScheme
-    val alpha = remember(scheme.background, scheme.onBackground) { plateAlpha(scheme.background, scheme.onBackground) }
-    val paper = scheme.background.copy(alpha = alpha)
-    return drawBehind {
-        val across = PLATE_ACROSS_DP.dp.toPx()
-        val updown = PLATE_UPDOWN_DP.dp.toPx()
-        drawRoundRect(
-            paper,
-            topLeft = Offset(-across, -updown),
-            size = Size(size.width + 2 * across, size.height + 2 * updown),
-            cornerRadius = CornerRadius(PLATE_CORNER_DP.dp.toPx()),
-        )
-    }
-}
-
-/**
- * What lies under something at its worst, with [overlay] of [page] on top of it (a label, or the
- * strip under the dashes of a book that is away). Behind it can be any wall, in the deepest shade of
- * a compartment at midnight or right beside a flame: from black to white.
+ * What lies under something at its worst, with [overlay] of [page] on top of it, as under the dashes of
+ * a book that is away. Behind it can be any wall, in the deepest shade of a compartment at midnight or
+ * right beside a flame: from black to white.
  */
 internal fun groundsOnWall(page: Color, overlay: Float): List<Color> = listOf(Color.Black, Color.White).map { mix(it, page, overlay) }
 
@@ -476,72 +441,15 @@ internal fun mix(under: Color, over: Color, amount: Float): Color = Color(
     blue = under.blue + (over.blue - under.blue) * amount,
 )
 
-/** What the rules ask, with a little room for rounding. */
-private const val MARGIN = 0.05f
-
-/** The least of [overlay] from [from] up, in steps of a hundredth, on which [ink] reaches [ratio] whatever is behind it. */
-private fun solidEnough(ink: Color, page: Color, ratio: Float, from: Float): Float {
-    var overlay = from
-    while (overlay < 1f && groundsOnWall(page, overlay).minOf { contrast(ink, it) } < ratio + MARGIN) {
-        overlay = (overlay + 0.01f).coerceAtMost(1f)
-    }
-    return overlay
-}
-
-/** How solid a label is: [PLATE_ALPHA], or more where the text of the theme would not reach 4.5 to 1 on it everywhere. */
-internal fun plateAlpha(page: Color, text: Color): Float = solidEnough(text, page, 4.5f, PLATE_ALPHA)
-
-/**
- * [ink] made readable on a label in front of a wall: moved towards [text] until it reaches
- * [ratio] on the label whatever is behind it. Quiet words stay as quiet as they can.
- */
-internal fun plateInk(ink: Color, text: Color, page: Color, ratio: Float = 4.5f): Color {
-    val grounds = groundsOnWall(page, plateAlpha(page, text))
-    var amount = 0f
-    var colour = ink
-    while (amount < 1f && grounds.minOf { contrast(colour, it) } < ratio + MARGIN) {
-        amount = (amount + 0.05f).coerceAtMost(1f)
-        colour = lerp(ink, text, amount)
-    }
-    return colour
-}
-
 /** How much of the page's colour lies under the dashes of a book that is away, at the least. */
 internal const val AWAY_BACKING = 0.80f
 
-/** How much of [page] lies under the dashes of a book that is away: [AWAY_BACKING], or more where the dashes in [line] would not reach 3 to 1 on it everywhere. */
-internal fun awayBacking(page: Color, line: Color): Float = solidEnough(line, page, 3f, AWAY_BACKING)
-
-/** The colour of quiet words: on a label in front of the wall as readable as they have to be. */
-@Composable
-internal fun quietInk(): Color = inkOnWall(MaterialTheme.colorScheme.onSurfaceVariant)
-
-/** The colour of a number on its own small ground on a label, readable there. */
-@Composable
-internal fun countInk(): Color {
-    val scheme = MaterialTheme.colorScheme
-    return remember(scheme) { countInk(scheme) }
-}
-
-/** As quiet as the other quiet words of the label, and only where that is not enough a little stronger. */
-internal fun countInk(scheme: ColorScheme): Color {
-    val quiet = plateInk(scheme.onSurfaceVariant, scheme.onBackground, scheme.background)
-    var amount = 0f
-    var colour = quiet
-    while (amount < 1f && contrast(colour, scheme.surfaceContainerHighest) < 4.5f + MARGIN) {
-        amount += 0.05f
-        colour = lerp(quiet, scheme.onBackground, amount)
-    }
-    return colour
-}
-
-/** The accent colour of words such as a button's, the same way. */
-@Composable
-internal fun accentInk(): Color = inkOnWall(MaterialTheme.colorScheme.primary)
-
-@Composable
-private fun inkOnWall(ink: Color): Color {
-    val scheme = MaterialTheme.colorScheme
-    if (!LocalOnWall.current) return ink
-    return remember(scheme, ink) { plateInk(ink, scheme.onBackground, scheme.background) }
+/**
+ * How much of [page] lies under the dashes of a book that is away: [AWAY_BACKING], or more, in steps of a
+ * hundredth, until the dashes in [line] reach 3 to 1 whatever is behind it, with a little room for rounding.
+ */
+internal fun awayBacking(page: Color, line: Color): Float {
+    var overlay = AWAY_BACKING
+    while (overlay < 1f && groundsOnWall(page, overlay).minOf { contrast(line, it) } < 3.05f) overlay = (overlay + 0.01f).coerceAtMost(1f)
+    return overlay
 }

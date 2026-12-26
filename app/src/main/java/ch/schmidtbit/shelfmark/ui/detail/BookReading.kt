@@ -52,8 +52,6 @@ import ch.schmidtbit.shelfmark.ui.paper.Pencil
 import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.PrintedSign
 import ch.schmidtbit.shelfmark.ui.paper.RuledField
-import ch.schmidtbit.shelfmark.ui.paper.Slip
-import ch.schmidtbit.shelfmark.ui.paper.Tacked
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
@@ -171,14 +169,6 @@ internal fun DeleteSession(session: ReadingSession, onDone: () -> Unit) {
     ConfirmDelete(stringResource(R.string.delete_session_title), onDismiss = onDone) {
         onDone()
         container.launch { container.library.deleteSession(session.id) }
-    }
-}
-
-/** What there is to say on a page that has nothing on it yet, on a slip of paper. */
-@Composable
-fun EmptyHint(text: String) {
-    Slip(Modifier.padding(horizontal = 24.dp, vertical = 14.dp).fillMaxWidth(), tack = Tacked.MIDDLE) {
-        Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp), color = inks().ink, style = Print(17f, 23f))
     }
 }
 

@@ -101,10 +101,8 @@ import ch.schmidtbit.shelfmark.ui.paper.Slip
 import ch.schmidtbit.shelfmark.ui.paper.Tacked
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.tiltOf
-import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
-import ch.schmidtbit.shelfmark.util.FestivePhase
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -127,63 +125,6 @@ data class ShelfItem(
     /** A long press turns it, from its spine to its cover or back. */
     val canTurn: Boolean = false,
 )
-
-/** How deep the board is, and how much of that is its top, the rest is its front edge. */
-private val BoardHeight = 15.dp
-private const val BOARD_TOP = 0.42f
-
-/**
- * The wooden board a row of books stands on, with the shadow it throws on the wall below.
- * At Christmas a string of lights hangs along its front edge.
- */
-@Composable
-fun ShelfBoard(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth()) {
-        Board()
-        if (festivePhase() == FestivePhase.CHRISTMAS) FairyLights(top = BoardHeight * BOARD_TOP, modifier = Modifier.matchParentSize())
-    }
-}
-
-@Composable
-private fun Board() {
-    val c = LocalShelfColors.current
-    Column(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(BoardHeight)
-                .drawBehind {
-                    val top = size.height * BOARD_TOP
-                    drawRect(Brush.verticalGradient(listOf(c.woodLight, c.wood), endY = top), size = Size(size.width, top))
-                    drawRect(
-                        Brush.verticalGradient(listOf(c.wood, c.woodDark), startY = top, endY = size.height),
-                        topLeft = Offset(0f, top),
-                        size = Size(size.width, size.height - top),
-                    )
-                    drawLine(Color.White.copy(alpha = 0.28f), Offset(0f, top), Offset(size.width, top), strokeWidth = 1.dp.toPx())
-                    // Grain: a few long, uneven lines in the front edge of the board.
-                    val grain = c.woodDark.copy(alpha = 0.22f)
-                    var x = -size.width * 0.1f
-                    var n = 0
-                    while (x < size.width) {
-                        val length = size.width * (0.18f + 0.11f * (n % 4))
-                        val y = top + (size.height - top) * (0.25f + 0.22f * (n % 3))
-                        // Kept inside the board: nothing is clipped here, and a short board has close ends.
-                        drawLine(grain, Offset(x.coerceAtLeast(0f), y), Offset((x + length).coerceAtMost(size.width), y + 0.6.dp.toPx()), strokeWidth = 0.8.dp.toPx())
-                        x += length * 0.72f
-                        n++
-                    }
-                },
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(9.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent))),
-        )
-    }
-}
-
 
 /** A run of books under one heading, e.g. everything on the "Reading" list. */
 data class ShelfSection(
@@ -1129,14 +1070,4 @@ private fun DrawScope.spineSurface(style: SpineStyle, paint: SpineLook, relief: 
         )
         drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.40f)), startY = h - 14f, endY = h), Offset(0f, h - 14f), Size(w, 14f))
     }
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }

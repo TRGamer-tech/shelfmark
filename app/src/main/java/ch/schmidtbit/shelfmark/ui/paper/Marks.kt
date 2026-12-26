@@ -147,10 +147,6 @@ fun Modifier.circled(on: Boolean = true, high: Dp = 29.dp, colour: Color = inks(
     }
 }
 
-/** What is chosen: [content] with a circle in red pencil around it while it is [on]. */
-@Composable
-fun Circled(modifier: Modifier = Modifier, on: Boolean = true, content: @Composable BoxScope.() -> Unit) = Box(modifier.circled(on), content = content)
-
 /** A line under what is here, drawn by hand [below] its lower edge. */
 @Composable
 fun Modifier.underlined(on: Boolean = true, below: Dp = 0.dp, colour: Color = inks().pencil): Modifier {
@@ -163,10 +159,6 @@ fun Modifier.underlined(on: Boolean = true, below: Dp = 0.dp, colour: Color = in
         }
     }
 }
-
-/** [content] with a line in red pencil under it. */
-@Composable
-fun Underlined(modifier: Modifier = Modifier, on: Boolean = true, content: @Composable BoxScope.() -> Unit) = Box(modifier.underlined(on), content = content)
 
 /** What can stand in a circle in red pencil. */
 enum class PencilSign { PLUS, TICK }
@@ -597,7 +589,7 @@ private val RedChilli = Foil(Chilli, 0f to Color(0xFFD9463A), 1f to Color(0xFF9C
 private val FOIL_GAP = 3.dp
 
 /**
- * One to five stars of gold foil with half steps, in place of RatingBar and with its parameters. The empty ones are pressed in blind.
+ * One to five stars of gold foil with half steps. The empty ones are pressed in blind.
  * Read-only when [onChange] is null.
  *
  * To a screen reader stars that can be changed are one control with a value, which it reads out and can set (as it does with a
@@ -628,7 +620,7 @@ fun Stars(rating: Float, modifier: Modifier = Modifier, starSize: Dp = 27.dp, on
     }
 }
 
-/** How hot a book is, from one to five chillies of red foil, in place of SpiceBar and with its parameters. Tapping the current level clears it. */
+/** How hot a book is, from one to five chillies of red foil. Tapping the current level clears it. */
 @Composable
 fun Chillies(level: Int, modifier: Modifier = Modifier, size: Dp = 19.dp, onChange: ((Int) -> Unit)? = null) {
     val description = stringResource(R.string.spice_description, level)

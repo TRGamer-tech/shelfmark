@@ -2,7 +2,6 @@
 
 package ch.schmidtbit.shelfmark.ui.friends
 
-import android.content.res.Resources
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -79,14 +78,14 @@ fun LoanStatus(loan: Loan, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(loanLine(resources, loan), Modifier.testTag("loanLine"), color = inks.ink, style = Print(17f, 22f))
         loanReason(resources, loan)?.let { Text(it, color = inks.soft, style = Print(15f, 19f)) }
-        loanDue(resources, loan, Dates.today())?.let { DueWords(resources, loan, it) }
+        loanDue(resources, loan, Dates.today())?.let { DueWords(loan, it) }
         if (loan.note.isNotBlank()) Text(stringResource(R.string.loan_note, loan.note), color = inks.hand, style = Hand(21f, 25f, weight = 500))
     }
 }
 
 /** The day a book is wanted back by, stamped into its sentence: in red once it has passed. */
 @Composable
-private fun DueWords(resources: Resources, loan: Loan, due: LoanDue) {
+private fun DueWords(loan: Loan, due: LoanDue) {
     val inks = inks()
     val day = loan.dueOn
     val written = day?.let { Dates.format(it) }.orEmpty()

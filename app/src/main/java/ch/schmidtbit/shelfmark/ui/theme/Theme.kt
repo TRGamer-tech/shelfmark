@@ -202,9 +202,6 @@ private val AppTypography = Typography().let { base ->
     )
 }
 
-/** Serif italic used for quotes. */
-val QuoteStyle = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 26.sp)
-
 /** The theme of [themeKey], and the [wall] that stands behind the shelves, a wallpaper in the colour of [wallpaper] where the reader chose one (see [wallFor]). */
 @Composable
 fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<CustomTheme> = emptyList(), wallpaper: String = "", wall: String = "", content: @Composable () -> Unit) {

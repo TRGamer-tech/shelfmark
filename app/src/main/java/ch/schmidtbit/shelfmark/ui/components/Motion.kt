@@ -12,7 +12,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -144,17 +143,7 @@ fun Modifier.bookPress(onLongClick: (() -> Unit)? = null, onLongClickLabel: Stri
     )
 }
 
-/** A progress bar that fills up to its value instead of just being there. */
-@Composable
-fun AnimatedProgress(progress: Float, modifier: Modifier = Modifier) {
-    val motion = LocalMotion.current
-    val shown = remember { Animatable(if (motion) 0f else progress) }
-    LaunchedEffect(progress, motion) {
-        if (motion) shown.animateTo(progress, tween(700, easing = FastOutSlowInEasing)) else shown.snapTo(progress)
-    }
-    LinearProgressIndicator(progress = { shown.value }, modifier = modifier)
-}
-
+/** A few specks of dust that drift through the light of the lamp above the shelf. Without movement there are none. */
 @Composable
 fun DustMotes(modifier: Modifier = Modifier) {
     if (!LocalMotion.current) return

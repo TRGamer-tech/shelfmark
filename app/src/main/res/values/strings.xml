@@ -290,7 +290,6 @@
     <string name="library_search_hint">Search title or author</string>
     <string name="library_sort">Sort by</string>
     <string name="library_view">View</string>
-    <string name="library_view_options">View and sorting</string>
     <string name="list_empty_shelf">This shelf is still empty. Books are put on it from their own page.</string>
     <string name="lists_custom">My lists</string>
     <string name="lists_custom_empty">Create your own lists, for example “Holiday reads” or “Favourites”.</string>
