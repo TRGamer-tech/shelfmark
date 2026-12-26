@@ -210,6 +210,13 @@
   padding-inline: 9px;
 }
 
+/* Letters by hand hang out of their boxes a little, and are not cut off there. */
+.drawer-card-own > .drawer-name,
+.pass-name > .fitted {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+
 .drawer-card-own > .drawer-name {
   color: var(--card-ink-hand);
   font: 700 calc(21 / 16 * var(--letter)) / 0.905 var(--face-hand);
