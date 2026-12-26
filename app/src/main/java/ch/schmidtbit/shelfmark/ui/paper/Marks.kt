@@ -475,13 +475,14 @@ fun PageBar(progress: Float, modifier: Modifier = Modifier, cover: Color = bindi
         layout(width, block.height + if (text > 0) gap + text else size.ribbonBelow.dp.roundToPx()) {
             block.place(0, 0)
             val y = block.height + gap
-            val room = width - (last?.width ?: 0)
+            val at = (target * width).roundToInt()
+            // Near the end of a book the ribbon hangs where the last words would stand: then they stand before it.
+            val room = if (last == null) width else if (at > width - last.width - beside / 2) (at - beside / 2 - last.width).coerceAtLeast(0) else width - last.width
             last?.place(room, y)
             if (words != null) {
                 // Beside the ribbon: to its right while there is room, else to its left.
-                val at = (target * width).roundToInt()
                 val right = at + beside
-                words.place(if (right + words.width <= room - beside / 2) right else (at - beside - words.width).coerceAtLeast(0), y)
+                words.place(if (right + words.width <= room - beside / 2) right else (minOf(at, room) - beside - words.width).coerceAtLeast(0), y)
             }
         }
     }

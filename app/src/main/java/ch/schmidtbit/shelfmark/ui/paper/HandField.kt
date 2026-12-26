@@ -75,7 +75,7 @@ fun HandField(
         cursorBrush = SolidColor(inks().red),
     ) { written ->
         Box(Modifier.fillMaxWidth().ruled(style, writing)) {
-            if (value.isEmpty()) Text(hint, Modifier.clearAndSetSemantics { }, color = inks().soft.copy(alpha = 0.75f), style = style, maxLines = minLines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis)
+            if (value.isEmpty()) Text(hint, Modifier.clearAndSetSemantics { }, color = inks().faint, style = style, maxLines = minLines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis)
             written()
         }
     }

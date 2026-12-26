@@ -5,6 +5,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.friends.SLIP_LINES
 import ch.schmidtbit.shelfmark.ui.friends.dueSlip
+import ch.schmidtbit.shelfmark.ui.paper.nameOnStamp
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.ui.paper.stampMonth
 import ch.schmidtbit.shelfmark.ui.quotes.Cutting
@@ -90,6 +91,15 @@ class PaperPagesTest {
             assertEquals(case["monthDe"].words(), stampMonth(noon, "de", ZoneOffset.UTC))
             assertEquals(case["monthEn"].words(), stampMonth(noon, "en", ZoneOffset.UTC))
         }
+    }
+
+    @Test fun aStampHasRoomForAShortNameOnly() {
+        assertEquals("Ivy", nameOnStamp(" Ivy "))
+        assertEquals("Maria Magdalen", nameOnStamp("Maria Magdalen"))
+        assertEquals("Annemarie", nameOnStamp("Annemarie Schwarzenbach"))
+        assertEquals("Jean-Luc", nameOnStamp("Jean-Luc von Hohenlohe"))
+        // The first word may be too long itself.
+        assertEquals("Annamarie", nameOnStamp("Annamarie-Charlotte von Hohenlohe"))
     }
 
     @Test fun aFriendHasTheColourOfOneOfTheTwelveCloths() {

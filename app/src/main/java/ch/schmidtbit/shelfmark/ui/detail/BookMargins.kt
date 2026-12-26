@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,8 +88,8 @@ private fun Passage(quote: Quote, bookLanguage: String, onClick: () -> Unit) {
                 if (quote.page > 0) Text(stringResource(R.string.quote_page, quote.page), color = inks().soft, style = Print(13f, 20f))
             }
         }
-        // It is stuck to the edge of the page and looks out of the book.
-        StickyFlag(flag, Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = 5.dp))
+        // It is stuck to the edge of the page beside the first line, and looks out of the book.
+        StickyFlag(flag, Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = 5.dp + (12.5f * (LocalDensity.current.fontScale - 1f)).dp))
     }
 }
 

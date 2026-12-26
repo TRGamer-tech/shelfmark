@@ -3,6 +3,7 @@
 package ch.schmidtbit.shelfmark.ui.components
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -86,8 +87,11 @@ fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, onPick: (Long?) -> Un
                 Word(onClick = { onPick(state.selectedDateMillis?.let(Dates::fromUtcMillis)) }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                if (initial != null) Word(onClick = { onPick(null) }, quiet = true) { Text(stringResource(R.string.action_clear)) }
-                Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) }
+                // The dialog has room for one thing here.
+                Row {
+                    if (initial != null) Word(onClick = { onPick(null) }, quiet = true) { Text(stringResource(R.string.action_clear)) }
+                    Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) }
+                }
             },
             shape = RoundedCornerShape(2.dp),
             tonalElevation = 0.dp,

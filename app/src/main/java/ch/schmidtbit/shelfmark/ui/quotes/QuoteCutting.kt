@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -63,6 +63,7 @@ import ch.schmidtbit.shelfmark.ui.paper.PrintedDots
 import ch.schmidtbit.shelfmark.ui.paper.Slip
 import ch.schmidtbit.shelfmark.ui.paper.StickyFlag
 import ch.schmidtbit.shelfmark.ui.paper.appLanguage
+import ch.schmidtbit.shelfmark.ui.paper.byNight
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.highlighterOf
 import ch.schmidtbit.shelfmark.ui.paper.inks
@@ -82,6 +83,9 @@ private const val SCRAP_ABOVE = 6f
 private const val SCRAP_BELOW = 12f
 private const val ABOVE_FROM = 14f
 private const val BELOW_FROM = 1f
+
+/** So much of what is above the middle of the first line grows with the letters: the scrap, the running head and half of the line. */
+private const val TO_FIRST_LINE = SCRAP_ABOVE + 13f + 12.5f
 
 /** The type of a passage: justified and with hyphens, as in a book, in the [language] of the book. */
 internal fun passageStyle(language: String): TextStyle =
@@ -120,7 +124,8 @@ internal fun QuoteCutting(item: QuoteWithBook, flagged: Dp, modifier: Modifier, 
                 Scrap(around.below, seed, above = false, Modifier.under(5.dp))
             }
         }
-        StickyFlag(flag, Modifier.align(Alignment.TopEnd).offset(x = FLAG_OUT.dp, y = flagged))
+        // It is stuck beside the first line, and that is further down with larger letters.
+        StickyFlag(flag, Modifier.align(Alignment.TopEnd).offset(x = FLAG_OUT.dp, y = flagged + (TO_FIRST_LINE * (LocalDensity.current.fontScale - 1f)).dp))
     }
 }
 
@@ -129,7 +134,8 @@ internal fun QuoteCutting(item: QuoteWithBook, flagged: Dp, modifier: Modifier, 
 internal fun PencilNote(note: String, modifier: Modifier = Modifier) {
     Text(
         note, modifier.graphicsLayer { rotationZ = -1.6f; transformOrigin = TransformOrigin(0f, 0.5f) },
-        color = inks().lead.copy(alpha = 0.88f), style = Pencil(21f, 22f),
+        // Under a lamp the pencil has to be as dark as it can be to be read.
+        color = inks().lead.copy(alpha = if (byNight()) 1f else 0.88f), style = Pencil(21f, 22f),
     )
 }
 

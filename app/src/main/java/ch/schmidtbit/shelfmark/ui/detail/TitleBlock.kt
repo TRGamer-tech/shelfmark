@@ -73,8 +73,8 @@ import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.PrintedDots
 import ch.schmidtbit.shelfmark.ui.paper.PrintedSign
 import ch.schmidtbit.shelfmark.ui.paper.Shade
-import ch.schmidtbit.shelfmark.ui.paper.ShadowPicture
 import ch.schmidtbit.shelfmark.ui.paper.Shades
+import ch.schmidtbit.shelfmark.ui.paper.ShadowPicture
 import ch.schmidtbit.shelfmark.ui.paper.inks
 
 // What stands first on the page of a book, as on a title page: a plate with its cover, what it is called and who
@@ -183,7 +183,7 @@ private fun ClothPlate(title: String, authors: String) {
         Box(Modifier.fillMaxSize().padding(start = 11.dp, top = 8.dp, end = 7.dp, bottom = 8.dp).border(1.dp, ink.copy(alpha = 0.5f)))
         // What is printed on a cover does not grow with the letters of the page.
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-            FittingText(title, { size -> Cover(size, size * 1.12f) }, 19, 10, 4, 5, Modifier.padding(start = 16.dp, end = 12.dp, top = 21.dp).fillMaxWidth(), ink, TextAlign.Center)
+            FittingText(title, { size -> Cover(size, size * 1.12f) }, 19, 8, 4, 6, Modifier.padding(start = 16.dp, end = 12.dp, top = 21.dp).fillMaxWidth(), ink, TextAlign.Center)
             if (authors.isNotBlank()) Text(
                 authors, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 12.dp, bottom = 16.dp).fillMaxWidth(),
                 color = ink.copy(alpha = 0.92f), style = Label(9f, 11f, spacing = 0f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,

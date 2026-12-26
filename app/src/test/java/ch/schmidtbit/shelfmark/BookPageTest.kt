@@ -84,6 +84,7 @@ class BookPageTest : PaperPageTest() {
         shot("paper_book_large_day")
         scrollBy("bookOverview", 640f)
         shot("paper_book_large_day_2")
+        scrollTo("bookOverview", "bookTabReading")
         tap("bookTabReading")
         shot("paper_book_reading_large_day")
     }

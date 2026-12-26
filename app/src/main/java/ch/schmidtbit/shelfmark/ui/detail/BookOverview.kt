@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -21,6 +20,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -34,11 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
@@ -60,10 +62,10 @@ import ch.schmidtbit.shelfmark.ui.components.DayPickerDialog
 import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.components.spineLook
 import ch.schmidtbit.shelfmark.ui.components.spineStyleOf
+import ch.schmidtbit.shelfmark.ui.formatRating
 import ch.schmidtbit.shelfmark.ui.friends.LoanButtons
 import ch.schmidtbit.shelfmark.ui.friends.LoanReport
 import ch.schmidtbit.shelfmark.ui.friends.LoanStatus
-import ch.schmidtbit.shelfmark.ui.formatRating
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.lists.NameDialog
 import ch.schmidtbit.shelfmark.ui.paper.BarSize
@@ -163,7 +165,8 @@ internal fun LazyListScope.overview(of: OverviewOf, dialogs: OverviewDialogState
     }
     item(key = "rating") {
         PageSection(stringResource(R.string.book_section_rating), above = if (book.status == ReadingStatus.READING) 17.dp else 22.dp) {
-            Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // On a narrow phone the chillies go below the stars.
+            FlowRow(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(9.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 AlongAFinger(book.rating, steps = 2, piece = 27.dp, onGiven = { stars -> onChange { it.copy(rating = stars) } }) { stars, modifier, give -> Stars(stars, modifier, onChange = give) }
                 AlongAFinger(book.spice.toFloat(), steps = 1, piece = 19.dp, onGiven = { level -> onChange { it.copy(spice = level.toInt()) } }) { level, modifier, give -> Chillies(level.toInt(), modifier, onChange = { give(it.toFloat()) }) }
             }
@@ -273,13 +276,18 @@ private fun AlongAFinger(given: Float, steps: Int, piece: Dp, onGiven: (Float) -
 /** When a book was begun and finished, as stamps to tap, and beside them whose book it is. While it is being read there is no end to speak of. */
 @Composable
 private fun Days(book: Book, reader: String, dialogs: OverviewDialogState) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Day(stringResource(R.string.book_started), book.startedOn, "startedOn") { dialogs.pickStart = true }
             if (book.status != ReadingStatus.READING || book.finishedOn != null) Day(stringResource(R.string.book_finished), book.finishedOn, "finishedOn") { dialogs.pickEnd = true }
         }
-        // It is a stamp in the book, not on a line of the form: it goes over the edge of the line above.
-        if (reader.isNotBlank()) ExLibris(nameOnStamp(reader), Modifier.offset(x = (-4).dp).tightTop(8.dp).testTag("exLibris"))
+        // It is a stamp in the book, not on a line of the form: it goes over the edge of the line above. With large letters all of it grows a little.
+        if (reader.isNotBlank()) {
+            val here = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(here.density * here.fontScale.coerceIn(1f, 1.3f), fontScale = 1f)) {
+                ExLibris(nameOnStamp(reader), Modifier.offset(x = (-4).dp).tightTop(8.dp).testTag("exLibris"))
+            }
+        }
     }
 }
 
