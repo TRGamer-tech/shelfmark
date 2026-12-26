@@ -3972,7 +3972,7 @@ async function main() {
         "Your browser can show a notification when a friend asks for a book, answers, joins by your code, or when a book is due. It does so while Shelfmark is open in a tab that is not in front. With no tab open nothing can be told: there is no push service.",
         "what the card says",
       );
-      equal((await card.locator("button").allInnerTexts()).join(" | "), "Allow notifications | Not now", "the buttons of the card");
+      equal((await card.locator("button").allInnerTexts()).join(" | "), "Not now | Allow notifications", "the words of the card, the one that goes ahead last");
       equal(await asked(ap), 0, "questions to the browser before any click");
       deepAudit(await audit(ap), "friends page with the card about notifications");
       await ap.waitForTimeout(300);
@@ -4016,7 +4016,7 @@ async function main() {
         "Dein Browser kann eine Mitteilung zeigen, wenn jemand nach einem Buch fragt, antwortet, über deinen Code dazukommt oder wenn ein Buch fällig ist. Das tut er, solange Shelfmark in einem Tab offen ist, der nicht im Vordergrund ist. Ist kein Tab offen, kann nichts gemeldet werden: Einen Push-Dienst gibt es nicht.",
         "what the card says, in German",
       );
-      equal((await karte.locator("button").allInnerTexts()).join(" | "), "Mitteilungen erlauben | Nicht jetzt", "the buttons, in German");
+      equal((await karte.locator("button").allInnerTexts()).join(" | "), "Nicht jetzt | Mitteilungen erlauben", "the words, in German");
       deepAudit(await audit(rp), "friends page with the card, in German on a phone");
       await rp.evaluate(() => {
         window.__notify.answer = "denied";
