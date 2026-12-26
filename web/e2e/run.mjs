@@ -2969,7 +2969,7 @@ async function main() {
       deepAudit(await audit(its), "the form of a goal");
       await its.getByTestId("goal-save").click();
       await untilVault(who, (v) => v.goals[0].kind === "PAGES" && v.goals[0].target === 10_000 && v.goals[0].name === "Zehntausend", "the goal with other words");
-      assert((await wordsOf(goal)).includes("9100 von 10 000 Seiten"), `pages of the goal: ${await wordsOf(goal)}`);
+      assert((await wordsOf(goal)).includes("9100 von 10000 Seiten"), `pages of the goal: ${await wordsOf(goal)}`);
       equal(await goal.locator(".page-bar").count(), 1, "a large goal is a bar of pages");
       await its.getByTestId("goal-delete").click();
       await its.getByTestId("confirm").click();

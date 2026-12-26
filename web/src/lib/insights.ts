@@ -127,8 +127,8 @@ export function recap(books: Book[], sessions: ReadingSession[], purchases: Purc
   const finished = books
     .filter((b) => b.finishedOn !== null && inRangeDay(b.finishedOn) && finishedOnce(b))
     .sort((a, b) => (a.finishedOn ?? 0) - (b.finishedOn ?? 0));
-  const inRange = sessions.filter((s) => inRangeDay(dayOf(s.startedAt, zone)));
-  // Counted in the order the sessions come, so that a tie goes to whatever was seen first.
+  // The latest first, as the app reads them: of two weekdays with as many sessions it is the one that was read on last.
+  const inRange = sessions.filter((s) => inRangeDay(dayOf(s.startedAt, zone))).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id);
   const byTime = new Map<TimeOfDay, number>();
   const byWeekday = new Map<number, number>();
   for (const session of inRange) {

@@ -13,7 +13,7 @@ export function useGoalTitle(): (goal: Goal) => string {
   return (goal) => {
     if (goal.name.trim() !== "") return goal.name;
     // The texts of the units carry no number, the count only picks "book" or "books".
-    return `${spaced(goal.target)} ${plural(goalUnitKey(goal.kind), goal.target)}, ${t(repeatKey(goal.repeat))}`;
+    return `${goal.target} ${plural(goalUnitKey(goal.kind), goal.target)}, ${t(repeatKey(goal.repeat))}`;
   };
 }
 

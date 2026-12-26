@@ -60,7 +60,7 @@ function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEd
     }
   }
   return (
-    <Slip kind="card" inside="14px 18px 16px" className="goal-paper" testId="goal-card">
+    <Slip kind="card" inside="12px 18px 16px" className="goal-paper" testId="goal-card">
       <Print as="h2" size={19} weight={600} className="goal-name">
         <button type="button" className="entry-button" onClick={onEdit} aria-label={`${t("goal_edit")}: ${title}`}>
           {title}
@@ -83,13 +83,13 @@ function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEd
       </div>
       <div className="goal-stands">
         <Print size={17}>
-          <span data-testid="goal-done">{t("goal_done_of", spaced(done), spaced(goal.target), unit(goal.target))}</span>
+          <span data-testid="goal-done">{t("goal_done_of", done, goal.target, unit(goal.target))}</span>
           {`\u00a0· ${Math.floor(fraction * 100)}\u00a0%`}
         </Print>
         <GoalStamp progress={progress} />
       </div>
       {hint ? (
-        <Hand as="p" size={20} className="goal-hint">
+        <Hand as="p" size={20} weight={500} className="goal-hint">
           {hint}
         </Hand>
       ) : null}
@@ -224,7 +224,6 @@ export default function GoalsPage() {
           {t("goal_new")}
         </LeatherButton>
       }
-      className="goals-page"
       testId="goals-page"
     >
       <SlipColumns>{columns ? [[title, ...cards.slice(0, half)], cards.slice(half)] : [[title, ...cards]]}</SlipColumns>

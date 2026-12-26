@@ -1402,7 +1402,7 @@ a.journey-line:hover > span:first-child > span:first-child {
 .recap-turn {
   display: flex;
   align-items: center;
-  margin: 4px -9px 0;
+  margin-top: 4px;
 }
 
 .recap-turn > h2 {
@@ -1431,7 +1431,7 @@ a.journey-line:hover > span:first-child > span:first-child {
   align-items: baseline;
   justify-content: space-between;
   column-gap: 10px;
-  min-height: 31px;
+  min-height: 30px;
 }
 
 .diary-numbers dd {
@@ -1519,14 +1519,10 @@ a.diary-fact:hover > span:first-child > span:last-child {
 
 /* ---- goals (stats/goals) ---- */
 
-/* The first slip often has nothing but the title on it. */
-.goals-page .page-title:last-child {
-  margin-bottom: 0;
-}
-
 .goal-name {
+  min-height: 48px;
   margin: 0;
-  padding-right: 38px;
+  padding: 6px 38px 0 0;
   line-height: 1.26;
 }
 
@@ -1560,19 +1556,25 @@ a.diary-fact:hover > span:first-child > span:last-child {
 
 .goal-away {
   position: absolute;
-  right: 8px;
-  top: 4px;
+  right: 10px;
+  top: 14px;
   z-index: 1;
   color: var(--ink-card-head);
-}
-
-.goal-marks {
-  margin: 9px 0 0;
 }
 
 .goal-marks > .tally {
   display: block;
   max-width: 100%;
+  margin-block: 4px;
+}
+
+.goal-marks > .page-bar {
+  margin: 4px 2px 0;
+}
+
+.goal-marks > .by-hand {
+  display: block;
+  line-height: 1.12;
 }
 
 /* The stamp stays at the right, and the words beside it take two lines if they have to. */
@@ -1586,12 +1588,17 @@ a.diary-fact:hover > span:first-child > span:last-child {
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-  margin: 7px 0 5px;
+  margin: 6px 0 0;
 }
 
 .goal-hint {
-  margin: 0 0 4px;
+  margin: 6px 0 0;
   line-height: 1.15;
+}
+
+.goal-paper > .print:last-child {
+  margin-top: 4px;
+  line-height: 1.29;
 }
 
 .goal-form > .choices {
