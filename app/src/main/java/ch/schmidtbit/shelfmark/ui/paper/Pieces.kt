@@ -92,6 +92,7 @@ private val Pictures: Map<String, IntArray> = mapOf(
     "lying_gold_9" to intArrayOf(R.drawable.lib_lying_gold_9_day, R.drawable.lib_lying_gold_9_night),
     "lying_gold_10" to intArrayOf(R.drawable.lib_lying_gold_10_day, R.drawable.lib_lying_gold_10_night),
     "lying_gold_11" to intArrayOf(R.drawable.lib_lying_gold_11_day, R.drawable.lib_lying_gold_11_night),
+    "lying_shadow" to intArrayOf(R.drawable.lib_lying_shadow_day, R.drawable.lib_lying_shadow_night),
     "marker" to intArrayOf(R.drawable.lib_marker_day, R.drawable.lib_marker_night),
     "open_body" to intArrayOf(R.drawable.lib_open_body_day, R.drawable.lib_open_body_night),
     "open_top" to intArrayOf(R.drawable.lib_open_top_day, R.drawable.lib_open_top_night),
