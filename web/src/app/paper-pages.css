@@ -1,0 +1,225 @@
+/*
+ * The pages made of paper: quotes, friends, loans, a book and what belongs to it. They are put together from
+ * the parts in paper.css. The rules and the approved pictures are in tools/render/reference/PAGES.md; where a
+ * number has no reason of its own here, it was measured there.
+ *
+ * The pictures were made for a phone, whose status bar ends 28 below its upper edge. A browser has none: here
+ * that line lies 12 below the edge of the window (--line), and everything keeps its distance to it.
+ */
+
+:root {
+  --line: 12px;
+}
+
+/* ---- quotes ----
+   Cuttings from the pages of books, one below the other, in a wide window in columns beside each other. How
+   far each is from the edges comes from its id (lib/cuttings.ts). */
+
+.quotes-page > .scene-content {
+  max-width: none;
+  padding: calc(var(--line) + 8px) 0 0;
+}
+
+.cuttings {
+  display: flex;
+  justify-content: center;
+}
+
+.cuttings-column {
+  flex: 0 1 460px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+@media (min-width: 840px) {
+  .cuttings-column {
+    flex-basis: 400px;
+  }
+}
+
+.cutting {
+  --inside: 0 26px 0 24px;
+}
+
+/* Where the scissors went further in than the sheet that throws the shadow, one sees that and not the desk. */
+.cutting::before {
+  background: rgba(40, 22, 8, 0.6);
+}
+
+.cutting-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+}
+
+/* At its edges the scissors left something of the lines above and below. */
+.scrap {
+  overflow: hidden;
+  margin: 0 -2px;
+  color: #1c1613;
+  font-weight: 400;
+  font-size: calc(18rem / 16);
+  line-height: 25px;
+  white-space: nowrap;
+  opacity: 0.86;
+}
+
+.scrap > span {
+  display: block;
+}
+
+.scrap-above {
+  height: 6px;
+}
+
+.scrap-above > span {
+  margin-top: -14px;
+}
+
+.scrap-below {
+  height: 12px;
+  margin-top: -5px;
+}
+
+.scrap-below > span {
+  margin-top: -1px;
+}
+
+/* The head of the page: its number at the outer side, the book and its author in the middle of what is left. */
+.running-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 0 9px;
+  color: #4c4037;
+  font: 500 calc(10.5rem / 16) / 1 var(--face-print);
+  letter-spacing: 1.7px;
+  text-transform: uppercase;
+}
+
+.running-head[data-side="right"] {
+  flex-direction: row-reverse;
+}
+
+.running-head-page {
+  font-size: calc(13rem / 16);
+  letter-spacing: 0;
+}
+
+.running-head-book {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cutting .marked {
+  color: #1c1613;
+  font: 400 calc(18rem / 16) / calc(25 / 18) var(--face-print);
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: justify;
+  white-space: pre-line;
+}
+
+/* A note of the reader's in pencil, and room for the three dots beside it. */
+.cutting-foot {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 3px 24px 0 0;
+}
+
+.cutting-foot > .in-pencil {
+  line-height: calc(22 / 21);
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+  rotate: -1.6deg;
+  transform-origin: 0 50%;
+  white-space: pre-line;
+}
+
+.cutting-menu {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  z-index: 3;
+  color: #6d5f53;
+}
+
+.cutting-menu > .icon-btn {
+  color: inherit;
+}
+
+.cutting-menu > .icon-btn > .icon {
+  rotate: 90deg;
+}
+
+/* A flag of plastic, clear where it sticks to the paper. */
+.cutting-flag {
+  position: absolute;
+  right: -17px;
+  top: var(--at);
+  z-index: 2;
+  width: 44px;
+  height: 15px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 28%, var(--flag) 30%);
+  box-shadow:
+    0 1px 1.5px rgba(40, 20, 5, 0.35),
+    inset 0 0.7px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  rotate: 0.8deg;
+}
+
+/* What is searched for is said on a note pinned over the quotes that were found. */
+.searched {
+  --inside: 13px 6px 11px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(300px, calc(100% - 32px));
+  margin: 6px auto 20px;
+}
+
+.searched > .by-hand {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searched > .icon-btn {
+  margin-block: -8px;
+  color: var(--ink-soft);
+}
+
+.quotes-none {
+  max-width: 326px;
+  margin: 14px auto 0;
+}
+
+/* ---- the small forms around a book ---- */
+
+/* The last question before something is deleted, at the foot of its form. */
+.delete-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+.paper-dialog .paste {
+  align-self: flex-start;
+  margin-top: -6px;
+}

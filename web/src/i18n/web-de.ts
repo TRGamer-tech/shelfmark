@@ -107,6 +107,7 @@ export const strings: Record<string, string> = {
   web_password: "Passwort",
   web_password_new: "Neues Passwort (mindestens 6 Zeichen)",
   web_privacy: "Datenschutz",
+  web_quote_copied: "Zitat kopiert",
   web_reset_done: "Dein Passwort ist geändert.",
   web_reset_invalid: "Dieser Link funktioniert nicht mehr. Fordere einen neuen an.",
   web_reset_save: "Passwort speichern",
@@ -138,4 +139,5 @@ export const plurals: Record<string, { one: string; other: string }> = {
   web_friend_books: { one: "%d Buch", other: "%d Bücher" },
   web_import_found: { one: "%d Buch in der Datei gefunden", other: "%d Bücher in der Datei gefunden" },
   web_loans_waiting: { one: "%d Ausleihe wartet auf dich", other: "%d Ausleihen warten auf dich" },
+  web_quotes_found: { one: "%d Zitat", other: "%d Zitate" },
 };

@@ -42,6 +42,29 @@ export function linesAround(lang: Lang): { above: string; below: string } {
   return { above, below: above.split(" ").reverse().join(" ") };
 }
 
+/** About how high a cutting is, in pixels, by what is written on it: enough to know how many of them make a column. */
+export function cuttingHeight({ text, note }: { text: string; note: string }): number {
+  const lines = text.split("\n").reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / 37)), 0);
+  return 100 + 25 * lines + 22 * Math.max(0, Math.ceil(note.length / 30) - 1);
+}
+
+/**
+ * Lays things one below the other in at most [count] columns of about the same height. Each is filled before the
+ * next one: one reads down the first, then down the second, and the order stays what it was.
+ */
+export function inColumns<T>(things: T[], count: number, height: (thing: T) => number): T[][] {
+  const columns: T[][] = Array.from({ length: Math.max(1, Math.min(count, things.length)) }, () => []);
+  const whole = things.reduce((sum, thing) => sum + height(thing), 0);
+  let above = 0;
+  for (const thing of things) {
+    const tall = height(thing);
+    // It belongs where its middle is.
+    columns[Math.min(columns.length - 1, Math.floor(((above + tall / 2) / whole) * columns.length))].push(thing);
+    above += tall;
+  }
+  return columns;
+}
+
 /** The two languages everybody writes out in a field for the language of a book. */
 const NAMES: Record<string, string> = { german: "de", deutsch: "de", english: "en", englisch: "en" };
 

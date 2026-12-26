@@ -4,11 +4,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FLAG_OUT, cuttingOf, languageOf, linesAround, outerSide } from "../src/lib/cuttings.ts";
+import { FLAG_OUT, cuttingHeight, cuttingOf, inColumns, languageOf, linesAround, outerSide } from "../src/lib/cuttings.ts";
 import { utcNoon, utcZone } from "../src/lib/dates.ts";
 import { SLIP_LINES, dueSlip } from "../src/lib/dueslip.ts";
 import type { Loan } from "../src/lib/loans.ts";
 import { readLoan } from "../src/lib/loans.ts";
+import { HIGHLIGHTERS, highlighterOf, tiltOf } from "../src/lib/paper.ts";
 import { bookColor } from "../src/lib/shelf.ts";
 import { stampDay, stampMonth } from "../src/lib/stamps.ts";
 import { fixture } from "./helpers.ts";
@@ -16,7 +17,12 @@ import { fixture } from "./helpers.ts";
 const cases = JSON.parse(fixture("paper-cases.json"));
 
 test("a quote lies where its id puts it, and leaves room for its flag", () => {
-  for (const { id, left, right, flag } of cases.cuttings) assert.deepEqual(cuttingOf(id), { left, right, flag }, String(id));
+  const pens = ["yellow", "pink", "green", "orange"];
+  for (const { id, left, right, flag, marker, tilt } of cases.cuttings) {
+    assert.deepEqual(cuttingOf(id), { left, right, flag }, String(id));
+    assert.equal(highlighterOf(id), HIGHLIGHTERS[pens.indexOf(marker)], `the pen of ${id}`);
+    assert.ok(Math.abs(tiltOf(id) - tilt) < 1e-9, `how far ${id} is turned`);
+  }
   // Whatever the id: 318 to 326 wide on a screen of 360, and the flag stays on the screen.
   const widths = new Set<number>();
   for (let id = 0; id < 3000; id++) {
@@ -25,6 +31,26 @@ test("a quote lies where its id puts it, and leaves room for its flag", () => {
     assert.ok(left >= 14 && right >= FLAG_OUT && flag >= 34 && flag <= 58, String(id));
   }
   assert.deepEqual([...widths].sort(), [318, 320, 322, 324, 326]);
+});
+
+test("columns are filled one after the other, and are about as high as each other", () => {
+  const numbers = Array.from({ length: 40 }, (_, i) => i);
+  const high = (n: number) => 100 + ((n * 37) % 90);
+  for (const count of [1, 2, 3]) {
+    const columns = inColumns(numbers, count, high);
+    assert.equal(columns.length, count);
+    assert.deepEqual(columns.flat(), numbers, "read down one column after the other, nothing has moved");
+    const heights = columns.map((column) => column.reduce((sum, n) => sum + high(n), 0));
+    assert.ok(Math.max(...heights) - Math.min(...heights) <= 190, `${count}: ${heights}`);
+  }
+  // No more columns than there is something for, and each of them has something.
+  for (let many = 1; many <= 4; many++) assert.ok(inColumns(numbers.slice(0, many), 3, () => 1).every((column) => column.length > 0), String(many));
+  assert.deepEqual(inColumns([], 3, high), [[]]);
+  assert.deepEqual(inColumns([1, 2], 3, () => 1), [[1], [2]]);
+  // A quote is as high as its lines, wherever they come from.
+  assert.equal(cuttingHeight({ text: "x".repeat(37), note: "" }), 125);
+  assert.equal(cuttingHeight({ text: "x".repeat(38), note: "" }), 150);
+  assert.equal(cuttingHeight({ text: "a\n\nb", note: "y".repeat(31) }), 197);
 });
 
 test("the number of a page stands at the outer side of its head", () => {
