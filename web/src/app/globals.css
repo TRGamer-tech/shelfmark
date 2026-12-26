@@ -2831,6 +2831,8 @@ img {
 .cover-author {
   max-width: 100%;
   margin-top: auto;
+  font-family: var(--sans);
+  font-weight: 400;
   font-size: var(--author, 9px);
   line-height: calc(11 / 9);
   opacity: 0.85;
