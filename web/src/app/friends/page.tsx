@@ -5,21 +5,22 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { FriendMenu } from "@/components/FriendMenu";
 import { Icon } from "@/components/icons";
 import { useI18n } from "@/components/i18n";
+import { RulesLine } from "@/components/LegalLinks";
 import { useLibrary } from "@/components/library";
 import { NotifyCard } from "@/components/NotifyCard";
 import { Button, Card, ConfirmDialog, Dialog, EmptyHint, Field, IconButton, NameDialog, PageHead, Switch } from "@/components/ui";
 import { formatMoment } from "@/lib/dates";
 import { waitingCount } from "@/lib/loans";
 import { setPrefs } from "@/lib/mutations";
-import type { ServerFriend } from "@/lib/social";
 import { displayCode } from "@/lib/social";
 import { serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 
 function AddFriendDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { addFriend, notify } = useLibrary();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,6 +75,7 @@ function AddFriendDialog({ onClose }: { onClose: () => void }) {
           autoFocus
           data-testid="friend-code-field"
         />
+        <RulesLine lang={lang} sentence="rules_friends" />
       </form>
     </Dialog>
   );
@@ -81,11 +83,10 @@ function AddFriendDialog({ onClose }: { onClose: () => void }) {
 
 export default function FriendsPage() {
   const { t, plural, locale } = useI18n();
-  const { prefs, mutate, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, removeFriend, loans, notify } = useLibrary();
+  const { prefs, mutate, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, blocked, unblockPerson, reports, loans, notify } = useLibrary();
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState<"name" | "before-adding" | null>(null);
   const [renewing, setRenewing] = useState(false);
-  const [removing, setRemoving] = useState<ServerFriend | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const code = displayCode(profile?.code ?? "");
@@ -106,9 +107,26 @@ export default function FriendsPage() {
     setProblem(t(serverProblemKey(reason), reason));
   };
 
+  const unblock = async (id: string, name: string) => {
+    setProblem(null);
+    try {
+      await unblockPerson(id);
+      notify(t("friends_unblocked", name));
+    } catch (error) {
+      fail(error);
+    }
+  };
+
   return (
     <div className="page" data-testid="friends-page">
       <PageHead title={t("tab_friends")} />
+
+      {/* Only whoever runs the server is told how many reports are waiting. */}
+      {reports !== null && reports > 0 ? (
+        <p className="small muted reports-line" data-testid="reportsWaiting">
+          <span className="strong">{plural("reports_waiting", reports)}.</span> {t("reports_waiting_text")}
+        </p>
+      ) : null}
 
       <Card testId="code-card">
         <p className="label-small">{t("server_your_code")}</p>
@@ -198,11 +216,31 @@ export default function FriendsPage() {
                   <span className="small muted">{library ? plural("web_friend_books", library.library.books.length) : t("web_friend_no_library", name)}</span>
                 </span>
               </Link>
-              <IconButton icon="delete" label={`${t("friends_remove")}: ${name}`} className="muted" onClick={() => setRemoving(friend)} data-testid="remove-friend" />
+              <FriendMenu friend={friend} />
             </div>
           </Card>
         );
       })}
+
+      {blocked.length > 0 ? (
+        <section data-testid="blockedPeople">
+          <h2 className="section-title">{t("friends_blocked_title")}</h2>
+          <Card>
+            <p className="small muted">{t("friends_blocked_hint")}</p>
+            {blocked.map((person) => {
+              const name = person.name.trim() !== "" ? person.name : t("friends_someone");
+              return (
+                <div key={person.id} className="row-between blocked-row">
+                  <span className="strong">{name}</span>
+                  <Button variant="text" aria-label={`${t("friends_unblock")}: ${name}`} onClick={() => void unblock(person.id, name)} data-testid={`unblock_${person.id}`}>
+                    {t("friends_unblock")}
+                  </Button>
+                </div>
+              );
+            })}
+          </Card>
+        </section>
+      ) : null}
 
       {adding ? <AddFriendDialog onClose={() => setAdding(false)} /> : null}
       {naming ? (
@@ -229,21 +267,6 @@ export default function FriendsPage() {
             setRenewing(false);
             setProblem(null);
             newCode().catch(fail);
-          }}
-        />
-      ) : null}
-      {removing ? (
-        <ConfirmDialog
-          title={t("web_friend_remove_title", removing.name.trim() !== "" ? removing.name : t("friends_someone"))}
-          text={t("web_friend_remove_text")}
-          confirm={t("friends_remove")}
-          danger
-          onClose={() => setRemoving(null)}
-          onConfirm={() => {
-            const id = removing.id;
-            setRemoving(null);
-            setProblem(null);
-            removeFriend(id).catch(fail);
           }}
         />
       ) : null}

@@ -15,13 +15,14 @@ import { BULB_COLOURS, CONFETTI_DEEP, FIREWORK_NAMES, bulbsFor, confettiFor, fes
 import type { BookFormat, OrnamentKind } from "@/lib/model";
 import { ornamentSpec } from "@/lib/ornaments";
 import type { Room, Standing } from "@/lib/room";
-import { BOOK_FACE_DEPTH, TUCKED, depthOf, eyeAcross, footprint, isBook, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
+import { BOOK_FACE_DEPTH, TUCKED, depthOf, eyeAcross, footprint, isBook, pulledOut, showsRight, sideColour, sideFaces, topPlanes } from "@/lib/room";
 import { TWINKLES, TWINKLE_PERIODS } from "@/lib/roomlights";
 import type { ShelfThing } from "@/lib/shelf";
 import { LEATHER_BANDS, arrange, bookColor, faceOutSize, leanOf, ornamentSize, packRows, spineHeight, spineLook, spineStyle, spineText, spineWidth, thingHeight, thingWidth } from "@/lib/shelf";
 import type { CaseLayout } from "@/lib/wood";
 import { CASE, TIMBER, boardSeed, caseCount, caseWidth, casesFor, compartmentHeight, cutsOf, rowHeight, rowRoom } from "@/lib/wood";
 import { BookCover } from "./BookCover";
+import { ChosenMark, useChosen, useChosenAmong, useSelecting } from "./choosing";
 import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 import { measureSpine, useFontsReady } from "./measure";
@@ -54,6 +55,8 @@ export interface ShelfItem {
   faceOut?: boolean;
   /** Whether the reader can turn the book from the shelf (spine out or face out). */
   turnable?: boolean;
+  /** The list of the reader's own the book stands on here. Without it, it stands on the shelf of its status. */
+  listId?: number;
 }
 
 /** A run of books under one heading, e.g. everything on the "Reading" list. */
@@ -231,6 +234,7 @@ export function ShelfBoard({ number = 0, plain = false }: { number?: number; pla
 }
 
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
+const NO_BOOKS: (number | null)[] = [];
 
 /** Where the wood of a compartment is cut (lib/wood.ts, cutsOf), for the stylesheet. */
 function woodOf(n: number): React.CSSProperties {
@@ -282,41 +286,63 @@ function FloorShadows({ room }: { room: Room }) {
   );
 }
 
-/** The top and the side of a book that can be seen, as far behind its front as it is deep. */
-function Depth({ room }: { room: Room }) {
+/**
+ * The top and the side of a book that can be seen, as far behind its front as it is deep. [books]
+ * are the ids of the books, by their places: those that are chosen are pulled out of the row, and
+ * their depth with them, here and in the scene (Space.tsx). Nothing else of the compartment is
+ * drawn anew for that.
+ */
+function Depth({ room: still, books }: { room: Room; books: (number | null)[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const space = useSpace();
+  const chosen = useChosenAmong(books);
+  const out = useMemo(() => new Set(chosen === "" ? [] : chosen.split(" ").map(Number)), [chosen]);
+  const standing = books.join();
+  useLayoutEffect(() => {
+    const element = ref.current?.closest<HTMLElement>(".room");
+    if (element) space?.pull(element, out, standing);
+  }, [space, out, standing]);
+  const room = pulledOut(still, out);
   const { things } = room;
   // The top of a book lies in the plane of its height, from the front edge of it on.
   const top = (thing: Standing, left: number) => ({ left: left + TUCKED, width: thing.w - 2 * TUCKED, top: BOOK_FACE_DEPTH - depthOf(thing), "--book": thing.colour }) as React.CSSProperties;
   const side = (thing: Standing, right: boolean) => ({ width: depthOf(thing), "--book": sideColour(thing, right) }) as React.CSSProperties;
   const topClass = (thing: Standing) => `book-top${thing.kind === "cover" ? " cover-top" : ""}`;
+  const up = (thing: Standing) => (thing.up ? " plane-pulled" : "");
   return (
-    <>
+    <div ref={ref} className="depth" aria-hidden="true">
       {sideFaces(room).map(({ book, right }) => {
         const thing = things[book];
-        return <span key={`s${book}`} className={`plane plane-side ${right ? "plane-right" : "plane-left"}`} data-side={book} style={{ left: right ? thing.x + thing.w - TUCKED : thing.x + TUCKED - depthOf(thing), bottom: 0, height: thing.h, ...side(thing, right) }} />;
+        return <span key={`s${book}`} className={`plane plane-side ${right ? "plane-right" : "plane-left"}${up(thing)}`} data-side={book} style={{ left: right ? thing.x + thing.w - TUCKED : thing.x + TUCKED - depthOf(thing), bottom: thing.up ?? 0, height: thing.h, ...side(thing, right) }} />;
       })}
-      {topPlanes(room).map(({ high, books }) => (
-        <span key={`t${high}`} className="plane plane-top" style={{ bottom: high }}>
-          {books.map((book) => (
-            <i key={book} className={topClass(things[book])} data-top={book} style={top(things[book], things[book].x)} />
-          ))}
-        </span>
-      ))}
+      {topPlanes(room).flatMap(({ high, books: heads }) => {
+        // One that is pulled out has a plane of its own, that comes up with it (globals.css).
+        const own = heads.filter((book) => things[book].up);
+        const resting = heads.filter((book) => !things[book].up);
+        return [...(resting.length > 0 ? [resting] : []), ...own.map((book) => [book])].map((group) => (
+          <span key={group === resting ? `t${high}` : `u${group[0]}`} className={`plane plane-top${up(things[group[0]])}`} style={{ bottom: high }}>
+            {group.map((book) => (
+              <i key={book} className={topClass(things[book])} data-top={book} style={top(things[book], things[book].x)} />
+            ))}
+          </span>
+        ));
+      })}
       {things.map((thing, i) => {
         if (thing.lean === 0 || thing.away) return null;
         // A leaning book leans with all its faces.
         const turn = `rotate(${(-thing.lean * 180) / Math.PI}deg)`;
         const right = showsRight(room, thing);
+        const bottom = thing.up ?? 0;
         return (
           <span key={`l${i}`} style={{ display: "contents" }}>
-            <span className={`plane plane-side ${right ? "plane-right" : "plane-left"} plane-leaning`} data-side={i} style={{ left: right ? thing.x : thing.x - depthOf(thing), height: thing.h, transform: `${turn} ${right ? `translateX(${px(thing.w - TUCKED)}) rotateY(90deg)` : `translateX(${px(TUCKED)}) rotateY(-90deg)`}`, ...side(thing, right) }} />
-            <span className="plane plane-top plane-leaning" style={{ left: thing.x, width: thing.w, transform: `${turn} translateY(${px(-thing.h)}) rotateX(90deg)` }}>
+            <span className={`plane plane-side ${right ? "plane-right" : "plane-left"} plane-leaning${up(thing)}`} data-side={i} style={{ left: right ? thing.x : thing.x - depthOf(thing), bottom, height: thing.h, transform: `${turn} ${right ? `translateX(${px(thing.w - TUCKED)}) rotateY(90deg)` : `translateX(${px(TUCKED)}) rotateY(-90deg)`}`, ...side(thing, right) }} />
+            <span className={`plane plane-top plane-leaning${up(thing)}`} style={{ left: thing.x, bottom, width: thing.w, transform: `${turn} translateY(${px(-thing.h)}) rotateX(90deg)` }}>
               <i className={topClass(thing)} data-top={i} style={top(thing, 0)} />
             </span>
           </span>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -326,8 +352,9 @@ function Depth({ room }: { room: Room }) {
  * standing on the board below, and the front of that board. It is an open box as deep as the case,
  * with the wall at its back (globals.css, "the bookcase"; Space.tsx). [room] is its size and what
  * stands in it; it is as high as that says, so that everything about it is known before it is drawn.
+ * [books] are the ids of the books in it by their places, null for an ornament.
  */
-function Compartment({ room, seed, heading, rowClass, rowTestId, children }: { room: Room; seed: number; heading?: ReactNode; rowClass: string; rowTestId?: string; children?: ReactNode }) {
+function Compartment({ room, seed, books = NO_BOOKS, heading, rowClass, rowTestId, children }: { room: Room; seed: number; books?: (number | null)[]; heading?: ReactNode; rowClass: string; rowTestId?: string; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useRoom(ref, room, seed);
   return (
@@ -352,9 +379,7 @@ function Compartment({ room, seed, heading, rowClass, rowTestId, children }: { r
         {room.eye < room.wide ? <div className="face face-right" data-light="right" aria-hidden="true" /> : null}
         {heading}
         <div className="stand">
-          <div className="depth" aria-hidden="true">
-            <Depth room={room} />
-          </div>
+          <Depth room={room} books={books} />
           <div className={`shelf-row ${rowClass}`} data-testid={rowTestId}>
             {children}
           </div>
@@ -430,12 +455,14 @@ export function compartmentOf(key: string, books: number): HTMLElement | null {
   return found;
 }
 
+/** While books are chosen neither this button nor the name of a shelf does anything: a tap that misses a book must not lead away. */
 function DecorateButton({ section }: { section: ShelfSection }) {
   const { t } = useI18n();
-  return <IconButton icon="flower" label={`${t("ornament_title")}: ${section.title}`} onClick={section.onDecorate ?? undefined} className="muted" data-testid={`decorate-${section.key}`} />;
+  return <IconButton icon="flower" label={`${t("ornament_title")}: ${section.title}`} onClick={section.onDecorate ?? undefined} disabled={useSelecting()} className="muted" data-testid={`decorate-${section.key}`} />;
 }
 
 function Heading({ section, decorate }: { section: ShelfSection; decorate: boolean }) {
+  const selecting = useSelecting();
   if (!section.title) return null;
   const inner = (
     <>
@@ -447,7 +474,7 @@ function Heading({ section, decorate }: { section: ShelfSection; decorate: boole
     <div className={decorate && section.onDecorate ? "shelf-heading" : "shelf-heading shelf-heading-plain"} data-testid={`shelf-${section.key}`}>
       <h2 className="plate">
         {section.onOpen ? (
-          <button type="button" className="shelf-open" onClick={section.onOpen}>
+          <button type="button" className="shelf-open" onClick={section.onOpen} disabled={selecting}>
             {inner}
             <Icon name="right" />
           </button>
@@ -558,12 +585,14 @@ function Clickable({
 }) {
   // A book that is away says so, to whoever hears the page and to whoever rests the pointer on it.
   const name = item.away ? `${item.title}, ${item.away}` : item.title;
-  const look = item.away ? `${className} away` : className;
+  const { chosen, box } = useChosen(item.key);
+  const look = [className, item.away ? "away" : "", chosen ? "chosen" : ""].filter((c) => c !== "").join(" ");
   const turning = useTurning(item, onTurn);
   if (item.href) {
     return (
-      <Link href={item.href} prefetch={false} className={look} style={style} aria-label={name} title={name} data-testid={testId} data-away={item.away ?? undefined} {...turning}>
+      <Link href={item.href} prefetch={false} className={look} style={style} aria-label={name} title={name} data-testid={testId} data-away={item.away ?? undefined} {...(box ?? turning)}>
         {children}
+        {chosen ? <ChosenMark bookId={item.key} /> : null}
       </Link>
     );
   }
@@ -610,8 +639,8 @@ function Spine({ item, thing, at, onClick, onTurn, order, offset, crease }: { it
     "--i": Math.min(order, 14),
     "--spine": look.color,
     ...creaseStyle(crease),
-    // The last book of a shelf that is not full leans on its neighbour.
-    ...(leaning ? { marginLeft: offset, rotate: `${(-thing.lean * 180) / Math.PI}deg` } : {}),
+    // The last book of a shelf that is not full leans on its neighbour. The mark it carries while it is chosen stays upright.
+    ...(leaning ? { marginLeft: offset, rotate: `${(-thing.lean * 180) / Math.PI}deg`, "--upright": `${(thing.lean * 180) / Math.PI}deg` } : {}),
   } as React.CSSProperties;
   const classes = ["spine", `spine-${material}`, look.foil ? "spine-foil" : "", "settle", item.pressed ? "spine-out" : "", item.label ? "spine-marked" : "", crease ? "creased" : ""];
   return (
@@ -835,7 +864,7 @@ function SpineCompartments({ laid, places, onClick, onTurn, lively }: { laid: La
         const { seed, ...place } = places[rowIndex];
         const room: Room = { ...place, things: standing(section, row, lean) };
         return (
-          <Compartment key={rowIndex} room={room} seed={seed} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-spines">
+          <Compartment key={rowIndex} room={room} seed={seed} books={row.map((thing) => (thing.type === "deco" ? null : section.items[thing.index].key))} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-spines">
             {row.map((thing, position) => {
               const order = rowIndex * 3 + position;
               if (thing.type === "deco") {
@@ -863,7 +892,7 @@ function CoverCompartments({ laid, places, onClick }: { laid: Laid; places: Plac
         const { seed, ...place } = places[rowIndex];
         const room: Room = { ...place, things: row.map((item, column) => bookAt(item, CASE.coverInset + column * (w + 12), { w, h: w * 1.5 }, 0)) };
         return (
-          <Compartment key={row[0].key} room={room} seed={seed} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-covers">
+          <Compartment key={row[0].key} room={room} seed={seed} books={row.map((item) => item.key)} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-covers">
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">

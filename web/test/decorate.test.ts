@@ -25,8 +25,8 @@ test("the shelves to decorate are those of the bookcase from its top to its foot
     ],
     // One link leads to a book that is gone.
     links: [
-      { shelfId: 7, bookId: 1 },
-      { shelfId: 7, bookId: 99 },
+      { shelfId: 7, bookId: 1, faceOut: null },
+      { shelfId: 7, bookId: 99, faceOut: true },
     ],
   };
   assert.deepEqual(

@@ -537,7 +537,7 @@
     <string name="server_code_label">Freundescode</string>
     <string name="server_code_message">Füge mich in Shelfmark hinzu, hier ist %1$s. Mein Freundescode: %2$s</string>
     <string name="server_copy_code">Code kopieren</string>
-    <string name="server_error_full">Der Server ist voll.</string>
+    <string name="server_error_full">Der Server nimmt im Moment nichts mehr an. Bitte versuche es später nochmals.</string>
     <string name="server_error_key">Der Server akzeptiert den Schlüssel nicht.</string>
     <string name="server_error_network">Keine Verbindung zum Server.</string>
     <string name="server_error_none">Es ist kein Server eingerichtet.</string>
@@ -842,8 +842,8 @@
         <item quantity="other">%1$d Bücher sind jetzt Favoriten.</item>
     </plurals>
     <plurals name="select_left_alone">
-        <item quantity="one">%1$d ist gerade ausgeliehen und blieb, wie es war.</item>
-        <item quantity="other">%1$d sind gerade ausgeliehen und blieben, wie sie waren.</item>
+        <item quantity="one">%1$d gehört zu einer Ausleihe und blieb, wie es war.</item>
+        <item quantity="other">%1$d gehören zu einer Ausleihe und blieben, wie sie waren.</item>
     </plurals>
     <plurals name="select_lists_changed">
         <item quantity="one">Listen von %1$d Buch geändert.</item>

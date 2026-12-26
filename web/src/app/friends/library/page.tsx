@@ -3,12 +3,13 @@
 // A friend's shelf: what they own, what they have read, and what can be borrowed
 // (ui/friends/FriendLibraryScreen.kt).
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/BookCover";
 import { ShelfSpace, ShelfWall } from "@/components/Space";
 import { useSystemDark } from "@/components/theme";
 import { wallLookFor } from "@/lib/theme";
+import { FriendMenu, ReportButton } from "@/components/FriendMenu";
 import { useI18n } from "@/components/i18n";
 import { statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
@@ -47,7 +48,7 @@ function matches(book: SharedBook, filter: FriendFilter): boolean {
   }
 }
 
-function FriendBookDialog({ friendId, friendName, library, book, onClose }: { friendId: string; friendName: string; library: SharedLibrary; book: SharedBook; onClose: () => void }) {
+function FriendBookDialog({ friendId, friendName, library, book, onClose, onBlocked }: { friendId: string; friendName: string; library: SharedLibrary; book: SharedBook; onClose: () => void; onBlocked: () => void }) {
   const { t, locale } = useI18n();
   const { vault, mutate, loans, askLoan } = useLibrary();
   const [note, setNote] = useState("");
@@ -56,6 +57,8 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose }: { fr
   const [wished, setWished] = useState(false);
   const ownership = book.ownership === "BORROWED" ? "friend_borrowed" : book.ownership === "NOT_OWNED" ? "friend_not_owned" : "friend_owns";
   const opinion = library.includesRatings && (book.rating > 0 || book.spice > 0 || book.review.trim() !== "");
+  // Words of the friend's own: a review, or the names of the lists the book is on.
+  const words = (library.includesRatings && book.review.trim() !== "") || (library.includesStatus && book.shelves.some((name) => name.trim() !== ""));
 
   // My own loan of this book: the one that is running, or else how the last one ended.
   const { open, last } = myLoanOf(loans, friendId, book.id);
@@ -124,6 +127,7 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose }: { fr
           ) : null}
         </div>
       ) : null}
+      {words ? <ReportButton about={{ kind: "book", person: friendId, name: friendName, bookId: book.id, title: book.title }} onBlocked={onBlocked} /> : null}
       {book.description.trim() !== "" ? <p className="blurb blurb-clamped">{book.description}</p> : null}
 
       {open ? (
@@ -167,6 +171,7 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose }: { fr
 export default function FriendLibraryPage() {
   const { t, plural } = useI18n();
   const { friends, libraries, syncFriends, lastSync, prefs } = useLibrary();
+  const router = useRouter();
   const friendId = useSearchParams().get("id") ?? "";
   const [filter, setFilter] = useState<FriendFilter>({ kind: "all" });
   const [openId, setOpenId] = useState<number | null>(null);
@@ -196,6 +201,9 @@ export default function FriendLibraryPage() {
     for (const list of listNames) chips.push({ filter: { kind: "list", name: list }, label: list, key: `list-${list}` });
   }
 
+  /** The shelf of somebody who is no friend any more is not there to be shown. */
+  const leave = () => router.replace("/friends");
+
   const items: ShelfItem[] = visible.map((book) => ({
     key: book.id,
     title: book.title,
@@ -211,7 +219,9 @@ export default function FriendLibraryPage() {
       <ShelfSpace look={look} lively={prefs.motion}>
         <ShelfWall />
         <div style={{ position: "relative" }}>
-        <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends" />
+        <PageHead title={t("web_friend_shelf", name)} subtitle={entry ? plural("book_count", books.length) : undefined} back="/friends">
+          {friend ? <FriendMenu friend={friend} onGone={leave} /> : null}
+        </PageHead>
         {!entry ? (
           <EmptyHint>{friend ? t("web_friend_no_library", name) : lastSync === 0 ? t("server_syncing") : t("library_nothing_matches")}</EmptyHint>
         ) : (
@@ -236,6 +246,7 @@ export default function FriendLibraryPage() {
           library={entry.library}
           book={open}
           onClose={() => setOpenId(null)}
+          onBlocked={leave}
         />
       ) : null}
     </div>

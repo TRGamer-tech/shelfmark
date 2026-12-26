@@ -20,6 +20,13 @@ export interface ServerLibrary {
   payload: unknown;
 }
 
+/** Somebody the reader has blocked, with the name they had then, and since when. */
+export interface BlockedPerson {
+  id: string;
+  name: string;
+  at: number;
+}
+
 export interface SyncAnswer {
   id: string;
   code: string;
@@ -29,6 +36,9 @@ export interface SyncAnswer {
   libraries: ServerLibrary[];
   /** Every loan the reader is part of and has not put away, the newest question first. */
   loans: Loan[];
+  blocked: BlockedPerson[];
+  /** How many reports are waiting, for whoever runs the server. Null for everybody else: they are not told that there is such a thing. */
+  reports: number | null;
 }
 
 export interface FriendLibrary {
@@ -56,6 +66,8 @@ export function readSyncAnswer(raw: unknown): SyncAnswer {
     libraries: items(source.libraries).map((l) => ({ owner: text(l.owner), at: number(l.at), payload: l.payload })),
     // "messages" is a leftover of the mailbox borrow requests used to travel through. It is always empty.
     loans: readLoans(source.loans),
+    blocked: items(source.blocked).map((p) => ({ id: text(p.id), name: text(p.name), at: number(p.at) })),
+    reports: typeof source.reports === "number" && source.reports >= 0 ? source.reports : null,
   };
 }
 

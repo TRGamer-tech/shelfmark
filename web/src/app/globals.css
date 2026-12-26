@@ -1132,6 +1132,23 @@ img {
   transform: translateX(20px) scale(1.2);
 }
 
+/* Whether a book shows its cover: one switch, or below a title of its own one per shelf. */
+.face-out-shelves {
+  margin-top: 10px;
+}
+
+.face-out-shelves > .switch-text {
+  padding: 8px 0 4px;
+}
+
+.face-out-shelves > .switch-text ~ .switch-row {
+  padding: 4px 0;
+}
+
+.face-out-shelves > .switch-text ~ .switch-row .switch-text {
+  font-size: 1rem;
+}
+
 .dialog {
   width: min(520px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
@@ -1293,6 +1310,33 @@ img {
   outline-offset: 2px;
 }
 
+/* A notice with a button to take back what it tells of. */
+.toast-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.toast-action button {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 999px;
+  background: none;
+  font-weight: 700;
+}
+
+.toast-action button:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.toast-action button:focus-visible {
+  outline-color: currentColor;
+}
+
 .toast-text,
 .toast-detail {
   display: block;
@@ -1424,6 +1468,11 @@ img {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
 
+.menu-up {
+  top: auto;
+  bottom: 46px;
+}
+
 .menu-heading {
   padding: 6px 14px;
   font-size: 0.78rem;
@@ -1445,6 +1494,11 @@ img {
 .menu-item:hover,
 .menu-item:focus-visible {
   background: var(--surface-variant);
+}
+
+.menu-item:disabled {
+  background: none;
+  opacity: 0.4;
 }
 
 .menu-check {
@@ -2926,6 +2980,11 @@ button.shelf-open::after {
   background: color-mix(in srgb, var(--bg) var(--plate-alpha), transparent);
 }
 
+/* Its menu stands at the end of the bar, however short the name is. */
+.on-wall .page-head .page-actions {
+  margin-left: auto;
+}
+
 /* ---- what a spine is made of (lib/shelf.ts, spineStyle and spineShading; scene.js) ----
    Every spine is its colour under the picture of its material, with what is printed or raised on
    it, then the light of the room on a round back, then its words, and over all of it the dark of
@@ -3257,8 +3316,8 @@ button.shelf-open::after {
   text-align: center;
 }
 
-/* Below the ribbon, where one hangs over the cover. */
-:is(.face-out, .cover-slot):has(.ribbon) .cover-drawn {
+/* Below the ribbon, where one hangs over the cover, and below the mark of a chosen book. */
+:is(.face-out, .cover-slot):has(.ribbon, .chosen-mark) .cover-drawn {
   padding-top: 26px;
 }
 
@@ -3606,6 +3665,216 @@ button.shelf-open::after {
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0));
   opacity: 0;
+}
+
+/* ---- several books at once (Selecting.tsx, choosing.tsx) ----
+   While books are chosen the bar of the shelf stays in sight as the page scrolls: it says how many
+   there are and leads out. A bar with what can be done to them lies above the navigation, in the
+   place of the button that adds a book, on a wide screen in the middle of the page. */
+.topbar-selecting {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  flex-wrap: wrap;
+  height: auto;
+  padding-left: 4px;
+  box-shadow: 0 1px 0 var(--outline-variant);
+}
+
+.topbar-selecting > * {
+  margin-block: 8px;
+}
+
+.topbar .select-count {
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  font-family: var(--sans);
+  font-size: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-selecting > .field {
+  flex: 1 0 100%;
+  max-width: 560px;
+  margin-top: 0;
+  padding: 0 12px;
+}
+
+.select-bar {
+  --selects: 72px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--nav-height);
+  z-index: 15;
+  display: flex;
+  height: var(--selects);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--outline-variant);
+  border-radius: 20px 20px 0 0;
+  background: var(--surface-high);
+  color: var(--text);
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.28);
+}
+
+.select-bar button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.select-bar button:not(:disabled):hover {
+  background: var(--surface-variant);
+}
+
+.select-bar button:focus-visible {
+  outline-offset: -4px;
+}
+
+.select-bar button[aria-pressed="true"] .icon {
+  color: var(--danger-text);
+}
+
+.select-bar button:disabled {
+  opacity: 0.38;
+}
+
+.shell-timer .select-bar {
+  bottom: calc(var(--nav-height) + var(--timer-line-height));
+}
+
+/* Nothing that floats at the foot of the page lies on the bar, the last shelf can be scrolled free
+   of it, and a book the keyboard comes to is not behind either of the two. */
+:root[data-selecting] {
+  scroll-padding: 84px 0 calc(var(--nav-height) + 84px);
+}
+
+:root[data-selecting] .shelf-page {
+  padding-bottom: 72px;
+}
+
+:root[data-selecting] .toasts,
+:root[data-selecting] .save-float {
+  margin-bottom: 72px;
+}
+
+@media (min-width: 900px) {
+  .select-bar,
+  .shell-timer .select-bar {
+    left: calc(var(--sidebar-width) + 24px);
+    right: 24px;
+    bottom: 24px;
+    max-width: 440px;
+    margin-inline: auto;
+    border: 1px solid var(--outline-variant);
+    border-radius: 20px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  }
+
+  :root[data-selecting] {
+    scroll-padding-bottom: 108px;
+  }
+}
+
+/* The lists of one's own, a box for each. */
+.select-lists legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* A chosen book is pulled out of its row by a finger's width, and the depth behind it follows
+   (lib/room.ts, PULLED; Space.tsx). It comes in the time a book rises under the pointer, and at once
+   where nothing is to move. While books are chosen none of them rises for less than that. */
+.spine[aria-checked],
+.face-out[aria-checked],
+.cover-link[aria-checked] {
+  translate: none;
+}
+
+.spine[aria-checked="true"],
+.face-out[aria-checked="true"],
+.cover-link[aria-checked="true"],
+.cover-link[aria-checked="true"] + .ribbon {
+  z-index: 1;
+  translate: 0 -10px;
+}
+
+.cover-slot > .ribbon {
+  transition: translate 0.15s ease-out;
+}
+
+/* What is seen between two books stays where it is when one of them is pulled out, and goes along when both are. */
+.creased[aria-checked="true"]::before {
+  translate: 0 10px;
+}
+
+[aria-checked="true"] + .creased[aria-checked="true"]::before {
+  translate: none;
+}
+
+/* Its mark, at the middle of its upper edge, within the book, so that the board above never cuts it
+   off: a check on the accent colour, in a ring of the page's colour that sets it off from any cover. */
+.chosen-mark {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 0 0 2px var(--bg);
+  rotate: var(--upright, 0deg);
+  pointer-events: none;
+}
+
+/* In the list it lies on the corner of the cover, and the whole row takes on some of the accent
+   colour. The quieter inks go a step towards that of the text there, or they would be too faint on it. */
+.book-row-cover {
+  position: relative;
+  flex: none;
+  display: block;
+}
+
+.book-row-cover > .chosen-mark {
+  left: auto;
+  right: -8px;
+  top: auto;
+  bottom: -6px;
+}
+
+.book-row.chosen,
+.book-row.chosen:hover {
+  --muted: var(--count);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+}
+
+.book-row.chosen .status-word {
+  color: color-mix(in srgb, var(--accent-text) 80%, var(--text));
+}
+
+.book-row.chosen .star-on {
+  color: color-mix(in srgb, var(--star-text) 80%, var(--text));
 }
 
 /* ---- ratings ---- */
@@ -4445,6 +4714,44 @@ button.shelf-open::after {
   font-weight: 700;
 }
 
+/* How many reports are waiting, for whoever runs the server. */
+.reports-line {
+  margin: 0 4px 12px;
+}
+
+/* Whom the reader has blocked, and the way back. */
+.blocked-row {
+  padding-top: 8px;
+}
+
+/* A way to do something that is there for whoever looks for it: to report what somebody wrote. */
+.quiet-button {
+  justify-self: start;
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.quiet-button:hover {
+  color: var(--text);
+}
+
+.report-reasons {
+  gap: 2px;
+}
+
+.report-reasons legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
 /* ---- loans between friends ---- */
 
 .loan {
@@ -4700,6 +5007,11 @@ input[type="range"] {
       outline-color 0.4s ease;
   }
 
+  /* Where there is no scene the depth of a book that is pulled out comes up with its front. */
+  html[data-motion="on"] .plane-pulled {
+    animation: pull 0.15s ease-out;
+  }
+
   html[data-motion="on"] .book-row,
   html[data-motion="on"] .continue-card,
   html[data-motion="on"] .cover-frame {
@@ -4750,6 +5062,7 @@ input[type="range"] {
   .spine,
   .face-out,
   .cover-link,
+  .cover-slot > .ribbon,
   .switch::after,
   .save-state,
   .cart-row-chevron {
@@ -4759,7 +5072,8 @@ input[type="range"] {
 
 html[data-motion="off"] .spine,
 html[data-motion="off"] .face-out,
-html[data-motion="off"] .cover-link {
+html[data-motion="off"] .cover-link,
+html[data-motion="off"] .cover-slot > .ribbon {
   transition: none;
 }
 
@@ -4773,6 +5087,12 @@ html[data-motion="off"] .cover-link {
 @keyframes arrive {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes pull {
+  from {
+    translate: 0 10px;
   }
 }
 

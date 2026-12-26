@@ -2,6 +2,9 @@
 
 import type { BookFormat, GoalKind, GoalRepeat, Ownership, ReadingStatus, SortOrder, ViewMode } from "@/lib/model";
 
+/** The built-in lists in the order a book is moved between them. */
+export const STATUS_CHIPS: ReadingStatus[] = ["WISHLIST", "NONE", "READING", "READ", "ABANDONED"];
+
 export function statusKey(status: ReadingStatus | string): string {
   switch (status) {
     case "WISHLIST":

@@ -201,11 +201,25 @@ export function spineText(spine: { title: string; authors: string; width: number
 }
 
 /**
- * Whether a book stands face out in the spine view ("Face out" in the contract): turned
- * by the reader, or being read while the reader shows what they read with its cover.
+ * Whether a book stands face out in the spine view on the shelf of its status ("Face out" in
+ * the contract): turned by the reader, or being read while the reader shows what they read
+ * with its cover. Where books stand without a shelf, as what a search finds, they stand so too.
  */
 export function facesOut(book: { faceOut: boolean; status: string }, faceOutReading: boolean): boolean {
-  return book.faceOut || (faceOutReading && book.status === "READING");
+  return book.faceOut || forcedOut(book, faceOutReading);
+}
+
+/** A book that the setting for books being read turns is not turned back on the shelf "Reading": there it is not on offer. On a list of one's own it is. */
+export function forcedOut(book: { status: string }, faceOutReading: boolean): boolean {
+  return faceOutReading && book.status === "READING";
+}
+
+/**
+ * Whether a book stands face out on a list of the reader's own. The list has a say of its
+ * own; one that never said anything goes by the shelf of the book's status.
+ */
+export function facesOutOnList(link: { faceOut: boolean | null }, book: { faceOut: boolean; status: string }, faceOutReading: boolean): boolean {
+  return link.faceOut ?? facesOut(book, faceOutReading);
 }
 
 /**

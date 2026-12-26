@@ -1,5 +1,6 @@
-// The imprint, the privacy notice and the page about deleting an account: who is named on them, that
-// both languages say the same things, and that what they say about the code is what the code says.
+// The imprint, the privacy notice, the page about deleting an account and the house rules: who is
+// named on them, that both languages say the same things, and that what they say about the code is
+// what the code says.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,9 +51,16 @@ test("as it stands the site names an e-mail address and nothing that was made up
 
 test("each of these pages has an address in each language, and they are told apart by it", () => {
   assert.deepEqual(LEGAL_PATHS, {
-    en: { imprint: "/imprint", privacy: "/privacy", removal: "/delete-account" },
-    de: { imprint: "/de/impressum", privacy: "/de/datenschutz", removal: "/de/konto-entfernen" },
+    en: { imprint: "/imprint", privacy: "/privacy", removal: "/delete-account", rules: "/rules" },
+    de: { imprint: "/de/impressum", privacy: "/de/datenschutz", removal: "/de/konto-entfernen", rules: "/de/regeln" },
   });
+  // The Android app leads to the last two of them by these very addresses.
+  assert.equal(legalLangOf("/rules"), "en");
+  assert.equal(legalLangOf("/de/regeln/"), "de");
+  // Each has a page of its own, in either language.
+  for (const lang of ["en", "de"] as const) {
+    for (const [kind, path] of Object.entries(LEGAL_PATHS[lang])) assert.match(read(`../src/app${path}/page.tsx`), new RegExp(`<LegalPage lang="${lang}" kind="${kind}" />`), path);
+  }
   assert.equal(legalLangOf("/delete-account"), "en");
   assert.equal(legalLangOf("/de/konto-entfernen"), "de");
   assert.equal(legalLangOf("/imprint"), "en");
@@ -64,7 +72,7 @@ test("each of these pages has an address in each language, and they are told apa
 
 test("both languages say the same things, section by section", () => {
   const shape = (texts: LegalTexts) =>
-    (["imprint", "privacy", "removal"] as const).map((kind) =>
+    (["imprint", "privacy", "removal", "rules"] as const).map((kind) =>
       texts[kind].sections.map((section) => [section.id, section.blocks.map((block: Block) => ("operator" in block ? "operator" : "list" in block ? `list of ${block.list.length}` : "p"))]),
     );
   assert.deepEqual(shape(LEGAL.de), shape(LEGAL.en));
@@ -80,7 +88,7 @@ test("both languages say the same things, section by section", () => {
   for (const [index, [path, text]] of strings(LEGAL.de).entries()) assert.equal(marks(text), marks(english[index][1]), path);
   // Section ids are what the list of questions links to.
   for (const lang of ["en", "de"] as const) {
-    for (const kind of ["imprint", "privacy", "removal"] as const) {
+    for (const kind of ["imprint", "privacy", "removal", "rules"] as const) {
       const ids = LEGAL[lang][kind].sections.map((section) => section.id);
       assert.equal(new Set(ids).size, ids.length, `${lang} ${kind}: every section has its own id`);
       for (const id of ids) assert.match(id, /^[a-z]+$/);
@@ -91,7 +99,7 @@ test("both languages say the same things, section by section", () => {
 test("only marks the page knows are used, and whoever answers is named through the one place that holds them", () => {
   for (const lang of ["en", "de"] as const) {
     for (const [path, text] of strings(LEGAL[lang])) {
-      for (const mark of text.match(/\{[^}]*\}/g) ?? []) assert.match(mark, /^\{(email|repository|count|(privacy|imprint|removal|signin)\|[^}]+)\}$/, `${lang} ${path}`);
+      for (const mark of text.match(/\{[^}]*\}/g) ?? []) assert.match(mark, /^\{(email|repository|count|(privacy|imprint|removal|rules|signin)\|[^}]+)\}$/, `${lang} ${path}`);
       // The address is never written into a text: it comes from lib/operator.ts.
       assert.ok(!text.includes("@"), `${lang} ${path} holds an address`);
     }
@@ -150,6 +158,54 @@ test("the page about deleting an account names the buttons as the app and the we
   }
 });
 
+test("the house rules say what has no place among friends and what to do about it, with the words of the buttons, and only what the code does", () => {
+  for (const lang of ["en", "de"] as const) {
+    const page = LEGAL[lang].rules;
+    const text = textOf(page);
+    assert.equal(page.title, STRINGS[lang].rules_title);
+    assert.deepEqual(page.sections.map((section) => section.id), ["no", "block", "report"]);
+    // Every reason there is to report something is one the rules speak of, in as many points.
+    const points = page.sections[0].blocks.find((block): block is { list: string[] } => "list" in block)!.list;
+    assert.equal(points.length, 6);
+    // Where it is done: the page is called what the navigation calls it, and the one who runs the site can be written to.
+    assert.ok(lang === "de" ? text.includes(`«${STRINGS.de.tab_friends}»`) : text.includes("friends page"), lang);
+    assert.ok(text.includes("{email}"), lang);
+    // An account comes with them, and the sentence at the button that makes one says so too.
+    assert.match(page.lead, lang === "de" ? /Mit einem Konto nimmst du sie an\./ : /With an account you accept them\./);
+    assert.match(STRINGS[lang].rules_account, lang === "de" ? /nimmst du die Hausregeln an/ : /you accept the house rules/);
+  }
+  // Books are what this is about: what is written in one is nobody's offence.
+  assert.ok(textOf(LEGAL.en.rules).includes("Books are books."));
+});
+
+test("the notice says what blocking and reporting keep, for how long, and who reads it", () => {
+  const sentences = {
+    en: [
+      // shelfmark.blocks: the name from then, and nothing said to the one who is blocked.
+      "Whom you have blocked, with their name at that moment and the day. They are not told.",
+      // shelfmark.reports, and the housekeeping of shelfmark_ping.
+      "who reported whom, the reason, what you wrote, and what there was to see (the name, the review or the note)",
+      "Only the person who runs Shelfmark reads it. It is deleted 90 days after it was dealt with, and when either of the two accounts is deleted.",
+    ],
+    de: [
+      "Wen du blockiert hast, mit dem Namen von damals und dem Tag. Die Person erfährt es nicht.",
+      "wer wen gemeldet hat, der Grund, was du dazu schreibst und was zu sehen war (der Name, die Rezension oder die Notiz)",
+      "Das liest nur die Person, die Shelfmark betreibt. Es wird 90 Tage nach der Bearbeitung gelöscht, und auch, wenn eines der beiden Konten gelöscht wird.",
+    ],
+  };
+  for (const lang of ["en", "de"] as const) {
+    const kept = LEGAL[lang].privacy.sections.find((section) => section.id === "account")!.blocks.find((block): block is { list: string[] } => "list" in block)!.list;
+    for (const sentence of sentences[lang]) assert.ok(kept.some((entry) => entry.includes(sentence)), `${lang}: ${sentence}`);
+    // They stand after the point about friends.
+    const at = (word: string) => kept.findIndex((entry) => entry.includes(word));
+    assert.equal(at(sentences[lang][0]), at(lang === "de" ? "Mit wem du befreundet bist" : "Who your friends are") + 1);
+    assert.equal(at(sentences[lang][1]), at(sentences[lang][0]) + 1);
+  }
+  // And with the account it goes, as the page about deleting one says.
+  assert.ok(textOf(LEGAL.en.removal).includes("your loans, your connections to friends, whom you blocked and what you reported."));
+  assert.ok(textOf(LEGAL.de.removal).includes("deine Ausleihen, deine Verbindungen zu Freunden, wen du blockiert und was du gemeldet hast."));
+});
+
 test("the notice says what a loan between friends keeps, and nothing of the borrow requests that are gone", () => {
   for (const lang of ["en", "de"] as const) {
     const privacy = LEGAL[lang].privacy;
@@ -162,9 +218,10 @@ test("the notice says what a loan between friends keeps, and nothing of the borr
     }
     // A book on loan appears in the borrower's library.
     assert.ok(said.includes(lang === "de" ? "in der eigenen Bibliothek der Person, die es ausleiht" : "in the borrower's own library"), lang);
-    // Borrow requests were messages that were deleted once fetched. No sentence says that any more.
+    // Borrow requests were messages that were deleted once fetched, or after 90 days. No sentence says that any more: 90 days are what a report is kept, and nothing else.
     const whole = textOf(privacy);
-    assert.ok(!/borrow request|Ausleih-Anfrage|as soon as the receiving device|sobald das empfangende Gerät|90/.test(whole), `${lang}: a sentence about borrow requests`);
+    assert.ok(!/borrow request|Ausleih-Anfrage|as soon as the receiving device|sobald das empfangende Gerät/.test(whole), `${lang}: a sentence about borrow requests`);
+    assert.equal(whole.match(/\b90\b/g)?.length, 1, `${lang}: a time of 90 days for something else than a report`);
   }
 });
 
@@ -241,7 +298,8 @@ test("what the notice says about the browser is what the code keeps there", () =
   // Language, daily check, sign-in, theme (two keys), timer, book cart, news told (loans, friends, due books), shared copy,
   // name, the card about notifications: ten entries, and the note for the next page as a sentence.
   assert.equal(list?.list.length, 10);
-  // What is remembered of the news is one entry of the browser (lib/news.ts, NewsMemory), and the notice names its three parts.
+  // What is remembered of the news is one entry of the browser (lib/news.ts, NewsMemory), and the notice names its three
+  // parts. The fourth, how many reports wait, is only ever there for whoever runs the site, who wrote the notice.
   const told = list?.list.find((entry) => entry.includes("loans stood")) ?? "";
   for (const part of ["which friends it has seen", "that they are due"]) assert.ok(told.includes(part), part);
   // What goes with the sign-in when the reader signs out is what the notice says goes.

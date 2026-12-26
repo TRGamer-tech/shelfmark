@@ -8,7 +8,7 @@ import { extractYear, normalise, parseFormat, stripHtml } from "./catalogue/remo
 import { daysInMonth, localNoon, toEpochDay } from "./dates.ts";
 import * as Isbn from "./isbn.ts";
 import type { Book, BookFormat, ReadingStatus, Shelf, Vault } from "./model.ts";
-import { newBook } from "./model.ts";
+import { newBook, newLink } from "./model.ts";
 
 // ---- plain CSV reading ----
 
@@ -540,7 +540,7 @@ export function applyImport(vault: Vault, plan: ImportPlan, ids: ImportIds, now:
         changed = true;
       }
       if (!linked.has(`${bookId}|${listId}`)) {
-        links.push({ bookId, shelfId: listId });
+        links.push(newLink(bookId, listId));
         linked.add(`${bookId}|${listId}`);
         changed = true;
       }
