@@ -5,16 +5,15 @@
 // on counting through another page, a reload and a closed tab, and it is not part of
 // the library: a stopwatch on this screen means nothing on another device.
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { Book } from "@/lib/model";
 import type { TimerState } from "@/lib/timer";
 import { elapsedSeconds, formatClock, isRunning, readTimer, writeTimer } from "@/lib/timer";
-import { Icon } from "./icons";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
+import { TimedStrip } from "./paper/frame";
 import { ReadingSession } from "./reading";
 
 interface Timer {
@@ -107,7 +106,7 @@ export function useTimedBook(always = false): Book | null {
   return vault.books.find((b) => b.id === timer.bookId) ?? null;
 }
 
-/** A small line that says a timer is running (or paused) and leads back to it. */
+/** A strip of paper that says a timer is running (or paused) and leads back to it. */
 export function TimerLine({ always = false }: { always?: boolean }) {
   const { t } = useI18n();
   const { timer } = useTimer();
@@ -117,16 +116,14 @@ export function TimerLine({ always = false }: { always?: boolean }) {
   const clock = formatClock(elapsedSeconds(timer, now));
   const running = isRunning(timer);
   return (
-    <Link
+    <TimedStrip
       href={`/book/timer?id=${book.id}`}
-      className={`timer-line ${running ? "timer-line-running" : ""}`}
+      title={book.title}
+      clock={clock}
+      paused={!running}
       aria-label={`${t("timer_title")}: ${book.title}, ${clock}${running ? "" : ` (${t("timer_pause")})`}`}
       data-testid="timer-line"
       data-running={running}
-    >
-      <Icon name={running ? "timer" : "pause"} size={18} />
-      <span className="timer-line-title">{book.title}</span>
-      <span className="timer-line-clock">{clock}</span>
-    </Link>
+    />
   );
 }
