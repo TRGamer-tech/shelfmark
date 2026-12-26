@@ -676,7 +676,7 @@ function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, 
   return (
     <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
       {/* On a see-through book the ribbon can still be seen: it hangs over it, not on it. */}
-      <BookCover title={item.title} authors={item.authors} url={item.cover} at={at} ribbon={item.away ? null : item.ribbon} />
+      <BookCover title={item.title} authors={item.authors} url={item.cover} width={thing.w} height={thing.h} at={at} ribbon={item.away ? null : item.ribbon} />
       {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
     </Clickable>
   );
@@ -892,7 +892,7 @@ function CoverCompartments({ laid, places, onClick }: { laid: Laid; places: Plac
             {row.map((item, column) => (
               <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
                 <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">
-                  <BookCover title={item.title} authors={item.authors} url={item.cover} at={column} ribbon={item.away ? null : item.ribbon} />
+                  <BookCover title={item.title} authors={item.authors} url={item.cover} width={w} at={column} ribbon={item.away ? null : item.ribbon} />
                 </Clickable>
                 {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
               </div>

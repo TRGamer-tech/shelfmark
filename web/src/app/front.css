@@ -1108,7 +1108,7 @@ html:not(.js) .twin-sample {
 }
 
 /* What is printed at the head of a form. There is no ribbon beside it here. */
-.desk-top .page-title {
+.desk.desk-top .page-title {
   margin: 0;
   padding: 0;
   letter-spacing: 0;

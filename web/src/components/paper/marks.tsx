@@ -8,7 +8,7 @@ import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { formatRating, nextRating } from "@/lib/libraryLogic";
 import type { TextLine } from "@/lib/paper";
-import { CIRCLE, HALF, HIGHLIGHTERS, PLUS, PLUS_CIRCLE, TALLY_MOST, TICK, barCode, markerStrokes, sealSize, stampTilt, stampWorn, tallyMarks, tierText } from "@/lib/paper";
+import { CIRCLE, HALF, HIGHLIGHTERS, PLUS, PLUS_CIRCLE, PLUS_DONE, TALLY_MOST, TICK, barCode, markerStrokes, sealSize, stampTilt, stampWorn, tallyMarks, tierText } from "@/lib/paper";
 import { useI18n } from "../i18n";
 import { Fitted, Hand } from "./light";
 
@@ -51,12 +51,12 @@ export function TickMark({ checked, half }: { checked: boolean; half?: boolean }
   );
 }
 
-/** A plus in a circle, in red pencil: here goes something new. Once it is there, a tick stands in its place ([done]). */
+/** A plus in a circle, in red pencil: here goes something new. Once it is there, a tick stands in the circle ([done]). */
 export function PencilPlus({ size = 34, done = false }: { size?: number; done?: boolean }) {
   return (
-    <svg className="pencil-plus" viewBox={done ? "0 0 19 19" : "0 0 34 34"} width={size} height={size} aria-hidden="true">
-      <path d={done ? TICK : PLUS_CIRCLE} vectorEffect="non-scaling-stroke" />
-      {done ? null : <path d={PLUS} vectorEffect="non-scaling-stroke" />}
+    <svg className="pencil-plus" viewBox="0 0 34 34" width={size} height={size} aria-hidden="true">
+      <path d={PLUS_CIRCLE} vectorEffect="non-scaling-stroke" />
+      <path d={done ? PLUS_DONE : PLUS} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
