@@ -5,16 +5,13 @@
 // picture like any other. Nothing is blended while a page scrolls.
 
 import { useEffect, useState } from "react";
+import { finishOf } from "@/lib/paper";
 import { PARTS } from "@/lib/parts";
+import { cssOf, rgbOfCss } from "@/lib/theme";
 import type { Light } from "./light";
 
 const made = new Map<string, string>();
 const making = new Map<string, Promise<string>>();
-
-const channels = (colour: string): number[] => {
-  const digits = colour.replace("#", "");
-  return [0, 2, 4].map((i) => parseInt(digits.slice(i, i + 2), 16));
-};
 
 async function dye(name: string, light: Light, colour: string): Promise<string> {
   const picture = new Image();
@@ -28,7 +25,7 @@ async function dye(name: string, light: Light, colour: string): Promise<string> 
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
   // So bright that all of it together is the colour that was asked for. Its shadow is black and stays it.
   const mean = PARTS[name]?.[light] ?? [1, 1, 1];
-  const [r, g, b] = channels(colour).map((channel, i) => channel / 255 / mean[i]);
+  const [r, g, b] = rgbOfCss(colour).map((channel, i) => channel / 255 / mean[i]);
   const { data } = pixels;
   for (let i = 0; i < data.length; i += 4) {
     data[i] *= r;
@@ -45,6 +42,9 @@ async function dye(name: string, light: Light, colour: string): Promise<string> 
   await ready.decode().catch(() => undefined);
   return url;
 }
+
+/** The colour of the binding as "#7e1d19", as it is seen on leather or on silk (lib/paper.ts, finishOf). */
+export const finished = (piece: "leather" | "ribbon", light: Light, binding: string): string => cssOf(finishOf(piece, light, rgbOfCss(binding)));
 
 /** The address of a white piece in [colour] ("#7e1d19"). Null while it is made, which takes a moment and happens once. */
 export function useTinted(name: string, light: Light, colour: string | undefined): string | null {

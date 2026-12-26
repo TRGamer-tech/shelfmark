@@ -13,7 +13,7 @@ import { Icon } from "../icons";
 import { Fitted, useBinding, useLight } from "./light";
 import { PencilCircle, TickMark, Underlined } from "./marks";
 import { Tack } from "./papers";
-import { useTinted } from "./tint";
+import { finished, useTinted } from "./tint";
 
 interface AsButton extends ButtonHTMLAttributes<HTMLButtonElement> {
   href?: undefined;
@@ -53,8 +53,10 @@ export function Engraved({ name, size }: { name: IconName; size: number }) {
 
 /** The main action of a page or a form: the title label of a spine, in the leather of the theme, with its words in gold. */
 export function LeatherButton({ icon, wide, className, style, children, ...rest }: { icon?: IconName; wide?: boolean } & Pressable) {
-  const leather = useTinted("leather", useLight(), useBinding());
-  const own = { ...style, ...(leather ? { "--picture": `url("${leather}")` } : {}) } as CSSProperties;
+  const light = useLight();
+  const colour = finished("leather", light, useBinding());
+  const leather = useTinted("leather", light, colour);
+  const own = { ...style, "--leather": colour, ...(leather ? { "--picture": `url("${leather}")` } : {}) } as CSSProperties;
   return (
     <Press className={join("thing leather", wide && "leather-wide", className)} style={own} data-tinted={leather ? "" : undefined} {...rest}>
       <Thing />
@@ -128,8 +130,10 @@ export function Knob({ icon = "flower", label, className, ...rest }: { icon?: Ic
 
 /** The way back: the silk ribbon of a book, held by a tack, that hangs from the upper edge of the window. */
 export function Ribbon({ label, className, style, ...rest }: { label: string } & Pressable) {
-  const silk = useTinted("ribbon", useLight(), useBinding());
-  const own = { ...style, ...(silk ? { "--silk": `url("${silk}")` } : {}) } as CSSProperties;
+  const light = useLight();
+  const colour = finished("ribbon", light, useBinding());
+  const silk = useTinted("ribbon", light, colour);
+  const own = { ...style, "--thread": colour, ...(silk ? { "--silk": `url("${silk}")` } : {}) } as CSSProperties;
   return (
     <Press className={join("way-back", className)} style={own} aria-label={label} title={label} data-tinted={silk ? "" : undefined} {...rest}>
       <Tack />
