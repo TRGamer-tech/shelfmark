@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { IndexColour } from "../src/lib/paper.ts";
-import { FITS, HIGHLIGHTERS, INK_TILE, KEEP, TALLY_MOST, barCode, bindingOf, chance, code39, cutOutline, dyeOf, fitStep, highlighterOf, markerStrokes, sealSize, stampTilt, stampWorn, tallyMarks, tierText, tiltOf } from "../src/lib/paper.ts";
+import { FITS, HIGHLIGHTERS, INK_TILE, KEEP, TALLY_MOST, barCode, bindingOf, chance, code39, cutOutline, dyeOf, finishOf, fitStep, highlighterOf, markerStrokes, sealSize, stampTilt, stampWorn, tallyMarks, tierText, tiltOf } from "../src/lib/paper.ts";
 import type { Rgb, ThemePreset } from "../src/lib/theme.ts";
 import { THEME_PRESETS, contrast, cssOf, hsvOfRgb, luminance, mix, paletteOf, rgbOfCss } from "../src/lib/theme.ts";
 
@@ -35,7 +35,7 @@ test("every theme has a binding, and one of the reader's own gets it from its ac
   }
   assert.deepEqual(own([140, 135, 130]), [54, 52, 58], "a grey accent");
   // What is written on leather and silk is gold.
-  for (const preset of THEME_PRESETS) assert.ok(contrast(rgbOfCss("#f0cd7c"), bindingOf(preset)) >= 4.5, `gold on ${preset.key}`);
+  for (const preset of THEME_PRESETS) for (const light of ["day", "night"] as const) assert.ok(contrast(rgbOfCss("#f0cd7c"), finishOf("leather", light, bindingOf(preset))) >= 4.5, `gold on ${preset.key} by ${light}`);
 });
 
 // ---- papers and inks ----

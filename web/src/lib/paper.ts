@@ -60,15 +60,27 @@ export function bindingOf(theme: ThemePreset): Rgb {
   return [channel(0), channel(8), channel(4)];
 }
 
+/** What leather and silk make of the binding: some of the light that falls on them comes back without its colour, more by day than under a lamp. How much of the colour is kept, and what is added to each channel. */
+const FINISH = {
+  leather: { day: [0.588, 27], night: [0.534, 18] },
+  ribbon: { day: [0.835, 20], night: [0.75, 12] },
+} as const;
+
+/** The colour a white piece is given, all of it together, for things made of [binding]. */
+export function finishOf(piece: keyof typeof FINISH, light: "day" | "night", binding: Rgb): Rgb {
+  const [kept, shine] = FINISH[piece][light];
+  return binding.map((channel) => Math.min(255, Math.round(channel * kept + shine))) as Rgb;
+}
+
 // ---- papers ----
 
-/** How bright the grey textures of the papers are, all of one together. */
-const TEXTURE_MEAN = 0.955;
+/** The grey textures of the papers are a little darker than white. This much lighter they give a paper the colour it is said to have. */
+const TEXTURE_LIGHT = 1.037;
 
-/** What a texture is multiplied with so that the paper is seen in [colour]: a little lighter, and in the same hue where that would be lighter than white. */
+/** What a texture is multiplied with so that the paper is seen in [colour], in the same hue where that would be lighter than white. */
 export function dyeOf(colour: Rgb): Rgb {
-  const most = Math.max(...colour) / TEXTURE_MEAN;
-  return colour.map((channel) => Math.round((channel / TEXTURE_MEAN) * Math.min(1, 255 / most))) as Rgb;
+  const most = Math.max(...colour) * TEXTURE_LIGHT;
+  return colour.map((channel) => Math.round(channel * TEXTURE_LIGHT * Math.min(1, 255 / most))) as Rgb;
 }
 
 /** The five cards of the index, by their colours: shelf, lists, statistics, quotes, friends. */

@@ -417,9 +417,8 @@ export function IndexCard({ children, label, icon, colour, standing = false, onE
 export function TimedStrip({ title, clock, className, ...rest }: { title: string; clock: ReactNode; href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "title" | "href">) {
   return (
     <Link className={`timed-strip on-paper ${className ?? ""}`} {...rest}>
-      <Icon name="timer" size={18} />
       <Fitted>{title}</Fitted>
-      <span>{clock}</span>
+      <b>{clock}</b>
     </Link>
   );
 }

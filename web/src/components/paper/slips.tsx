@@ -272,13 +272,13 @@ export function PassingSlips({ notices, onFollow }: { notices: PassingNote[]; on
         const { action } = notice;
         if (notice.href && !action) {
           return (
-            <Link key={notice.id} href={notice.href} className="toast toast-link passing-slip on-paper" onClick={() => onFollow(notice.id)} data-about={notice.about}>
+            <Link key={notice.id} href={notice.href} className="toast toast-link passing-slip paper-slip on-paper" onClick={() => onFollow(notice.id)} data-about={notice.about}>
               {body}
             </Link>
           );
         }
         return (
-          <div key={notice.id} className="toast passing-slip on-paper" data-about={notice.about}>
+          <div key={notice.id} className="toast passing-slip paper-slip on-paper" data-about={notice.about}>
             {body}
             {action ? (
               <Word
