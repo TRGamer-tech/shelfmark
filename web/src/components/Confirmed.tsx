@@ -5,11 +5,14 @@
 // of reader with the same words: those who made their account here, and those who made
 // it in the Android app and opened the mail on whatever device was at hand.
 
-import Link from "next/link";
 import { useEffect } from "react";
 import { useAuth } from "./auth";
 import { FrontDesk, LangButtons } from "./FrontDesk";
 import { useI18n } from "./i18n";
+import { Print } from "./paper/light";
+import { Stamp } from "./paper/marks";
+import { Slip } from "./paper/papers";
+import { LeatherButton } from "./paper/press";
 
 /**
  * Puts what happened into the title of the page, in the reader's language, for as long
@@ -71,56 +74,59 @@ export function Confirmed() {
   const day = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(new Date());
 
   return (
-    <FrontDesk testId="confirmed-page" aside={<LangButtons />}>
-      <article className="receipt paper" data-testid="confirmed-card" data-state={state}>
+    <FrontDesk wood testId="confirmed-page" aside={<LangButtons />}>
+      <Slip as="article" className="receipt" inside="26px 24px 22px" testId="confirmed-card" data-state={state}>
         {confirmation === "confirmed" ? (
-          <p className="receipt-stamp" aria-hidden="true">
-            <span>{t("web_confirmed_stamp")}</span>
-            {day}
-          </p>
+          <Stamp boxed ink="violet" tilt={4} className="receipt-stamp" aria-hidden="true">
+            {t("web_confirmed_stamp")} {day}
+          </Stamp>
         ) : null}
-        <h1>{title}</h1>
+        <h1 className="page-title">{title}</h1>
 
         {confirmation === "confirmed" ? (
-          <p className="receipt-lead">{signedIn ? <Naming text={t("web_confirmed_signed_in", "\n")} who={who} /> : t("web_confirmed_sign_in")}</p>
+          <Print size={17}>{signedIn ? <Naming text={t("web_confirmed_signed_in", "\n")} who={who} /> : t("web_confirmed_sign_in")}</Print>
         ) : confirmation === "stale" ? (
           signedIn ? (
-            <p className="receipt-lead">
+            <Print size={17}>
               <Naming text={t("web_confirmed_stale_signed_in", "\n")} who={who} />
-            </p>
+            </Print>
           ) : (
-            <p className="receipt-lead">{t("web_confirmed_stale_used")}</p>
+            <Print size={17}>{t("web_confirmed_stale_used")}</Print>
           )
         ) : (
-          <p className="receipt-lead">{signedIn ? <Naming text={t("web_confirmed_in_text", "\n")} who={who} /> : t("web_confirmed_plain_text")}</p>
+          <Print size={17}>{signedIn ? <Naming text={t("web_confirmed_in_text", "\n")} who={who} /> : t("web_confirmed_plain_text")}</Print>
         )}
 
-        <p className="receipt-action">
+        <div className="receipt-action">
           {signedIn ? (
-            <Link href="/" className="btn btn-filled" data-testid="confirmed-open">
+            <LeatherButton href="/" data-testid="confirmed-open">
               {t("web_confirmed_open")}
-            </Link>
+            </LeatherButton>
           ) : (
-            <Link href="/login" className="btn btn-filled" data-testid="confirmed-sign-in">
+            <LeatherButton href="/login" data-testid="confirmed-sign-in">
               {t("account_sign_in")}
-            </Link>
+            </LeatherButton>
           )}
-        </p>
+        </div>
 
         {confirmation === "stale" && !signedIn ? (
-          <div className="receipt-more" data-testid="confirmed-more">
-            <p>{t("web_confirmed_stale_resend")}</p>
-            <p>{t("web_confirmed_stale_password", t("account_forgot"))}</p>
+          <div data-testid="confirmed-more">
+            <Print>{t("web_confirmed_stale_resend")}</Print>
+            <Print>{t("web_confirmed_stale_password", t("account_forgot"))}</Print>
           </div>
         ) : null}
 
         {confirmation ? (
           <aside className="receipt-app" data-testid="confirmed-app">
-            <h2>{t("web_confirmed_app_title")}</h2>
-            <p>{t("web_confirmed_app")}</p>
+            <Print as="h2" size={16} weight={600}>
+              {t("web_confirmed_app_title")}
+            </Print>
+            <Print size={15.5} ink="soft">
+              {t("web_confirmed_app")}
+            </Print>
           </aside>
         ) : null}
-      </article>
+      </Slip>
     </FrontDesk>
   );
 }

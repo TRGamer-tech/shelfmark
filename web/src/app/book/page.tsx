@@ -7,7 +7,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { useAutoSave } from "@/components/AutoSave";
+import { AutoSaveField } from "@/components/AutoSave";
 import { LogSessionDialog, NoteDialog, PurchaseDialog, QuoteDialog } from "@/components/BookDialogs";
 import { useDuration, useI18n } from "@/components/i18n";
 import { STATUS_CHIPS, formatKey, ownershipKey, statusKey } from "@/components/labels";
@@ -18,7 +18,7 @@ import { Hand, Pencil, Print, Typed } from "@/components/paper/light";
 import { Chillies, ExLibris, Marked, PageBar, PencilPlus, Stamp, Stars } from "@/components/paper/marks";
 import { OnPages, OpenBook, PageSection, Plate, RunningTitle, TwoPages, useFitting } from "@/components/paper/openbook";
 import { Slip, TitleSlip } from "@/components/paper/papers";
-import { Choice, Choices, LeatherButton, MarkerButton, RuledArea, RuledField, TickLine, TickWord, Word } from "@/components/paper/press";
+import { Choice, Choices, LeatherButton, MarkerButton, RuledField, TickLine, TickWord, Word } from "@/components/paper/press";
 import { PaperConfirm, PaperDialog, PaperMenu, PaperNameDialog } from "@/components/paper/slips";
 import { IconButton, IconLink, digits } from "@/components/ui";
 import { awayOf, awayWords } from "@/lib/away";
@@ -90,18 +90,6 @@ function TitleBlock({ book, onDelete }: { book: Book; onDelete: () => void }) {
       </div>
     </header>
   );
-}
-
-/** Lines in the book that the reader writes on by hand. They save themselves. */
-function HandLines({ value, hint, onSave, testId }: { value: string; hint: string; onSave: (text: string) => void; testId: string }) {
-  const { text, setText, flush } = useAutoSave(value, onSave);
-  return <RuledArea className="hand-lines" label={hint} placeholder={hint} rows={3} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
-}
-
-function BorrowedFrom({ book, onSave }: { book: Book; onSave: (text: string) => void }) {
-  const { t } = useI18n();
-  const { text, setText, flush } = useAutoSave(book.borrowedFrom, onSave);
-  return <RuledField byHand className="borrowed-from" label={t("book_borrowed_from")} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid="borrowed-from" />;
 }
 
 /** A day that was stamped into the book. A tap on it sets it anew: the field of the browser lies over the stamp, unseen until somebody writes in it. */
@@ -229,7 +217,7 @@ function Owned({ book, change }: { book: Book; change: (edit: (b: Book) => Book)
           ))}
         </div>
       ) : null}
-      {book.ownership === "BORROWED" && !borrowedByLoan ? <BorrowedFrom key={book.id} book={book} onSave={(text) => change((b) => ({ ...b, borrowedFrom: text }))} /> : null}
+      {book.ownership === "BORROWED" && !borrowedByLoan ? <AutoSaveField key={book.id} className="borrowed-from" value={book.borrowedFrom} label={t("book_borrowed_from")} onSave={(text) => change((b) => ({ ...b, borrowedFrom: text }))} testId="borrowed-from" /> : null}
       {book.ownership === "OWNED" && !lentByLoan ? (
         book.lentTo.trim() !== "" ? (
           <>
@@ -448,7 +436,7 @@ function Overview({ book, purchases, onLog, onDelete }: { book: Book; purchases:
           </PageSection>
 
           <PageSection title={t("book_section_review")} className="review-section">
-            <HandLines key={book.id} value={book.review} hint={t("book_review_hint")} onSave={(text) => change((b) => ({ ...b, review: text }))} testId="review" />
+            <AutoSaveField key={book.id} rows={3} className="hand-lines" value={book.review} label={t("book_review_hint")} placeholder={t("book_review_hint")} onSave={(text) => change((b) => ({ ...b, review: text }))} testId="review" />
           </PageSection>
 
           {/* While it is being read there is no end to speak of. */}

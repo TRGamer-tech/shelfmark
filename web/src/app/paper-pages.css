@@ -325,39 +325,6 @@
   }
 }
 
-/* The card of a library. Its green is printed: the paper shows through. */
-.library-card-band {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 31px;
-  padding: 3px 16px;
-  border-radius: 9px 9px 0 0;
-  background:
-    url("/library/paper_fine.webp") 0 0 / 360px 400px,
-    linear-gradient(180deg, #254f45, #2c4f47),
-    var(--dye-card);
-  background-blend-mode: multiply;
-  color: #efe1c0;
-}
-
-:root[data-light="night"] .library-card-band {
-  color: #d3b886;
-}
-
-.library-card-band h2 {
-  min-width: 0;
-  margin: 0;
-  font: 700 calc(11 / 16 * var(--letter)) / 1.2 var(--sans);
-  letter-spacing: 1.6px;
-  text-transform: uppercase;
-}
-
-.library-card-band .on-cover {
-  letter-spacing: 0.3px;
-}
-
 /* The reader's own: name and code at the left, the same code as bars at the right. */
 .own-card {
   margin-inline: 2px;

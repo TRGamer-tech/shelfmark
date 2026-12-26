@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RuledArea, RuledField } from "./paper/press";
 
 interface Props {
   value: string;
@@ -8,15 +9,18 @@ interface Props {
   rows?: number;
   onSave: (text: string) => void;
   testId?: string;
+  className?: string;
+  /** What stands on the line as long as nothing is written there. */
+  placeholder?: string;
 }
 
 /**
- * What a field needs that saves itself shortly after the reader stops typing, when it loses
- * the focus ([flush]), and once more when the page is left, so nothing typed into a review gets
+ * A ruled line, or several, for the reader's own words, that saves itself shortly after the reader stops typing, when it loses
+ * the focus, and once more when the page is left, so nothing typed into a review gets
  * lost. What arrives from another device is shown too, unless the reader is in the
  * middle of typing: then their words win.
  */
-export function useAutoSave(value: string, onSave: (text: string) => void) {
+export function AutoSaveField({ value, label, rows = 1, onSave, testId, ...rest }: Props) {
   const [text, setText] = useState(value);
   const latest = useRef(text);
   latest.current = text;
@@ -46,21 +50,7 @@ export function useAutoSave(value: string, onSave: (text: string) => void) {
   // Leaving the page must not lose the last few words.
   useEffect(() => flush, []);
 
-  return { text, setText, flush };
-}
-
-/** A text field that saves itself. */
-export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props) {
-  const id = useId();
-  const { text, setText, flush } = useAutoSave(value, onSave);
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {rows > 1 ? (
-        <textarea id={id} rows={rows} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />
-      ) : (
-        <input id={id} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />
-      )}
-    </div>
-  );
+  const field = { ...rest, label, value: text, onBlur: flush, "data-testid": testId };
+  if (rows > 1) return <RuledArea rows={rows} onChange={(event) => setText(event.target.value)} {...field} />;
+  return <RuledField byHand onChange={(event) => setText(event.target.value)} {...field} />;
 }

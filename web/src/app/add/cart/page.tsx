@@ -3,7 +3,6 @@
 // The book cart (lib/cart.ts): the books that wait to be shelved, how they are to be
 // shelved, for all of them and for each one, and shelving them all with one save.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { BookCover } from "@/components/BookCover";
@@ -13,7 +12,12 @@ import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/icons";
 import { ownershipKey, statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
-import { Button, Card, Chip, ConfirmDialog, IconButton, PageHead, Switch } from "@/components/ui";
+import { DeskPage } from "@/components/paper/frame";
+import { Print, SmallHeading, Typed } from "@/components/paper/light";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { Choice, Choices, LeatherButton, TickLine, Word } from "@/components/paper/press";
+import { PaperConfirm } from "@/components/paper/slips";
+import { IconButton } from "@/components/ui";
 import type { CartItem, CartSettings } from "@/lib/cart";
 import { alreadyHere, settingsOf } from "@/lib/cart";
 import type { Ownership } from "@/lib/model";
@@ -25,46 +29,44 @@ const OWNERSHIP_CHOICES: Ownership[] = ["OWNED", "BORROWED", "NOT_OWNED"];
 function SettingsPicker({ settings, onChange, testId }: { settings: CartSettings; onChange: (patch: Partial<CartSettings>) => void; testId: string }) {
   const { t } = useI18n();
   const { vault } = useLibrary();
-  const statusLabel = useId();
-  const ownershipLabel = useId();
-  const listsLabel = useId();
+  const id = useId();
   return (
-    <div className="stack-tight" data-testid={testId}>
-      <p className="label-small" id={statusLabel}>
+    <div className="choice-stack" data-testid={testId}>
+      <SmallHeading as="h3" id={`${id}-status`}>
         {t("edit_add_to")}
-      </p>
-      <div className="chips" role="group" aria-labelledby={statusLabel}>
+      </SmallHeading>
+      <Choices aria-labelledby={`${id}-status`}>
         {ADD_STATUSES.map((status) => (
-          <Chip key={status} selected={settings.status === status} onClick={() => onChange({ status })} data-testid={`${testId}-status-${status}`}>
+          <Choice key={status} selected={settings.status === status} onClick={() => onChange({ status })} data-testid={`${testId}-status-${status}`}>
             {t(statusKey(status))}
-          </Chip>
+          </Choice>
         ))}
-      </div>
-      <p className="label-small" id={ownershipLabel}>
+      </Choices>
+      <SmallHeading as="h3" id={`${id}-own`}>
         {t("book_section_ownership")}
-      </p>
-      <div className="chips" role="group" aria-labelledby={ownershipLabel}>
+      </SmallHeading>
+      <Choices aria-labelledby={`${id}-own`}>
         {OWNERSHIP_CHOICES.map((ownership) => (
-          <Chip key={ownership} selected={settings.ownership === ownership} onClick={() => onChange({ ownership })} data-testid={`${testId}-own-${ownership}`}>
+          <Choice key={ownership} selected={settings.ownership === ownership} onClick={() => onChange({ ownership })} data-testid={`${testId}-own-${ownership}`}>
             {t(ownershipKey(ownership))}
-          </Chip>
+          </Choice>
         ))}
-      </div>
+      </Choices>
       {vault.shelves.length > 0 ? (
         <>
-          <p className="label-small" id={listsLabel}>
+          <SmallHeading as="h3" id={`${id}-lists`}>
             {t("web_add_lists")}
-          </p>
-          <div className="chips" role="group" aria-labelledby={listsLabel}>
+          </SmallHeading>
+          <Choices several aria-labelledby={`${id}-lists`}>
             {vault.shelves.map((shelf) => {
               const on = settings.listIds.includes(shelf.id);
               return (
-                <Chip key={shelf.id} selected={on} onClick={() => onChange({ listIds: on ? settings.listIds.filter((id) => id !== shelf.id) : [...settings.listIds, shelf.id] })} data-testid={`${testId}-list-${shelf.id}`}>
+                <Choice key={shelf.id} selected={on} onClick={() => onChange({ listIds: on ? settings.listIds.filter((each) => each !== shelf.id) : [...settings.listIds, shelf.id] })} data-testid={`${testId}-list-${shelf.id}`}>
                   {shelf.name}
-                </Chip>
+                </Choice>
               );
             })}
-          </div>
+          </Choices>
         </>
       ) : null}
     </div>
@@ -84,39 +86,36 @@ function CartRow({ item, open, onToggle }: { item: CartItem; open: boolean; onTo
   const summary = [t(statusKey(settings.status)), t(ownershipKey(settings.ownership)), ...lists].join(" · ");
   const leftOut = here && !item.anyway;
   return (
-    <li className={`cart-row ${leftOut ? "cart-row-out" : ""}`} data-testid="cart-item" data-key={item.key}>
-      <div className="cart-row-head">
-        <button ref={opener} type="button" className="cart-row-button" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={onToggle} data-testid="cart-item-open">
-          <BookCover title={item.book.title} authors={item.book.authors} url={coverAddressOf(item.book)} tiny />
-          <span className="grow">
-            <span className="book-row-title" data-testid="cart-item-title">
-              {item.book.title}
-            </span>
-            {item.book.authors.trim() !== "" ? <span className="book-row-authors">{item.book.authors}</span> : null}
-            <span className="cart-row-settings" data-testid="cart-item-settings">
-              {summary}
-            </span>
-            {item.own ? (
-              <span className="status-word" data-testid="cart-item-own">
-                {t("cart_own")}
-              </span>
-            ) : null}
-            {here ? (
-              <span className="cart-here" data-testid="cart-already-here">
-                {t("cart_already_here")}
-              </span>
-            ) : null}
+    <Slip as="li" kind="card" inside="8px 6px 8px 12px" className={leftOut ? "hit cart-row cart-row-out" : "hit cart-row"} testId="cart-item" data-key={item.key}>
+      <button ref={opener} type="button" className="hit-book" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={onToggle} data-testid="cart-item-open">
+        <BookCover title={item.book.title} authors={item.book.authors} url={coverAddressOf(item.book)} tiny />
+        <span className="hit-words">
+          <span className="hit-title" data-testid="cart-item-title">
+            {item.book.title}
           </span>
-          <Icon name="right" className="cart-row-chevron" />
-        </button>
-        <IconButton icon="close" label={`${t("cart_take_off")}: ${item.book.title}`} onClick={() => takeOff(item.key)} data-testid="cart-take-off" />
-      </div>
+          {item.book.authors.trim() !== "" ? <span className="hit-authors">{item.book.authors}</span> : null}
+          <span className="hit-meta" data-testid="cart-item-settings">
+            {summary}
+          </span>
+          {item.own ? (
+            <span className="hit-own" data-testid="cart-item-own">
+              {t("cart_own")}
+            </span>
+          ) : null}
+          {here ? (
+            <span className="hit-here" data-testid="cart-already-here">
+              {t("cart_already_here")}
+            </span>
+          ) : null}
+        </span>
+        <Icon name="right" size={21} className="cart-row-chevron" />
+      </button>
+      <IconButton icon="close" size={20} label={`${t("cart_take_off")}: ${item.book.title}`} onClick={() => takeOff(item.key)} data-testid="cart-take-off" />
       {open ? (
         <div id={panel} className="cart-row-panel" role="group" aria-label={item.book.title}>
           <SettingsPicker settings={settings} onChange={(patch) => forOne(item.key, patch)} testId="cart-one" />
           {item.own ? (
-            <Button
-              variant="text"
+            <Word
               icon="refresh"
               onClick={() => {
                 likeTheRest(item.key);
@@ -126,16 +125,16 @@ function CartRow({ item, open, onToggle }: { item: CartItem; open: boolean; onTo
               data-testid="cart-like-rest"
             >
               {t("cart_like_rest")}
-            </Button>
+            </Word>
           ) : null}
         </div>
       ) : null}
       {here ? (
         <div className="cart-row-anyway">
-          <Switch checked={item.anyway} onChange={(wanted) => anyway(item.key, wanted)} label={t("cart_anyway")} hint={t("web_cart_anyway_hint")} testId="cart-anyway" />
+          <TickLine checked={item.anyway} onChange={(wanted) => anyway(item.key, wanted)} label={t("cart_anyway")} hint={t("web_cart_anyway_hint")} testId="cart-anyway" />
         </div>
       ) : null}
-    </li>
+    </Slip>
   );
 }
 
@@ -155,49 +154,72 @@ export default function CartPage() {
   };
 
   return (
-    <div className="page" data-testid="cart-page">
-      <PageHead title={t("cart_title")} back="/add" subtitle={count > 0 ? plural("cart_count", count) : undefined} />
-
+    <DeskPage
+      title={t("cart_title")}
+      titled
+      back="/add"
+      width={802}
+      testId="cart-page"
+      action={
+        count > 0 ? (
+          <LeatherButton icon="check" disabled={shelving === 0} onClick={shelveAll} data-testid="cart-shelve">
+            {plural("cart_shelve", shelving)}
+          </LeatherButton>
+        ) : null
+      }
+    >
       {count === 0 ? (
-        <div className="cart-empty" data-testid="cart-empty">
-          <Icon name="cart" size={56} />
-          <p>{t("cart_empty")}</p>
-          <Link href="/add" className="btn btn-filled">
-            <span>{t("add_search")}</span>
-          </Link>
-        </div>
-      ) : (
-        <>
-          <Card title={t("cart_for_all")} testId="cart-for-all">
-            <SettingsPicker settings={cart.forAll} onChange={forAll} testId="cart-all" />
-          </Card>
-
-          <p className="muted small cart-hint">{t("cart_each_hint")}</p>
-          <ul className="cart-list" data-testid="cart-list">
-            {cart.items.map((item) => (
-              <CartRow key={item.key} item={item} open={openKey === item.key} onToggle={() => setOpenKey(openKey === item.key ? null : item.key)} />
-            ))}
-          </ul>
-
-          <div className="cart-foot">
-            {leftOut > 0 ? (
-              <p className="muted small" data-testid="cart-left-out">
-                {plural("web_cart_left_out", leftOut)}
-              </p>
-            ) : null}
-            <Button icon="check" wide disabled={shelving === 0} onClick={shelveAll} data-testid="cart-shelve">
-              {plural("cart_shelve", shelving)}
-            </Button>
-            {/* Below the shelving, not beside it: the one way to lose the cart is not where the hand goes first. */}
-            <Button variant="text" icon="delete" onClick={() => setClearing(true)} data-testid="cart-clear">
-              {t("cart_clear")}
-            </Button>
+        <TitleSlip title={t("cart_title")} testId="cart-empty" className="slip-alone">
+          <Print>{t("cart_empty")}</Print>
+          <div className="deeds">
+            <LeatherButton icon="search" href="/add">
+              {t("add_search")}
+            </LeatherButton>
           </div>
-        </>
+        </TitleSlip>
+      ) : (
+        <div className="two-columns">
+          <div className="slips">
+            <TitleSlip title={t("cart_title")}>
+              <Typed as="p" size={13} ink="soft">
+                {plural("cart_count", count)}
+              </Typed>
+            </TitleSlip>
+            <Slip testId="cart-for-all">
+              <Print as="h2" size={18} weight={600} className="slip-topic">
+                {t("cart_for_all")}
+              </Print>
+              <SettingsPicker settings={cart.forAll} onChange={forAll} testId="cart-all" />
+            </Slip>
+          </div>
+          <div className="slips">
+            <ul className="slips" data-testid="cart-list" aria-label={plural("cart_count", count)}>
+              {cart.items.map((item) => (
+                <CartRow key={item.key} item={item} open={openKey === item.key} onToggle={() => setOpenKey(openKey === item.key ? null : item.key)} />
+              ))}
+            </ul>
+            {/* At the end, and not beside the leather label: the one way to lose the cart is not where the hand goes first. */}
+            <Slip as="div">
+              <Print size={15} ink="soft">
+                {t("cart_each_hint")}
+              </Print>
+              {leftOut > 0 ? (
+                <Print size={15} ink="soft" data-testid="cart-left-out">
+                  {plural("web_cart_left_out", leftOut)}
+                </Print>
+              ) : null}
+              <div className="deeds">
+                <Word icon="delete" onClick={() => setClearing(true)} data-testid="cart-clear">
+                  {t("cart_clear")}
+                </Word>
+              </div>
+            </Slip>
+          </div>
+        </div>
       )}
 
       {clearing ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("cart_clear_title")}
           confirm={t("cart_clear")}
           danger
@@ -209,6 +231,6 @@ export default function CartPage() {
           testId="cart-clear-dialog"
         />
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

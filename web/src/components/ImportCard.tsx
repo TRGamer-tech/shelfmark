@@ -12,7 +12,11 @@ import { booksWithoutCover, importBooks } from "@/lib/mutations";
 import { useCoverJob } from "./coverJob";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
-import { Button, Card, Dialog } from "./ui";
+import { Print, Typed } from "./paper/light";
+import { PageBar } from "./paper/marks";
+import { Slip } from "./paper/papers";
+import { Word } from "./paper/press";
+import { PaperDialog } from "./paper/slips";
 
 /** The card in the settings: the two buttons, and what went wrong with a file. */
 export function ImportCard({ problem, onFile }: { problem: string | null; onFile: (file: File | undefined) => void }) {
@@ -20,12 +24,12 @@ export function ImportCard({ problem, onFile }: { problem: string | null; onFile
   const { progress, start } = useCoverJob();
   const fileInput = useRef<HTMLInputElement>(null);
   return (
-    <Card title={t("settings_import")} testId="import-card">
-      <p className="muted">{t("settings_import_text")}</p>
-      <div className="row" style={{ marginTop: 10 }}>
-        <Button variant="outline" icon="upload" onClick={() => fileInput.current?.click()} data-testid="import-csv">
+    <Slip title={t("settings_import")} testId="import-card">
+      <Print size={15.5}>{t("settings_import_text")}</Print>
+      <div className="words">
+        <Word icon="upload" onClick={() => fileInput.current?.click()} data-testid="import-csv">
           {t("settings_import_button")}
-        </Button>
+        </Word>
         <input
           ref={fileInput}
           type="file"
@@ -38,16 +42,18 @@ export function ImportCard({ problem, onFile }: { problem: string | null; onFile
           }}
           data-testid="import-file"
         />
-        <Button variant="outline" icon="search" disabled={progress !== null} onClick={start} data-testid="find-covers">
+        <Word icon="search" disabled={progress !== null} onClick={start} data-testid="find-covers">
           {progress ? t("cover_finding", progress[0], progress[1]) : t("cover_find_missing")}
-        </Button>
+        </Word>
       </div>
+      {/* How many of them were looked up already: the pages of a book, read so far. */}
+      {progress && progress[1] > 0 ? <PageBar value={progress[0] / progress[1]} label={t("cover_finding", progress[0], progress[1])} /> : null}
       {problem ? (
         <p className="problem" role="alert" data-testid="import-problem">
           {problem}
         </p>
       ) : null}
-    </Card>
+    </Slip>
   );
 }
 
@@ -56,8 +62,8 @@ function Titles({ books }: { books: Book[] }) {
     <ul className="import-titles">
       {books.map((book, index) => (
         <li key={index}>
-          <span className="strong">{book.title}</span>
-          {book.authors.trim() !== "" ? <span className="muted">{` · ${book.authors}`}</span> : null}
+          {book.title}
+          {book.authors.trim() !== "" ? <i>{` · ${book.authors}`}</i> : null}
         </li>
       ))}
     </ul>
@@ -94,17 +100,17 @@ export function ImportFlow({ plan, onClose }: { plan: ImportPlan | null; onClose
     };
     const missing = booksWithoutCover(vault).length > 0;
     return (
-      <Dialog
+      <PaperDialog
         title={t("import_books_done")}
         onClose={close}
         testId="import-done-dialog"
         actions={
           <>
-            <Button variant="text" onClick={close} data-testid="import-done-close">
+            <Word quiet onClick={close} data-testid="import-done-close">
               {t("action_close")}
-            </Button>
+            </Word>
             {missing ? (
-              <Button
+              <Word
                 disabled={progress !== null}
                 onClick={() => {
                   start();
@@ -113,15 +119,15 @@ export function ImportFlow({ plan, onClose }: { plan: ImportPlan | null; onClose
                 data-testid="import-find-covers"
               >
                 {t("cover_find_missing")}
-              </Button>
+              </Word>
             ) : null}
           </>
         }
       >
         <p data-testid="import-added">{plural("import_added", done.added)}</p>
         <p data-testid="import-completed">{plural("import_completed", done.completed)}</p>
-        {missing ? <p className="muted">{t("import_books_covers")}</p> : null}
-      </Dialog>
+        {missing ? <Print ink="soft">{t("import_books_covers")}</Print> : null}
+      </PaperDialog>
     );
   }
 
@@ -139,36 +145,36 @@ export function ImportFlow({ plan, onClose }: { plan: ImportPlan | null; onClose
   };
 
   return (
-    <Dialog
+    <PaperDialog
       title={t("import_books_title", plan.source)}
       onClose={onClose}
       wide
       testId="import-dialog"
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Word quiet onClick={onClose}>
             {t("action_cancel")}
-          </Button>
-          <Button onClick={confirm} data-testid="import-confirm">
+          </Word>
+          <Word onClick={confirm} data-testid="import-confirm">
             {t("import_books_confirm")}
-          </Button>
+          </Word>
         </>
       }
     >
-      <p className="strong" data-testid="import-found">
+      <Print size={17} weight={600} data-testid="import-found">
         {plural("web_import_found", plan.books.length)}
-      </p>
+      </Print>
       <Counted text={plural("import_new_books", preview.added.length)} books={preview.added} testId="import-new" />
       <Counted text={plural("import_known_books", preview.known.length)} books={preview.known} testId="import-known" />
       {preview.newLists.length > 0 ? <p data-testid="import-lists">{t("web_import_new_lists", preview.newLists.join(", "))}</p> : null}
-      <p className="small muted" data-testid="import-columns">
+      <Typed as="p" size={12.5} ink="soft" data-testid="import-columns">
         {t("web_import_columns", plan.columns.join(", "))}
-      </p>
+      </Typed>
       {plan.ignored.length > 0 ? (
-        <p className="small muted" data-testid="import-ignored">
+        <Typed as="p" size={12.5} ink="soft" data-testid="import-ignored">
           {t("web_import_ignored", plan.ignored.join(", "))}
-        </p>
+        </Typed>
       ) : null}
-    </Dialog>
+    </PaperDialog>
   );
 }
