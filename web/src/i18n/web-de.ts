@@ -3,6 +3,7 @@
 export const strings: Record<string, string> = {
   account_delete_text: "Dein Konto, deine Bibliothek auf dem Server (Bücher, Listen, Zitate, Notizen, Lesesitzungen und Ziele), was du mit Freunden teilst, deine Ausleihen mit ihnen und deine Verbindungen zu ihnen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Eine Kopie auf einem Handy bleibt auf diesem Handy.",
   account_everywhere: "Deine Bibliothek wird mit deinem Konto abgeglichen. Mit derselben Anmeldung ist sie auf deinem Handy dieselbe, in der Shelfmark-App.",
+  book_cover_shown: "Cover zeigen",
   book_delete_text: "«%1$s» wird mit allen Zitaten, Notizen, Käufen und Lesesitzungen entfernt.",
   cart_each_hint: "Öffne ein Buch, um es anders einzustellen als die übrigen.",
   cart_empty: "Der Bücherwagen ist leer. Such Bücher oder tipp sie ein, leg sie auf den Wagen und räum alle auf einmal ein.",

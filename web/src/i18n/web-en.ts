@@ -5,6 +5,7 @@
 export const strings: Record<string, string> = {
   account_delete_text: "Your account, your library on the server (books, lists, quotes, notes, reading sessions and goals), what you share with friends, your loans with them and your connections to them are deleted for good. This cannot be undone. A copy on a phone stays on that phone.",
   account_everywhere: "Your library is kept in step with your account. With the same sign-in it is the same on your phone, in the Shelfmark app.",
+  book_cover_shown: "Show the cover",
   book_delete_text: "“%1$s” will be removed together with its quotes, notes, purchases and reading sessions.",
   // The website has no camera, and nothing is tapped on it.
   cart_each_hint: "Open a book to set it apart from the rest.",

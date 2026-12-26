@@ -1,86 +1,210 @@
 "use client";
 
-// One book: everything the app shows and edits on its detail page.
+// One book: everything the app shows and edits on its detail page (ui/detail/BookScreen.kt). It is the book
+// itself, open on the desk. Paper tabs behind its page lead to what there is about it, to how it was read, to
+// the passages that were kept and to the notes stuck into it.
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
-import { AutoSaveField } from "@/components/AutoSave";
-import { BookCover } from "@/components/BookCover";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useAutoSave } from "@/components/AutoSave";
 import { LogSessionDialog, NoteDialog, PurchaseDialog, QuoteDialog } from "@/components/BookDialogs";
 import { useDuration, useI18n } from "@/components/i18n";
 import { STATUS_CHIPS, formatKey, ownershipKey, statusKey } from "@/components/labels";
 import { useLibrary } from "@/components/library";
 import { LoanView } from "@/components/Loans";
-import { RatingBar, SpiceBar } from "@/components/Ratings";
-import { Button, Card, Chip, ConfirmDialog, Dialog, EmptyHint, Field, IconButton, IconLink, NameDialog, ProgressBar, Stat, Switch, Tabs, digits } from "@/components/ui";
+import { DeskPage } from "@/components/paper/frame";
+import { Hand, Pencil, Print, Typed } from "@/components/paper/light";
+import { Chillies, ExLibris, Marked, PageBar, PencilPlus, Stamp, Stars } from "@/components/paper/marks";
+import { OnPages, OpenBook, PageSection, Plate, RunningTitle, TwoPages, useFitting } from "@/components/paper/openbook";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { Choice, Choices, LeatherButton, MarkerButton, RuledArea, RuledField, TickLine, TickWord, Word } from "@/components/paper/press";
+import { PaperConfirm, PaperDialog, PaperMenu, PaperNameDialog } from "@/components/paper/slips";
+import { IconButton, IconLink, digits } from "@/components/ui";
+import { awayOf, awayWords } from "@/lib/away";
+import { cuttingHeight, languageOf } from "@/lib/cuttings";
 import { formatDay, formatMoment, fromIsoDate, toIsoDate, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { formatPrice, formatRating } from "@/lib/libraryLogic";
-import { awayOf, awayWords } from "@/lib/away";
 import { backByHand, isOut, lentByHand, loanOf, loansAbout, ownedByHand, tyingLoan } from "@/lib/loans";
-import type { Book, Note, Purchase, Quote, ReadingSession } from "@/lib/model";
+import type { Book, Note, Purchase, Quote, ReadingSession, ReadingStatus } from "@/lib/model";
 import { OWNERSHIPS } from "@/lib/model";
 import { createShelf, deleteBook, deleteSession, modifyBook, setFaceOut, setFaceOutOnList, setOnShelf, setStatus } from "@/lib/mutations";
+import { highlighterOf, tiltOf } from "@/lib/paper";
 import { minutesLeft, pace, sessionPages, totalMinutes, totalPages } from "@/lib/readingMath";
-import { isAudio, progressOf } from "@/lib/rules";
-import { coverAddressOf, facesOut, facesOutOnList, forcedOut } from "@/lib/shelf";
+import { isAudio, progressOf, withStatusOf } from "@/lib/rules";
+import { facesOut, facesOutOnList, forcedOut, spineLook } from "@/lib/shelf";
+import { nameOnStamp, stampDay } from "@/lib/stamps";
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  if (value.trim() === "") return null;
+// ---- the first page ----
+
+/** What stands first in a book: a plate with its cover, what it is called and who wrote it, where and when it came out, and three signs to press. */
+function TitleBlock({ book, onDelete }: { book: Book; onDelete: () => void }) {
+  const { t, plural, lang } = useI18n();
+  const { mutate } = useLibrary();
+  const duration = useDuration();
+  const title = useFitting<HTMLHeadingElement>(book.title, { largest: 40, smallest: 24, lines: 3, most: 7, least: 16 });
+  const favourite = book.favorite;
+  const gone = awayOf(book);
+  const awaySaid = gone ? awayWords(gone, t("friends_someone")) : null;
+  const away = awaySaid ? t(awaySaid.key, awaySaid.who) : null;
+  const length = book.pageCount > 0 ? (isAudio(book) ? duration(book.pageCount) : plural("pages_count", book.pageCount)) : "";
+  const imprint = [
+    [book.publisher, book.publishedYear].filter((part) => part.trim() !== "").join(" · "),
+    [length, book.format !== "UNKNOWN" ? t(formatKey(book.format)) : ""].filter((part) => part !== "").join(", "),
+  ].filter((line) => line !== "");
   return (
-    <div className="detail-row">
-      <span className="detail-label">{label}</span>
-      <span className="grow">{value}</span>
+    <header className="title-block">
+      {/* A book that is away is see-through here as on the shelf, and the page says why. */}
+      <Plate book={book} away={away} testId="book-cover" />
+      <div className="title-words">
+        <h1 ref={title} className="book-title" lang={languageOf(book.language, lang)} data-testid="book-title">
+          {book.title}
+        </h1>
+        {book.subtitle.trim() !== "" ? <p className="book-subtitle">{book.subtitle}</p> : null}
+        {book.authors.trim() !== "" ? <p className="book-authors">{book.authors}</p> : null}
+        {imprint.length > 0 || away ? <span className="short-rule" aria-hidden="true" /> : null}
+        {imprint.map((line) => (
+          <p key={line} className="imprint">
+            {line}
+          </p>
+        ))}
+        {away ? (
+          <p className="imprint imprint-away" data-testid="away-words">
+            {away}
+          </p>
+        ) : null}
+        <div className="title-signs">
+          <IconButton
+            icon={favourite ? "heart" : "heartOutline"}
+            size={22}
+            label={t("book_favorite")}
+            aria-pressed={favourite}
+            className={favourite ? "sign-red" : undefined}
+            onClick={() => void mutate(modifyBook(book.id, (b) => ({ ...b, favorite: !favourite }), Date.now()))}
+            data-testid="favourite"
+          />
+          <IconLink href={`/book/edit?id=${book.id}`} icon="edit" label={t("action_edit")} testId="edit-book" />
+          <PaperMenu size={22} label={t("action_more")} testId="book-menu" items={[{ label: t("book_delete"), icon: "delete", onPick: onDelete, testId: "delete-book" }]} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** Lines in the book that the reader writes on by hand. They save themselves. */
+function HandLines({ value, hint, onSave, testId }: { value: string; hint: string; onSave: (text: string) => void; testId: string }) {
+  const { text, setText, flush } = useAutoSave(value, onSave);
+  return <RuledArea className="hand-lines" label={hint} placeholder={hint} rows={3} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid={testId} />;
+}
+
+function BorrowedFrom({ book, onSave }: { book: Book; onSave: (text: string) => void }) {
+  const { t } = useI18n();
+  const { text, setText, flush } = useAutoSave(book.borrowedFrom, onSave);
+  return <RuledField byHand className="borrowed-from" label={t("book_borrowed_from")} value={text} onChange={(event) => setText(event.target.value)} onBlur={flush} data-testid="borrowed-from" />;
+}
+
+/** A day that was stamped into the book. A tap on it sets it anew: the field of the browser lies over the stamp, unseen until somebody writes in it. */
+function StampedDay({ label, value, tilt, onChange, testId }: { label: string; value: number | null; tilt: number; onChange: (day: number | null) => void; testId: string }) {
+  const { t, lang } = useI18n();
+  const id = useId();
+  /** With the keyboard the day is written into the field. A finger or a mouse picks it in the calendar of the browser, and the stamp stays to be seen. */
+  const [written, setWritten] = useState(true);
+  return (
+    <div className="stamped-day">
+      <label className="small-heading" htmlFor={id}>
+        {label}
+      </label>
+      <span className="stamped-day-place">
+        <input
+          id={id}
+          type="date"
+          value={toIsoDate(value)}
+          onChange={(event) => onChange(fromIsoDate(event.target.value))}
+          onPointerDown={() => setWritten(false)}
+          onKeyDown={() => setWritten(true)}
+          onBlur={() => setWritten(true)}
+          onClick={(event) => {
+            try {
+              event.currentTarget.showPicker();
+            } catch {
+              // A browser that opens no calendar when it is asked to. Then the day is written.
+              setWritten(true);
+            }
+          }}
+          data-written={written || undefined}
+          data-testid={testId}
+        />
+        {value === null ? (
+          <Typed size={14} ink="faint" aria-hidden="true">
+            {t("date_not_set")}
+          </Typed>
+        ) : (
+          <Stamp size={16} tilt={tilt} aria-hidden="true">
+            {stampDay(value, lang)}
+          </Stamp>
+        )}
+      </span>
     </div>
+  );
+}
+
+/** How far the book is read, as the cut edge of its pages in its own cover. Without a number of pages only the page is said. */
+function Progress({ book }: { book: Book }) {
+  const { t } = useI18n();
+  const progress = progressOf(book);
+  const unit = t(isAudio(book) ? "unit_minutes" : "unit_pages");
+  if (progress === null && book.pageCount <= 0) {
+    return (
+      <Print as="span" size={17} data-testid="current-page">
+        {`${book.currentPage} ${unit}`}
+      </Print>
+    );
+  }
+  return (
+    <PageBar value={progress ?? 0} high={25} cover={spineLook(book.title).color} label={t("book_section_progress")} end={`${Math.floor((progress ?? 0) * 100)} %`}>
+      <span data-testid="current-page">{isAudio(book) ? t("goal_done_of", book.currentPage, book.pageCount, unit) : t("continue_page", book.currentPage, book.pageCount)}</span>
+    </PageBar>
   );
 }
 
 /**
- * Whether the book shows its cover in the spine view: one switch, or for a book that is on lists
- * of the reader's own one per shelf it stands on, because each of them has a say of its own. A book
- * being read that the setting for it shows face out cannot be turned back on the shelf "Reading":
- * the setting says why.
+ * Where the book shows its cover in the spine view: a box to tick for the shelf of its status and for every list of
+ * the reader's own it stands on, because each of them has a say of its own. A book being read that
+ * the setting for it shows face out cannot be turned back on the shelf "Reading": the words say why.
  */
-function FaceOut({ book }: { book: Book }) {
+function CoverShown({ book }: { book: Book }) {
   const { t } = useI18n();
   const { vault, prefs, mutate } = useLibrary();
   const id = useId();
   const forced = forcedOut(book, prefs.faceOutReading);
-  const reading = t("settings_face_out_reading_hint");
-  const onStatus = { checked: facesOut(book, prefs.faceOutReading), disabled: forced, onChange: (out: boolean) => void mutate(setFaceOut(book.id, out, Date.now())), testId: "face-out-switch" };
   const lists = vault.shelves.flatMap((shelf) => {
     const link = vault.links.find((l) => l.bookId === book.id && l.shelfId === shelf.id);
     return link ? [{ shelf, link }] : [];
   });
-  if (lists.length === 0) {
-    return (
-      <div className="face-out-shelves">
-        <Switch label={t("book_face_out")} hint={forced ? reading : t("book_face_out_hint")} {...onStatus} />
-      </div>
-    );
-  }
   return (
-    <div className="face-out-shelves" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} data-testid="face-out-shelves">
-      <p className="switch-text">
-        <span id={`${id}-title`}>{t("book_face_out")}</span>
-        <span id={`${id}-hint`} className="switch-hint">
-          {t("book_face_out_hint")}
-        </span>
+    <PageSection title={t("book_cover_shown")} titleId={`${id}-title`} className="cover-shown">
+      <div className="ticks" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} data-testid={lists.length > 0 ? "face-out-shelves" : undefined}>
+        <TickWord checked={facesOut(book, prefs.faceOutReading)} disabled={forced} onChange={(out) => void mutate(setFaceOut(book.id, out, Date.now()))} testId="face-out-switch">
+          {t(statusKey(book.status))}
+        </TickWord>
+        {lists.map(({ shelf, link }) => (
+          <TickWord key={shelf.id} checked={facesOutOnList(link, book, prefs.faceOutReading)} onChange={(out) => void mutate(setFaceOutOnList(book.id, shelf.id, out))} testId={`face-out-switch-${shelf.id}`}>
+            {shelf.name}
+          </TickWord>
+        ))}
+      </div>
+      <p id={`${id}-hint`} className="small-print">
+        {t(forced ? "settings_face_out_reading_hint" : "book_face_out_hint")}
       </p>
-      <Switch label={t(statusKey(book.status))} hint={forced ? reading : undefined} {...onStatus} />
-      {lists.map(({ shelf, link }) => (
-        <Switch key={shelf.id} label={shelf.name} checked={facesOutOnList(link, book, prefs.faceOutReading)} onChange={(out) => void mutate(setFaceOutOnList(book.id, shelf.id, out))} testId={`face-out-switch-${shelf.id}`} />
-      ))}
-    </div>
+    </PageSection>
   );
 }
 
-function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: ReadingSession[]; purchases: Purchase[]; onLog: () => void }) {
-  const { t, plural, locale } = useI18n();
-  const duration = useDuration();
-  const { vault, prefs, mutate, loans } = useLibrary();
-  const [page, setPage] = useState("");
+/** Whose book it is, and whom it is with. */
+function Owned({ book, change }: { book: Book; change: (edit: (b: Book) => Book) => void }) {
+  const { t, locale } = useI18n();
+  const { loans } = useLibrary();
   const [lending, setLending] = useState(false);
   // The loans between friends this book is part of. The one it carries decides who has
   // it: while the server tells of that loan, lending and borrowing by hand step aside.
@@ -88,197 +212,45 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
   const carried = loanOf(book, loans);
   const lentByLoan = carried?.role === "lender";
   const borrowedByLoan = carried?.role === "borrower";
-  const [newList, setNewList] = useState(false);
-  const [purchase, setPurchase] = useState<Purchase | "new" | null>(null);
-  const [expanded, setExpanded] = useState(false);
-
-  const change = (edit: (b: Book) => Book) => void mutate(modifyBook(book.id, edit, Date.now()));
-  const memberOf = new Set(vault.links.filter((l) => l.bookId === book.id).map((l) => l.shelfId));
-  const progress = progressOf(book);
-  const left = minutesLeft(book, sessions, prefs.minutesPerPage);
-  const unit = t(isAudio(book) ? "unit_minutes" : "unit_pages");
-
   return (
-    <div data-testid="book-overview">
-      <Card title={t("book_section_list")}>
-        <div className="chips">
-          {STATUS_CHIPS.map((status) => (
-            <Chip key={status} selected={book.status === status} onClick={() => void mutate(setStatus(book.id, status, today(), Date.now()))} data-testid={`status-${status}`}>
-              {t(statusKey(status))}
-            </Chip>
+    <PageSection title={t("book_section_ownership")}>
+      <Choices label={t("book_section_ownership")}>
+        {OWNERSHIPS.map((ownership) => (
+          // While the book is with me on a loan, the loan says whose it is: the next look at the server would put it back.
+          <Choice key={ownership} selected={book.ownership === ownership} disabled={borrowedByLoan && carried !== undefined && isOut(carried)} onClick={() => change((b) => ownedByHand(b, ownership, carried !== undefined))} data-testid={`own-${ownership}`}>
+            {t(ownershipKey(ownership))}
+          </Choice>
+        ))}
+      </Choices>
+      {about.length > 0 ? (
+        <div className="book-loans" data-testid="book-loans">
+          {about.map((loan) => (
+            <LoanView key={loan.id} loan={loan} />
           ))}
         </div>
-        {book.readCount > 1 ? <p className="small muted" style={{ marginTop: 6 }}>{plural("times_read", book.readCount)}</p> : null}
-        <FaceOut book={book} />
-      </Card>
-
-      {book.status === "READING" ? (
-        <Card title={t("book_section_progress")} testId="progress-card">
-          <div className="row-between" style={{ alignItems: "flex-end" }}>
-            <p>
-              <span className="big-number" data-testid="current-page">
-                {book.currentPage}
-              </span>
-              {book.pageCount > 0 ? <span className="muted">{` / ${book.pageCount} ${unit}`}</span> : null}
-            </p>
-            {progress !== null ? <p className="strong">{Math.floor(progress * 100)} %</p> : null}
-          </div>
-          {progress !== null ? (
-            <div style={{ marginTop: 8 }}>
-              <ProgressBar value={progress} label={t("book_section_progress")} />
-            </div>
-          ) : null}
-          {left !== null ? <p className="small muted" style={{ marginTop: 8 }}>{t("book_time_left", duration(left))}</p> : null}
-          <form
-            className="row"
-            style={{ marginTop: 12, alignItems: "flex-end" }}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (page === "") return;
-              const wanted = Number(page);
-              change((b) => ({ ...b, currentPage: b.pageCount > 0 ? Math.min(wanted, b.pageCount) : wanted }));
-              setPage("");
-            }}
-          >
-            <Field className="grow" label={t(isAudio(book) ? "field_minute_position" : "field_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value))} data-testid="page-field" />
-            <Button type="submit" variant="outline" disabled={page === ""} data-testid="page-set">
-              {t("web_page_set")}
-            </Button>
-          </form>
-          <div style={{ marginTop: 12 }}>
-            <Button wide onClick={onLog} data-testid="log-session">
-              {t("session_log")}
-            </Button>
-          </div>
-        </Card>
       ) : null}
-
-      <Card title={t("book_section_rating")}>
-        <div className="row-between">
-          <RatingBar rating={book.rating} size={30} onChange={(stars) => change((b) => ({ ...b, rating: stars }))} />
-          <span className="strong muted" data-testid="rating-text">
-            {book.rating > 0 ? t("rating_of_five", formatRating(book.rating, locale)) : t("rating_none")}
-          </span>
-        </div>
-        <div className="row-between" style={{ marginTop: 8 }}>
-          <SpiceBar level={book.spice} size={28} onChange={(level) => change((b) => ({ ...b, spice: level }))} />
-          <span className="strong muted" data-testid="spice-text">
-            {t("spice_label") + (book.spice > 0 ? `  ${book.spice}/5` : "")}
-          </span>
-        </div>
-      </Card>
-
-      <Card title={t("book_section_review")}>
-        <div className="date-fields">
-          <Field label={t("book_started")} type="date" value={toIsoDate(book.startedOn)} onChange={(event) => change((b) => ({ ...b, startedOn: fromIsoDate(event.target.value) }))} data-testid="started-on" />
-          <Field label={t("book_finished")} type="date" value={toIsoDate(book.finishedOn)} onChange={(event) => change((b) => ({ ...b, finishedOn: fromIsoDate(event.target.value) }))} data-testid="finished-on" />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <AutoSaveField key={book.id} value={book.review} label={t("book_review_hint")} rows={4} onSave={(text) => change((b) => ({ ...b, review: text }))} testId="review" />
-        </div>
-      </Card>
-
-      <Card title={t("book_section_ownership")}>
-        <div className="chips">
-          {OWNERSHIPS.map((ownership) => (
-            // While the book is with me on a loan, the loan says whose it is: the next look at the server would put it back.
-            <Chip key={ownership} selected={book.ownership === ownership} disabled={borrowedByLoan && carried !== undefined && isOut(carried)} onClick={() => change((b) => ownedByHand(b, ownership, carried !== undefined))} data-testid={`own-${ownership}`}>
-              {t(ownershipKey(ownership))}
-            </Chip>
-          ))}
-        </div>
-        {about.length > 0 ? (
-          <div data-testid="book-loans">
-            {about.map((loan) => (
-              <div key={loan.id} className="loan-box">
-                <LoanView loan={loan} />
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {book.ownership === "BORROWED" && !borrowedByLoan ? (
-          <div style={{ marginTop: 10 }}>
-            <AutoSaveField key={book.id} value={book.borrowedFrom} label={t("book_borrowed_from")} onSave={(text) => change((b) => ({ ...b, borrowedFrom: text }))} testId="borrowed-from" />
-          </div>
-        ) : null}
-        {book.ownership === "OWNED" && !lentByLoan ? (
-          book.lentTo.trim() !== "" ? (
-            <div style={{ marginTop: 8 }}>
-              <p data-testid="lent-to">{t("book_lent_to", book.lentTo, formatDay(book.lentSince, locale))}</p>
-              <Button variant="text" onClick={() => change(backByHand)} data-testid="returned">
-                {t("book_returned")}
-              </Button>
-            </div>
-          ) : (
-            <div style={{ marginTop: 4 }}>
-              <Switch label={t("book_lendable")} checked={book.lendable} onChange={(allowed) => change((b) => ({ ...b, lendable: allowed }))} testId="lendable" />
-              <Button variant="text" onClick={() => setLending(true)} data-testid="mark-lent">
-                {t("book_mark_lent")}
-              </Button>
-            </div>
-          )
-        ) : null}
-      </Card>
-
-      <Card title={t("purchase_title")}>
-        {purchases.map((entry) => {
-          const head = [entry.price > 0 ? formatPrice(entry.price, entry.currency, locale) : null, entry.store.trim() !== "" ? entry.store : null].filter(Boolean).join(" · ");
-          return (
-            <div key={entry.id} className="entry">
-              <button type="button" className="entry-button" onClick={() => setPurchase(entry)} data-testid="purchase-row">
-                <span className="strong" style={{ display: "block" }}>
-                  {head !== "" ? head : t("purchase_title")}
-                </span>
-                <span className="small muted">{[formatDay(entry.day, locale), entry.note.trim() !== "" ? entry.note : null].filter(Boolean).join(" · ")}</span>
-              </button>
-            </div>
-          );
-        })}
-        <Button variant="text" onClick={() => setPurchase("new")} data-testid="add-purchase">
-          {t("purchase_add")}
-        </Button>
-      </Card>
-
-      <Card title={t("book_section_lists")}>
-        <div className="chips">
-          {vault.shelves.map((shelf) => {
-            const member = memberOf.has(shelf.id);
-            return (
-              <Chip key={shelf.id} selected={member} onClick={() => void mutate(setOnShelf(book.id, shelf.id, !member))} data-testid={`list-chip-${shelf.id}`}>
-                {shelf.name}
-              </Chip>
-            );
-          })}
-          <Chip icon="add" onClick={() => setNewList(true)} data-testid="new-list-chip">
-            {t("lists_new")}
-          </Chip>
-        </div>
-      </Card>
-
-      <Card title={t("book_section_details")}>
-        <DetailRow label={t("field_format")} value={book.format !== "UNKNOWN" ? t(formatKey(book.format)) : ""} />
-        <DetailRow label={t(isAudio(book) ? "field_minutes" : "field_pages")} value={book.pageCount > 0 ? String(book.pageCount) : ""} />
-        <DetailRow label={t("field_publisher")} value={book.publisher} />
-        <DetailRow label={t("field_year")} value={book.publishedYear} />
-        <DetailRow label={t("field_isbn")} value={book.isbn} />
-        <DetailRow label={t("field_language")} value={book.language} />
-        <DetailRow label={t("field_genres")} value={book.genres} />
-        <DetailRow label={t("field_tags")} value={book.tags} />
-      </Card>
-
-      {book.description.trim() !== "" ? (
-        <Card title={t("book_section_blurb")}>
-          <p className={`blurb ${expanded ? "" : "blurb-clamped"}`}>{book.description}</p>
-          {!expanded && book.description.length > 300 ? (
-            <Button variant="text" onClick={() => setExpanded(true)}>
-              {t("action_show_more")}
-            </Button>
-          ) : null}
-        </Card>
+      {book.ownership === "BORROWED" && !borrowedByLoan ? <BorrowedFrom key={book.id} book={book} onSave={(text) => change((b) => ({ ...b, borrowedFrom: text }))} /> : null}
+      {book.ownership === "OWNED" && !lentByLoan ? (
+        book.lentTo.trim() !== "" ? (
+          <>
+            <Print size={17} data-testid="lent-to">
+              {t("book_lent_to", book.lentTo, formatDay(book.lentSince, locale))}
+            </Print>
+            <Word onClick={() => change(backByHand)} data-testid="returned">
+              {t("book_returned")}
+            </Word>
+          </>
+        ) : (
+          <>
+            <TickLine label={t("book_lendable")} checked={book.lendable} onChange={(allowed) => change((b) => ({ ...b, lendable: allowed }))} testId="lendable" />
+            <Word onClick={() => setLending(true)} data-testid="mark-lent">
+              {t("book_mark_lent")}
+            </Word>
+          </>
+        )
       ) : null}
-
       {lending ? (
-        <NameDialog
+        <PaperNameDialog
           title={t("book_mark_lent")}
           label={t("web_lent_name")}
           initial=""
@@ -290,67 +262,334 @@ function Overview({ book, sessions, purchases, onLog }: { book: Book; sessions: 
           }}
         />
       ) : null}
-      {newList ? (
-        <NameDialog
+    </PageSection>
+  );
+}
+
+/** What was paid for the book, where and when, typed as on a receipt. */
+function Purchases({ book, purchases }: { book: Book; purchases: Purchase[] }) {
+  const { t, locale } = useI18n();
+  const [editing, setEditing] = useState<Purchase | "new" | null>(null);
+  return (
+    <PageSection title={t("purchase_title")}>
+      {purchases.map((entry) => {
+        const head = [entry.price > 0 ? formatPrice(entry.price, entry.currency, locale) : null, entry.store.trim() !== "" ? entry.store : null].filter(Boolean).join(" · ");
+        return (
+          <button key={entry.id} type="button" className="receipt-line" onClick={() => setEditing(entry)} data-testid="purchase-row">
+            <Typed size={14} weight={700}>
+              {head !== "" ? head : t("purchase_title")}
+            </Typed>
+            <Typed size={12} ink="soft">
+              {[formatDay(entry.day, locale), entry.note.trim() !== "" ? entry.note : null].filter(Boolean).join(" · ")}
+            </Typed>
+          </button>
+        );
+      })}
+      <Word onClick={() => setEditing("new")} data-testid="add-purchase">
+        {t("purchase_add")}
+      </Word>
+      {editing ? <PurchaseDialog purchase={editing === "new" ? null : editing} bookId={book.id} onClose={() => setEditing(null)} /> : null}
+    </PageSection>
+  );
+}
+
+/** The reader's own lists, those the book is on circled in red. */
+function Lists({ book }: { book: Book }) {
+  const { t } = useI18n();
+  const { vault, mutate } = useLibrary();
+  const [naming, setNaming] = useState(false);
+  const memberOf = new Set(vault.links.filter((l) => l.bookId === book.id).map((l) => l.shelfId));
+  return (
+    <PageSection title={t("book_section_lists")}>
+      {vault.shelves.length > 0 ? (
+        <Choices several label={t("book_section_lists")}>
+          {vault.shelves.map((shelf) => {
+            const member = memberOf.has(shelf.id);
+            return (
+              <Choice key={shelf.id} selected={member} onClick={() => void mutate(setOnShelf(book.id, shelf.id, !member))} data-testid={`list-chip-${shelf.id}`}>
+                {shelf.name}
+              </Choice>
+            );
+          })}
+        </Choices>
+      ) : null}
+      <Word icon="add" onClick={() => setNaming(true)} data-testid="new-list-chip">
+        {t("lists_new")}
+      </Word>
+      {naming ? (
+        <PaperNameDialog
           title={t("lists_new")}
           label={t("lists_name")}
           initial=""
-          onClose={() => setNewList(false)}
+          onClose={() => setNaming(false)}
           onSave={(name) => {
-            setNewList(false);
+            setNaming(false);
             const id = newId();
             void mutate(createShelf(id, name, Date.now()));
             void mutate(setOnShelf(book.id, id, true));
           }}
         />
       ) : null}
-      {purchase ? <PurchaseDialog purchase={purchase === "new" ? null : purchase} bookId={book.id} onClose={() => setPurchase(null)} /> : null}
+    </PageSection>
+  );
+}
+
+/** What a library writes down about a book: what it is in small capitals, what this one has typed beside it. */
+function Details({ book }: { book: Book }) {
+  const { t, locale } = useI18n();
+  const rows = [
+    [t("field_series"), book.series.trim() !== "" ? book.series + (book.seriesPosition > 0 ? ` #${formatRating(book.seriesPosition, locale)}` : "") : ""],
+    [t("field_format"), book.format !== "UNKNOWN" ? t(formatKey(book.format)) : ""],
+    [t(isAudio(book) ? "field_minutes" : "field_pages"), book.pageCount > 0 ? String(book.pageCount) : ""],
+    [t("field_publisher"), book.publisher],
+    [t("field_year"), book.publishedYear],
+    [t("field_isbn"), book.isbn],
+    [t("field_language"), book.language],
+    [t("field_genres"), book.genres],
+    [t("field_tags"), book.tags],
+  ].filter(([, value]) => value.trim() !== "");
+  if (rows.length === 0) return null;
+  return (
+    <PageSection title={t("book_section_details")}>
+      <dl className="catalogue">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </PageSection>
+  );
+}
+
+function Blurb({ book }: { book: Book }) {
+  const { t, lang } = useI18n();
+  const words = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  /** Some of it is out of sight. How much six lines hold depends on the page and on the letters. */
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const text = words.current;
+    if (!text || expanded) return;
+    const look = () => setCut(text.scrollHeight > text.clientHeight + 1);
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(text);
+    return () => watch.disconnect();
+  }, [book.description, expanded]);
+  if (book.description.trim() === "") return null;
+  return (
+    <PageSection title={t("book_section_blurb")}>
+      <p ref={words} className={expanded ? "printed" : "printed printed-cut"} lang={languageOf(book.language, lang)} data-testid="blurb">
+        {book.description}
+      </p>
+      {cut && !expanded ? (
+        <Word onClick={() => setExpanded(true)} data-testid="blurb-more">
+          {t("action_show_more")}
+        </Word>
+      ) : null}
+    </PageSection>
+  );
+}
+
+/** The first page, in the order of the approved picture. What the picture has no room for follows below, in a wide window on the right-hand page. */
+function Overview({ book, purchases, onLog, onDelete }: { book: Book; purchases: Purchase[]; onLog: () => void; onDelete: () => void }) {
+  const { t, plural, locale } = useI18n();
+  const { prefs, mutate, notify } = useLibrary();
+  const change = (edit: (b: Book) => Book) => void mutate(modifyBook(book.id, edit, Date.now()));
+
+  // One tap on a list restarts a read or counts another one. For a moment it can be taken back.
+  const move = (status: ReadingStatus) => {
+    if (status === book.status) return;
+    void mutate(setStatus(book.id, status, today(), Date.now()));
+    notify(t("book_status_changed", t(statusKey(status))), { about: `moved ${book.id}`, action: { label: t("action_undo"), run: () => change((b) => withStatusOf(b, book)) } });
+  };
+
+  return (
+    <TwoPages
+      testId="book-overview"
+      left={
+        <>
+          <TitleBlock book={book} onDelete={onDelete} />
+
+          <PageSection title={t("book_section_list")}>
+            <Choices label={t("book_section_list")}>
+              {STATUS_CHIPS.map((status) => (
+                <Choice key={status} selected={book.status === status} onClick={() => move(status)} data-testid={`status-${status}`}>
+                  {t(statusKey(status))}
+                </Choice>
+              ))}
+            </Choices>
+            {book.readCount > 1 ? <p className="small-print">{plural("times_read", book.readCount)}</p> : null}
+          </PageSection>
+
+          {book.status === "READING" ? (
+            <PageSection title={t("book_section_progress")} data-testid="progress-card">
+              {/* How far the reader is. A tap on it writes down how much further they got. */}
+              <button type="button" className="progress-open" title={t("session_log")} onClick={onLog} data-testid="log-session">
+                <Progress book={book} />
+                <span className="sr-only">{t("session_log")}</span>
+              </button>
+            </PageSection>
+          ) : null}
+
+          <PageSection title={t("book_section_rating")} className="rating-section">
+            <div className="rating-line">
+              <Stars rating={book.rating} onChange={(stars) => change((b) => ({ ...b, rating: stars }))} />
+              <span className="sr-only" data-testid="rating-text">
+                {book.rating > 0 ? t("rating_of_five", formatRating(book.rating, locale)) : t("rating_none")}
+              </span>
+              <Chillies level={book.spice} onChange={(level) => change((b) => ({ ...b, spice: level }))} />
+              <span className="sr-only" data-testid="spice-text">
+                {t("spice_label") + (book.spice > 0 ? `  ${book.spice}/5` : "")}
+              </span>
+            </div>
+          </PageSection>
+
+          <PageSection title={t("book_section_review")} className="review-section">
+            <HandLines key={book.id} value={book.review} hint={t("book_review_hint")} onSave={(text) => change((b) => ({ ...b, review: text }))} testId="review" />
+          </PageSection>
+
+          {/* While it is being read there is no end to speak of. */}
+          <div className="page-section book-days">
+            <div>
+              <StampedDay label={t("book_started")} tilt={-2} value={book.startedOn} onChange={(day) => change((b) => ({ ...b, startedOn: day }))} testId="started-on" />
+              {book.status !== "READING" || book.finishedOn !== null ? <StampedDay label={t("book_finished")} tilt={1.2} value={book.finishedOn} onChange={(day) => change((b) => ({ ...b, finishedOn: day }))} testId="finished-on" /> : null}
+            </div>
+            {prefs.profileName.trim() !== "" ? <ExLibris name={nameOnStamp(prefs.profileName)} data-testid="ex-libris" /> : null}
+          </div>
+        </>
+      }
+      right={
+        <>
+          <CoverShown book={book} />
+          <Owned book={book} change={change} />
+          <Purchases book={book} purchases={purchases} />
+          <Lists book={book} />
+          <Details book={book} />
+          <Blurb book={book} />
+        </>
+      }
+    />
+  );
+}
+
+/** What stands on a page that has nothing on it yet. */
+const NothingYet = ({ children }: { children: ReactNode }) => (
+  <Print size={17} ink="soft" className="nothing-yet">
+    {children}
+  </Print>
+);
+
+// ---- how it was read ----
+
+/** Sets the bookmark without a session, for a reader who does not want to log one. */
+function SetPage({ book }: { book: Book }) {
+  const { t } = useI18n();
+  const { mutate } = useLibrary();
+  const [page, setPage] = useState("");
+  return (
+    <form
+      className="set-page"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (page === "") return;
+        const wanted = Number(page);
+        void mutate(modifyBook(book.id, (b) => ({ ...b, currentPage: b.pageCount > 0 ? Math.min(wanted, b.pageCount) : wanted }), Date.now()));
+        setPage("");
+      }}
+    >
+      <RuledField label={t(isAudio(book) ? "field_minute_position" : "field_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value))} data-testid="page-field" />
+      <Word type="submit" disabled={page === ""} data-testid="page-set">
+        {t("web_page_set")}
+      </Word>
+    </form>
+  );
+}
+
+/** A sum of the library, typed, with what it is under it. */
+function Figure({ value, label }: { value: string; label: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
 
-function Reading({ book, sessions, onLog }: { book: Book; sessions: ReadingSession[]; onLog: () => void }) {
-  const { t, locale } = useI18n();
+function Reading({ book, sessions }: { book: Book; sessions: ReadingSession[] }) {
+  const { t, plural, locale } = useI18n();
   const duration = useDuration();
   const { prefs, mutate } = useLibrary();
   const [deleting, setDeleting] = useState<ReadingSession | null>(null);
-  const unit = t(isAudio(book) ? "unit_minutes" : "unit_pages");
+  const audio = isAudio(book);
+  const unit = t(audio ? "unit_minutes" : "unit_pages");
+  const left = minutesLeft(book, sessions, prefs.minutesPerPage);
   const newestFirst = sessions.slice().sort((a, b) => b.startedAt - a.startedAt);
   const speed = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(pace(sessions, prefs.minutesPerPage));
+  const [date, time] = [new Intl.DateTimeFormat(locale, { dateStyle: "medium" }), new Intl.DateTimeFormat(locale, { timeStyle: "short" })];
   return (
     <div data-testid="book-reading">
-      <Card title={t("session_summary")}>
-        <div className="tile-grid tile-grid-3">
-          <Stat value={String(totalPages(sessions))} label={unit} />
-          <Stat value={duration(totalMinutes(sessions))} label={t("session_time")} />
-          <Stat value={speed} label={t("session_pace")} />
-        </div>
-        <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
-          <Button className="grow" onClick={onLog} data-testid="log-session-reading">
-            {t("session_log")}
-          </Button>
-          {/* The stopwatch is an extra for those who want it, not the main way to log reading. */}
-          <IconLink href={`/book/timer?id=${book.id}`} icon="timer" label={t("timer_title")} testId="open-timer" />
-        </div>
-      </Card>
-      {sessions.length === 0 ? <EmptyHint>{t("session_empty")}</EmptyHint> : null}
-      {newestFirst.length > 0 ? (
-        <Card>
-          {newestFirst.map((session) => (
-            <div key={session.id} className="entry" data-testid="session-row">
-              <div className="entry-main">
-                <div className="label-small">{formatMoment(session.startedAt, locale, true)}</div>
-                <div className="strong">{t("session_range", session.startPage, session.endPage, sessionPages(session), unit)}</div>
-                {session.minutes > 0 ? <div className="accent">{duration(Math.floor(session.minutes))}</div> : null}
-                {session.note.trim() !== "" ? <div>{session.note}</div> : null}
+      <RunningTitle title={book.title} authors={book.authors} />
+      <TwoPages
+        left={
+          <>
+            {book.status === "READING" ? (
+              <PageSection title={t("book_section_progress")}>
+                <Progress book={book} />
+                {left !== null ? (
+                  <Print size={17} data-testid="time-left">
+                    {t("book_time_left", duration(left))}
+                  </Print>
+                ) : null}
+                <SetPage book={book} />
+              </PageSection>
+            ) : null}
+            <PageSection title={t("session_summary")}>
+              <dl className="figures">
+                <Figure value={String(totalPages(sessions))} label={unit} />
+                <Figure value={duration(totalMinutes(sessions))} label={t("session_time")} />
+                <Figure value={speed} label={t("session_pace")} />
+              </dl>
+              {/* The stopwatch is an extra for those who want it, not the main way to log reading. */}
+              <Word icon="timer" href={`/book/timer?id=${book.id}`} data-testid="open-timer">
+                {t("timer_title")}
+              </Word>
+            </PageSection>
+          </>
+        }
+        right={
+          sessions.length === 0 ? (
+            <NothingYet>{t("session_empty")}</NothingYet>
+          ) : (
+            <div className="sittings">
+              {/* Each line says all of it to a screen reader, and needs no head for that. */}
+              <div className="sittings-head" aria-hidden="true">
+                <span />
+                <span>{unit}</span>
+                <span>{t("session_time")}</span>
+                <span />
               </div>
-              <IconButton icon="delete" label={t("action_delete")} className="muted" onClick={() => setDeleting(session)} />
+              {newestFirst.map((session) => (
+                <div key={session.id} className="sitting" data-testid="session-row">
+                  <span className="sitting-when">
+                    {date.format(session.startedAt)} <span>{time.format(session.startedAt)}</span>
+                  </span>
+                  <span className="sitting-pages">
+                    <b>{t("goal_period", session.startPage, session.endPage)}</b> <small>{audio ? duration(sessionPages(session)) : plural("pages_count", sessionPages(session))}</small>
+                  </span>
+                  <span className="sitting-time">{session.minutes > 0 ? duration(Math.floor(session.minutes)) : null}</span>
+                  <IconButton icon="delete" size={18} label={t("action_delete")} onClick={() => setDeleting(session)} data-testid="session-delete" />
+                  {session.note.trim() !== "" ? <Pencil className="sitting-note">{session.note}</Pencil> : null}
+                </div>
+              ))}
             </div>
-          ))}
-        </Card>
-      ) : null}
+          )
+        }
+      />
       {deleting ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("web_delete_session_title")}
           confirm={t("action_delete")}
           danger
@@ -365,171 +604,173 @@ function Reading({ book, sessions, onLog }: { book: Book; sessions: ReadingSessi
   );
 }
 
-function Quotes({ book, quotes }: { book: Book; quotes: Quote[] }) {
+// ---- what readers leave in their books ----
+
+/** A passage marked with a pen on the page itself, with a note in pencil below it and a flag that looks out of the book. A tap on it opens it to be changed. */
+function Passage({ quote, language, onEdit }: { quote: Quote; language: string; onEdit: () => void }) {
   const { t } = useI18n();
-  const [editing, setEditing] = useState<Quote | "new" | null>(null);
+  const pen = highlighterOf(quote.id);
+  const note = quote.note.trim();
+  return (
+    <button type="button" className="passage" onClick={onEdit} data-testid="quote-row">
+      <span className="sr-only">{`${t("quote_edit")}: `}</span>
+      <Marked id={quote.id} colour={pen.marker} lang={language}>
+        {quote.text}
+      </Marked>
+      {quote.page > 0 || note !== "" ? (
+        <span className="passage-foot">
+          <Pencil>{note}</Pencil>
+          {quote.page > 0 ? <span className="passage-page">{t("quote_page", quote.page)}</span> : null}
+        </span>
+      ) : null}
+      <span className="paper-flag" style={{ "--flag": pen.flag } as CSSProperties} aria-hidden="true" />
+    </button>
+  );
+}
+
+function Quotes({ book, quotes, onEdit }: { book: Book; quotes: Quote[]; onEdit: (quote: Quote) => void }) {
+  const { t, lang } = useI18n();
+  const newestFirst = quotes.slice().sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
+  const language = languageOf(book.language, lang);
   return (
     <div data-testid="book-quotes">
-      <div style={{ margin: "12px 0" }}>
-        <Button icon="add" onClick={() => setEditing("new")} data-testid="add-quote">
-          {t("quote_add")}
-        </Button>
-      </div>
-      {quotes.length === 0 ? <EmptyHint>{t("quote_empty_book")}</EmptyHint> : null}
-      {quotes.map((quote) => (
-        <Card key={quote.id}>
-          <button type="button" className="entry-button" onClick={() => setEditing(quote)} data-testid="quote-row">
-            <span className="quote-text" style={{ display: "block" }}>
-              {"„" + quote.text + "“"}
-            </span>
-            {quote.page > 0 ? <span className="label-small" style={{ display: "block", marginTop: 6 }}>{t("quote_page", quote.page)}</span> : null}
-            {quote.note.trim() !== "" ? <span style={{ display: "block", marginTop: 4 }}>{quote.note}</span> : null}
-          </button>
-        </Card>
-      ))}
-      {editing ? <QuoteDialog quote={editing === "new" ? null : editing} bookId={book.id} books={[book]} onClose={() => setEditing(null)} /> : null}
+      <RunningTitle title={book.title} authors={book.authors} />
+      {quotes.length === 0 ? <NothingYet>{t("quote_empty_book")}</NothingYet> : null}
+      <OnPages things={newestFirst} height={cuttingHeight}>
+        {(quote) => ({ key: quote.id, shown: <Passage quote={quote} language={language} onEdit={() => onEdit(quote)} /> })}
+      </OnPages>
     </div>
   );
 }
 
+/** Slips of paper stuck into the book, written by hand. The first one is blank: something new goes there. */
 function Notes({ book, notes }: { book: Book; notes: Note[] }) {
   const { t, locale } = useI18n();
   const [editing, setEditing] = useState<Note | "new" | null>(null);
+  const newestFirst = notes.slice().sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
+  const blank = (
+    <Slip as="div" inside={0} className="blank-slip">
+      <button type="button" onClick={() => setEditing("new")} data-testid="add-note">
+        <PencilPlus />
+        <Hand size={23}>{t("note_add")}</Hand>
+      </button>
+    </Slip>
+  );
+  const stuckIn = (note: Note) => (
+    <Slip as="div" tilt={tiltOf(note.id)} inside={0} className="stuck-in" over={<span className="tape" aria-hidden="true" />}>
+      <button type="button" onClick={() => setEditing(note)} data-testid="note-row">
+        <span className="sr-only">{`${t("note_edit")}: `}</span>
+        {note.title.trim() !== "" ? <Hand size={24}>{note.title}</Hand> : null}
+        <span className="stuck-in-text">{note.text}</span>
+        <Typed size={11.5} ink="faint">
+          {[note.page > 0 ? t("quote_page", note.page) : null, note.createdAt > 0 ? formatMoment(note.createdAt, locale) : null].filter(Boolean).join(" · ")}
+        </Typed>
+      </button>
+    </Slip>
+  );
   return (
     <div data-testid="book-notes">
-      <div style={{ margin: "12px 0" }}>
-        <Button icon="add" onClick={() => setEditing("new")} data-testid="add-note">
-          {t("note_add")}
-        </Button>
-      </div>
-      {notes.length === 0 ? <EmptyHint>{t("note_empty")}</EmptyHint> : null}
-      {notes.map((note) => (
-        <Card key={note.id}>
-          <button type="button" className="entry-button" onClick={() => setEditing(note)} data-testid="note-row">
-            {note.title.trim() !== "" ? <span className="strong" style={{ display: "block" }}>{note.title}</span> : null}
-            <span style={{ display: "block", whiteSpace: "pre-line" }}>{note.text}</span>
-            <span className="label-small" style={{ display: "block", marginTop: 6 }}>
-              {[note.page > 0 ? t("quote_page", note.page) : null, note.createdAt > 0 ? formatMoment(note.createdAt, locale) : null].filter(Boolean).join(" · ")}
-            </span>
-          </button>
-        </Card>
-      ))}
+      <RunningTitle title={book.title} authors={book.authors} />
+      <OnPages things={[null, ...newestFirst]} height={(note) => (note ? cuttingHeight({ text: note.text, note: "" }) : 90)}>
+        {(note) => (note ? { key: note.id, shown: stuckIn(note) } : { key: "blank", shown: blank })}
+      </OnPages>
+      {notes.length === 0 ? <NothingYet>{t("note_empty")}</NothingYet> : null}
       {editing ? <NoteDialog note={editing === "new" ? null : editing} bookId={book.id} onClose={() => setEditing(null)} /> : null}
     </div>
   );
 }
 
+// ---- the page ----
+
 export default function BookPage() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { vault, mutate, loans } = useLibrary();
   const router = useRouter();
   const params = useSearchParams();
   const id = Number(params.get("id"));
   const [tab, setTab] = useState("overview");
   const [logging, setLogging] = useState(false);
+  const [quoting, setQuoting] = useState<Quote | "new" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const book = vault.books.find((b) => b.id === id);
   if (!book) {
     return (
-      <div className="page">
-        <header className="page-head">
-          <IconLink href="/" icon="back" label={t("action_back")} />
-        </header>
-        <EmptyHint>{t("web_book_missing")}</EmptyHint>
-        <Link href="/" className="btn btn-text">
-          {t("web_to_shelf")}
-        </Link>
-      </div>
+      <DeskPage title={t("web_book_missing")} titled back="/">
+        <TitleSlip title={t("web_book_missing")} testId="book-missing">
+          <Word href="/">{t("web_to_shelf")}</Word>
+        </TitleSlip>
+      </DeskPage>
     );
   }
   const quotes = vault.quotes.filter((q) => q.bookId === book.id);
   const notes = vault.notes.filter((n) => n.bookId === book.id);
   const sessions = vault.sessions.filter((s) => s.bookId === book.id);
   const purchases = vault.purchases.filter((p) => p.bookId === book.id);
-  const count = (n: number) => (n > 0 ? ` (${n})` : "");
-  const favourite = book.favorite;
   // The loan that ties this book down, if there is one. It has to end before the book can go.
   const tied = tyingLoan(book, loans);
-  const gone = awayOf(book);
-  const awaySaid = gone ? awayWords(gone, t("friends_someone")) : null;
-  const away = awaySaid ? t(awaySaid.key, awaySaid.who) : null;
 
   return (
-    <div className="page" data-testid="book-page">
-      <header className="page-head">
-        <IconLink href="/" icon="back" label={t("action_back")} />
-        <span className="grow" />
-        <IconButton
-          icon={favourite ? "heart" : "heartOutline"}
-          label={t("book_favorite")}
-          aria-pressed={favourite}
-          style={favourite ? { color: "var(--danger-text)" } : undefined}
-          onClick={() => void mutate(modifyBook(book.id, (b) => ({ ...b, favorite: !favourite }), Date.now()))}
-          data-testid="favourite"
-        />
-        <IconLink href={`/book/edit?id=${book.id}`} icon="edit" label={t("action_edit")} />
-        <IconButton icon="delete" label={t("book_delete")} onClick={() => setConfirmDelete(true)} data-testid="delete-book" />
-      </header>
-
-      <div className="book-head">
-        {/* A book that is away is see-through here as on the shelf, and the page says why. */}
-        <span className={away ? "cover-frame away" : "cover-frame"} data-testid="book-cover" data-away={away ?? undefined}>
-          <BookCover title={book.title} authors={book.authors} url={coverAddressOf(book)} />
-        </span>
-        <div className="grow">
-          <h1 data-testid="book-title">{book.title}</h1>
-          {book.subtitle.trim() !== "" ? <p className="muted">{book.subtitle}</p> : null}
-          {book.authors.trim() !== "" ? <p className="book-author">{book.authors}</p> : null}
-          {away ? (
-            <p className="away-words" data-testid="away-words">
-              {away}
-            </p>
-          ) : null}
-          {book.series.trim() !== "" ? <p className="small muted">{book.series + (book.seriesPosition > 0 ? ` #${formatRating(book.seriesPosition, locale)}` : "")}</p> : null}
-        </div>
-      </div>
-
-      <Tabs
+    <DeskPage
+      title={book.title}
+      titled
+      back="/"
+      width={1040}
+      className="book-page"
+      testId="book-page"
+      // What a page is mainly there for hangs at its lower right: writing down what was read, and marking a passage.
+      action={
+        tab === "reading" ? (
+          <LeatherButton onClick={() => setLogging(true)} data-testid="log-session-reading">
+            {t("session_log")}
+          </LeatherButton>
+        ) : tab === "quotes" ? (
+          <MarkerButton onClick={() => setQuoting("new")} data-testid="add-quote">
+            {t("quote_add")}
+          </MarkerButton>
+        ) : undefined
+      }
+    >
+      <OpenBook
         label={book.title}
         current={tab}
         onChange={setTab}
         tabs={[
-          { key: "overview", label: t("book_tab_overview") },
-          { key: "reading", label: t("book_tab_reading") },
-          { key: "quotes", label: t("book_tab_quotes") + count(quotes.length) },
-          { key: "notes", label: t("book_tab_notes") + count(notes.length) },
+          { key: "overview", label: t("book_tab_overview"), testId: "tab-overview" },
+          { key: "reading", label: t("book_tab_reading"), testId: "tab-reading" },
+          { key: "quotes", label: t("book_tab_quotes"), count: quotes.length, testId: "tab-quotes" },
+          { key: "notes", label: t("book_tab_notes"), count: notes.length, testId: "tab-notes" },
         ]}
-      />
-      <div role="tabpanel">
-        {tab === "overview" ? <Overview book={book} sessions={sessions} purchases={purchases} onLog={() => setLogging(true)} /> : null}
-        {tab === "reading" ? <Reading book={book} sessions={sessions} onLog={() => setLogging(true)} /> : null}
-        {tab === "quotes" ? <Quotes book={book} quotes={quotes} /> : null}
+      >
+        {tab === "overview" ? <Overview book={book} purchases={purchases} onLog={() => setLogging(true)} onDelete={() => setConfirmDelete(true)} /> : null}
+        {tab === "reading" ? <Reading book={book} sessions={sessions} /> : null}
+        {tab === "quotes" ? <Quotes book={book} quotes={quotes} onEdit={setQuoting} /> : null}
         {tab === "notes" ? <Notes book={book} notes={notes} /> : null}
-      </div>
+      </OpenBook>
 
       {logging ? <LogSessionDialog book={book} onClose={() => setLogging(false)} /> : null}
+      {quoting ? <QuoteDialog quote={quoting === "new" ? null : quoting} bookId={book.id} books={[book]} onClose={() => setQuoting(null)} /> : null}
       {confirmDelete && tied ? (
         // A book that is part of a loan stays: as the borrower's copy the next look at the
         // server would bring it back, and as the lender's book the loan would point at nothing.
-        <Dialog
+        <PaperDialog
           title={t("book_delete_title")}
           onClose={() => setConfirmDelete(false)}
           testId="book-in-loan"
           actions={
             <>
-              <Link href="/friends/loans" className="btn btn-text" data-testid="to-loans">
+              <Word quiet href="/friends/loans" data-testid="to-loans">
                 {t("loans_title")}
-              </Link>
-              <Button onClick={() => setConfirmDelete(false)}>{t("action_ok")}</Button>
+              </Word>
+              <Word onClick={() => setConfirmDelete(false)}>{t("action_ok")}</Word>
             </>
           }
         >
           <p>{t("book_delete_loan")}</p>
-        </Dialog>
+        </PaperDialog>
       ) : null}
       {confirmDelete && !tied ? (
-        <ConfirmDialog
+        <PaperConfirm
           title={t("book_delete_title")}
           text={t("book_delete_text", book.title)}
           confirm={t("action_delete")}
@@ -542,6 +783,6 @@ export default function BookPage() {
           }}
         />
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

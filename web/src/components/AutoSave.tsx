@@ -11,13 +11,12 @@ interface Props {
 }
 
 /**
- * A text field that saves itself shortly after the reader stops typing, when it loses
- * the focus, and once more when the page is left, so nothing typed into a review gets
+ * What a field needs that saves itself shortly after the reader stops typing, when it loses
+ * the focus ([flush]), and once more when the page is left, so nothing typed into a review gets
  * lost. What arrives from another device is shown too, unless the reader is in the
  * middle of typing: then their words win.
  */
-export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props) {
-  const id = useId();
+export function useAutoSave(value: string, onSave: (text: string) => void) {
   const [text, setText] = useState(value);
   const latest = useRef(text);
   latest.current = text;
@@ -47,6 +46,13 @@ export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props)
   // Leaving the page must not lose the last few words.
   useEffect(() => flush, []);
 
+  return { text, setText, flush };
+}
+
+/** A text field that saves itself. */
+export function AutoSaveField({ value, label, rows = 1, onSave, testId }: Props) {
+  const id = useId();
+  const { text, setText, flush } = useAutoSave(value, onSave);
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>

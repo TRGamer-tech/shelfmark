@@ -1,26 +1,34 @@
 "use client";
 
 // A stopwatch for a reading session (ui/detail/TimerScreen.kt in the app). It keeps
-// counting while another page is open, and while the browser is closed.
+// counting while another page is open, and while the browser is closed. The book lies on the
+// desk, and beside it stands the time in a frame of brass.
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { LogSessionDialog } from "@/components/BookDialogs";
-import { Icon } from "@/components/icons";
 import { useI18n } from "@/components/i18n";
 import { useLibrary } from "@/components/library";
+import { DeskPage } from "@/components/paper/frame";
+import { Fitted, Print } from "@/components/paper/light";
+import { PageBar } from "@/components/paper/marks";
+import { Plate } from "@/components/paper/openbook";
+import { Slip, TitleSlip } from "@/components/paper/papers";
+import { Piece, placeStyle } from "@/components/paper/Piece";
+import { LeatherButton, Word } from "@/components/paper/press";
+import { PaperConfirm } from "@/components/paper/slips";
 import { TimerLine, useNow, useTimer } from "@/components/timer";
-import { Button, EmptyHint, PageHead } from "@/components/ui";
+import { languageOf } from "@/lib/cuttings";
+import { PARTS } from "@/lib/parts";
+import { spineLook } from "@/lib/shelf";
 import { elapsedSeconds, formatClock, isRunning, minutesOf, ringDegrees, toggled } from "@/lib/timer";
 
-const SIZE = 240;
-const STROKE = 14;
-const RADIUS = (SIZE - STROKE) / 2;
-const AROUND = 2 * Math.PI * RADIUS;
+/** The frame of the clock is the label of a shelf, so much larger. */
+const LARGER = 1.32;
+const FRAME = PARTS.holder;
 
 export default function TimerPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { vault } = useLibrary();
   const router = useRouter();
   const id = Number(useSearchParams().get("id"));
@@ -28,63 +36,85 @@ export default function TimerPage() {
   const { timer: current, setTimer } = useTimer();
   // There is one timer. When it runs for another book, this page starts from nothing.
   const timer = current && current.bookId === id ? current : null;
+  const other = current && current.bookId !== id ? current : null;
   const running = isRunning(timer);
   const now = useNow(running);
   const [logging, setLogging] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   if (!book) {
     return (
-      <div className="page">
-        <EmptyHint>{t("web_book_missing")}</EmptyHint>
-        <Link href="/" className="btn btn-text">
-          {t("web_to_shelf")}
-        </Link>
-      </div>
+      <DeskPage title={t("web_book_missing")} titled back="/">
+        <TitleSlip title={t("web_book_missing")} testId="book-missing">
+          <Word href="/">{t("web_to_shelf")}</Word>
+        </TitleSlip>
+      </DeskPage>
     );
   }
 
   const elapsed = timer ? elapsedSeconds(timer, now) : 0;
-  const degrees = ringDegrees(elapsed);
   const back = `/book?id=${book.id}`;
+  const toggle = () => setTimer(toggled(timer, book.id, book.currentPage, Date.now()));
 
   return (
-    <div className="page" data-testid="timer-page">
-      <PageHead title={t("timer_title")} back={back} />
-      <div className="timer">
-        <h2 className="timer-book" data-testid="timer-book">
+    <DeskPage title={t("timer_title")} titled back={back} className="timer-page" testId="timer-page">
+      <TitleSlip title={t("timer_title")}>
+        <Print as="h2" size={22} weight={600} lang={languageOf(book.language, lang)} data-testid="timer-book">
           {book.title}
-        </h2>
-        {current && current.bookId !== id ? <TimerLine always /> : null}
-        <div className="timer-ring">
-          {/* The ring completes once a minute, a quiet sign that the clock is running. */}
-          <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false">
-            <circle className="timer-track" cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" strokeWidth={STROKE} />
-            {degrees > 0 ? <circle className="timer-arc" cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeDasharray={`${(AROUND * degrees) / 360} ${AROUND}`} /> : null}
-          </svg>
-          <div className="timer-clock" role="timer" data-testid="timer-clock">
-            {formatClock(elapsed)}
-          </div>
+        </Print>
+        {book.authors.trim() !== "" ? (
+          <Print size={16} italic ink="soft">
+            {book.authors}
+          </Print>
+        ) : null}
+      </TitleSlip>
+      {other ? (
+        <div className="timer-other">
+          <TimerLine always />
         </div>
-        <button
-          type="button"
-          className="timer-toggle"
-          aria-label={t(running ? "timer_pause" : "timer_start")}
-          title={t(running ? "timer_pause" : "timer_start")}
-          onClick={() => setTimer(toggled(timer, book.id, book.currentPage, Date.now()))}
-          data-testid="timer-toggle"
-          data-running={running}
-        >
-          <Icon name={running ? "pause" : "play"} size={40} />
-        </button>
-        <div className="row timer-actions">
-          <Button variant="outline" disabled={!timer} onClick={() => setTimer(null)} data-testid="timer-discard">
-            {t("timer_discard")}
-          </Button>
-          <Button disabled={!timer || elapsed < 1} onClick={() => setLogging(true)} data-testid="timer-stop">
-            {t("timer_stop_and_log")}
-          </Button>
+      ) : null}
+      <div className="watch">
+        <Plate book={book} />
+        <div>
+          <div className="watch-frame">
+            <Piece name="holder" scale={LARGER} width="100%" stretch={[30, 30]} />
+            <div className="watch-clock" style={{ ...placeStyle(FRAME.places.text, LARGER), width: undefined, right: (FRAME.width - FRAME.places.text[2]) * LARGER }} role="timer" data-testid="timer-clock">
+              <Fitted>{formatClock(elapsed)}</Fitted>
+            </div>
+          </div>
+          <LeatherButton icon={running ? "pause" : "play"} onClick={() => (timer === null && other ? setAsking(true) : toggle())} data-testid="timer-toggle" data-running={running}>
+            {t(running ? "timer_pause" : "timer_start")}
+          </LeatherButton>
         </div>
       </div>
+      <Slip as="div" className="watch-slip">
+        {/* It is full once a minute, a quiet sign that the clock is running. */}
+        <div aria-hidden="true">
+          <PageBar value={ringDegrees(elapsed) / 360} cover={spineLook(book.title).color} />
+        </div>
+        <div className="deeds">
+          <Word quiet disabled={!timer} onClick={() => setTimer(null)} data-testid="timer-discard">
+            {t("timer_discard")}
+          </Word>
+          <Word disabled={!timer || elapsed < 1} onClick={() => setLogging(true)} data-testid="timer-stop">
+            {t("timer_stop_and_log")}
+          </Word>
+        </div>
+      </Slip>
+      {asking && other ? (
+        // While it holds time for another book, starting it here would drop that time.
+        <PaperConfirm
+          title={t("timer_other_title")}
+          text={t("timer_other_text", vault.books.find((b) => b.id === other.bookId)?.title ?? "", formatClock(elapsedSeconds(other, Date.now())))}
+          confirm={t("timer_other_confirm")}
+          danger
+          onClose={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            toggle();
+          }}
+        />
+      ) : null}
       {logging && timer ? (
         <LogSessionDialog
           book={book}
@@ -97,6 +127,6 @@ export default function TimerPage() {
           }}
         />
       ) : null}
-    </div>
+    </DeskPage>
   );
 }

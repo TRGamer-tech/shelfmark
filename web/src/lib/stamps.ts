@@ -24,3 +24,9 @@ export function stampMonth(millis: number, lang: Lang, zone: Zone): string {
   const { year, month } = fromEpochDay(dayOf(millis, zone));
   return `${MONTHS[lang][month - 1]} ${year}`;
 }
+
+/** A name on a stamp, where there is no room for a long one: then its first word has to do. */
+export function nameOnStamp(name: string): string {
+  const whole = name.trim();
+  return whole.length <= 14 ? whole : whole.split(/\s+/)[0];
+}
