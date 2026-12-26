@@ -48,6 +48,18 @@ available in English and German.
 - Import your list from Goodreads, StoryGraph or any CSV file (Settings > Import from other
   apps). Books you already have are not duplicated, they only gain what was missing.
 
+**A library, not a row of screens**
+
+- Every page is a place: your lists are a card catalogue, the statistics the books of the year lying
+  in their months, the calendar a printer's type case with light where you read, the quotes
+  cuttings on a desk, your friends library cards, a book an open book, and the milestones a pass
+  with seals of gold foil.
+- There are no bars at the top and bottom. Five index cards stand at the lower edge. Tap the one
+  of the open page and it comes up with search, filters, view and settings. A ribbon leads back.
+- Wood, brass, leather and paper are rendered from models in [`tools/render`](tools/render). How
+  they go together, on a phone and in a wide window, is written down in
+  [`PAGES.md`](tools/render/reference/PAGES.md), which the app and the website both follow.
+
 **The shelf**
 
 - Built-in lists: Wishlist, Unread, Reading, Read, Abandoned. Moving a book between them keeps
@@ -74,7 +86,9 @@ available in English and German.
   with the shelf in view and changing while you choose. The flower on every shelf opens it.
 - Between the spines, single books can stand face out, the way a bookshop shows a book it
   likes: turn one on its page or with a long press on the shelf, or let every book you are
-  reading show its cover.
+  reading show its cover. Each shelf has its own say: the cover in "Unread", the spine in "Fantasy".
+- Several books at once: choose them on the shelf and set list, ownership and favourites for all
+  of them, or delete them. All but deleting can be undone.
 - From the first Sunday of Advent to 6 January the shelf is festive: fairy lights along the
   boards until 26 December, a little snow all season, fireworks behind the shelves and
   confetti on the boards on New Year's Eve and New Year's Day, and a greeting on the holidays. It can be
@@ -141,6 +155,8 @@ available in English and German.
   both of you see, see [Borrowing](#borrowing).
 - A shelf can also be shown to somebody without an account, as a small file sent through any
   messenger. Borrowing needs both sides signed in.
+- You can block people and report what they write. Whoever is blocked no longer sees your shelf and
+  cannot come back with your old code. The house rules are a page of the website.
 
 ## How sharing works
 
@@ -219,6 +235,8 @@ dashboard (**Authentication > Users**).
 - Loans between friends: which book, the two people, a note, the day it is wanted back by
   and when each step happened. A loan stays until both have put it away or one of the two
   accounts is deleted.
+- Whom you have blocked. Reports: who reported whom, why, and a copy of what it was about, for
+  whoever runs the server. A report that was dealt with is deleted after 90 days.
 - Up to ten earlier versions of each library, which only its owner can list and bring back.
 - Cover photos, in a storage bucket. Everybody can write below their own user id only.
   Reading a picture needs its full address, which nobody can guess, and no sign-in, so that
@@ -255,9 +273,9 @@ whose books are its features, with the download of the app and the sign-in. Some
 signed in gets their shelf at the same address. `/download` always leads to the newest APK
 of the [releases](https://github.com/TRGamer-tech/shelfmark/releases).
 
-The site has an imprint and a privacy notice in both languages (`/imprint`, `/privacy`,
-`/de/impressum`, `/de/datenschutz`). The privacy notice says what the code does, so it has
-to change with the code. **If you host Shelfmark yourself, they are yours to answer for:**
+The site has an imprint, a privacy notice and house rules in both languages (`/imprint`, `/privacy`,
+`/rules`, `/de/impressum`, `/de/datenschutz`, `/de/regeln`). The privacy notice says what the code
+does, so it has to change with the code. **If you host Shelfmark yourself, they are yours to answer for:**
 put your own contact into [`web/src/lib/operator.ts`](web/src/lib/operator.ts) (e-mail, and
 name and postal address where the law of your country asks for them), and read the notice
 against your own setup, for example if mails go through a mail service of your own.
