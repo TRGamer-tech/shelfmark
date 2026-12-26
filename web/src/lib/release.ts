@@ -1,8 +1,8 @@
 // The newest build of the Android app, as the releases of the project on GitHub have it.
 //
-// All releases there are marked as pre-releases, and GitHub's own "latest release"
+// The releases before 2.0.0 are marked as pre-releases, and GitHub's own "latest release"
 // leaves those out, so the list is asked for and the newest one that carries an app is
-// picked here.
+// picked here. The bundle for Google Play that lies beside the app is not one.
 
 export const REPOSITORY = "https://github.com/TRGamer-tech/shelfmark";
 /** Where to send people when GitHub cannot be asked: the page that lists every release. */
@@ -16,7 +16,7 @@ const LIST_PATH = "/repos/TRGamer-tech/shelfmark/releases?per_page=5";
 export interface Release {
   /** "1.3.0" */
   version: string;
-  /** Name of the file, e.g. "Shelfmark-1.3.0-debug.apk". */
+  /** Name of the file, e.g. "Shelfmark-2.0.0.apk". */
   file: string;
   /** Size of the file in bytes. Zero when GitHub did not say. */
   size: number;

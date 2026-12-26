@@ -11,7 +11,14 @@ export const metadata: Metadata = {
   metadataBase: siteAddress(),
   title: "Shelfmark",
   description: "Your books, your shelves, your quotes. A personal library and reading tracker.",
-  icons: { icon: "/icon.svg" },
+  // The icon of the app (tools/render/icon.py): small for a tab, larger for a start page or a home screen.
+  icons: {
+    icon: [
+      { url: "/icon-small.png", sizes: "64x64", type: "image/png" },
+      { url: "/icon.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/apple-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

@@ -1,4 +1,10 @@
-# Builds the app and publishes the debug APK as a GitHub release.
+# Builds the app and publishes it as a GitHub release.
+#
+# A release has two files. Both are the optimised build, without the parts for debugging:
+#
+#   Shelfmark-x.y.z.apk              to install on a phone
+#   Shelfmark-x.y.z-google-play.aab  to upload in the Play Console (docs/google-play.md),
+#                                    no phone can install it
 #
 # It runs by itself whenever something is merged into main. The version is read from
 # app/build.gradle.kts, and the tag v<versionName> is created together with the release.
@@ -129,7 +135,7 @@ jobs:
           if [ -z "$SHELFMARK_SUPABASE_URL" ] || [ -z "$SHELFMARK_SUPABASE_KEY" ]; then
             echo "::notice::No server for friends is set (SHELFMARK_SUPABASE_URL, SHELFMARK_SUPABASE_KEY). The app is built without one."
           fi
-          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
 
       - name: Publish
         if: steps.version.outputs.release == 'true'
@@ -139,25 +145,31 @@ jobs:
           VERSION: ${{ steps.version.outputs.name }}
         run: |
           mkdir -p dist
-          # Only the debug build is published for now. The optimised build
-          # (:app:assembleRelease) joins it once the app is ready for a real release.
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/Shelfmark-$VERSION-debug.apk"
-          # Refuse to publish anything that does not carry the project's signature.
-          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
-          for apk in dist/*.apk; do
-            if ! "$APKSIGNER" verify --print-certs "$apk" | grep -q "CN=Shelfmark"; then
-              echo "::error::$apk is not signed with the Shelfmark key."
-              exit 1
-            fi
-          done
+          APK="dist/Shelfmark-$VERSION.apk"
+          BUNDLE="dist/Shelfmark-$VERSION-google-play.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          cp app/build/outputs/bundle/release/app-release.aab "$BUNDLE"
+          # Refuse to publish anything that does not carry the project's signature, or can be debugged.
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          if ! "$TOOLS/apksigner" verify --print-certs "$APK" | grep -q "CN=Shelfmark"; then
+            echo "::error::$APK is not signed with the Shelfmark key."
+            exit 1
+          fi
+          if ! keytool -printcert -jarfile "$BUNDLE" | grep -q "CN=Shelfmark"; then
+            echo "::error::$BUNDLE is not signed with the Shelfmark key."
+            exit 1
+          fi
+          if "$TOOLS/aapt2" dump badging "$APK" | grep -q "^application-debuggable"; then
+            echo "::error::$APK is a debug build."
+            exit 1
+          fi
+          # Notes written by hand live in docs/releases/<tag>.md.
+          NOTES=(--generate-notes)
+          if [ -f "docs/releases/$TAG.md" ]; then NOTES=(--notes-file "docs/releases/$TAG.md"); fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk --clobber
-          elif [ -f "docs/releases/$TAG.md" ]; then
-            # Notes written by hand live in docs/releases/<tag>.md.
-            # Published as a pre-release for now. Drop --prerelease once the app leaves that stage.
-            gh release create "$TAG" dist/*.apk --target "$GITHUB_SHA" --title "Shelfmark $VERSION" --notes-file "docs/releases/$TAG.md" --prerelease
+            gh release upload "$TAG" "$APK" "$BUNDLE" --clobber
           else
-            gh release create "$TAG" dist/*.apk --target "$GITHUB_SHA" --title "Shelfmark $VERSION" --generate-notes --prerelease
+            gh release create "$TAG" "$APK" "$BUNDLE" --target "$GITHUB_SHA" --title "Shelfmark $VERSION" "${NOTES[@]}" --latest
           fi
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 

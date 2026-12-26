@@ -291,7 +291,8 @@ Every push to `main` deploys the website again. The scheduled daily check is set
 
 Take the APK from the [releases page](https://github.com/TRGamer-tech/shelfmark/releases), copy
 it to the phone and open it. Android asks once whether it may install apps from that source.
-For now a release has one file, the debug build `Shelfmark-x.y.z-debug.apk`.
+The file is `Shelfmark-x.y.z.apk`. The other one, `Shelfmark-x.y.z-google-play.aab`, is for the
+upload to Google Play, no phone can install it. Versions before 2.0.0 were debug builds.
 
 **Updating.** Install the new APK over the old one, your library stays. That works between
 all builds from the releases page, because they are signed with the same key, and because the
@@ -342,7 +343,8 @@ either, both builds are signed with the debug key of your machine: they work, bu
 each other. Keep the keystore and the properties file private. They are listed in `.gitignore`.
 
 **Releases.** Merging into `main` publishes a release by itself: the release workflow builds
-the debug APK, creates the tag `v<versionName>` and attaches the APK to a GitHub release. A
+the optimised app, creates the tag `v<versionName>` and attaches two files to a GitHub release:
+the APK for phones and the bundle for [Google Play](docs/google-play.md). A
 version is published once, so raise `versionName` and `versionCode` in `app/build.gradle.kts`
 with every change to the app. A merge that leaves the version alone (documentation, say)
 builds nothing and says so in its run. The workflow can also be started by hand (**Actions >
@@ -360,7 +362,7 @@ Release > Run workflow** on `main`) or by pushing such a tag. It reads these rep
 Notes for a release go into `docs/releases/<tag>.md`.
 
 **Pictures.** Everything on the shelf is made by scripts in this repository, so anyone can make
-it again or change it: `tools/render` builds the things, timber and bindings with
+it again or change it: `tools/render` builds the things, timber, bindings and the icon with
 [Blender](https://www.blender.org) as a Python module, each thing lit from several sides so
 that the app and the website can mix the light themselves; `tools/wallpaper` paints the walls
 from fixed seeds. The rules both sides follow for light and perspective, with pictures to

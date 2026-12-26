@@ -1,5 +1,5 @@
-// The imprint and the privacy notice. Both are drawn by the server from the texts in
-// i18n/legal.ts and read without scripts. They wear the look of the front page: the
+// The imprint, the privacy notice and the page about deleting an account. They are drawn by the
+// server from the texts in i18n/legal.ts and read without scripts. They wear the look of the front page: the
 // title stands on the dark wood of the room, the text lies on it as a sheet of paper.
 
 import type { Metadata } from "next";
@@ -49,7 +49,8 @@ function rich(text: string, lang: Lang): ReactNode[] {
     if (name === "email") add(<a key={key} href={`mailto:${email}`}>{email}</a>);
     else if (name === "repository") add(<a key={key} href={REPOSITORY}>{REPOSITORY.replace("https://", "")}</a>);
     else if (name === "count") add(String(catalogueCount()));
-    else if (name === "privacy" || name === "imprint") add(<a key={key} href={LEGAL_PATHS[lang][name]}>{words ?? LEGAL[lang][name].title}</a>);
+    else if (name === "privacy" || name === "imprint" || name === "removal") add(<a key={key} href={LEGAL_PATHS[lang][name]}>{words ?? LEGAL[lang][name].title}</a>);
+    else if (name === "signin") add(<a key={key} href="/login">{words}</a>);
     // A mark nobody knows stays as it was written, which is ugly enough to be noticed.
     else add(whole);
   }
@@ -90,7 +91,7 @@ function BlockView({ block, lang }: { block: Block; lang: Lang }) {
 export function LegalPage({ lang, kind }: { lang: Lang; kind: LegalKind }) {
   const texts = LEGAL[lang];
   const page = texts[kind];
-  const other: LegalKind = kind === "imprint" ? "privacy" : "imprint";
+  const other: LegalKind = kind === "privacy" ? "imprint" : "privacy";
   const home = lang === "de" ? "/de" : "/";
   return (
     <div className="front legal" lang={lang} id="top" data-testid={`legal-${kind}`}>

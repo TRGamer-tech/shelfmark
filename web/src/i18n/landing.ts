@@ -264,7 +264,7 @@ const en: LandingTexts = {
     button: "Download Shelfmark %1$s",
     buttonUnknown: "Download for Android",
     notes: [
-      "This is a pre-release build, signed with the project's own key.",
+      "The file is signed with the project's own key, and a phone takes an update only with the same one.",
       "It does not come from an app store. You open the downloaded file, and the phone asks once whether it may install from there.",
       "A newer version installs over the old one.",
     ],
@@ -479,7 +479,7 @@ const de: LandingTexts = {
     button: "Shelfmark %1$s herunterladen",
     buttonUnknown: "Für Android herunterladen",
     notes: [
-      "Das ist eine Vorabversion, signiert mit dem eigenen Schlüssel des Projekts.",
+      "Die Datei ist mit dem eigenen Schlüssel des Projekts signiert, und ein Handy nimmt ein Update nur mit demselben an.",
       "Sie kommt nicht aus einem App Store. Du öffnest die heruntergeladene Datei, und das Handy fragt einmal, ob es von dort installieren darf.",
       "Eine neuere Version wird über die alte installiert.",
     ],

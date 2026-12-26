@@ -522,7 +522,7 @@ async function main() {
       equal(await visitor.getByTestId("slip-version").innerText(), "1.3.0, out since 23 November 2026", "the version on the slip");
       equal(await visitor.getByTestId("slip-file").innerText(), "Shelfmark-1.3.0-debug.apk, 61 MB", "the file on the slip");
       const section = await visitor.locator("#download").innerText();
-      for (const words of ["pre-release build, signed with the project's own key", "does not come from an app store", "the phone asks once", "A newer version installs over the old one", "Android 8 or newer", "Free. No ads."]) {
+      for (const words of ["signed with the project's own key, and a phone takes an update only with the same one", "does not come from an app store", "the phone asks once", "A newer version installs over the old one", "Android 8 or newer", "Free. No ads."]) {
         assert(section.includes(words), `near the download button it says: ${words}`);
       }
       // One way to the app and one way in, in the bar at the top and next to the headline.
@@ -4934,7 +4934,7 @@ async function main() {
         ],
         "/privacy": [
           "<title>Privacy notice - Shelfmark</title>",
-          "As of 25 November 2026",
+          "As of 26 December 2026",
           'href="mailto:martin@schmidtbit.ch"',
           "Vercel (Vercel Inc., USA)",
           "Shelfmark itself sets no cookies.",
@@ -4949,7 +4949,7 @@ async function main() {
         "/de/impressum": ["<title>Impressum - Shelfmark</title>", "privates, nicht kommerzielles Projekt und Open Source unter der MIT-Lizenz", 'href="mailto:martin@schmidtbit.ch"', "Deutsche Nationalbibliothek", 'href="/de/datenschutz"'],
         "/de/datenschutz": [
           "<title>Datenschutzerklärung - Shelfmark</title>",
-          "Stand: 25. November 2026",
+          "Stand: 26. Dezember 2026",
           "Shelfmark selbst setzt keine Cookies.",
           "an 7 Kataloge: Open Library, Google Books, Apple Books, lobid, Deutsche Nationalbibliothek, K10plus und swisscovery",
           "Laut Google sendet das ML Kit Nutzungs- und Diagnosezahlen über sich selbst an Google.",
@@ -4957,6 +4957,9 @@ async function main() {
           "Datenschutz-Grundverordnung der EU (DSGVO)",
           'href="/de/impressum"',
         ],
+        // Google Play links to these two: how to delete an account, without the app.
+        "/delete-account": ["<title>Delete your account - Shelfmark</title>", "tap “Delete account”", 'href="/login"', 'href="mailto:martin@schmidtbit.ch"', "every cover photo you uploaded", 'href="/privacy"'],
+        "/de/konto-entfernen": ["<title>Konto löschen - Shelfmark</title>", "tippe auf «Konto löschen»", 'href="/login"', 'href="mailto:martin@schmidtbit.ch"', "alle Cover-Fotos, die du hochgeladen hast", 'href="/de/datenschutz"'],
       };
       for (const base of [WEB, PLAIN]) {
         for (const [path, parts] of Object.entries(drawn)) {
@@ -4971,6 +4974,12 @@ async function main() {
       }
       // Each page names its other language to search engines.
       const english = await (await fetch(`${WEB}/privacy`)).text();
+      // Every page carries the icon of the app: for a tab, for a start page, and for a home screen.
+      for (const [icon, link] of [["/icon-small.png", 'rel="icon" href="/icon-small.png"'], ["/icon.png", 'rel="icon" href="/icon.png"'], ["/apple-icon.png", 'rel="apple-touch-icon" href="/apple-icon.png"']]) {
+        const answer = await fetch(`${WEB}${icon}`);
+        equal(`${answer.status} ${answer.headers.get("content-type")}`, "200 image/png", icon);
+        assert(english.includes(link), `the page names ${icon}`);
+      }
       assert(/<link rel="alternate" hrefLang="de" href="[^"]*\/de\/datenschutz"/i.test(english), "the German notice is named as the other language");
 
       // Somebody opens the privacy notice from a link, in a browser that has never seen the site.
@@ -4981,7 +4990,7 @@ async function main() {
       await page.goto(`${WEB}/privacy`);
       await page.getByTestId("legal-privacy").waitFor();
       equal(await page.locator("h1").innerText(), "Privacy notice", "the headline");
-      equal(await page.getByTestId("as-of").innerText(), "As of 25 November 2026", "the day the notice is from");
+      equal(await page.getByTestId("as-of").innerText(), "As of 26 December 2026", "the day the notice is from");
       equal(await page.getByTestId("operator").innerText(), "E-mail: martin@schmidtbit.ch", "who answers, as far as it is filled in");
       equal(await page.evaluate(() => document.documentElement.lang), "en", "the language the page says it is in");
       equal(await page.evaluate(() => document.documentElement.dataset.world), "front", "the look of the page");
@@ -5011,7 +5020,7 @@ async function main() {
       await page.getByTestId("legal-privacy").waitFor();
       equal(page.url(), `${WEB}/de/datenschutz`, "the address of the German notice");
       equal((await page.locator("h1").innerText()).replaceAll(String.fromCharCode(0xad), ""), "Datenschutzerklärung", "its headline");
-      equal(await page.getByTestId("as-of").innerText(), "Stand: 25. November 2026", "the day, in German");
+      equal(await page.getByTestId("as-of").innerText(), "Stand: 26. Dezember 2026", "the day, in German");
       equal(await page.getByTestId("operator").innerText(), "E-Mail: martin@schmidtbit.ch", "who answers");
       equal(await page.evaluate(() => document.documentElement.lang), "de", "the language the page says it is in");
       equal(await page.evaluate(() => localStorage.getItem("shelfmark.lang")), "de", "the choice of language is remembered");
@@ -5047,11 +5056,12 @@ async function main() {
       // On a phone, in both languages: nothing is wider than the window, the long German word included.
       const phone = await newContext({ viewport: PHONE });
       const small = await phone.newPage();
-      for (const path of ["/privacy", "/de/datenschutz", "/imprint", "/de/impressum"]) {
+      for (const path of ["/privacy", "/de/datenschutz", "/imprint", "/de/impressum", "/delete-account", "/de/konto-entfernen"]) {
         await small.goto(`${WEB}${path}`);
         await small.locator(".sheet").waitFor();
         deepAudit(await audit(small), `${path} on a phone`);
       }
+      await shot(small, "delete-account-phone", { fullPage: true });
       await small.goto(`${WEB}/de/datenschutz`);
       await small.waitForTimeout(300);
       await shot(small, "privacy-de-phone");

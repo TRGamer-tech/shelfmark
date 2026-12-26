@@ -1,5 +1,5 @@
-// The imprint and the privacy notice, in English and German. Like the front page they
-// are drawn by the server and read without scripts.
+// The imprint, the privacy notice and the page about deleting an account, in English and
+// German. Like the front page they are drawn by the server and read without scripts.
 //
 // The privacy notice says only what the code does. Whoever changes what is stored, sent
 // or kept in the browser changes the sentence about it here, in both languages, and the
@@ -7,8 +7,8 @@
 //
 // A text can carry marks in curly brackets, which the page turns into links or numbers:
 // {email} the address of whoever runs the site, {repository} the address of the code,
-// {count} the number of catalogues a search asks, and {privacy|words} or
-// {imprint|words} a link to the other page with those words on it.
+// {count} the number of catalogues a search asks, {signin|words} a link to the sign-in page,
+// and {privacy|words}, {imprint|words} or {removal|words} a link to that page with those words on it.
 
 import type { Lang } from "./index.ts";
 
@@ -46,6 +46,7 @@ export interface LegalTexts {
   email: string;
   imprint: LegalPage;
   privacy: LegalPage;
+  removal: LegalPage;
 }
 
 // A place where a word may break when the line is too short for it. Nothing is shown unless it breaks there.
@@ -136,7 +137,7 @@ const en: LegalTexts = {
               "the language you chose;",
               "once you are signed in: the sign-in itself, which holds your e-mail address and the keys that prove to the server who you are. Signing out removes it;",
               "the day of the last sign of life. Once a day the browser of a signed-in reader sends one to Shelfmark's database: a free database is put to sleep when nothing happens for a week. It writes down the time, adds one to a counter and says nothing about you;",
-              "your theme and its colours, so that the page does not open in other colours first;",
+              "your theme with its colours and the wall behind your shelves, so that the page does not open in other colours first;",
               "a reading timer that is running, so that it survives a closed window. Signing out removes it;",
               "the books you put on the book cart, until you shelve them or take them off the cart, and how you set them to be shelved. None of it goes to your account. Signing out removes it;",
               "how each of your loans stood when this browser last looked, and when that was, which friends it has seen, and for which books it has told you that they are due, so that each piece of news is told once. Signing out removes it, and so does deleting the account;",
@@ -249,7 +250,7 @@ const en: LegalTexts = {
         id: "delete",
         title: "How long is it kept, and how do I delete it?",
         blocks: [
-          { p: "Your account and your library are kept until you delete the account. There is no time limit after which they go by themselves." },
+          { p: "Your account and your library are kept until you delete the account. There is no time limit after which they go by themselves. How to do it, step by step: {removal|Delete your account}." },
           {
             p: "Deleting the account, in the app or in the settings of the website, removes your library and its earlier versions, every cover photo you uploaded, what you shared with friends, your loans, your connections to friends, and the sign-in itself. Should the server not let the sign-in be removed along with the rest, the website tells you so. Should a cover photo not let itself be removed, with its book or with the account, nothing tells you: it stays on the server, and nothing points at it any more. Whoever runs the server can remove both by hand: write to the address above.",
           },
@@ -268,6 +269,45 @@ const en: LegalTexts = {
             p: "You can also complain to a data protection authority: in Switzerland the Federal Data Protection and Information Commissioner (FDPIC), in the EU the authority of your country. The laws behind these rights are the Swiss Federal Act on Data Protection and the General Data Protection Regulation of the EU (GDPR).",
           },
         ],
+      },
+    ],
+  },
+  removal: {
+    title: "Delete your account",
+    heading: "Delete your account",
+    description: "How to delete a Shelfmark account and everything stored with it: in the app, on the website or by mail.",
+    lead: "How to delete your Shelfmark account, and what goes with it. It takes effect at once, and nobody has to approve it.",
+    sections: [
+      {
+        id: "app",
+        title: "In the app",
+        blocks: [{ list: ["Open Shelfmark and tap the cog at the top right of the shelf.", "Scroll down to “Account” and tap “Delete account”.", "Confirm with “Delete for good”."] }],
+      },
+      {
+        id: "web",
+        title: "On this website, without the app",
+        blocks: [
+          { list: ["{signin|Sign in} with the e-mail address and the password of the account.", "Open the settings and choose “Delete account” under “Account”.", "Tick the box and confirm."] },
+          { p: "If you cannot sign in, have a new password sent to you from the sign-in page. If that does not help either, write to {email} from the address of the account, and it is deleted by hand." },
+        ],
+      },
+      {
+        id: "gone",
+        title: "What is deleted",
+        blocks: [{ p: "Your e-mail address and your password, your name, your library with its earlier versions, every cover photo you uploaded, what you shared with friends, your loans and your connections to friends." }],
+      },
+      {
+        id: "stays",
+        title: "What stays",
+        blocks: [
+          { p: "On the server: nothing. Should something ever refuse to be deleted, write to {email}, and it is removed by hand." },
+          { p: "A copy of your library on a phone stays on that phone until you remove it there. So does what a friend's own library says about a book one of you lent to the other. More about it is in the {privacy|privacy notice}." },
+        ],
+      },
+      {
+        id: "part",
+        title: "Deleting only a part",
+        blocks: [{ p: "Books, lists, quotes, notes, reading sessions and cover photos can be deleted one by one, in the app and on the website, without deleting the account." }],
       },
     ],
   },
@@ -358,7 +398,7 @@ const de: LegalTexts = {
               "die Sprache, die du gewählt hast;",
               "sobald du angemeldet bist: die Anmeldung selbst, mit deiner E-Mail-Adresse und den Schlüsseln, die dem Server beweisen, wer du bist. Beim Abmelden wird sie entfernt;",
               "den Tag des letzten Lebenszeichens. Einmal am Tag schickt der Browser einer angemeldeten Person eines an die Datenbank von Shelfmark: Eine kostenlose Datenbank wird schlafen gelegt, wenn eine Woche lang nichts passiert. Es schreibt die Uhrzeit auf, zählt einen Zähler um eins hoch und sagt nichts über dich;",
-              "dein Design und seine Farben, damit die Seite nicht zuerst in anderen Farben aufgeht;",
+              "dein Design mit seinen Farben und die Wand hinter deinen Regalen, damit die Seite nicht zuerst in anderen Farben aufgeht;",
               "einen laufenden Lese-Timer, damit er ein geschlossenes Fenster übersteht. Beim Abmelden wird er entfernt;",
               "die Bücher, die du auf den Bücherwagen gelegt hast, bis du sie einräumst oder vom Wagen nimmst, und wie du sie einräumen willst. Nichts davon geht an dein Konto. Beim Abmelden wird es entfernt;",
               "wie jede deiner Ausleihen stand, als dieser Browser zuletzt nachgesehen hat, und wann das war, welche Freunde er schon gesehen hat und für welche Bücher er dir gesagt hat, dass sie fällig sind, damit jede Neuigkeit einmal gemeldet wird. Beim Abmelden wird das entfernt, beim Löschen des Kontos ebenso;",
@@ -471,7 +511,7 @@ const de: LegalTexts = {
         id: "delete",
         title: "Wie lange bleibt es gespeichert, und wie lösche ich es?",
         blocks: [
-          { p: "Dein Konto und deine Bibliothek bleiben, bis du das Konto löschst. Eine Frist, nach der sie von selbst verschwinden, gibt es nicht." },
+          { p: "Dein Konto und deine Bibliothek bleiben, bis du das Konto löschst. Eine Frist, nach der sie von selbst verschwinden, gibt es nicht. Wie es geht, Schritt für Schritt: {removal|Konto löschen}." },
           {
             p: "Das Löschen des Kontos, in der App oder in den Einstellungen der Website, entfernt deine Bibliothek und ihre früheren Stände, alle Cover-Fotos, die du hochgeladen hast, was du mit Freunden geteilt hast, deine Ausleihen, deine Verbindungen zu Freunden und die Anmeldung selbst. Sollte der Server die Anmeldung nicht zusammen mit dem Rest entfernen lassen, sagt dir die Website das. Lässt sich ein Cover-Foto einmal nicht entfernen, mit seinem Buch oder mit dem Konto, sagt dir das niemand: Es bleibt auf dem Server liegen, und nichts verweist mehr darauf. Wer den Server betreibt, kann beides von Hand entfernen: Schreib an die Adresse oben.",
           },
@@ -490,6 +530,45 @@ const de: LegalTexts = {
             p: "Du kannst dich auch bei einer Datenschutzbehörde beschweren: in der Schweiz beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (EDÖB), in der EU bei der Behörde deines Landes. Die Gesetze hinter diesen Rechten sind das Schweizer Datenschutzgesetz (DSG) und die Datenschutz-Grundverordnung der EU (DSGVO).",
           },
         ],
+      },
+    ],
+  },
+  removal: {
+    title: "Konto löschen",
+    heading: "Konto löschen",
+    description: "Wie man ein Shelfmark-Konto und alles löscht, was dazu gespeichert ist: in der App, auf der Website oder per Mail.",
+    lead: "Wie du dein Shelfmark-Konto löschst und was damit verschwindet. Es gilt sofort, und niemand muss es bewilligen.",
+    sections: [
+      {
+        id: "app",
+        title: "In der App",
+        blocks: [{ list: ["Öffne Shelfmark und tippe oben rechts im Regal auf das Zahnrad.", "Scrolle zu «Konto» und tippe auf «Konto löschen».", "Bestätige mit «Endgültig löschen»."] }],
+      },
+      {
+        id: "web",
+        title: "Auf dieser Website, ohne die App",
+        blocks: [
+          { list: ["{signin|Melde dich an}, mit der E-Mail-Adresse und dem Passwort des Kontos.", "Öffne die Einstellungen und wähle unter «Konto» den Punkt «Konto löschen».", "Setz das Häkchen und bestätige."] },
+          { p: "Kannst du dich nicht anmelden, lass dir auf der Anmeldeseite ein neues Passwort schicken. Hilft auch das nicht, schreib von der Adresse des Kontos aus an {email}, dann wird es von Hand gelöscht." },
+        ],
+      },
+      {
+        id: "gone",
+        title: "Was gelöscht wird",
+        blocks: [{ p: "Deine E-Mail-Adresse und dein Passwort, dein Name, deine Bibliothek mit ihren früheren Ständen, alle Cover-Fotos, die du hochgeladen hast, was du mit Freunden geteilt hast, deine Ausleihen und deine Verbindungen zu Freunden." }],
+      },
+      {
+        id: "stays",
+        title: "Was bleibt",
+        blocks: [
+          { p: "Auf dem Server: nichts. Sollte sich etwas einmal nicht löschen lassen, schreib an {email}, dann wird es von Hand entfernt." },
+          { p: "Eine Kopie deiner Bibliothek auf einem Handy bleibt auf diesem Handy, bis du sie dort entfernst. Ebenso bleibt, was die Bibliothek von jemand anderem über ein Buch sagt, das ihr einander geliehen habt. Mehr dazu steht in der {privacy|Datenschutzerklärung}." },
+        ],
+      },
+      {
+        id: "part",
+        title: "Nur einen Teil löschen",
+        blocks: [{ p: "Bücher, Listen, Zitate, Notizen, Lesesitzungen und Cover-Fotos kannst du einzeln löschen, in der App und auf der Website, ohne das Konto zu löschen." }],
       },
     ],
   },

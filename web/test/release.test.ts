@@ -22,6 +22,16 @@ test("the newest release with an app in it is picked, pre-release or not", () =>
   assert.ok(recorded().every((entry) => entry.prerelease === true));
 });
 
+test("an official release is picked with its app, never with the bundle for Google Play beside it", () => {
+  const files = ["Shelfmark-2.0.0-google-play.aab", "Shelfmark-2.0.0.apk"].map((name) => ({ name, size: 45_000_000, browser_download_url: `https://github.com/TRGamer-tech/shelfmark/releases/download/v2.0.0/${name}` }));
+  const official = { ...recorded()[0], tag_name: "v2.0.0", prerelease: false, published_at: "2026-12-26T14:00:00Z", assets: files };
+  const picked = pickRelease([...recorded(), official]);
+  assert.equal(picked?.version, "2.0.0");
+  assert.equal(picked?.file, "Shelfmark-2.0.0.apk");
+  // A release that has the bundle alone is passed over.
+  assert.equal(pickRelease([{ ...official, assets: [files[0]] }, ...recorded()])?.version, "1.3.0");
+});
+
 test("the order of the list is not relied on", () => {
   assert.equal(pickRelease(recorded().reverse())?.version, "1.3.0");
 });

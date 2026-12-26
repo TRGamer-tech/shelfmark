@@ -1,11 +1,12 @@
-// The imprint and the privacy notice: who is named on them, that both languages say the
-// same things, and that what they say about the code is what the code says.
+// The imprint, the privacy notice and the page about deleting an account: who is named on them, that
+// both languages say the same things, and that what they say about the code is what the code says.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Block, LegalPage, LegalTexts } from "../src/i18n/legal.ts";
+import { STRINGS } from "../src/i18n/index.ts";
 import { LEGAL } from "../src/i18n/legal.ts";
 import { catalogueCount } from "../src/lib/catalogue/index.ts";
 import { LEGAL_PATHS, PRIVACY_AS_OF, legalLangOf } from "../src/lib/legal.ts";
@@ -47,8 +48,13 @@ test("as it stands the site names an e-mail address and nothing that was made up
   assert.deepEqual(operatorBlock(), { lines: [], email: "martin@schmidtbit.ch" });
 });
 
-test("each of the two pages has an address in each language, and they are told apart by it", () => {
-  assert.deepEqual(LEGAL_PATHS, { en: { imprint: "/imprint", privacy: "/privacy" }, de: { imprint: "/de/impressum", privacy: "/de/datenschutz" } });
+test("each of these pages has an address in each language, and they are told apart by it", () => {
+  assert.deepEqual(LEGAL_PATHS, {
+    en: { imprint: "/imprint", privacy: "/privacy", removal: "/delete-account" },
+    de: { imprint: "/de/impressum", privacy: "/de/datenschutz", removal: "/de/konto-entfernen" },
+  });
+  assert.equal(legalLangOf("/delete-account"), "en");
+  assert.equal(legalLangOf("/de/konto-entfernen"), "de");
   assert.equal(legalLangOf("/imprint"), "en");
   assert.equal(legalLangOf("/privacy/"), "en");
   assert.equal(legalLangOf("/de/impressum"), "de");
@@ -58,7 +64,7 @@ test("each of the two pages has an address in each language, and they are told a
 
 test("both languages say the same things, section by section", () => {
   const shape = (texts: LegalTexts) =>
-    (["imprint", "privacy"] as const).map((kind) =>
+    (["imprint", "privacy", "removal"] as const).map((kind) =>
       texts[kind].sections.map((section) => [section.id, section.blocks.map((block: Block) => ("operator" in block ? "operator" : "list" in block ? `list of ${block.list.length}` : "p"))]),
     );
   assert.deepEqual(shape(LEGAL.de), shape(LEGAL.en));
@@ -74,7 +80,7 @@ test("both languages say the same things, section by section", () => {
   for (const [index, [path, text]] of strings(LEGAL.de).entries()) assert.equal(marks(text), marks(english[index][1]), path);
   // Section ids are what the list of questions links to.
   for (const lang of ["en", "de"] as const) {
-    for (const kind of ["imprint", "privacy"] as const) {
+    for (const kind of ["imprint", "privacy", "removal"] as const) {
       const ids = LEGAL[lang][kind].sections.map((section) => section.id);
       assert.equal(new Set(ids).size, ids.length, `${lang} ${kind}: every section has its own id`);
       for (const id of ids) assert.match(id, /^[a-z]+$/);
@@ -85,7 +91,7 @@ test("both languages say the same things, section by section", () => {
 test("only marks the page knows are used, and whoever answers is named through the one place that holds them", () => {
   for (const lang of ["en", "de"] as const) {
     for (const [path, text] of strings(LEGAL[lang])) {
-      for (const mark of text.match(/\{[^}]*\}/g) ?? []) assert.match(mark, /^\{(email|repository|count|privacy\|[^}]+|imprint\|[^}]+)\}$/, `${lang} ${path}`);
+      for (const mark of text.match(/\{[^}]*\}/g) ?? []) assert.match(mark, /^\{(email|repository|count|(privacy|imprint|removal|signin)\|[^}]+)\}$/, `${lang} ${path}`);
       // The address is never written into a text: it comes from lib/operator.ts.
       assert.ok(!text.includes("@"), `${lang} ${path} holds an address`);
     }
@@ -129,7 +135,19 @@ test("the privacy notice keeps to what was asked of it", () => {
     assert.ok(text.includes(lang === "de" ? "DSGVO" : "GDPR"));
   }
   assert.ok(textOf(LEGAL.en.privacy).includes("According to Google, ML Kit sends usage and diagnostic figures about itself to Google."));
-  assert.equal(PRIVACY_AS_OF, "2026-11-25");
+  assert.equal(PRIVACY_AS_OF, "2026-12-26");
+});
+
+test("the page about deleting an account names the buttons as the app and the website do, and all that goes", () => {
+  for (const lang of ["en", "de"] as const) {
+    const text = textOf(LEGAL[lang].removal);
+    // Google Play asks that the app is named, and that the way to delete can be found at once.
+    assert.ok(text.includes("Shelfmark"), lang);
+    assert.deepEqual(LEGAL[lang].removal.sections.slice(0, 2).map((section) => section.id), ["app", "web"]);
+    for (const key of ["account_title", "account_delete", "account_delete_confirm"] as const) assert.ok(text.includes(STRINGS[lang][key]), `${lang}: ${key}`);
+    // And the privacy notice leads there.
+    assert.ok(textOf(LEGAL[lang].privacy).includes("{removal|"), lang);
+  }
 });
 
 test("the notice says what a loan between friends keeps, and nothing of the borrow requests that are gone", () => {
@@ -208,7 +226,7 @@ test("the notice says what the server keeps of earlier versions and of who joine
   }
   // No company is named for notifications: there is none between the browser and the reader.
   assert.ok(!/Firebase|FCM|APNs|Web Push|OneSignal/i.test(textOf(LEGAL.en.privacy) + textOf(LEGAL.de.privacy)));
-  assert.equal(PRIVACY_AS_OF, "2026-11-25");
+  assert.equal(PRIVACY_AS_OF, "2026-12-26");
 });
 
 test("what the notice says about the browser is what the code keeps there", () => {

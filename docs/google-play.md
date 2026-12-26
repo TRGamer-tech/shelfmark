@@ -1,0 +1,207 @@
+# Shelfmark on Google Play
+
+What to do in the [Play Console](https://play.google.com/console), in order, with everything ready
+to copy. The names of the menus are those of the English console, the German ones in brackets.
+Google moves them around now and then.
+
+What is uploaded is `Shelfmark-x.y.z-google-play.aab` from the
+[release](https://github.com/TRGamer-tech/shelfmark/releases) of the version. Every version needs a
+higher `versionCode` than the one before it.
+
+## 1. Create the app
+
+**Create app** (App erstellen):
+
+| Field | Answer |
+| --- | --- |
+| App name | `Shelfmark: Your Bookshelf` |
+| Default language | English (United States) |
+| App or game | App |
+| Free or paid | Free |
+
+## 2. The signing key, before anything is uploaded
+
+Google signs the app that people install. By default it makes a key of its own for that. Then nobody
+who has the app from GitHub could update from Google Play, or the other way round: Android refuses an
+update with another signature. With the key the project has, both are the same app.
+
+**Protected with Play > Play Store protection > Manage Play app signing > Change key**
+(Mit Google Play geschützt > Google Play Store-Schutz > Play App-Signatur verwalten > Schlüssel ändern)
+
+1. Choose to provide your own app signing key and to export it from a Java keystore.
+2. Download the PEPK tool and the encryption key the page offers.
+3. Run the command the page shows, with the keystore that is also in the secrets of this repository
+   (alias `shelfmark`), and upload the zip it writes.
+
+This has to happen before the first release to an open test or to production. After that the key is
+fixed. Testers who have the app already would have to install it anew.
+
+To check it: the page shows the SHA-256 of the app signing key. It has to be
+`2F:94:53:BE:3C:68:84:67:2F:9A:54:34:7B:4F:6D:05:4E:1D:C5:DF:A4:51:A3:F0:A2:5D:34:D8:1D:75:FD:DD`.
+
+## 3. App content (App-Inhalte)
+
+| Question | Answer |
+| --- | --- |
+| Privacy policy | `https://shelfmark.schmidtbit.ch/privacy` |
+| Ads | No ads |
+| App access | Some of it is restricted, see below |
+| Content rating | Category "Utility, productivity, communication or other". Everything no, but: users can interact, and they can share what they write with each other. No location, no purchases |
+| Target audience | 13 to 15, 16 to 17, 18 and over. Not below 13, or the rules for families apply |
+| News app | No |
+| Data safety | See below |
+| Advertising ID | No |
+| Government app, financial features, health | No, none, none |
+
+**App access.** Make an account in the app for the reviewers, with an address of your own, and put a
+few books on its shelf. Then enter its address and password there, with this text:
+
+> The app opens with the sign-in page. "Continue without an account" gives access to everything
+> except sync and friends. This account can be used to try those as well.
+
+**Data safety (Datensicherheit).** What the app really sends, as the
+[privacy notice](https://shelfmark.schmidtbit.ch/privacy) says it:
+
+- Does the app collect or share user data: **yes**. Encrypted in transit: **yes**.
+- Accounts: with **user name and password** (the user name is the e-mail address).
+- Link for deleting the account: `https://shelfmark.schmidtbit.ch/delete-account`
+- Can data be deleted without deleting the account: **yes**, same link.
+
+| Data type | Collected | Shared | Optional | Purpose |
+| --- | --- | --- | --- | --- |
+| Name | yes | no | yes | App functionality, account management |
+| Email address | yes | no | yes | App functionality, account management |
+| User IDs | yes | no | yes | App functionality, account management |
+| Other in-app messages (the note with a loan request) | yes | no | yes | App functionality |
+| Photos (covers you photograph) | yes | no | yes | App functionality |
+| In-app search history (a search asks the book catalogues) | yes | no | yes | App functionality |
+| Other user-generated content (books, reviews, quotes, notes) | yes | no | yes | App functionality |
+| Diagnostics (Google's ML Kit about itself) | yes | no | no | Analytics |
+| Device or other IDs (Google's ML Kit, one per installation) | yes | no | no | Analytics |
+
+"Shared" is no, because Supabase and Vercel work on the project's behalf, and because a search or a
+friend's look at a shelf is something the reader starts. The last two lines are what Google itself
+[says about ML Kit](https://developers.google.com/ml-kit/android-data-disclosure).
+
+## 4. Store listing (Store-Eintrag)
+
+Category **Books & Reference** (Bücher & Nachschlagewerke), contact `martin@schmidtbit.ch`, website
+`https://shelfmark.schmidtbit.ch`. Add German (de-DE) as a translation. Icon, feature graphic and eight
+screenshots for each language belong to it.
+
+### English
+
+Title: `Shelfmark: Your Bookshelf`
+
+Short description:
+
+> Your books on a shelf that looks real. With a reading diary, quotes and stats.
+
+Full description:
+
+```text
+Shelfmark is a reading tracker that looks like a real bookshelf. Put your books on it, rate them, note what you are reading, and find the same shelf on every device.
+
+A SHELF YOU WANT TO TOUCH
+- Spines of cloth, leather and paper, boards with grain, and light that behaves like light: a candle or a lamp lights up the books next to it.
+- Twenty things to put in between, from a sleeping cat to an old computer.
+- Eleven walls: wallpaper in ten colours, wood, brick, book pages, the night sky.
+- 18 themes, light and dark, or one of your own from four colours.
+
+ADDING BOOKS
+- Scan the barcode, search by title or author, or type a book in.
+- Seven catalogues are asked at once.
+- Bring your list along from Goodreads, StoryGraph or any CSV file.
+
+READING
+- Stars, reviews, a spice level, reading sessions with a timer.
+- Take a photo of a page and keep the quote: the text is read on your phone.
+- Goals, statistics, a reading calendar, and a look back at every month and year.
+
+FRIENDS
+- Show friends your shelf and lend each other books. Only people with your code can see it.
+
+AN ACCOUNT ONLY IF YOU WANT ONE
+- Without one, everything stays on your phone.
+- With one, your library is the same on every phone and in the browser, at shelfmark.schmidtbit.ch.
+
+No ads and no purchases. Shelfmark is open source: github.com/TRGamer-tech/shelfmark
+```
+
+### Deutsch
+
+Titel: `Shelfmark: Dein Bücherregal`
+
+Kurzbeschreibung:
+
+> Deine Bücher auf einem Regal, das echt aussieht. Mit Lesetagebuch und Zitaten.
+
+Vollständige Beschreibung:
+
+```text
+Shelfmark ist ein Lesetagebuch, das wie ein echtes Bücherregal aussieht. Du stellst deine Bücher hinein, bewertest sie, hältst fest, was du gerade liest, und findest dasselbe Regal auf jedem Gerät.
+
+EIN REGAL ZUM ANFASSEN
+- Buchrücken aus Stoff, Leder und Papier, Bretter mit Maserung und Licht, das sich wie Licht verhält: Eine Kerze oder eine Lampe beleuchtet die Bücher daneben.
+- Zwanzig Dinge für dazwischen, von der schlafenden Katze bis zum alten Computer.
+- Elf Wände: Tapete in zehn Farben, Holz, Backstein, Buchseiten, der Nachthimmel.
+- 18 Designs, hell und dunkel, oder ein eigenes aus vier Farben.
+
+BÜCHER ERFASSEN
+- Barcode scannen, nach Titel oder Autor suchen oder von Hand eintragen.
+- Sieben Kataloge werden gleichzeitig gefragt.
+- Nimm deine Liste aus Goodreads, StoryGraph oder einer CSV-Datei mit.
+
+LESEN
+- Sterne, Rezensionen, Spice-Level, Lesesitzungen mit Timer.
+- Fotografiere eine Seite und behalte das Zitat: Der Text wird auf dem Handy erkannt.
+- Ziele, Statistik, ein Lesekalender und Rückblicke auf jeden Monat und jedes Jahr.
+
+FREUNDE
+- Zeig Freunden dein Regal, und leiht einander Bücher aus. Nur wer deinen Code hat, sieht es.
+
+EIN KONTO NUR, WENN DU WILLST
+- Ohne Konto bleibt alles auf deinem Handy.
+- Mit Konto ist deine Bibliothek auf jedem Handy und im Browser dieselbe: shelfmark.schmidtbit.ch
+
+Keine Werbung und keine Käufe. Shelfmark ist Open Source: github.com/TRGamer-tech/shelfmark
+```
+
+## 5. Test, then production
+
+**A personal developer account made after 13 November 2023** has to run a closed test first: at least
+12 testers who stay in it for 14 days without a break. An account of an organisation can skip this and
+go to production at once.
+
+1. **Test and release > Testing > Closed testing** (Testen und veröffentlichen > Test > Geschlossener
+   Test): create a list with the Google addresses of the testers and choose the countries.
+2. **Create new release** (Neuen Release erstellen), upload the `.aab`, paste the release notes below,
+   and send it to Google for review.
+3. When it is approved, the page **Testers** has a link. Every tester opens it, agrees and installs the
+   app from Google Play.
+4. After 14 days the dashboard offers **Apply for production** (Produktionszugriff beantragen). Google
+   asks how the test went and what was changed because of it.
+5. **Production > Create new release**, the same or a newer `.aab`, countries, done.
+
+Release notes for 2.0.0:
+
+```text
+<en-US>
+The first official version: a real bookcase with light and shadows, eleven walls, six new things for the shelf, and one view to decorate it all.
+</en-US>
+<de-DE>
+Die erste offizielle Version: ein richtiges Regal mit Licht und Schatten, elf Wände, sechs neue Dinge fürs Regal und eine Ansicht, um alles einzurichten.
+</de-DE>
+```
+
+## What Google may ask about
+
+Friends see each other's reviews and can send a note with a loan request. For content by users the
+[policy](https://support.google.com/googleplay/android-developer/answer/9876937) wants a way to report
+it and to block people. A friend can be removed, and a new friend code keeps them out for good, but
+there is no button to report somebody yet.
+
+## Every version after that
+
+Merging a higher `versionCode` into `main` publishes a release on GitHub with both files. Upload its
+`.aab` under **Production > Create new release**.
