@@ -398,27 +398,6 @@ img {
   margin-bottom: 20px;
 }
 
-.timer-ring {
-  position: relative;
-  width: 240px;
-  height: 240px;
-  max-width: 100%;
-}
-
-.timer-ring svg {
-  display: block;
-  /* The arc starts at the top, as the hand of a clock does. */
-  transform: rotate(-90deg);
-}
-
-.timer-track {
-  stroke: var(--tile);
-}
-
-.timer-arc {
-  stroke: var(--primary);
-}
-
 .timer-clock {
   position: absolute;
   inset: 0;
@@ -443,12 +422,6 @@ img {
 
 .timer-toggle:hover {
   filter: brightness(1.08);
-}
-
-.timer-actions {
-  margin-top: 24px;
-  justify-content: center;
-  gap: 12px;
 }
 
 /* ---- pages ---- */
@@ -936,27 +909,6 @@ img {
 }
 
 /* What is said about notifications to somebody whose browser was told no: a line, not a card. */
-.notify-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 4px 4px 12px;
-}
-
-.notify-line p {
-  margin: 0;
-}
-
-.tile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tile-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 
 .tile {
   background: var(--tile);
@@ -3400,61 +3352,6 @@ img {
 
 /* ---- a book ---- */
 
-.book-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  padding: 0 0 14px;
-}
-
-.book-head .cover {
-  flex: none;
-  width: 104px;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.4);
-}
-
-.book-head h1 {
-  font-size: 1.6rem;
-}
-
-.book-author {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--accent-text);
-  margin-top: 4px;
-}
-
-@media (min-width: 900px) {
-  .book-head .cover {
-    width: 150px;
-  }
-
-  .book-head h1 {
-    font-size: 2.2rem;
-  }
-}
-
-.big-number {
-  font-family: var(--serif);
-  font-size: 1.9rem;
-  font-weight: 700;
-  color: var(--accent-text);
-  line-height: 1;
-}
-
-.detail-row {
-  display: flex;
-  gap: 8px;
-  padding: 4px 0;
-}
-
-.detail-label {
-  flex: none;
-  width: 112px;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
 .blurb {
   white-space: pre-line;
 }
@@ -3486,11 +3383,6 @@ img {
   border-top: 1px solid var(--outline-variant);
 }
 
-.entry-main {
-  flex: 1;
-  min-width: 0;
-}
-
 .entry-button {
   display: block;
   width: 100%;
@@ -3500,20 +3392,8 @@ img {
   text-align: left;
 }
 
-.label-small {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
 .strong {
   font-weight: 700;
-}
-
-.date-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
 }
 
 /* ---- the calm pages: slips that lie straight on the desk ----
@@ -3847,32 +3727,6 @@ ul.slips {
 
 /* ---- statistics ---- */
 
-.explore {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.explore a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 14px 6px;
-  border-radius: 14px;
-  background: var(--card);
-  color: var(--text);
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 0.9rem;
-  text-align: center;
-}
-
-.explore .icon {
-  color: var(--accent-text);
-}
-
 .columns {
   display: flex;
   align-items: flex-end;
@@ -3889,55 +3743,6 @@ ul.slips {
   border-radius: 6px;
   background: var(--tile);
   overflow: hidden;
-}
-
-.column-fill {
-  width: 100%;
-  border-radius: 6px;
-  background: var(--accent-text);
-}
-
-.column-labels {
-  display: flex;
-  gap: 2%;
-  margin-top: 4px;
-}
-
-.column-labels span {
-  flex: 1;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-}
-
-.bar-label {
-  flex: none;
-  width: 120px;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bar-row .progress {
-  flex: 1;
-  height: 10px;
-}
-
-.bar-value {
-  flex: none;
-  width: 36px;
-  text-align: right;
-  font-weight: 700;
-  font-size: 0.9rem;
 }
 
 .goal-card {
@@ -3975,106 +3780,6 @@ ul.slips {
   font-size: 1.4rem;
 }
 
-.cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  /* On a wide screen the days would grow to the size of real books. */
-  max-width: 560px;
-  margin: 4px auto 0;
-}
-
-.cal-weekday {
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.cal-day {
-  position: relative;
-  aspect-ratio: 0.8;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: var(--tile);
-  overflow: hidden;
-  text-align: left;
-}
-
-.cal-day-today {
-  border-color: var(--accent-text);
-  border-width: 1px;
-}
-
-.cal-day-selected {
-  border-color: var(--accent-text);
-  border-width: 2px;
-}
-
-.cal-day .cover {
-  position: absolute;
-  inset: 3px;
-  width: auto;
-  aspect-ratio: auto;
-  box-shadow: none;
-  border-radius: 2px;
-}
-
-.cal-number {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  z-index: 1;
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.cal-number-on-cover {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-}
-
-.heat-legend {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.heat-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.finished-row {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.finished-row a {
-  flex: none;
-  width: 76px;
-}
-
-.fact {
-  display: block;
-  padding: 4px 0;
-}
-
-.fact-link {
-  color: inherit;
-  text-decoration: none;
-}
-
 .dots {
   display: flex;
   gap: 4px;
@@ -4086,10 +3791,6 @@ ul.slips {
   height: 10px;
   border-radius: 50%;
   background: var(--tile);
-}
-
-.dot-on {
-  background: var(--star-text);
 }
 
 .milestone-head {
@@ -4132,34 +3833,6 @@ ul.slips {
   color: var(--accent-text);
 }
 
-.friend-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.friend-row a {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--text);
-  text-decoration: none;
-  min-width: 0;
-}
-
-.friend-row a .icon {
-  color: var(--accent-text);
-}
-
-.section-title {
-  font-family: var(--sans);
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--accent-text);
-  padding: 14px 4px 2px;
-}
-
 .status-good {
   color: var(--good-text);
   font-weight: 700;
@@ -4168,16 +3841,6 @@ ul.slips {
 .status-bad {
   color: var(--danger-text);
   font-weight: 700;
-}
-
-/* How many reports are waiting, for whoever runs the server. */
-.reports-line {
-  margin: 0 4px 12px;
-}
-
-/* Whom the reader has blocked, and the way back. */
-.blocked-row {
-  padding-top: 8px;
 }
 
 /* ---- loans between friends ---- */
@@ -4241,20 +3904,6 @@ ul.slips {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.choice-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-}
-
-.choice-row input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  accent-color: var(--primary);
 }
 
 /* ---- settings ---- */
