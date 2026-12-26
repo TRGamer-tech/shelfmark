@@ -351,7 +351,6 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                         onSettings = ::openSettings,
                         onOpenFriend = { nav.navigate(FriendRoute(it)) },
                         onLoans = { nav.navigate(LoansRoute) },
-                        onOpenBook = { nav.navigate(BookRoute(it)) },
                     )
                 }
                 page<BookRoute>(

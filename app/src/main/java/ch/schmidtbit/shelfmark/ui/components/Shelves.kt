@@ -106,7 +106,6 @@ import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import ch.schmidtbit.shelfmark.util.FestivePhase
 import kotlin.math.abs
-import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -620,7 +619,7 @@ internal fun spineWidth(pageCount: Int): Float =
 
 /** Height of a spine in dp, varied a little per title so the row looks like a real shelf. */
 internal fun spineHeight(title: String, format: BookFormat): Float =
-    146f + (title.hashCode().absoluteValue % 5) * 6f + if (format == BookFormat.HARDCOVER) 12f else 0f
+    146f + placeOf(title, 5) * 6f + if (format == BookFormat.HARDCOVER) 12f else 0f
 
 /** Width in dp of a book that stands face out: its cover, as tall as its spine would be. */
 internal fun faceOutWidth(title: String, format: BookFormat): Float = spineHeight(title, format) * 2f / 3f

@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -28,9 +27,13 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.data.repo.ViewMode
+import ch.schmidtbit.shelfmark.ui.components.BookColors
+import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.components.coverTitle
+import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.ui.components.syllables
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -321,6 +324,15 @@ class CardIndexTest : PageScreenTest() {
         assertEquals("Dune - Der Wüsten-\nplanet" to 9.5f, print("Dune - Der Wüstenplanet", 36f, largest = 9.5f))
         // Letters without a vowel are cut where they have to be, and still get their hyphen.
         assertEquals("Hmmmmmmm-\nmmmm" to 7f, print("Hmmmmmmmmmmm", 32f))
+    }
+
+    @Test fun aBookWithTheSmallestHashOfAllHasAColourAndAHeightToo() {
+        val title = "polygenelubricants"
+        assertEquals(Int.MIN_VALUE, title.hashCode())
+        // The same as on the website, which counts in larger numbers anyway.
+        assertEquals(BookColors[8], bookColor(title))
+        assertEquals(146f + 3 * 6f, spineHeight(title, BookFormat.PAPERBACK))
+        for (letter in 'a'..'z') assertTrue(bookColor("$letter") in BookColors)
     }
 
     @Test fun aWordIsPartedAsOneSpeaksIt() {

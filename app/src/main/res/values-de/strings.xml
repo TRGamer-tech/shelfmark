@@ -557,7 +557,6 @@
     <string name="server_share_code">Code teilen</string>
     <string name="server_sync_now">Jetzt abgleichen</string>
     <string name="server_syncing">Suche nach Neuigkeiten ...</string>
-    <string name="server_title">Freunde online</string>
     <string name="server_your_code">Dein Freundescode</string>
     <string name="session_book_length">Das Buch hat %1$d Seiten.</string>
     <string name="session_empty">Noch keine Lesesitzungen.</string>
@@ -565,7 +564,6 @@
     <string name="session_log">Sitzung erfassen</string>
     <string name="session_minutes">Gelesene Minuten (optional)</string>
     <string name="session_pace">Min. pro Seite</string>
-    <string name="session_range">%1$d bis %2$d (%3$d %4$s)</string>
     <string name="session_summary">Bisher gelesen</string>
     <string name="session_time">Zeit</string>
     <string name="session_to">Bis (%1$s)</string>
@@ -710,7 +708,6 @@
     <string name="stats_by_rating">Nach Bewertung</string>
     <string name="stats_by_weekday">Seiten nach Wochentag</string>
     <string name="stats_chart_max">Höchstwert: %1$d</string>
-    <string name="stats_last_year">%1$d: %2$d</string>
     <string name="stats_ledger">Lesejahr %1$d</string>
     <string name="stats_library">Bibliothek</string>
     <string name="stats_pages">Seiten gelesen</string>
@@ -719,7 +716,6 @@
     <string name="stats_streak">Lesesträhne</string>
     <string name="stats_streak_best">Rekord</string>
     <string name="stats_streak_current">Aktuell</string>
-    <string name="stats_this_year">Dieses Jahr (%1$d)</string>
     <string name="stats_time">Lesezeit</string>
     <string name="stats_top_authors">Meistgelesene Autoren</string>
     <string name="stats_top_genres">Genres</string>

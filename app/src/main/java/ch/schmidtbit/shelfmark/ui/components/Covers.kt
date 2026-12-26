@@ -57,8 +57,14 @@ internal val BookColors = listOf(
     Color(0xFF6B4226), Color(0xFF5C2A44), Color(0xFF39524F), Color(0xFF8C7A3B),
 )
 
+/**
+ * One of so [many] places for a title, always the same. The smallest of all numbers has no counterpart without its sign, and there
+ * are words whose hash it is: so it is counted in longer numbers, which is what the website comes to as well.
+ */
+internal fun placeOf(seed: String, many: Int): Int = (seed.hashCode().toLong().absoluteValue % many).toInt()
+
 /** Stable colour for a book, derived from its title so it never changes between launches. */
-fun bookColor(seed: String): Color = BookColors[(seed.hashCode().absoluteValue) % BookColors.size]
+fun bookColor(seed: String): Color = BookColors[placeOf(seed, BookColors.size)]
 
 fun contentColorOn(background: Color): Color =
     if (background.luminance() > 0.45f) Color(0xFF211D17) else Color(0xFFF8F1E1)

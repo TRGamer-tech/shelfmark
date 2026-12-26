@@ -85,7 +85,7 @@ private enum class Question { NAME, NAME_TO_ADD, NAME_TO_SHARE, FRIEND, NEW_CODE
  * messenger they already use. Borrowing needs both sides signed in.
  */
 @Composable
-fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, @Suppress("UNUSED_PARAMETER") onOpenBook: (Long) -> Unit = {}, onSettings: () -> Unit = {}) {
+fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSettings: () -> Unit = {}) {
     val container = LocalContainer.current
     val importer = LocalImporter.current
     val context = LocalContext.current
