@@ -2,6 +2,7 @@ package ch.schmidtbit.shelfmark.data.repo
 
 import androidx.room.withTransaction
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendBook
 import ch.schmidtbit.shelfmark.data.model.FriendWithCount
@@ -35,6 +36,9 @@ class SocialRepository(private val db: AppDatabase, private val settings: Settin
 
     /** How many loans wait for a tap of mine: an answer, or confirming that a book changed hands. */
     val waitingLoans: Flow<Int> = loans.map { all -> all.count { it.waitsForMe } }.distinctUntilChanged()
+
+    /** Whom the reader has blocked, as the server last said it. */
+    val blocked: Flow<List<Blocked>> = db.social().observeBlocked()
 
     fun friend(id: String): Flow<Friend?> = db.social().observeFriend(id)
     fun friendBooks(id: String): Flow<List<FriendBook>> = db.social().observeFriendBooks(id)

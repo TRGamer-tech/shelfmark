@@ -69,9 +69,7 @@
     <string name="book_face_out">Cover im Regal zeigen</string>
     <string name="book_face_out_back">Rücken im Regal zeigen</string>
     <string name="book_face_out_hint">In der Rücken-Ansicht steht dieses Buch mit dem Cover nach vorne. Das gilt für jedes Regal einzeln.</string>
-    <string name="book_face_out_off">Wieder mit dem Rücken nach vorne</string>
     <string name="book_face_out_off_shelf">Zeigt in «%1$s» den Rücken</string>
-    <string name="book_face_out_on">Zeigt sein Cover</string>
     <string name="book_face_out_on_shelf">Zeigt in «%1$s» das Cover</string>
     <string name="book_favorite">Favorit</string>
     <string name="book_finished">Beendet</string>

@@ -100,3 +100,26 @@ object LoanRules {
         }
     }
 }
+
+/** Whether [loan] is about this book of the reader's: the book that was lent, or the copy that came with it. */
+fun Book.isIn(loan: Loan): Boolean = if (loan.lender) loan.bookId == id else loanId.isNotBlank() && loan.id == loanId
+
+/**
+ * Whether one of the [loans] ties this book down: one that is not over, be it a question, a
+ * promise or the book being out. Such a book cannot be deleted. The borrower's copy would be back
+ * with the next look at the server, and the lender's book is what the loan points at.
+ */
+fun Book.tiedDown(loans: List<Loan>): Boolean = loans.any { !it.over && isIn(it) }
+
+/** Whether this book is in a borrower's hands through one of the [loans]: then the loan says whose it is. */
+fun Book.outOnLoan(loans: List<Loan>): Boolean = loans.any { it.state.out && isIn(it) }
+
+/**
+ * Another ownership, said by hand. On a book whose loan nobody knows any more (none of the [loans]
+ * is the one it carries) that ends what the loan left on it.
+ */
+fun Book.ownedByHand(ownership: Ownership, loans: List<Loan>): Book = when {
+    ownership == this.ownership -> this
+    loanId.isNotBlank() && loans.any { it.id == loanId } -> copy(ownership = ownership)
+    else -> copy(ownership = ownership, loanId = "")
+}

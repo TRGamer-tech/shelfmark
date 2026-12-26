@@ -1,10 +1,12 @@
 package ch.schmidtbit.shelfmark.data.server
 
+import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.FriendBook
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanState
+import ch.schmidtbit.shelfmark.data.model.Report
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -149,8 +151,8 @@ class OkHttpPoster(private val client: OkHttpClient) : HttpPoster {
 
 /**
  * The server said no. [reason] is one of the words the server functions use
- * (signed_out, unknown_code, own_code, not_friends, too_large, full, bad_request, conflict,
- * and for loans taken, not_allowed, unknown_loan, invalid, outdated),
+ * (signed_out, unknown_code, own_code, blocked, unknown_person, not_friends, too_large, full,
+ * bad_request, conflict, and for loans taken, not_allowed, unknown_loan, invalid, outdated),
  * "expired" for a sign-in that has to be renewed, "setup" when the project does not have
  * the Shelfmark functions (or not the one that was called, because its schema.sql is an
  * older one), "key" for a project key that is not accepted, or "http_NNN".
@@ -175,6 +177,10 @@ data class SyncAnswer(
     val libraries: List<RemoteLibrary>,
     /** Every loan I am part of and have not put away, the newest question first. */
     val loans: List<Loan>,
+    /** Whom I have blocked. */
+    val blocked: List<Blocked> = emptyList(),
+    /** How many reports are waiting, for whoever runs the server. Null for everybody else. */
+    val reports: Int? = null,
 )
 
 /**
@@ -209,6 +215,32 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
 
     suspend fun removeFriend(friendId: String) {
         call("shelfmark_remove_friend", buildJsonObject { put("p_friend", friendId) })
+    }
+
+    /**
+     * Blocks somebody I have to do with, a friend or the other side of a loan. The friendship ends for
+     * both, and neither can come back by a code. Returns my friend code, which is a new one. Refused
+     * with "unknown_person" for anybody else.
+     */
+    suspend fun block(personId: String): String = call("shelfmark_block", buildJsonObject { put("p_person", personId) }).jsonObject.text("code")
+
+    /** Takes a block back. That makes nobody friends again, for this it takes a code. */
+    suspend fun unblock(personId: String) {
+        call("shelfmark_unblock", buildJsonObject { put("p_person", personId) })
+    }
+
+    /** Hands a report to whoever runs the server. The same thing reported again takes the place of the first report. */
+    suspend fun report(report: Report) {
+        call(
+            "shelfmark_report",
+            buildJsonObject {
+                put("p_person", report.personId)
+                put("p_reason", report.reason.word)
+                put("p_words", report.words)
+                if (report.bookId != null) put("p_book", report.bookId)
+                if (report.loanId != null) put("p_loan", report.loanId)
+            },
+        )
     }
 
     suspend fun publish(library: JsonElement) {
@@ -269,6 +301,9 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
             libraries = answer.list("libraries").map { RemoteLibrary(it.text("owner"), it.getValue("at").jsonPrimitive.long, it.getValue("payload")) },
             // A server from before the loans sends none, and that reads as "no loans".
             loans = answer.list("loans").mapNotNull(::readLoan),
+            // One from before blocking names nobody and no reports.
+            blocked = answer.list("blocked").map { Blocked(it.text("id"), it.text("name"), it.number("at") ?: 0) },
+            reports = answer.number("reports")?.toInt(),
         )
     }
 

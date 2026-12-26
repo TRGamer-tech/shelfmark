@@ -2,6 +2,7 @@ package ch.schmidtbit.shelfmark
 
 import android.graphics.RenderNode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +17,7 @@ import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.ImageProbe
+import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.Burst
 import ch.schmidtbit.shelfmark.ui.components.LightCabinet
@@ -226,6 +228,8 @@ class ShelfSpeedTest {
         val walls = WallTiles.kept
         val before = Counts()
         compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        // The menu unfolds from its upper edge. Its last entry comes a long way down, and can be tapped once it is there.
+        play(320)
         tap("menuDecorate")
         waitFor { compose.onAllNodesWithTag("wallPicture", useUnmergedTree = true).fetchSemanticsNodes().size == 22 }
         listOf("decorateTab_MOOD", "decorateTab_WALL", "decorateClose").forEach { tap(it) }
@@ -234,6 +238,45 @@ class ShelfSpeedTest {
         assertEquals("worked out", 0, before.workedSince)
         // The walls to choose from are small pictures: not one of the large ones was read for them.
         assertEquals(walls, WallTiles.kept)
+    }
+
+    @Test fun choosingABookTouchesThatBookAlone() {
+        open()
+        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        val begins = Counts()
+        tap("menuSelect")
+        play(640)
+        println("SPEED choosing begins: composed ${begins.composedSince}, worked out ${begins.workedSince}, light drawn ${begins.drawnSince}")
+        // The shelves stay where they are, and so does all light on them.
+        assertEquals("worked out", 0, begins.workedSince)
+        assertEquals("light drawn", 0, begins.drawnSince)
+
+        fun choose(title: String): Counts {
+            val before = Counts()
+            compose.onNodeWithContentDescription(title).performClick()
+            play(640)
+            println("SPEED $title chosen: composed ${before.composedSince}, worked out ${before.workedSince}, light drawn ${before.drawnSince}")
+            assertEquals("worked out for $title", 0, before.workedSince)
+            // While it comes out, which takes ten frames, the one light on its shelf goes with it. The lamp on the shelf below has nothing to do with that.
+            assertTrue("light drawn for $title: ${before.drawnSince}", before.drawnSince <= 12)
+            // The book itself gives way under the finger, and the title of a cover makes room for the mark. No other one is composed.
+            assertTrue("composed for $title: ${before.composedSince}", before.composedSince <= 2)
+            return before
+        }
+        // Chosen, let go and chosen again.
+        listOf("Middlemarch", "Middlemarch", "Middlemarch", "Der Vorleser", "Dune").forEach { choose(it) }
+        appDoes { container.settings.setViewMode(ViewMode.COVERS) }
+        waitFor { compose.onAllNodesWithTag("coverShelf").fetchSemanticsNodes().isNotEmpty() }
+        play(2000)
+        waitFor { ShelfStats.working.get() == 0 }
+        choose("Middlemarch")
+        // All of them at once: each cover in sight once, and not a shelf.
+        val covers = compose.onAllNodes(isSelectable()).fetchSemanticsNodes().size
+        val all = Counts()
+        tap("selectAll")
+        println("SPEED all chosen, $covers covers: composed ${all.composedSince}, worked out ${all.workedSince}")
+        assertEquals("worked out", 0, all.workedSince)
+        assertTrue("${all.composedSince} for $covers", all.composedSince in 1..covers)
     }
 
     @Test fun aNewWallIsLitOnceAndNotOnTheMainThread() {

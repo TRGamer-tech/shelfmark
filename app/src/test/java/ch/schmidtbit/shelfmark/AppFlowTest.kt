@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -60,6 +61,8 @@ import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.Report
+import ch.schmidtbit.shelfmark.data.model.ReportReason
 import ch.schmidtbit.shelfmark.data.model.withStatus
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.BookSource
@@ -74,6 +77,8 @@ import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.data.server.RemoteFriend
 import ch.schmidtbit.shelfmark.data.server.ServerApi
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
+import ch.schmidtbit.shelfmark.data.server.ServerException
+import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.faceOutWidth
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
@@ -478,6 +483,58 @@ class AppFlowTest {
         val action = compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
         scenario!!.onActivity { action.action() }
         pause()
+    }
+
+    /** The same picture at night and by day. */
+    private fun shotInBothLights(name: String) {
+        for ((theme, light) in listOf("ember" to "dark", "paper" to "light")) {
+            appDoes { container.settings.setTheme(theme) }
+            shot("${name}_$light")
+        }
+    }
+
+    /** Whether a box or a switch is on, off or, for a box, half. */
+    private fun ticked(tag: String): ToggleableState = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
+    /** The words of something that is tapped as a whole. */
+    private fun wordsOf(tag: String): String = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+
+    private fun isOff(tag: String): Boolean = SemanticsProperties.Disabled in compose.onNodeWithTag(tag).fetchSemanticsNode().config
+
+    /** Waits for something in an open dialog, which is laid out again only when somebody asks for it (see [layOutDialog]). */
+    private fun waitInDialog(condition: () -> Boolean) = waitFor {
+        compose.layOutDialog()
+        condition()
+    }
+
+    /** Taps something in an open dialog. */
+    private fun tapInDialog(tag: String) {
+        waitInDialog { hasTag(tag) }
+        settle()
+        compose.onNodeWithTag(tag).performClick()
+        settle()
+    }
+
+    /** Puts the sheet that came up from below away, the way a screen reader does. */
+    private fun closeSheet() {
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst().performSemanticsAction(SemanticsActions.Dismiss)
+        waitFor { compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).fetchSemanticsNodes().isEmpty() }
+        settle()
+    }
+
+    /** Begins to choose several books by the menu for the view. */
+    private fun beginChoosing() {
+        waitFor { compose.onAllNodesWithContentDescription("Ansicht und Sortierung").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Ansicht und Sortierung").performClick()
+        settle()
+        tap("menuSelect")
+        waitForTag("selectBar")
+        settle()
+    }
+
+    /** Taps a book while books are being chosen, and waits until [count] of them are. */
+    private fun choose(title: String, count: Int) {
+        openBook(title)
+        waitFor { textOf("selectCount") == "$count ausgewählt" }
     }
 
     /** A book as it stands on the shelf of the app's account, seen from a friend's phone. */
@@ -1395,6 +1452,321 @@ class AppFlowTest {
             friend.close()
             cleo.close()
         }
+    }
+
+    @Test fun aFriendIsBlockedAndTheBlockIsTakenBack() {
+        useServer()
+        val ben = Phone(app, folder, "Ben", fakeServer, serverConfig)
+        val cleo = Phone(app, folder, "Cleo", fakeServer, serverConfig)
+        fun friends() = runBlocking { container.social.friends.first() }.map { it.friend.name }.toSet()
+        fun friendCode() = settingsNow().friendCode.chunked(5).joinToString("-")
+        try {
+            runBlocking { ben.library.addBook(Book(title = "Dune", authors = "Frank Herbert")) }
+            signUpWithFriends("Ich", ben, cleo)
+            start()
+            tap("tabFriends")
+            waitForTag("friendCode")
+            val code = friendCode()
+            waitForText(code)
+            assertFalse(hasTag("blockedPeople"))
+
+            // In the menu of a friend. "Cancel" leaves everything as it is.
+            fun blockBen() {
+                scrollToText("friends", "Ben")
+                val menu = compose.onAllNodesWithTag("friendCard").fetchSemanticsNodes().indexOfFirst { it.config[SemanticsProperties.Text].any { text -> text.text == "Ben" } }
+                compose.onAllNodesWithTag("friendMenu")[menu].performClick()
+                settle()
+                tap("friendBlock")
+                waitForText("Ben blockieren?")
+            }
+            blockBen()
+            waitForText("Eure Verbindung endet, und Ben kann sich nicht wieder mit dir verbinden.")
+            shotInBothLights("197_block")
+            tapText("Abbrechen")
+            waitFor { !hasTag("blockDialog") }
+            assertEquals(setOf("Ben", "Cleo"), friends())
+
+            blockBen()
+            tap("blockConfirm")
+            waitFor { latestToast() == "Ben ist blockiert." }
+            waitFor { friends() == setOf("Cleo") && !hasTag("blockDialog") }
+            // The code on the page is another one now, and at its end stands whom I blocked.
+            waitFor { friendCode() != code }
+            scrollListTo("friends", "blockedPeople")
+            waitForText("Diese Personen können sich nicht mit dir verbinden.")
+            shotInBothLights("198_blocked_people")
+            scrollListTo("friends", "friendCode")
+            waitForText(friendCode())
+            // Ben finds nobody behind either code, and I am reminded why his does not work.
+            assertEquals("unknown_code", (runBlocking { ben.server.addFriend(settingsNow().friendCode) }.exceptionOrNull() as ServerException).reason)
+            tap("addFriend")
+            settle()
+            type("friendCodeField", runBlocking { ben.settings.current() }.friendCode)
+            tapInDialog("friendCodeAdd")
+            waitInDialog { hasText("Du hast diese Person blockiert.") }
+            tapText("Abbrechen")
+            waitFor { !hasTag("friendCodeField") }
+
+            // Without a connection it stays as it is, and that is said.
+            scrollListTo("friends", "unblock_${ben.id}")
+            fakeServer.offline = true
+            tap("unblock_${ben.id}")
+            waitFor { latestToast() == "Keine Verbindung zum Server." }
+            assertTrue(hasTag("blockedPeople"))
+            fakeServer.offline = false
+            tap("unblock_${ben.id}")
+            waitFor { latestToast() == "Ben ist nicht mehr blockiert. Befreundet seid ihr erst wieder mit einem Code." }
+            waitFor { !hasTag("blockedPeople") }
+            // That makes nobody friends again.
+            assertEquals(setOf("Cleo"), friends())
+        } finally {
+            ben.close()
+            cleo.close()
+        }
+    }
+
+    @Test fun somethingOfAFriendIsReportedWhereItIsRead() {
+        useServer()
+        val ben = Phone(app, folder, "Ben", fakeServer, serverConfig)
+        try {
+            val dune = runBlocking {
+                container.library.addBook(Book(title = "Momo", authors = "Michael Ende"))
+                ben.library.addBook(Book(title = "Emma", authors = "Jane Austen"))
+                ben.library.addBook(Book(title = "Dune", authors = "Frank Herbert", status = ReadingStatus.READ, review = "Das ist nicht schön zu lesen."))
+            }
+            signUpWithFriends("Ich", ben)
+            start()
+            tap("tabFriends")
+            scrollListTo("friends", "friendCard")
+            tap("friendCard")
+            waitForTag("coverShelf")
+            settle()
+            // Emma has no word of his. Dune has a review, and below it stands the way to report it.
+            openBook("Emma")
+            waitForTag("friendBookSheet")
+            settle()
+            assertFalse(hasTag("friendReport"))
+            closeSheet()
+            openBook("Dune")
+            waitForText("Das ist nicht schön zu lesen.")
+            scrollTo("friendReport")
+            tap("friendReport")
+            settle()
+            waitInDialog { hasText("«Dune» bei Ben melden") }
+            // Nothing is chosen beforehand, and without a reason there is nothing to send. To block him is proposed.
+            val reasons = listOf("abuse", "hate", "sexual", "spam", "impostor", "other")
+            assertTrue(reasons.none { compose.onNodeWithTag("reportReason_$it").fetchSemanticsNode().config[SemanticsProperties.Selected] })
+            assertTrue(isOff("reportSend"))
+            assertEquals(ToggleableState.On, ticked("reportBlockToo"))
+            tapInDialog("reportReason_hate")
+            type("reportWords", "Auf einem Bücherregal hat das nichts verloren.")
+            settle()
+            shotInBothLights("199_report")
+            // Without a connection it stays open, with everything in it, and says why.
+            fakeServer.offline = true
+            tapInDialog("reportSend")
+            waitInDialog { hasTag("reportProblem") }
+            assertTrue(hasText("Keine Verbindung zum Server."))
+            assertEquals("Auf einem Bücherregal hat das nichts verloren.", inputOf("reportWords"))
+            assertTrue(compose.onNodeWithTag("reportReason_hate").fetchSemanticsNode().config[SemanticsProperties.Selected])
+            fakeServer.offline = false
+            tapInDialog("reportBlockToo")
+            tapInDialog("reportSend")
+            waitInDialog { !hasTag("reportDialog") }
+            assertEquals("Danke. Wir sehen uns das an.", latestToast())
+            assertEquals(FakeServer.Reported(settingsNow().userId, ben.id, "book", "$dune", "hate", "Auf einem Bücherregal hat das nichts verloren."), fakeServer.reports.single())
+            // He is a friend as before, and his book is still open.
+            assertTrue(hasTag("friendBookSheet"))
+            closeSheet()
+
+            // From the menu at the top of his library it is about him. This time he is blocked as well, and his library is left.
+            tap("friendMenu")
+            settle()
+            tap("friendReport")
+            settle()
+            waitInDialog { hasText("Ben melden") }
+            tapInDialog("reportReason_spam")
+            tapInDialog("reportSend")
+            waitForTag("friends")
+            assertEquals("Ben ist blockiert.", latestToast())
+            assertEquals(listOf("book", "person"), fakeServer.reports.map { it.kind })
+            waitFor { runBlocking { container.social.friends.first() }.isEmpty() }
+            scrollListTo("friends", "blockedPeople")
+        } finally {
+            ben.close()
+        }
+    }
+
+    @Test fun whatWasWrittenInALoanIsReportedThere() {
+        useServer()
+        val ben = Phone(app, folder, "Ben", fakeServer, serverConfig)
+        try {
+            runBlocking { listOf("Dune", "Emma").forEach { container.library.addBook(Book(title = it, lendable = true)) } }
+            val me = signUpWithFriends("Ich", ben)
+            runBlocking {
+                ben.server.sync()
+                // One question with a word that has no place there, and one without any.
+                assertNull(ben.server.loanAsk(ben.onMyShelf(me, "Dune"), "Her damit, sonst..."))
+                assertNull(ben.server.loanAsk(ben.onMyShelf(me, "Emma"), ""))
+            }
+            appDoes { container.server.sync() }
+            start()
+            tap("tabFriends")
+            scrollListTo("friends", "allLoans")
+            tap("allLoans")
+            waitForTag("loans")
+            settle()
+            waitForText("Her damit, sonst...")
+            // Only the one with his words can be reported.
+            assertEquals(2, compose.onAllNodesWithTag("loanCard").fetchSemanticsNodes().size)
+            assertEquals(1, compose.onAllNodesWithTag("friendReport").fetchSemanticsNodes().size)
+            tap("friendReport")
+            settle()
+            waitInDialog { hasText("Ausleihe mit Ben melden") }
+            // Nobody has the book yet, so blocking him is proposed. While he has it, it would not be.
+            assertEquals(ToggleableState.On, ticked("reportBlockToo"))
+            tapText("Abbrechen")
+            waitFor { !hasTag("reportDialog") }
+            val asked = loans().single { it.title == "Dune" }.id
+            appDoes {
+                container.server.loanAct(asked, LoanAction.AGREE)
+                container.server.loanAct(asked, LoanAction.HAND)
+                ben.server.sync()
+                ben.server.loanAct(asked, LoanAction.RECEIVE)
+                container.server.sync()
+            }
+            waitFor { loans().single { it.id == asked }.state == LoanState.ON_LOAN }
+            tap("friendReport")
+            settle()
+            waitInDialog { hasTag("reportDialog") }
+            assertEquals(ToggleableState.Off, ticked("reportBlockToo"))
+            tapInDialog("reportReason_abuse")
+            tapInDialog("reportSend")
+            waitInDialog { !hasTag("reportDialog") }
+            assertEquals(listOf("loan" to asked), fakeServer.reports.map { it.kind to it.ref })
+            // The page of the book shows the same loan, with the same way to report it.
+            back()
+            tap("tabLibrary")
+            settle()
+            openBook("Dune")
+            waitForTag("bookOverview")
+            scrollListTo("bookOverview", "bookLoan")
+            assertTrue(hasTag("friendReport"))
+        } finally {
+            ben.close()
+        }
+    }
+
+    @Test fun aServerWithoutBlockingSaysThatItIsNotReady() {
+        useServer()
+        fakeServer.beforeBlocking = true
+        val ben = Phone(app, folder, "Ben", fakeServer, serverConfig)
+        try {
+            signUpWithFriends("Ich", ben)
+            // A friend whose shelf came as a file is nobody the server knows: there it is only to be removed.
+            appDoes { container.social.import(Envelope(type = Envelope.TYPE_LIBRARY, library = ShareCodec.buildLibrary("file-1", "Anna", emptyList(), emptyList(), emptyList(), includeStatus = true, includeRatings = true))) }
+            start()
+            tap("tabFriends")
+            for ((name, entries) in listOf("Anna" to 1, "Ben" to 3)) {
+                scrollToText("friends", name)
+                val menu = compose.onAllNodesWithTag("friendCard").fetchSemanticsNodes().indexOfFirst { it.config[SemanticsProperties.Text].any { text -> text.text == name } }
+                compose.onAllNodesWithTag("friendMenu")[menu].performClick()
+                settle()
+                assertEquals(name, entries, listOf("friendRemove", "friendBlock", "friendReport").count { hasTag(it) })
+                if (name == "Anna") {
+                    tap("friendRemove")
+                    waitForText("Anna entfernen?")
+                    tap("confirmDeleteYes")
+                    waitFor { runBlocking { container.social.friends.first() }.map { it.friend.name } == listOf("Ben") }
+                }
+            }
+            tap("friendBlock")
+            tap("blockConfirm")
+            waitForTag("reportProblem")
+            waitForText("Der Server ist noch nicht für diese Version der App eingerichtet.")
+            assertTrue(hasTag("blockDialog"))
+        } finally {
+            ben.close()
+        }
+    }
+
+    @Test fun whoeverRunsTheServerIsToldThatReportsWait() {
+        val told = "Zu finden in Supabase, Tabelle shelfmark.reports."
+        // One notification, however many are waiting. It opens the friends, and goes once some of them were dealt with.
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(1, Notifier.announce(app, SyncResult.Done(reports = 1)))
+        assertEquals(setOf<Pair<String, String?>>("1 Meldung wartet" to told), notifications())
+        assertEquals(1, Notifier.announce(app, SyncResult.Done(reports = 3)))
+        assertEquals(setOf<Pair<String, String?>>("3 Meldungen warten" to told), notifications())
+        val posted = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications.single()
+        assertEquals(Notifier.ACTION_OPEN_FRIENDS, shadowOf(posted.contentIntent).savedIntent.action)
+        assertEquals(0, Notifier.announce(app, SyncResult.Done(reports = 0)))
+        assertTrue(notifications().isEmpty())
+
+        useServer()
+        val anna = Phone(app, folder, "Anna", fakeServer, serverConfig)
+        val ben = Phone(app, folder, "Ben", fakeServer, serverConfig)
+        try {
+            runBlocking {
+                anna.join()
+                ben.join()
+                ben.server.addFriend(anna.settings.current().friendCode).getOrThrow()
+            }
+            signUpWithFriends("Ich")
+            start()
+            tap("tabFriends")
+            waitForTag("friendCode")
+            // Nobody is told of reports who does not run the server.
+            runBlocking { assertNull(anna.server.report(Report(ben.id, ReportReason.SPAM))) }
+            appDoes { container.server.sync() }
+            assertFalse(hasTag("reportsWaiting"))
+            assertTrue(notifications().isEmpty())
+            fakeServer.runBy(myEmail)
+            appDoes { container.server.sync() }
+            waitForTag("reportsWaiting")
+            waitForText("1 Meldung wartet")
+            assertEquals(setOf<Pair<String, String?>>("1 Meldung wartet" to told), notifications())
+            // Dealt with, the line goes as well.
+            fakeServer.reports.clear()
+            appDoes { container.server.sync() }
+            waitFor { !hasTag("reportsWaiting") }
+            assertTrue(notifications().isEmpty())
+        } finally {
+            anna.close()
+            ben.close()
+        }
+    }
+
+    @Test fun theHouseRulesAreOneTapAwayWhereTheyCount() {
+        useServer()
+        start()
+        fun opened(): String? = generateSequence { shadowOf(app).nextStartedActivity }.toList().lastOrNull()?.dataString
+        opened()
+        // Where an account is made, below the button for it, next to the privacy notice.
+        tap("tabFriends")
+        waitForTag("signUp")
+        scrollTo("rulesLink")
+        waitForText("Mit dem Konto nimmst du die Hausregeln an.")
+        assertTrue(boundsOf("rulesLink").top > boundsOf("signUp").bottom - 1f)
+        shotInBothLights("200_rules_account")
+        tap("rulesLink")
+        waitFor { opened() == "https://shelfmark.example/de/regeln" }
+        // Where a friend is added.
+        signUpWithFriends("Ich")
+        scrollTo("addFriend")
+        tap("addFriend")
+        settle()
+        waitForText("Unter Freunden gelten die Hausregeln.")
+        tap("rulesLink")
+        waitFor { opened() == "https://shelfmark.example/de/regeln" }
+        back()
+        // And in the settings, between privacy notice and imprint.
+        tap("tabLibrary")
+        tap("openSettings")
+        scrollTo("rulesLink")
+        waitForText("Hausregeln")
+        tap("rulesLink")
+        waitFor { opened() == "https://shelfmark.example/de/regeln" }
     }
 
     @Test fun whenNotificationsCannotBeShownTheAppSaysSoAndLeadsToTheSwitch() {
@@ -3112,7 +3484,7 @@ class AppFlowTest {
         // A long press turns it. The phone says so, and the book shows its cover between the spines.
         longPress("Dune")
         waitFor { book("Dune").faceOut }
-        waitFor { latestToast() == "Zeigt sein Cover" }
+        waitFor { latestToast() == "Zeigt in «Ungelesen» das Cover" }
         waitForTag("faceOut_$dune")
         // As wide as a cover as tall as its spine would be, at 2.625 pixels a dp.
         assertEquals(faceOutWidth("Dune", BookFormat.HARDCOVER) * 2.625f, boundsOf("faceOut_$dune").width, 3f)
@@ -3121,7 +3493,7 @@ class AppFlowTest {
         assertEquals(listOf("Rücken im Regal zeigen"), actionsOf("Dune"))
         doAction("Dune", "Rücken im Regal zeigen")
         waitFor { !book("Dune").faceOut }
-        waitFor { latestToast() == "Wieder mit dem Rücken nach vorne" }
+        waitFor { latestToast() == "Zeigt in «Ungelesen» den Rücken" }
         waitFor { !hasTag("faceOut_$dune") }
         doAction("Emma", "Cover im Regal zeigen")
         waitFor { book("Emma").faceOut }
@@ -3132,9 +3504,9 @@ class AppFlowTest {
         waitForTag("bookOverview")
         scrollListTo("bookOverview", "faceOut")
         waitForText("Cover im Regal zeigen")
-        assertEquals(ToggleableState.On, compose.onNodeWithTag("faceOut").fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
+        assertEquals(ToggleableState.On, ticked("faceOut"))
         tap("faceOut")
-        waitFor { !book("Emma").faceOut }
+        waitFor { !book("Emma").faceOut && ticked("faceOut") == ToggleableState.Off }
         tap("faceOut")
         waitFor { book("Emma").faceOut }
         back()
@@ -3144,6 +3516,312 @@ class AppFlowTest {
         waitForTag("coverShelf")
         assertTrue(!hasTag("faceOut_$emma"))
         assertTrue(actionsOf("Emma").isEmpty())
+    }
+
+    @Test fun aBookShowsItsCoverOnOneShelfAndItsSpineOnAnother() {
+        val (dune, fantasy) = runBlocking {
+            val fantasy = container.library.createShelf("Fantasy")
+            val dune = container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 896, format = BookFormat.HARDCOVER), listOf(fantasy))
+            container.library.addBook(Book(title = "Momo", authors = "Michael Ende", pageCount = 300))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setMotion(false)
+            dune to fantasy
+        }
+        fun onTheList() = runBlocking { container.library.linksOf(dune).first().single().faceOut }
+        fun covers() = compose.onAllNodesWithTag("faceOut_$dune").fetchSemanticsNodes().size
+        start()
+        waitForTag("spineShelf")
+        // The owner's wish: the cover on "Ungelesen", and on "Fantasy" the spine.
+        longPress("Dune")
+        waitFor { book("Dune").faceOut }
+        waitFor { latestToast() == "Zeigt in «Ungelesen» das Cover" }
+        assertEquals(false, onTheList())
+        scrollListTo("spineShelf", "shelf_list_$fantasy")
+        settle()
+        assertEquals(1, covers())
+
+        // On its page every shelf it stands on has a switch, the one of its status first.
+        openBook("Dune")
+        waitForTag("bookOverview")
+        scrollListTo("bookOverview", "faceOutOn_$fantasy")
+        waitForText("Das gilt für jedes Regal einzeln.")
+        assertEquals(ToggleableState.On, ticked("faceOut"))
+        assertEquals(ToggleableState.Off, ticked("faceOutOn_$fantasy"))
+        assertTrue(boundsOf("faceOut").top < boundsOf("faceOutOn_$fantasy").top)
+        shotInBothLights("186_face_out_per_shelf")
+        tap("faceOutOn_$fantasy")
+        waitFor { onTheList() == true }
+        assertTrue(book("Dune").faceOut)
+        tap("faceOut")
+        waitFor { !book("Dune").faceOut }
+        assertEquals(true, onTheList())
+        assertEquals(ToggleableState.On, ticked("faceOutOn_$fantasy"))
+        back()
+
+        // Now it is the other way round. Turned back on the list, the message names the list.
+        waitForTag("spineShelf")
+        waitFor { covers() == 1 }
+        compose.onNodeWithTag("spineShelf").performScrollToKey("heading_NONE")
+        settle()
+        val both = compose.onAllNodesWithContentDescription("Dune").fetchSemanticsNodes().map { it.config[SemanticsActions.CustomActions].single() }
+        assertEquals(listOf("Cover im Regal zeigen", "Rücken im Regal zeigen"), both.map { it.label })
+        scenario!!.onActivity { both.last().action() }
+        waitFor { onTheList() == false }
+        waitFor { latestToast() == "Zeigt in «Fantasy» den Rücken" }
+        waitFor { covers() == 0 }
+
+        // Held face out on "Am Lesen" by the setting, it still has a say of its own on the list.
+        appDoes {
+            container.library.setStatus(dune, ReadingStatus.READING)
+            container.settings.setFaceOutReading(true)
+        }
+        openBook("Dune")
+        waitForTag("bookOverview")
+        scrollListTo("bookOverview", "faceOutOn_$fantasy")
+        assertTrue(isOff("faceOut"))
+        assertEquals(ToggleableState.On, ticked("faceOut"))
+        assertFalse(isOff("faceOutOn_$fantasy"))
+        assertEquals(ToggleableState.Off, ticked("faceOutOn_$fantasy"))
+    }
+
+    @Test fun severalBooksAreChosenAndMovedAtOnce() {
+        val fantasy = runBlocking {
+            val fantasy = container.library.createShelf("Fantasy")
+            container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 896, status = ReadingStatus.READING, startedOn = 20_000, currentPage = 120), listOf(fantasy))
+            listOf("Emma", "Momo", "Heidi").forEach { container.library.addBook(Book(title = it, pageCount = 300)) }
+            container.library.addBook(Book(title = "Faust", pageCount = 500, status = ReadingStatus.READ))
+            container.settings.setViewMode(ViewMode.SPINES)
+            container.settings.setMotion(false)
+            fantasy
+        }
+        start()
+        waitForTag("spineShelf")
+        waitForTag("addBook")
+        beginChoosing()
+        // The button that adds a book makes way for the bar. Without a book there is nothing to be done yet.
+        assertFalse(hasTag("addBook"))
+        assertEquals("0 ausgewählt", textOf("selectCount"))
+        for (button in listOf("selectList", "selectOwnership", "selectFavourite", "selectDelete")) assertTrue(button, isOff(button))
+
+        // A tap chooses a book and opens nothing. A screen reader hears it of the book, and the count is said by itself.
+        choose("Dune", 1)
+        assertFalse(isOff("selectList"))
+        fun chosen(title: String) = compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode().config[SemanticsProperties.Selected]
+        assertTrue(chosen("Dune"))
+        assertFalse(chosen("Emma"))
+        assertNotNull(compose.onNodeWithTag("selectCount").fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals("Mehrere auswählen", compose.onNodeWithTag("selectBar").fetchSemanticsNode().config[SemanticsProperties.PaneTitle])
+        // The title of a shelf, the button for its things and the book to go on with do nothing now.
+        assertTrue(isOff("shelf_READING"))
+        assertTrue(isOff("decorate_READING"))
+        assertTrue(isOff("continueReading"))
+        tap("continueReading")
+        settle()
+        assertFalse(hasTag("bookOverview"))
+
+        // The labels go on working, and what is chosen stays chosen when it is out of sight.
+        tapText("Ungelesen  3")
+        waitFor { compose.onAllNodesWithContentDescription("Dune").fetchSemanticsNodes().isEmpty() }
+        assertEquals("1 ausgewählt", textOf("selectCount"))
+        assertEquals("Alle", wordsOf("selectAll"))
+        tap("selectAll")
+        waitFor { textOf("selectCount") == "4 ausgewählt" }
+        // All that can be seen are chosen now, so it offers to let those go, and those only.
+        assertEquals("Keine", wordsOf("selectAll"))
+        tap("selectAll")
+        waitFor { textOf("selectCount") == "1 ausgewählt" }
+        choose("Emma", 2)
+        choose("Momo", 3)
+        choose("Momo", 2)
+        // So does the search.
+        compose.onNodeWithContentDescription("Titel oder Autor suchen").performClick()
+        type("librarySearch", "Heid")
+        waitFor { compose.onAllNodesWithContentDescription("Emma").fetchSemanticsNodes().isEmpty() }
+        choose("Heidi", 3)
+        // A turn of the phone keeps all of it.
+        scenario!!.recreate()
+        waitForTag("selectBar")
+        waitFor { textOf("selectCount") == "3 ausgewählt" }
+
+        // The five lists, in the order of the page of a book. The three stand on two of them, so none is lit.
+        tap("selectList")
+        waitForTag("selectSheet")
+        settle()
+        val order = listOf(ReadingStatus.WISHLIST, ReadingStatus.NONE, ReadingStatus.READING, ReadingStatus.READ, ReadingStatus.ABANDONED).map { "selectStatus_$it" }
+        assertEquals(order, order.sortedWith(compareBy({ boundsOf(it).top }, { boundsOf(it).left })))
+        assertTrue(order.none { compose.onNodeWithTag(it).fetchSemanticsNode().config[SemanticsProperties.Selected] })
+        tap("selectStatus_READ")
+        // Moved at once, each as its own page would do it, and the choosing is over.
+        waitFor { listOf("Dune", "Emma", "Heidi").all { book(it).status == ReadingStatus.READ } }
+        waitForText("3 Bücher nach «Gelesen» verschoben.")
+        waitForTag("addBook")
+        assertFalse(hasTag("selectBar"))
+        assertEquals(Triple(20_000L, 896, 1), book("Dune").let { Triple(it.startedOn, it.currentPage, it.readCount) })
+        assertEquals(ReadingStatus.NONE, book("Momo").status)
+        assertEquals(listOf(fantasy), runBlocking { container.library.links.first() }.map { it.shelfId })
+        // And back.
+        tapText("Rückgängig")
+        waitFor { book("Dune").status == ReadingStatus.READING && book("Emma").status == ReadingStatus.NONE && book("Heidi").status == ReadingStatus.NONE }
+        assertEquals(120, book("Dune").currentPage)
+    }
+
+    @Test fun aLongPressInTheCoversAndInTheListBeginsToChoose() {
+        runBlocking {
+            listOf("Emma", "Momo", "Heidi").forEach { container.library.addBook(Book(title = it, pageCount = 300)) }
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForTag("coverShelf")
+        longPress("Emma")
+        waitForTag("selectBar")
+        waitFor { textOf("selectCount") == "1 ausgewählt" }
+        waitForTag("chosen_${book("Emma").id}")
+        choose("Momo", 2)
+        // Back ends it, and it is only that which ends: the shelf is still there.
+        back()
+        waitFor { !hasTag("selectBar") }
+        waitForTag("addBook")
+        assertFalse(hasTag("chosen_${book("Emma").id}"))
+        waitForTag("coverShelf")
+        // Now a tap opens a book again.
+        openBook("Emma")
+        waitForTag("bookOverview")
+        back()
+
+        appDoes { container.settings.setViewMode(ViewMode.LIST) }
+        waitForTag("bookList")
+        pause()
+        compose.mainClock.autoAdvance = true
+        compose.onAllNodesWithText("Heidi").onFirst().performTouchInput { longClick() }
+        compose.mainClock.autoAdvance = false
+        waitForTag("selectBar")
+        waitFor { textOf("selectCount") == "1 ausgewählt" }
+        // The mark is on the cover, which the row reads as a part of itself.
+        waitFor { hasTag("chosen_${book("Heidi").id}", unmerged = true) }
+        tapText("Momo")
+        waitFor { textOf("selectCount") == "2 ausgewählt" }
+        // The cross ends it as well.
+        tap("selectEnd")
+        waitFor { !hasTag("selectBar") }
+        // In the spine view the same press goes on turning the book.
+        appDoes { container.settings.setViewMode(ViewMode.SPINES) }
+        waitForTag("spineShelf")
+        longPress("Emma")
+        waitFor { book("Emma").faceOut }
+        assertFalse(hasTag("selectBar"))
+    }
+
+    @Test fun chosenBooksGoOnTheListsThatAreTicked() {
+        val (fantasy, holidays, other) = runBlocking {
+            val lists = listOf("Fantasy", "Ferien", "Unberührt").map { container.library.createShelf(it) }
+            container.library.addBook(Book(title = "Dune", pageCount = 896), listOf(lists[0], lists[2]))
+            container.library.addBook(Book(title = "Emma", pageCount = 474), listOf(lists[1]))
+            container.library.addBook(Book(title = "Momo", pageCount = 304), listOf(lists[1]))
+            container.settings.setMotion(false)
+            lists
+        }
+        fun on(list: Long) = runBlocking { container.library.links.first() }.filter { it.shelfId == list }.map { link -> books().first { it.id == link.bookId }.title }.toSet()
+        start()
+        waitForTag("coverShelf")
+        beginChoosing()
+        choose("Dune", 1)
+        choose("Emma", 2)
+        tap("selectList")
+        waitForTag("selectSheet")
+        settle()
+        // Only one of the two is on each of these. Nothing was ticked, so there is nothing to save.
+        for (list in listOf(fantasy, holidays, other)) assertEquals(ToggleableState.Indeterminate, ticked("selectOnList_$list"))
+        assertTrue(isOff("selectSave"))
+        // Half, all, none, and half again.
+        for (next in listOf(ToggleableState.On, ToggleableState.Off, ToggleableState.Indeterminate, ToggleableState.On)) {
+            tap("selectOnList_$fantasy")
+            waitFor { ticked("selectOnList_$fantasy") == next }
+        }
+        tap("selectOnList_$holidays")
+        tap("selectOnList_$holidays")
+        waitFor { ticked("selectOnList_$holidays") == ToggleableState.Off }
+        // A list that is made here gets them all. Nothing of it is written before it is saved.
+        tap("selectNewList")
+        settle()
+        type("nameField", "Sommer")
+        settle()
+        // Two buttons say "Speichern" now, the dialog's is in front.
+        compose.onAllNodesWithText("Speichern").onLast().performClick()
+        waitFor { !hasTag("nameField") }
+        waitForText("Sommer")
+        assertEquals(3, runBlocking { container.library.shelves.first() }.size)
+        assertEquals(setOf("Dune"), on(fantasy))
+        shotInBothLights("195_choosing_ticked")
+        assertFalse(isOff("selectSave"))
+        tap("selectSave")
+        waitForText("Listen von 2 Büchern geändert.")
+        val made = runBlocking { container.library.shelves.first() }.single { it.name == "Sommer" }.id
+        assertEquals(setOf("Dune", "Emma"), on(fantasy))
+        assertEquals(setOf("Momo"), on(holidays))
+        assertEquals(setOf("Dune"), on(other))
+        assertEquals(setOf("Dune", "Emma"), on(made))
+        assertFalse(hasTag("selectBar"))
+        tapText("Rückgängig")
+        waitFor { on(fantasy) == setOf("Dune") && on(holidays) == setOf("Emma", "Momo") }
+        assertEquals(listOf("Fantasy", "Ferien", "Unberührt"), runBlocking { container.library.shelves.first() }.map { it.name })
+    }
+
+    @Test fun whatIsDoneToChosenBooksLeavesThoseOnALoanAlone() {
+        runBlocking {
+            val dune = container.library.addBook(Book(title = "Dune", lentTo = "Ben", loanId = "loan-1"))
+            listOf("Emma", "Momo", "Heidi").forEach { container.library.addBook(Book(title = it)) }
+            container.database.social().upsertLoans(listOf(Loan(id = "loan-1", lender = true, peerId = "ben", peerName = "Ben", bookId = dune, title = "Dune", state = LoanState.ON_LOAN, askedAt = 1, updatedAt = 1)))
+            container.settings.setMotion(false)
+        }
+        start()
+        waitForTag("coverShelf")
+        beginChoosing()
+        choose("Dune", 1)
+        choose("Emma", 2)
+        choose("Momo", 3)
+        tap("selectOwnership")
+        waitForTag("selectSheet")
+        settle()
+        // All of them are mine, so that is what is lit.
+        assertEquals(listOf(true, false, false), Ownership.entries.map { compose.onNodeWithTag("selectOwn_$it").fetchSemanticsNode().config[SemanticsProperties.Selected] })
+        tap("selectOwn_NOT_OWNED")
+        waitForText("2 Bücher: Nicht im Besitz")
+        waitForText("1 gehört zu einer Ausleihe und blieb, wie es war.")
+        assertEquals(mapOf("Dune" to Ownership.OWNED, "Emma" to Ownership.NOT_OWNED, "Momo" to Ownership.NOT_OWNED, "Heidi" to Ownership.OWNED), books().associate { it.title to it.ownership })
+        tapText("Rückgängig")
+        waitFor { books().all { it.ownership == Ownership.OWNED } }
+
+        // Favourites: all of them, and once they all are, none.
+        for ((after, said) in listOf(true to "2 Bücher sind jetzt Favoriten.", false to "2 Bücher sind keine Favoriten mehr.")) {
+            beginChoosing()
+            choose("Emma", 1)
+            choose("Momo", 2)
+            assertEquals(if (after) ToggleableState.Off else ToggleableState.On, ticked("selectFavourite"))
+            tap("selectFavourite")
+            waitForText(said)
+            assertEquals(mapOf("Dune" to false, "Emma" to after, "Momo" to after, "Heidi" to false), books().associate { it.title to it.favorite })
+        }
+
+        // Deleting asks first, and "Cancel" leaves everything, also what is chosen.
+        beginChoosing()
+        choose("Dune", 1)
+        choose("Emma", 2)
+        choose("Momo", 3)
+        tap("selectDelete")
+        waitForText("3 Bücher löschen?")
+        waitForText("Das lässt sich nicht rückgängig machen.")
+        shotInBothLights("196_choosing_delete")
+        tap("confirmDeleteNo")
+        waitFor { !hasTag("confirmDelete") }
+        assertEquals("3 ausgewählt", textOf("selectCount"))
+        assertEquals(4, books().size)
+        tap("selectDelete")
+        tap("confirmDeleteYes")
+        // The book that is with Ben stays, as it does when its page is asked to delete it. There is no way back here.
+        waitForText("2 Bücher gelöscht.")
+        waitForText("1 gehört zu einer Ausleihe und blieb, wie es war.")
+        assertEquals(setOf("Dune", "Heidi"), books().map { it.title }.toSet())
+        assertFalse(hasText("Rückgängig"))
     }
 
     @Test fun whatIsBeingReadStandsFaceOutWhenTheSettingsSaySo() {

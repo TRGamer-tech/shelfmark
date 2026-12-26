@@ -98,17 +98,33 @@ val Book.away: Away?
     }
 
 /**
- * Whether the book shows its cover in the spine view: when it was turned, and when books
- * being read stand face out ([faceOutReading], a setting of the account) and it is being
- * read. See "Face out" in supabase/README.md.
+ * Whether the book shows its cover on the shelf of its status in the spine view: when it was
+ * turned there, and when books being read stand face out ([faceOutReading], a setting of the
+ * account) and it is being read. So it stands where books are shown without a shelf as well, in
+ * the results of a search for instance. See "Face out" in supabase/README.md.
  */
 fun Book.standsFaceOut(faceOutReading: Boolean): Boolean = faceOut || (faceOutReading && status == ReadingStatus.READING)
 
 /**
- * Whether turning the book changes how it stands. A book that stands face out because it is
- * being read stays so whatever it says itself, until the setting is off or it is read.
+ * Whether the book shows its cover on the list that [link] puts it on. Every shelf has a say of
+ * its own; a link that says nothing leaves it to the shelf of the status.
+ */
+fun Book.standsFaceOut(link: BookShelf, faceOutReading: Boolean): Boolean = link.faceOut ?: standsFaceOut(faceOutReading)
+
+/**
+ * Whether turning the book changes how it stands on the shelf of its status. A book that stands
+ * face out because it is being read stays so whatever it says itself, until the setting is off or
+ * it is read. On a list of the reader's own it can always be turned.
  */
 fun Book.canTurn(faceOutReading: Boolean): Boolean = !(faceOutReading && status == ReadingStatus.READING)
+
+/**
+ * The [links] of this book that have to be written before its own [Book.faceOut] changes: those
+ * that say nothing yet get what is shown at that moment. So turning the book on the shelf of its
+ * status turns it nowhere else, and a library from before lists had a say looks as it did.
+ */
+fun Book.linksToSettle(links: List<BookShelf>, faceOutReading: Boolean): List<BookShelf> =
+    links.filter { it.bookId == id && it.faceOut == null }.map { it.copy(faceOut = standsFaceOut(faceOutReading)) }
 
 /** Sensible defaults for a book that is being added to the given list. */
 fun Book.withDefaultsFor(newStatus: ReadingStatus, today: Long): Book {

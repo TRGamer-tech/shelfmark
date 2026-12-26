@@ -116,7 +116,7 @@ object LegacyImporter {
                 addedAt = b.millis("added", zone) ?: System.currentTimeMillis(),
                 updatedAt = b.millis("updated", zone) ?: System.currentTimeMillis(),
             )
-            b.long("shelf")?.let(customShelfId::get)?.let { links += BookShelf(id, it) }
+            b.long("shelf")?.let(customShelfId::get)?.let { links += BookShelf(id, it, faceOut = false) }
             entries.forEach { e ->
                 sessions += ReadingSession(
                     id = sessions.size + 1L,
