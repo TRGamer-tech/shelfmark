@@ -39,5 +39,10 @@ fun stampMonth(millis: Long, language: String, zone: ZoneId = ZoneId.systemDefau
 /** So many letters have room on a stamp. */
 private const val ON_A_STAMP = 14
 
-/** A name on a stamp, where there is no room for a long one: then its first word has to do. */
-fun nameOnStamp(name: String): String = name.trim().let { whole -> if (whole.length <= ON_A_STAMP) whole else whole.split(Regex("\\s+")).first() }
+/** A name on a stamp, where there is no room for a long one: then its first word has to do, and of a double name the first half. */
+fun nameOnStamp(name: String): String {
+    val whole = name.trim()
+    if (whole.length <= ON_A_STAMP) return whole
+    val first = whole.split(Regex("\\s+")).first()
+    return if (first.length <= ON_A_STAMP) first else first.substringBefore('-')
+}

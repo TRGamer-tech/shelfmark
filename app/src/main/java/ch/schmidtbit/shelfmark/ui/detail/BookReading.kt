@@ -3,8 +3,11 @@ package ch.schmidtbit.shelfmark.ui.detail
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +74,15 @@ private val BIN_WIDE = 26.dp
 /** A line stands so far before the words of its column. */
 private const val LINE_BEFORE = 7f
 
+/** So much room the table needs with letters as they usually are. With larger ones, or on a narrow phone, every sitting is told line by line. */
+private const val TABLE_NEEDS = 268f
+
+@Composable
+private fun hasRoomForTheTable(): Boolean {
+    val (left, right) = pageMargins()
+    return LocalConfiguration.current.screenWidthDp.dp - left - right >= (TABLE_NEEDS * LocalDensity.current.fontScale).dp
+}
+
 internal fun LazyListScope.reading(book: Book, sessions: List<ReadingSession>, minutesPerPage: Float, onTimer: () -> Unit, onDelete: (ReadingSession) -> Unit) {
     if (book.status == ReadingStatus.READING) item(key = "readingProgress") {
         PageSection(stringResource(R.string.book_section_progress), above = 20.dp) {
@@ -80,11 +94,16 @@ internal fun LazyListScope.reading(book: Book, sessions: List<ReadingSession>, m
     }
     item(key = "summary") {
         PageSection(stringResource(R.string.session_summary)) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val unit = stringResource(if (book.isAudio) R.string.unit_minutes else R.string.unit_pages)
-                Figure(ReadingMath.totalPages(sessions).toString(), unit, Modifier.weight(0.8f))
-                Figure(formatDuration(ReadingMath.totalMinutes(sessions)), stringResource(R.string.session_time), Modifier.weight(1.2f))
-                Figure(String.format(Locale.getDefault(), "%.1f", ReadingMath.pace(sessions, minutesPerPage)), stringResource(R.string.session_pace), Modifier.weight(1f))
+            val unit = stringResource(if (book.isAudio) R.string.unit_minutes else R.string.unit_pages)
+            val figures = listOf(
+                ReadingMath.totalPages(sessions).toString() to unit,
+                formatDuration(ReadingMath.totalMinutes(sessions)) to stringResource(R.string.session_time),
+                String.format(Locale.getDefault(), "%.1f", ReadingMath.pace(sessions, minutesPerPage)) to stringResource(R.string.session_pace),
+            )
+            if (hasRoomForTheTable()) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                figures.zip(listOf(0.8f, 1.2f, 1f)).forEach { (figure, wide) -> Figure(figure.first, figure.second, Modifier.weight(wide)) }
+            } else FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                figures.forEach { Figure(it.first, it.second) }
             }
             // The stopwatch is an extra for those who want it, not the main way to log reading.
             Word(onTimer, Modifier.offset(x = (-8).dp).testTag("openTimer")) {
@@ -99,7 +118,8 @@ internal fun LazyListScope.reading(book: Book, sessions: List<ReadingSession>, m
     }
     item(key = "tableHead") {
         PageSlice(above = 10.dp) {
-            Row(Modifier.fillMaxWidth().ledgerRow(upper = true).ledgerRow().ledgerColumns(PAGES_AT - LINE_BEFORE, TIME_AT - LINE_BEFORE).padding(vertical = 5.dp)) {
+            if (!hasRoomForTheTable()) Spacer(Modifier.fillMaxWidth().height(1.dp).ledgerRow())
+            else Row(Modifier.fillMaxWidth().ledgerRow(upper = true).ledgerRow().ledgerColumns(PAGES_AT - LINE_BEFORE, TIME_AT - LINE_BEFORE).padding(vertical = 5.dp)) {
                 val label: @Composable (String, Modifier) -> Unit = { text, modifier -> Text(text.uppercase(), modifier.saidAs(text), color = inks().faint, style = Label(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 label(stringResource(if (book.isAudio) R.string.unit_minutes else R.string.unit_pages), Modifier.padding(start = PAGES_AT.dp).width((TIME_AT - PAGES_AT).dp))
                 label(stringResource(R.string.session_time), Modifier)
@@ -113,23 +133,26 @@ internal fun LazyListScope.reading(book: Book, sessions: List<ReadingSession>, m
 @Composable
 private fun Sitting(session: ReadingSession, audio: Boolean, onDelete: () -> Unit) {
     val inks = inks()
+    val table = hasRoomForTheTable()
     val began = Date(session.startedAt)
-    Column(Modifier.fillMaxWidth().ledgerRow().ledgerColumns(PAGES_AT - LINE_BEFORE, TIME_AT - LINE_BEFORE).testTag("session")) {
+    val day: @Composable () -> Unit = { Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(began), color = inks.ink, style = Typed(11.5f, 15f, spacing = -0.7f)) }
+    val time: @Composable () -> Unit = { Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(began), color = inks.soft, style = Typed(11.5f, 15f, spacing = -0.7f)) }
+    val pages: @Composable () -> Unit = { Text(stringResource(R.string.goal_period, session.startPage.toString(), session.endPage.toString()), color = inks.ink, style = Print(16f, 18f, weight = 600)) }
+    val count: @Composable () -> Unit = { Text(if (audio) formatDuration(session.pages) else pluralStringResource(R.plurals.pages_count, session.pages, session.pages), color = inks.soft, style = Print(13.5f, 16f)) }
+    val spent: @Composable (Modifier) -> Unit = { if (session.minutes > 0f) Text(formatDuration(session.minutes.toInt()), it, color = inks.ink, style = Print(16f, 18f)) }
+    Column(Modifier.fillMaxWidth().ledgerRow().then(if (table) Modifier.ledgerColumns(PAGES_AT - LINE_BEFORE, TIME_AT - LINE_BEFORE) else Modifier).testTag("session")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(PAGES_AT.dp)) {
-                    Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(began), color = inks.ink, style = Typed(11.5f, 15f, spacing = -0.7f))
-                    Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(began), color = inks.soft, style = Typed(11.5f, 15f, spacing = -0.7f))
-                }
-                Column(Modifier.width((TIME_AT - PAGES_AT).dp)) {
-                    Text(stringResource(R.string.goal_period, session.startPage.toString(), session.endPage.toString()), color = inks.ink, style = Print(16f, 18f, weight = 600))
-                    Text(if (audio) formatDuration(session.pages) else pluralStringResource(R.plurals.pages_count, session.pages, session.pages), color = inks.soft, style = Print(13.5f, 16f))
-                }
-                if (session.minutes > 0f) Text(formatDuration(session.minutes.toInt()), Modifier.weight(1f), color = inks.ink, style = Print(16f, 18f))
+            if (table) Row(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.width(PAGES_AT.dp)) { day(); time() }
+                Column(Modifier.width((TIME_AT - PAGES_AT).dp)) { pages(); count() }
+                spent(Modifier.weight(1f))
+            } else Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { day(); time() }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) { pages(); count(); spent(Modifier) }
             }
             Box(Modifier.width(BIN_WIDE), contentAlignment = Alignment.CenterEnd) { PrintedSign(Icons.Rounded.Delete, stringResource(R.string.action_delete), onDelete, Modifier.testTag("deleteSession"), drawn = 18.dp) }
         }
-        if (session.note.isNotBlank()) Text(session.note, Modifier.padding(start = PAGES_AT.dp, bottom = 5.dp), color = inks.lead, style = Pencil(20f, 20f))
+        if (session.note.isNotBlank()) Text(session.note, Modifier.padding(start = if (table) PAGES_AT.dp else 0.dp, bottom = 5.dp), color = inks.lead, style = Pencil(20f, 20f))
     }
 }
 

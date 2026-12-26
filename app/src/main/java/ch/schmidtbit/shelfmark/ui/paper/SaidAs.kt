@@ -6,8 +6,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 
-/** For a Text whose letters are printed in capitals: a screen reader still says it as it is written ([words]), and not letter by letter. */
-fun Modifier.saidAs(words: String): Modifier = semantics { text = AnnotatedString(words) }
+/** What is printed in capitals is heard, and looked for, as it is written: [text]. It goes before all other modifiers of the words. */
+fun Modifier.saidAs(text: String): Modifier = semantics { this.text = AnnotatedString(text) }
 
-/** The same for a thing put together of several parts, a stamp say: all that is heard of it is [words]. */
-fun Modifier.onlySaidAs(words: String): Modifier = clearAndSetSemantics { text = AnnotatedString(words) }
+/** The same for a thing put together of several parts, a stamp say: all that is heard of it is [text]. */
+fun Modifier.onlySaidAs(text: String): Modifier = clearAndSetSemantics { this.text = AnnotatedString(text) }

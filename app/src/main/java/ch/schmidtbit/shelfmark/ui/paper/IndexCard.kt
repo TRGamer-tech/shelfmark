@@ -2,6 +2,7 @@ package ch.schmidtbit.shelfmark.ui.paper
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -44,7 +45,8 @@ fun IndexCard(content: @Composable ColumnScope.() -> Unit) {
     val slot = LocalIndexCard.current
     val latest by rememberUpdatedState(content)
     DisposableEffect(slot) {
-        val card: @Composable ColumnScope.() -> Unit = { latest() }
+        // It is composed in the index and not on the page: from there too it finds the way back into its box.
+        val card: @Composable ColumnScope.() -> Unit = { CompositionLocalProvider(LocalIndexCard provides slot) { latest() } }
         slot.lay(card)
         onDispose { slot.take(card) }
     }

@@ -51,7 +51,6 @@ import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.paper
 import ch.schmidtbit.shelfmark.ui.paper.piece
-import ch.schmidtbit.shelfmark.ui.paper.saidAs
 
 // The page of a book is a book: it lies open on the desk, its right-hand page fills the screen, and four paper tabs
 // stand up behind it (tools/render/reference/PAGES.md, "Book"). What is on the page is a lazy list. The paper
@@ -139,7 +138,7 @@ internal fun PageSlice(modifier: Modifier = Modifier, above: Dp = 0.dp, content:
 /** A part of the page with a small heading over it, [above] below the part before it. */
 @Composable
 internal fun PageSection(title: String, modifier: Modifier = Modifier, above: Dp = 22.dp, content: @Composable ColumnScope.() -> Unit) = PageSlice(modifier, above) {
-    SmallHeading(title, Modifier.saidAs(title))
+    SmallHeading(title)
     content()
 }
 

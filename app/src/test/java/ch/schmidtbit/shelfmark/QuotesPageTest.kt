@@ -100,6 +100,8 @@ class QuotesPageTest : PaperPageTest() {
         tap("tabQuotes")
         tap("cardNewQuote")
         assertEquals("add", went)
+        // The card went back into its box, and comes out again.
+        assertFalse(has("cardNewQuote"))
         tap("tabQuotes")
         tap("cardSettings")
         assertEquals("settings", went)

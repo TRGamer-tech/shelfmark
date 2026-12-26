@@ -8,13 +8,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -27,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,8 +37,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
@@ -145,7 +149,14 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, @Suppress
                     Text(stringResource(R.string.friends_empty), color = inks().ink, style = Print(16f, 21f))
                 }
             }
-            items(friends.orEmpty(), key = { it.friend.id }) { friend -> FriendCard(friend, Modifier.widthIn(max = CARDS_WIDEST)) { onOpenFriend(friend.friend.id) } }
+            itemsIndexed(friends.orEmpty(), key = { _, it -> it.friend.id }) { i, friend ->
+                Box {
+                    // What the cards are is plain to see. Whoever goes from heading to heading by ear is told.
+                    val title = stringResource(R.string.friends_libraries)
+                    if (i == 0) Spacer(Modifier.size(1.dp).semantics { heading(); text = AnnotatedString(title) })
+                    FriendCard(friend, Modifier.widthIn(max = CARDS_WIDEST)) { onOpenFriend(friend.friend.id) }
+                }
+            }
 
             item(key = "allLoans") {
                 LoanPocket(
