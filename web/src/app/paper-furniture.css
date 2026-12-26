@@ -1226,14 +1226,16 @@
 
 .pass-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
   margin: 0;
 }
 
-/* A long word is never cut in two: the number has the room beside it. */
+/* A long word is never cut in two: the number has the room beside it, or stands below it where there is none. */
 .pass-kind {
+  flex: 1 1 0;
   min-width: min-content;
   padding: 4px 0 0;
   overflow-wrap: normal;
@@ -1244,7 +1246,7 @@
 
 .pass-value {
   flex: none;
-  margin: 0 2px -0.21em 0;
+  margin: 0 2px -0.21em auto;
   line-height: 1;
 }
 
