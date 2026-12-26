@@ -350,9 +350,9 @@ fun Slip(
     content: @Composable BoxScope.() -> Unit,
 ) {
     PaperTheme(kind) {
-        Box(modifier.graphicsLayer { rotationZ = tilt }.paper(kind, Corners(corner.value), colour, cut = cut), propagateMinConstraints = true) {
-            Box((if (clips) Modifier.clip(RoundedCornerShape(corner)) else Modifier).padding(padding), contentAlignment = contentAlignment, content = content)
-            // The tacks lie over the paper and take no room on it.
+        Box(modifier.graphicsLayer { rotationZ = tilt }, propagateMinConstraints = true) {
+            Box(Modifier.paper(kind, Corners(corner.value), colour, cut = cut).then(if (clips) Modifier.clip(RoundedCornerShape(corner)) else Modifier).padding(padding), contentAlignment = contentAlignment, content = content)
+            // The tacks lie over the paper and the light on it, and take no room there.
             if (tack != Tacked.NOT) Box(Modifier.matchParentSize()) {
                 if (tack == Tacked.MIDDLE) Tack(Modifier.align(Alignment.TopCenter).offset(y = (-3).dp))
                 else {
