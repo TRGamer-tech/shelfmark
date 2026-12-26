@@ -30,14 +30,20 @@ update with another signature. With the key the project has, both are the same a
 
 1. Choose to provide your own app signing key and to export it from a Java keystore.
 2. Download the PEPK tool and the encryption key the page offers.
-3. Run the command the page shows, with the keystore that is also in the secrets of this repository
-   (alias `shelfmark`), and upload the zip it writes.
+3. Run the command the page shows with the keystore of the project (alias `shelfmark`), and upload the
+   zip it writes. It takes the file itself: GitHub has it as the secret `SHELFMARK_KEYSTORE_BASE64`,
+   but never hands a secret back.
 
 This has to happen before the first release to an open test or to production. After that the key is
 fixed. Testers who have the app already would have to install it anew.
 
 To check it: the page shows the SHA-256 of the app signing key. It has to be
 `2F:94:53:BE:3C:68:84:67:2F:9A:54:34:7B:4F:6D:05:4E:1D:C5:DF:A4:51:A3:F0:A2:5D:34:D8:1D:75:FD:DD`.
+
+**Without a copy of that file** leave this step out and let Google make a key. Everything works all the
+same, and the bundles from GitHub can still be uploaded. Only people who have the app from GitHub have
+to remove it once before they install it from Google Play. With an account their library comes back by
+itself, without one they save a backup first (settings, backup).
 
 ## 3. App content (App-Inhalte)
 
