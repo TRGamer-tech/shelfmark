@@ -84,10 +84,13 @@ class BookPageTest : PaperPageTest() {
         shot("paper_book_large_day")
         scrollBy("bookOverview", 640f)
         shot("paper_book_large_day_2")
-        scrollTo("bookOverview", "bookTabReading")
-        tap("bookTabReading")
-        shot("paper_book_reading_large_day")
+        scrollBy("bookOverview", 1500f)
+        shot("paper_book_large_day_3")
     }
+
+    @Test fun sittingsInLettersTwiceAsLarge() { open("Dune", letters = 2f, tab = "bookTabReading"); shot("paper_book_reading_large_day") }
+
+    @Test @Config(qualifiers = "+w320dp-h640dp") fun sittingsOnANarrowPhone() { open("Dune", tab = "bookTabReading"); shot("paper_book_reading_narrow_day") }
 
     // ---- tabs ----
 

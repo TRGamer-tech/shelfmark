@@ -394,10 +394,11 @@ private fun Details(book: Book) {
     ).filter { it.second.isNotBlank() }
     if (rows.isEmpty()) return
     PageSection(stringResource(R.string.book_section_details)) {
+        val labels = (86f * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)).dp
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             rows.forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label.uppercase(), Modifier.saidAs(label).width(86.dp).alignByBaseline(), color = inks().faint, style = Label())
+                    Text(label.uppercase(), Modifier.saidAs(label).width(labels).alignByBaseline(), color = inks().faint, style = Label())
                     Text(value, Modifier.weight(1f).alignByBaseline(), color = inks().ink, style = Typed(13f, 17f))
                 }
             }
