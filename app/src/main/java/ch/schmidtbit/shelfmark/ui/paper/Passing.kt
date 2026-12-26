@@ -145,6 +145,8 @@ fun PulledCard(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, shee
         PaperTheme(Paper.CARD) {
             Column(
                 modifier
+                    // It has no handle to tell a screen reader of: the card itself can be put away.
+                    .semantics { dismiss { onDismissRequest(); true } }
                     .padding(start = 6.dp, end = 6.dp, top = 28.dp)
                     .fillMaxWidth()
                     .paper(Paper.CARD, Corners(8f, 0f), TabColour.CREAM.of(byNight()), Shades.PULLED, light = false)

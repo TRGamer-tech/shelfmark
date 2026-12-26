@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -151,7 +153,7 @@ private val OnTheCard = setOf("openSettings", "librarySearch", "menuSelect", "me
 private val OnOtherCards = mapOf("quoteSearch" to "tabQuotes", "cardNewQuote" to "tabQuotes", "syncNow" to "tabFriends", "openFile" to "tabFriends", "cardLoans" to "tabFriends", "cardAddFriend" to "tabFriends")
 
 /** What stands or hangs over the lower end of the pages. */
-private val OverThePages = listOf("tabLibrary", "tabLists", "tabStats", "tabQuotes", "tabFriends", "saveBook", "saveQuote", "shelveCart", "onboardingNext", "timerStrip")
+private val OverThePages = listOf("tabLibrary", "tabLists", "tabStats", "tabQuotes", "tabFriends", "friendTab", "saveBook", "saveQuote", "shelveCart", "newGoal", "onboardingNext", "timerStrip")
 
 /**
  * Drives the real activity, in German, through the things a person does with the app.
@@ -310,12 +312,16 @@ class AppFlowTest {
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag(tag).performScrollTo()
         compose.mainClock.autoAdvance = false
-        // The pages go on under the card index and under the button that hangs over them: there a finger would touch those.
+        outFromUnder(compose.onNodeWithTag(tag).fetchSemanticsNode())
+    }
+
+    /** The pages go on under the card index and under the button that hangs over them: there a finger would touch those. Scrolls [node] to where it can be tapped. */
+    private fun outFromUnder(node: SemanticsNode) {
         val over = OverThePages.filter { hasTag(it) }.minOfOrNull { boundsOf(it).top } ?: return
-        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
-        val by = node.positionInRoot.y + node.size.height - over
-        val holder = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config }
-        if (by > 0f && holder != null) {
+        val holder = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
+        // Its upper end stays in sight.
+        val by = (node.positionInRoot.y + node.size.height - over).coerceAtMost(node.positionInRoot.y - holder.positionInRoot.y)
+        if (by > 0f) {
             compose.runOnUiThread { holder.config[SemanticsActions.ScrollBy].action!!(0f, by) }
             settle()
         }
@@ -338,10 +344,12 @@ class AppFlowTest {
             val shown = runCatching { compose.onNodeWithTag(listTag).printToString(maxDepth = 6) }.getOrElse { it.toString() }
             throw AssertionError("'$tag' did not appear in '$listTag'. The app: sync ${container.server.status.value}, loans ${loans().map { it.state }}, activity ${scenario?.state}. Last try: ${why?.message?.lineSequence()?.firstOrNull()}\nOn screen:\n$shown", e)
         }
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let(::outFromUnder)
     }
 
     private fun openBook(title: String) {
         waitFor { compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty() }
+        outFromUnder(compose.onAllNodesWithContentDescription(title).onFirst().fetchSemanticsNode())
         compose.onAllNodesWithContentDescription(title).onFirst().performClick()
     }
 
@@ -734,7 +742,7 @@ class AppFlowTest {
         waitForTag("bookList")
         shot("42_shelf_list")
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         shot("43_lists")
         // A standard list opens on the shelf with only its books.
         tap("list_WISHLIST")
@@ -751,7 +759,7 @@ class AppFlowTest {
     @Test fun ownListsCanBeCreatedAndFilled() {
         start(samples = true)
         tap("tabLists")
-        waitForText("Standardlisten")
+        waitForTag("list_NONE")
         scrollListTo("lists", "newList")
         tap("newList")
         type("nameField", "Ferienlektüre")
@@ -848,7 +856,8 @@ class AppFlowTest {
         waitForText("Die Bibliothek von Anna wurde importiert: 2 Bücher.")
         shot("70_library_imported")
         tap("importAction")
-        waitForText("Ausleihbar")
+        waitForTag("friendNote")
+        waitForText("2 Bücher")
         shot("71_friend_shelf")
 
         // Her rating is visible. Asking for the book is not on offer: a loan lives on the server, between two accounts.
@@ -917,8 +926,9 @@ class AppFlowTest {
         start()
         tap("tabStats")
         waitForTag("stats")
-        waitForText("Bücher beendet")
+        waitForText("Ziel: 12 Bücher")
         shot("90_stats")
+        scrollTo("openGoals")
         tap("openGoals")
         waitForTag("goalCard")
         waitForText("4 von 12 Bücher")
@@ -946,6 +956,7 @@ class AppFlowTest {
     @Test fun aGoalCanBeSetInTheDialog() {
         start()
         tap("tabStats")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("newGoal")
         tap("goalKind_PAGES")
@@ -979,6 +990,9 @@ class AppFlowTest {
         waitForText("60 Seiten")
         waitForText("Der Prozess")
         shot("97_calendar_day")
+        // The way back puts the slip of the day away first.
+        back()
+        assertFalse(hasTag("dayCard"))
         back()
 
         tap("openRecap")
@@ -994,7 +1008,8 @@ class AppFlowTest {
         tap("openMilestones")
         waitForTag("milestones")
         waitForTag("milestone_BOOKS")
-        waitForText("Nächster Meilenstein: 10")
+        // What comes next can be seen by the seals, and is told to whoever cannot see them.
+        waitFor { compose.onAllNodes(hasStateDescription("Nächster Meilenstein: 10")).fetchSemanticsNodes().isNotEmpty() }
         shot("100_milestones")
     }
 
@@ -1118,7 +1133,7 @@ class AppFlowTest {
 
             // Her shelf is there, and asking for a book needs no messenger.
             tap("friendCard")
-            waitForText("Ausleihbar")
+            waitForTag("friendNote")
             openBook("Emma")
             waitForTag("friendBookSheet")
             waitForText("Ganz wunderbar.")
@@ -1625,9 +1640,8 @@ class AppFlowTest {
             assertTrue(hasTag("friendBookSheet"))
             closeSheet()
 
-            // From the menu at the top of his library it is about him. This time he is blocked as well, and his library is left.
-            tap("friendMenu")
-            settle()
+            // From the card of his library it is about him. This time he is blocked as well, and his library is left.
+            pullCard("friendTab")
             tap("friendReport")
             settle()
             waitInDialog { hasText("Ben melden") }
@@ -1799,7 +1813,9 @@ class AppFlowTest {
         waitFor { opened() == "https://shelfmark.example/de/regeln" }
         // Where a friend is added.
         signUpWithFriends("Ich")
-        scrollTo("addFriend")
+        waitForTag("addFriend")
+        settle()
+        scrollListTo("friends", "addFriend")
         tap("addFriend")
         settle()
         waitForText("Unter Freunden gelten die Hausregeln.")
@@ -1861,6 +1877,7 @@ class AppFlowTest {
 
         // "Allow" asks Android. A first no leaves the question open: Android would show it once more.
         shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(permission, true)
+        scrollListTo("friends", "notifyAllow")
         tap("notifyAllow")
         answer(granted = false)
         assertTrue(hasTag("notifyAllow"))
@@ -1868,12 +1885,14 @@ class AppFlowTest {
         // settings, and the button says so from now on.
         shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(permission, false)
         generateSequence { shadowOf(app).nextStartedActivity }.toList()
+        scrollListTo("friends", "notifyAllow")
         tap("notifyAllow")
         answer(granted = false)
         waitForTag("notifyOpenSettings")
         assertTrue(settingsOpened())
         assertFalse(hasTag("notifyAllow"))
         waitFor { settingsNow().notifyNoDialog }
+        scrollListTo("friends", "notifyOpenSettings")
         tap("notifyOpenSettings")
         assertTrue(settingsOpened())
 
@@ -2142,7 +2161,8 @@ class AppFlowTest {
 
         // A goal. It shows above the button that leads to all of them, and moves it down when it turns up.
         tap("tabStats")
-        waitForText("12 Bücher, jedes Jahr")
+        waitForText("Ziel: 12 Bücher")
+        scrollTo("openGoals")
         tap("openGoals")
         tap("deleteGoal")
         waitForText("Dieses Ziel löschen?")
@@ -2458,7 +2478,7 @@ class AppFlowTest {
             tap("tabFriends")
             scrollListTo("friends", "friendCard")
             tap("friendCard")
-            waitForText("Ausleihbar")
+            waitForTag("friendNote")
             openBook("Emma")
             waitForTag("friendBookSheet")
 
@@ -2527,7 +2547,7 @@ class AppFlowTest {
             // Her shelf tells me since when I have it, and how giving it back goes.
             scrollListTo("friends", "friendCard")
             tap("friendCard")
-            waitForText("Ausleihbar")
+            waitForTag("friendNote")
             openBook("Emma")
             waitForTag("friendBookSheet")
             // The day is the day I said so, by the server's clock.
@@ -2861,7 +2881,7 @@ class AppFlowTest {
             tap("tabFriends")
             scrollListTo("friends", "friendCard")
             tap("friendCard")
-            waitForText("Ausleihbar")
+            waitForTag("friendNote")
 
             // Cleo and I both ask for Emma. Anna says yes to Cleo.
             openBook("Emma")
@@ -2892,7 +2912,7 @@ class AppFlowTest {
             }
             scrollListTo("friends", "friendCard")
             tap("friendCard")
-            waitForText("Ausleihbar")
+            waitForTag("friendNote")
             openBook("Persuasion")
             waitForTag("friendBookSheet")
             tap("askToBorrow")

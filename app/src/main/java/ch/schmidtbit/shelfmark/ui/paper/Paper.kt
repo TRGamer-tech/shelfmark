@@ -17,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -263,9 +261,6 @@ fun Label(size: Float = 9.5f, line: Float = size * 1.26f, bold: Boolean = false,
 
 /** The look of a small heading: spaced capitals. */
 val SmallHeadingStyle: TextStyle = Print(11.5f, 14f, weight = 600, spacing = 2f)
-
-/** What is printed in capitals is heard, and looked for, as it is written: [text]. It goes before all other modifiers of the words. */
-fun Modifier.saidAs(text: String): Modifier = semantics { this.text = AnnotatedString(text) }
 
 /** A small heading on a paper, over what belongs to it. */
 @Composable
