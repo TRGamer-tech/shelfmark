@@ -1,0 +1,63 @@
+{
+  "about": "What the pages made of paper must answer (PAGES.md, sections 4 and 6): how a quote is cut out and lies, what stands around it, what a date stamp says, the colour of a friend and the due-date slip. The website is tested against it (paperPages.test.ts), the app should be as well. Days are counted from 1970. hash is String.hashCode of the id as it is written, a number in digits.",
+  "cuttings": [
+    {"id": 1, "marker": "pink", "left": 23, "right": 19, "flag": 46, "tilt": -0.27},
+    {"id": 2, "marker": "green", "left": 16, "right": 18, "flag": 46, "tilt": -0.18},
+    {"id": 3, "marker": "orange", "left": 18, "right": 18, "flag": 46, "tilt": -0.09},
+    {"id": 7, "marker": "orange", "left": 17, "right": 17, "flag": 46, "tilt": 0.27},
+    {"id": 42, "marker": "green", "left": 18, "right": 20, "flag": 46, "tilt": -0.63},
+    {"id": 1791944001000, "marker": "green", "left": 16, "right": 26, "flag": 58, "tilt": 0.9},
+    {"id": 1766767923412345, "marker": "orange", "left": 18, "right": 22, "flag": 58, "tilt": -0.27},
+    {"id": 1766767923412999, "marker": "yellow", "left": 23, "right": 17, "flag": 34, "tilt": 0.0},
+    {"id": 1735689600123456, "marker": "green", "left": 14, "right": 24, "flag": 52, "tilt": -0.36}
+  ],
+  "sides": [
+    {"page": 1, "side": "right"},
+    {"page": 5, "side": "right"},
+    {"page": 7, "side": "right"},
+    {"page": 61, "side": "right"},
+    {"page": 82, "side": "left"},
+    {"page": 100, "side": "left"}
+  ],
+  "around": {"de": {"above": "wegen dieser Sache noch am selben Abend und ohne ein weiteres Wort darüber nachgedacht hatte er", "below": "er hatte nachgedacht darüber Wort weiteres ein ohne und Abend selben am noch Sache dieser wegen"}, "en": {"above": "though the evening had been long and nobody spoke of it again until the lamp went out", "below": "out went lamp the until again it of spoke nobody and long been had evening the though"}},
+  "languages": [
+    {"said": "de", "is": "de"},
+    {"said": "ger", "is": "de"},
+    {"said": "deu", "is": "de"},
+    {"said": "eng", "is": "en"},
+    {"said": "en", "is": "en"},
+    {"said": "fre", "is": "fr"},
+    {"said": "Deutsch", "is": "de"},
+    {"said": "English", "is": "en"},
+    {"said": "de-CH", "is": "de"}
+  ],
+  "stamps": [
+    {"day": 20792, "de": "5. Dez. 2026", "en": "5 Dec 2026", "monthDe": "Dez 2026", "monthEn": "Dec 2026"},
+    {"day": 20810, "de": "23. Dez. 2026", "en": "23 Dec 2026", "monthDe": "Dez 2026", "monthEn": "Dec 2026"},
+    {"day": 20832, "de": "14. Jan. 2027", "en": "14 Jan 2027", "monthDe": "Jan 2027", "monthEn": "Jan 2027"},
+    {"day": 19782, "de": "29. Feb. 2024", "en": "29 Feb 2024", "monthDe": "Feb 2024", "monthEn": "Feb 2024"},
+    {"day": 20513, "de": "1. Mär. 2026", "en": "1 Mar 2026", "monthDe": "Mär 2026", "monthEn": "Mar 2026"},
+    {"day": 20573, "de": "30. Apr. 2026", "en": "30 Apr 2026", "monthDe": "Apr 2026", "monthEn": "Apr 2026"},
+    {"day": 20582, "de": "9. Mai 2026", "en": "9 May 2026", "monthDe": "Mai 2026", "monthEn": "May 2026"},
+    {"day": 20614, "de": "10. Jun. 2026", "en": "10 Jun 2026", "monthDe": "Jun 2026", "monthEn": "Jun 2026"},
+    {"day": 20665, "de": "31. Jul. 2026", "en": "31 Jul 2026", "monthDe": "Jul 2026", "monthEn": "Jul 2026"},
+    {"day": 20673, "de": "8. Aug. 2026", "en": "8 Aug 2026", "monthDe": "Aug 2026", "monthEn": "Aug 2026"},
+    {"day": 20715, "de": "19. Sep. 2026", "en": "19 Sep 2026", "monthDe": "Sep 2026", "monthEn": "Sep 2026"},
+    {"day": 20728, "de": "2. Okt. 2026", "en": "2 Oct 2026", "monthDe": "Okt 2026", "monthEn": "Oct 2026"},
+    {"day": 20403, "de": "11. Nov. 2025", "en": "11 Nov 2025", "monthDe": "Nov 2025", "monthEn": "Nov 2025"}
+  ],
+  "bands": [
+    {"id": "11111111-1111-4111-8111-111111111111", "colour": "#4A3B52"},
+    {"id": "22222222-2222-4222-8222-222222222222", "colour": "#6B4226"},
+    {"id": "8b0c6f0e-52a6-4a3f-9a77-0d8f1c2b3a4d", "colour": "#2F3E5C"},
+    {"id": "f47ac10b-58cc-4372-a567-0e02b2c3d479", "colour": "#7B2D26"}
+  ],
+  "slips": [
+    {"about": "one here, one away, the late one first", "today": 20813, "loans": [{"id": "a", "title": "Dune", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": 20832}, {"id": "b", "title": "Emma", "role": "borrower", "state": "on_loan", "peerName": "Jonas", "dueOn": 20810}], "lines": [{"id": "b", "mine": true, "late": true}, {"id": "a", "mine": false, "late": false}], "here": 1, "away": 1, "waiting": 0},
+    {"about": "due today is not late", "today": 20813, "loans": [{"id": "a", "title": "Krabat", "role": "borrower", "state": "on_loan", "peerName": "Anna", "dueOn": 20813}], "lines": [{"id": "a", "mine": true, "late": false}], "here": 1, "away": 0, "waiting": 0},
+    {"about": "without a date last, in the order of the server; asked, promised, on the way and over are not on it", "today": 20813, "loans": [{"id": "a", "title": "Momo", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": null}, {"id": "b", "title": "Faust", "role": "borrower", "state": "asked", "peerName": "Anna", "dueOn": null}, {"id": "c", "title": "Babel", "role": "lender", "state": "asked", "peerName": "Anna", "dueOn": null}, {"id": "d", "title": "Emma", "role": "lender", "state": "agreed", "peerName": "Anna", "dueOn": 20850}, {"id": "e", "title": "Medea", "role": "borrower", "state": "handed", "peerName": "Anna", "dueOn": 20850}, {"id": "f", "title": "Solaris", "role": "borrower", "state": "given_back", "peerName": "Anna", "dueOn": null}, {"id": "g", "title": "Tschick", "role": "lender", "state": "given_back", "peerName": "Anna", "dueOn": 20878}, {"id": "h", "title": "Walden", "role": "borrower", "state": "returned", "peerName": "Anna", "dueOn": 20454}, {"id": "i", "title": "Ulysses", "role": "lender", "state": "cancelled", "peerName": "Anna", "dueOn": null}], "lines": [{"id": "g", "mine": false, "late": false}, {"id": "a", "mine": false, "late": false}, {"id": "f", "mine": true, "late": false}], "here": 1, "away": 2, "waiting": 3},
+    {"about": "four lines, however many there are; two for the same day as the server has them", "today": 20813, "loans": [{"id": "a", "title": "A", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": 20823}, {"id": "b", "title": "B", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": 20822}, {"id": "c", "title": "C", "role": "borrower", "state": "on_loan", "peerName": "Anna", "dueOn": 20823}, {"id": "d", "title": "D", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": 20788}, {"id": "e", "title": "E", "role": "lender", "state": "on_loan", "peerName": "Anna", "dueOn": null}, {"id": "f", "title": "F", "role": "borrower", "state": "on_loan", "peerName": "Anna", "dueOn": 20824}], "lines": [{"id": "d", "mine": false, "late": true}, {"id": "b", "mine": false, "late": false}, {"id": "a", "mine": false, "late": false}, {"id": "c", "mine": true, "late": false}], "here": 2, "away": 4, "waiting": 0},
+    {"about": "nothing is out, a question waits", "today": 20813, "loans": [{"id": "a", "title": "Dune", "role": "lender", "state": "asked", "peerName": "Anna", "dueOn": null}], "lines": [], "here": 0, "away": 0, "waiting": 1},
+    {"about": "nothing at all", "today": 20813, "loans": [], "lines": [], "here": 0, "away": 0, "waiting": 0}
+  ]
+}

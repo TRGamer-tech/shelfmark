@@ -1,43 +1,44 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package ch.schmidtbit.shelfmark.ui.friends
 
+import android.content.res.Resources
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
@@ -46,8 +47,19 @@ import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanRules
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
-import ch.schmidtbit.shelfmark.ui.components.SectionCard
-import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
+import ch.schmidtbit.shelfmark.ui.paper.Hand
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.Paper
+import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
+import ch.schmidtbit.shelfmark.ui.paper.PaperTheme
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.RuledField
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.Stamp
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.appLanguage
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.util.Dates
 
 // A loan shows up in three places: the list of loans, the page of the book it is about, and
@@ -63,29 +75,43 @@ private val ASKS_FIRST = setOf(LoanAction.AGREE, LoanAction.SET_DUE, LoanAction.
 @Composable
 fun LoanStatus(loan: Loan, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
-    Column(modifier) {
-        Text(loanLine(resources, loan), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("loanLine"))
-        loanReason(resources, loan)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp)) }
-        loanDue(resources, loan, Dates.today())?.let { due ->
-            Text(
-                due.text,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (due.late) LocalShelfColors.current.spice else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp).testTag("loanDue"),
-            )
-        }
-        if (loan.note.isNotBlank()) {
-            Text(stringResource(R.string.loan_note, loan.note), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+    val inks = inks()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(loanLine(resources, loan), Modifier.testTag("loanLine"), color = inks.ink, style = Print(17f, 22f))
+        loanReason(resources, loan)?.let { Text(it, color = inks.soft, style = Print(15f, 19f)) }
+        loanDue(resources, loan, Dates.today())?.let { DueWords(resources, loan, it) }
+        if (loan.note.isNotBlank()) Text(stringResource(R.string.loan_note, loan.note), color = inks.hand, style = Hand(21f, 25f, weight = 500))
+    }
+}
+
+/** The day a book is wanted back by, stamped into its sentence: in red once it has passed. */
+@Composable
+private fun DueWords(resources: Resources, loan: Loan, due: LoanDue) {
+    val inks = inks()
+    val day = loan.dueOn
+    val written = day?.let { Dates.format(it) }.orEmpty()
+    val at = if (written.isEmpty()) -1 else due.text.indexOf(written)
+    val colour = if (due.late) inks.red else inks.soft
+    val words: @Composable (String) -> Unit = { Text(it, Modifier.padding(vertical = 2.dp), color = colour, style = Print(15.5f, 20f, weight = 600)) }
+    // To a screen reader it is the sentence it always was.
+    FlowRow(
+        Modifier.testTag("loanDue").clearAndSetSemantics { text = AnnotatedString(due.text) },
+        horizontalArrangement = Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (day == null || at < 0) words(due.text) else {
+            due.text.take(at).trim().takeIf { it.isNotEmpty() }?.let { words(it) }
+            Stamp(stampDay(day, appLanguage()), colour = if (due.late) inks.stampRed else inks.stamp, size = 14f)
+            due.text.drop(at + written.length).trim().takeIf { it.isNotEmpty() }?.let { words(it) }
         }
     }
 }
 
 /**
  * The steps the reader can take from where the loan stands, as buttons. A step that is
- * not to be taken lightly, or that needs a word or a day, asks first.
+ * not to be taken lightly, or that needs a word or a day, asks first. [more] stands behind them.
  */
 @Composable
-fun LoanButtons(loan: Loan, modifier: Modifier = Modifier) {
+fun LoanButtons(loan: Loan, modifier: Modifier = Modifier, more: (@Composable () -> Unit)? = null) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -103,7 +129,7 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier) {
         }
     }
 
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(modifier.fillMaxWidth().offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         LoanRules.actions(loan).forEach { action ->
             val tag = Modifier.testTag("loan_" + action.word)
             val onClick: () -> Unit = {
@@ -115,14 +141,15 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier) {
             }
             val label = stringResource(action.labelRes())
             when (action) {
-                // What moves the loan on.
+                // What moves the loan on is what is expected: a label of leather. Everything else is a word.
                 LoanAction.AGREE, LoanAction.HAND, LoanAction.RECEIVE, LoanAction.GIVE_BACK, LoanAction.TAKE_BACK ->
-                    Button(onClick = onClick, enabled = !busy, modifier = tag) { Text(label) }
+                    LeatherButton(onClick = onClick, enabled = !busy, modifier = tag) { Text(label) }
                 // What changes it without moving it.
-                LoanAction.SET_DUE, LoanAction.CANCEL -> TextButton(onClick = onClick, enabled = !busy, modifier = tag) { Text(label) }
-                else -> OutlinedButton(onClick = onClick, enabled = !busy, modifier = tag) { Text(label) }
+                LoanAction.SET_DUE, LoanAction.CANCEL -> Word(onClick = onClick, enabled = !busy, quiet = true, modifier = tag) { Text(label) }
+                else -> Word(onClick = onClick, enabled = !busy, modifier = tag) { Text(label) }
             }
         }
+        more?.invoke()
     }
 
     val who = loanPeer(resources, loan)
@@ -153,12 +180,12 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier) {
             onDismiss = { asking = null },
             onConfirm = { reason -> take(LoanAction.CANCEL, reason = reason) },
         )
-        LoanAction.CLOSE -> AlertDialog(
+        LoanAction.CLOSE -> PaperDialog(
             onDismissRequest = { asking = null },
             title = { Text(stringResource(R.string.loan_close)) },
             text = { Text(stringResource(R.string.loan_close_text, who)) },
-            confirmButton = { TextButton(onClick = { take(LoanAction.CLOSE) }, modifier = Modifier.testTag("loanConfirm")) { Text(stringResource(R.string.action_yes)) } },
-            dismissButton = { TextButton(onClick = { asking = null }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Word(onClick = { take(LoanAction.CLOSE) }, modifier = Modifier.testTag("loanConfirm")) { Text(stringResource(R.string.action_yes)) } },
+            dismissButton = { Word(onClick = { asking = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
         else -> Unit
     }
@@ -173,15 +200,15 @@ private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: (
     var picking by remember { mutableStateOf(false) }
     if (!picking) {
         val words: (@Composable () -> Unit)? = if (text == null) null else { -> Text(text) }
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = onDismiss,
             title = { Text(title) },
             text = words,
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { picking = true }, modifier = Modifier.testTag("dueByDate")) { Text(stringResource(R.string.loan_due_pick)) }
-                    TextButton(onClick = { onChosen(null) }, modifier = Modifier.testTag("dueOpen")) { Text(stringResource(R.string.loan_due_open)) }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                    Word(onClick = { picking = true }, modifier = Modifier.testTag("dueByDate")) { Text(stringResource(R.string.loan_due_pick)) }
+                    Word(onClick = { onChosen(null) }, modifier = Modifier.testTag("dueOpen")) { Text(stringResource(R.string.loan_due_open)) }
+                    Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) }
                 }
             },
             modifier = Modifier.testTag("dueDialog"),
@@ -197,21 +224,24 @@ private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: (
             override fun isSelectableYear(year: Int): Boolean = year >= Dates.yearOf(today)
         },
     )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = state.selectedDateMillis != null,
-                onClick = { state.selectedDateMillis?.let { onChosen(Dates.fromUtcMillis(it)) } },
-                modifier = Modifier.testTag("dueDayOk"),
-            ) { Text(stringResource(R.string.action_ok)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    ) {
-        DatePicker(
-            state = state,
-            title = { Text(stringResource(R.string.loan_due_date), modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
-        )
+    // It is Android's calendar, in the inks of the page.
+    PaperTheme(Paper.WHITE) {
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                Word(
+                    enabled = state.selectedDateMillis != null,
+                    onClick = { state.selectedDateMillis?.let { onChosen(Dates.fromUtcMillis(it)) } },
+                    modifier = Modifier.testTag("dueDayOk"),
+                ) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = { Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) } },
+        ) {
+            DatePicker(
+                state = state,
+                title = { Text(stringResource(R.string.loan_due_date), modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            )
+        }
     }
 }
 
@@ -219,50 +249,58 @@ private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: (
 @Composable
 private fun ReasonDialog(title: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var reason by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            RuledField(
                 value = reason,
                 onValueChange = { reason = it.take(200) },
-                label = { Text(stringResource(R.string.loan_no_reason)) },
+                label = stringResource(R.string.loan_no_reason),
+                byHand = true,
                 modifier = Modifier.fillMaxWidth().testTag("loanReason"),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(reason.trim()) }, modifier = Modifier.testTag("loanConfirm")) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Word(onClick = { onConfirm(reason.trim()) }, modifier = Modifier.testTag("loanConfirm")) { Text(confirm) } },
+        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
+/** A cover on a slip. */
+private val COVER_WIDE = 52.dp
+private val COVER_HIGH = 78.dp
+
 /**
- * A loan in a list: which book, with whom, how it stands, and the steps open to the
+ * A loan in a list, on a slip of its own: which book, with whom, how it stands, and the steps open to the
  * reader. [onOpenBook] is there when the book stands in the reader's own library, which
  * is the lent book for the lender and the borrowed copy for the borrower.
  */
 @Composable
 fun LoanCard(loan: Loan, onOpenBook: (() -> Unit)?, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
-    SectionCard(null, modifier.testTag("loanCard")) {
-        Row(
-            (if (onOpenBook != null) Modifier.clickable(onClickLabel = stringResource(R.string.loan_open_book), onClick = onOpenBook) else Modifier)
-                .fillMaxWidth().testTag("loanBook"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BookCover(loan.title, loan.authors, loan.coverUrl.ifBlank { null }, Modifier.width(44.dp), elevation = 2.dp, tiny = true)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                stringResource(if (loan.lender) R.string.loan_line_lender else R.string.loan_line_borrower, loan.title, loanPeer(resources, loan)),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+    val open by rememberUpdatedState(onOpenBook)
+    SlipSection(null, modifier.testTag("loanCard")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // A tap on the cover opens the book as well. To a screen reader the line beside it is enough.
+            Box(if (onOpenBook != null) Modifier.pointerInput(Unit) { detectTapGestures { open?.invoke() } } else Modifier) {
+                BookCover(loan.title, loan.authors, loan.coverUrl.ifBlank { null }, Modifier.size(COVER_WIDE, COVER_HIGH), cornerRadius = 2.dp, elevation = 2.dp, tiny = true, ratio = null)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(if (loan.lender) R.string.loan_line_lender else R.string.loan_line_borrower, loan.title, loanPeer(resources, loan)),
+                    Modifier
+                        .testTag("loanBook")
+                        .then(if (onOpenBook != null) Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.loan_open_book), onClick = onOpenBook) else Modifier)
+                        .padding(bottom = 4.dp),
+                    color = inks().ink, style = Print(19f, 23f, weight = 600), maxLines = 4, overflow = TextOverflow.Ellipsis,
+                )
+                LoanStatus(loan)
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        LoanStatus(loan)
-        Spacer(Modifier.height(8.dp))
-        LoanButtons(loan)
-        // Words of the other side can be reported where they are read.
-        LoanReport(loan, Modifier.align(Alignment.End))
+        LoanButtons(loan, Modifier.padding(top = 6.dp)) {
+            if (onOpenBook != null) Word(onClick = onOpenBook, quiet = true, modifier = Modifier.testTag("loanOpenBook")) { Text(stringResource(R.string.loan_open_book)) }
+            // Words of the other side can be reported where they are read.
+            LoanReport(loan)
+        }
     }
 }

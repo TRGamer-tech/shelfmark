@@ -1802,6 +1802,34 @@ abstract class ServerStory {
         assertEquals(listOf("Ben"), (anna.server.sync() as SyncResult.Done).joined.map { it.name })
     }
 
+    @Test fun sinceWhenAFriendIsOneComesFromTheServerAndStays() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        befriend(anna, ben)
+        suspend fun Phone.since(friend: Phone) = social.getFriend(friend.id)!!.since
+        val since = ben.since(anna)
+        assertTrue("$since", since > 0)
+        // It is the same moment for both.
+        assertEquals(since, anna.since(ben))
+
+        // A library of hers that is newer replaces what is known of her, but not that.
+        anna.library.addBook(Book(title = "Emma"))
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertTrue(ben.server.sync() is SyncResult.Done)
+        assertEquals("Emma", ben.onShelfOf(anna, "Emma").title)
+        assertEquals(since, ben.since(anna))
+
+        // A friend from before the app remembered it: the next look at the server tells.
+        ben.db.social().setSince(anna.id, 0)
+        assertTrue(ben.server.sync() is SyncResult.Done)
+        assertEquals(since, ben.since(anna))
+
+        // Signed out, her shelf is one that was brought here once, and nobody vouches for the rest.
+        ben.server.signOut()
+        assertFalse(ben.social.getFriend(anna.id)!!.online)
+        assertEquals(0L, ben.since(anna))
+    }
+
     @Test fun whatTheReaderDoesWhileASyncIsOnItsWayIsNotRunOver() = runBlocking {
         val phone = phone("Anna")
         val emma = phone.library.addBook(Book(title = "Emma"))

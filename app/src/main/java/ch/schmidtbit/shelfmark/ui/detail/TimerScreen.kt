@@ -1,29 +1,19 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package ch.schmidtbit.shelfmark.ui.detail
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,20 +23,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
+import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.ui.LocalContainer
-import ch.schmidtbit.shelfmark.ui.components.BackButton
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
+import ch.schmidtbit.shelfmark.ui.components.bookColor
+import ch.schmidtbit.shelfmark.ui.components.spineLook
+import ch.schmidtbit.shelfmark.ui.components.spineStyleOf
+import ch.schmidtbit.shelfmark.ui.paper.BarSize
+import ch.schmidtbit.shelfmark.ui.paper.DeskPage
+import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
+import ch.schmidtbit.shelfmark.ui.paper.OnFurniture
+import ch.schmidtbit.shelfmark.ui.paper.PAGE_SIDE
+import ch.schmidtbit.shelfmark.ui.paper.PageBar
+import ch.schmidtbit.shelfmark.ui.paper.Parts
+import ch.schmidtbit.shelfmark.ui.paper.Print
+import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
+import ch.schmidtbit.shelfmark.ui.paper.SlipSection
+import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.Typed
+import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.fitted
+import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.paper.piece
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -104,44 +111,20 @@ fun TimerScreen(bookId: Long, onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.timer_title)) }, navigationIcon = { BackButton(onBack) }) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(book?.title.orEmpty(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 2)
-            Spacer(Modifier.height(32.dp))
-            val accent = MaterialTheme.colorScheme.primary
-            val track = MaterialTheme.colorScheme.surfaceContainerHighest
-            Box(contentAlignment = Alignment.Center) {
-                // The ring completes once a minute, a quiet sign that the clock is running.
-                Canvas(Modifier.size(240.dp)) {
-                    val stroke = 14.dp.toPx()
-                    val inset = stroke / 2
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
-                    drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                    drawArc(accent, -90f, (elapsed % 60) * 6f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
-                Text(formatClock(elapsed), style = MaterialTheme.typography.displaySmall, modifier = Modifier.testTag("timerClock"))
+    DeskPage(stringResource(R.string.timer_title), back = onBack, titled = true) { covered ->
+        SlipColumn(covered) {
+            TitleSlip(stringResource(R.string.timer_title)) {
+                Text(book?.title.orEmpty(), color = inks().ink, style = Print(22f, 26f, weight = 600), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                book?.authors?.takeIf { it.isNotBlank() }?.let { Text(it, color = inks().soft, style = Print(16f, 21f, italic = true), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
-            Spacer(Modifier.height(32.dp))
-            FilledIconButton(onClick = ::toggle, modifier = Modifier.size(76.dp).testTag("timerToggle")) {
-                Icon(
-                    if (timer?.running == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(if (timer?.running == true) R.string.timer_pause else R.string.timer_start),
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { container.launch { container.settings.setTimer(null) } }, enabled = timer != null) {
-                    Text(stringResource(R.string.timer_discard))
-                }
-                Button(onClick = { logging = true }, enabled = timer != null && elapsed >= 1, modifier = Modifier.testTag("timerStop")) {
-                    Text(stringResource(R.string.timer_stop_and_log))
+            Watch(book, elapsed, timer?.running == true, ::toggle)
+            SlipSection(null) {
+                // It is full once a minute, a quiet sign that the clock is running.
+                val cover = remember(book?.title) { book?.title.orEmpty().let { spineLook(bookColor(it), spineStyleOf(it)).colour } }
+                PageBar((elapsed % 60) / 60f, Modifier.fillMaxWidth().padding(bottom = 8.dp).clearAndSetSemantics { }, cover = cover, size = BarSize.SMALL)
+                FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Word(onClick = { container.launch { container.settings.setTimer(null) } }, enabled = timer != null, quiet = true, modifier = Modifier.testTag("timerDiscard")) { Text(stringResource(R.string.timer_discard)) }
+                    Word(onClick = { logging = true }, enabled = timer != null && elapsed >= 1, modifier = Modifier.testTag("timerStop")) { Text(stringResource(R.string.timer_stop_and_log)) }
                 }
             }
         }
@@ -162,5 +145,45 @@ fun TimerScreen(bookId: Long, onBack: () -> Unit) {
                 onBack()
             },
         )
+    }
+}
+
+/** The frame of the clock is the label of a shelf, so much larger. */
+private const val FRAME_LARGER = 1.32f
+
+/** The book that is being read, lying on the desk, and beside it the time in a frame of brass, over the label that starts and stops it. */
+@Composable
+private fun Watch(book: Book?, elapsed: Long, running: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.padding(horizontal = PAGE_SIDE, vertical = 13.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (book != null) Plate(book, away = false)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Clock(formatClock(elapsed))
+            LeatherButton(onClick = onToggle, modifier = Modifier.testTag("timerToggle")) {
+                Icon(if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                Text(stringResource(if (running) R.string.timer_pause else R.string.timer_start))
+            }
+        }
+    }
+}
+
+/** The time so far, typed large on the label in its frame of brass. */
+@Composable
+private fun Clock(time: String) {
+    val frame = Parts.getValue("holder")
+    val paper = frame.places.getValue("text")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height((frame.height * FRAME_LARGER).dp)
+            .piece("holder", scale = FRAME_LARGER)
+            .padding(
+                start = (paper.left * FRAME_LARGER).dp, end = ((frame.width - paper.right) * FRAME_LARGER).dp,
+                top = (paper.top * FRAME_LARGER).dp, bottom = ((frame.height - paper.bottom) * FRAME_LARGER).dp,
+            )
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // It is as large as its frame, whatever size letters have.
+        OnFurniture(1f) { Text(time, Modifier.offset(y = 2.dp).fitted().testTag("timerClock"), color = Color(0xFF241D18), style = Typed(35f, 40f, bold = true, spacing = -1f), maxLines = 1, softWrap = false) }
     }
 }

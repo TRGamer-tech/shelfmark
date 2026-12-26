@@ -36,7 +36,8 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
         AutoMigration(from = 3, to = 4, spec = AppDatabase.LoansReplaceRequests::class),
         // Version 5: a book can stand face out in the spine view.
         AutoMigration(from = 4, to = 5),
-        // Version 6: it can on each of its shelves by itself, and the people somebody blocked are remembered.
+        // Version 6: it can on each of its shelves by itself, the people somebody blocked are remembered, and
+        // since when a friend is one.
         AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,

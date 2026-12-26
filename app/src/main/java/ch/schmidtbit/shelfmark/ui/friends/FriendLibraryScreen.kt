@@ -178,10 +178,7 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
         // Once they are no friend any more there is nothing left to do here.
         friend?.let {
             CardRule()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(it.name, Modifier.weight(1f), color = inks().hand, style = Hand(26f, 30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                FriendMenu(it, onGone = onBack)
-            }
+            FriendLines(it, onGone = onBack)
         }
     }
 
