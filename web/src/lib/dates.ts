@@ -103,6 +103,12 @@ export function formatDay(epochDay: number | null | undefined, locale: string): 
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(epochDay * DAY_MS));
 }
 
+/** The day without its year, e.g. "20 Mar" or "20. März". */
+export function dayAndMonth(epochDay: number | null | undefined, locale: string): string {
+  if (epochDay === null || epochDay === undefined) return "";
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(epochDay * DAY_MS));
+}
+
 export function formatMoment(millis: number, locale: string, withTime = false): string {
   return new Intl.DateTimeFormat(locale, withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(new Date(millis));
 }

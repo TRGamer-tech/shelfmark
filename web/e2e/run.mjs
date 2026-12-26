@@ -1129,8 +1129,9 @@ async function main() {
       await page.getByTestId("name-field").fill("Some day");
       await page.getByTestId("name-save").click();
       await page.getByTestId("list-row").filter({ hasText: "Some day" }).waitFor();
-      // Rename one.
-      await page.getByTestId("list-row").filter({ hasText: "Some day" }).getByTestId("rename-list").click();
+      // Rename one: the three dots on its drawer have a menu.
+      await page.getByTestId("list-row").filter({ hasText: "Some day" }).getByTestId("list-menu").click();
+      await page.getByTestId("rename-list").click();
       await page.getByTestId("name-field").fill("Someday");
       await page.getByTestId("name-save").click();
       let vault = await untilVault(anna, (v) => v.shelves.some((s) => s.name === "Someday") && v.shelves.some((s) => s.name === "Holiday"), "both lists");
@@ -1157,7 +1158,8 @@ async function main() {
 
       // Delete the other list. Its books would stay.
       await page.goto(`${WEB}/lists`);
-      await page.getByTestId("list-row").filter({ hasText: "Someday" }).getByTestId("delete-list").click();
+      await page.getByTestId("list-row").filter({ hasText: "Someday" }).getByTestId("list-menu").click();
+      await page.getByTestId("delete-list").click();
       await page.getByTestId("confirm").click();
       vault = await untilVault(anna, (v) => v.shelves.length === 1, "one list left");
       equal(vault.books.length, 2, "the books are untouched");
@@ -1236,20 +1238,27 @@ async function main() {
 
       await page.goto(`${WEB}/stats`);
       await page.getByTestId("year-card").waitFor();
-      const year = await page.getByTestId("year-card").innerText();
-      assert(/1\s*\nBooks finished/i.test(year), `one book finished this year: ${year}`);
+      const inLedger = async (row) => (await page.getByTestId(`ledger-${row}`).innerText()).replace(/\s+/g, " ").trim();
+      assert(/Books finished 1$/.test(await inLedger("BOOKS")), `one book finished this year: ${await inLedger("BOOKS")}`);
       const pages = bookOf(vault, "Der Vorleser").pageCount;
       // The first session read 100 pages, the second went from 120 to the end.
-      assert(year.includes(String(100 + (pages - 120))), `pages read this year: ${year}`);
-      assert(year.includes("2 h 25 min"), `reading time this year: ${year}`);
-      assert((await page.getByTestId("goals-card").innerText()).includes("1 / 12"), "the goal on the statistics page");
+      assert((await inLedger("PAGES")).endsWith(` ${100 + (pages - 120)}`), `pages read this year: ${await inLedger("PAGES")}`);
+      assert((await inLedger("TIME")).endsWith("2 h 25 min"), `reading time this year: ${await inLedger("TIME")}`);
+      const goals = await page.getByTestId("goals-card").innerText();
+      assert(goals.includes("Goal: 12 books") && goals.includes("1 of 12 books"), `the goal on the statistics page: ${goals}`);
+      // The book lies in the month it was finished in.
+      const month = page.getByTestId(`month-${new Date().getUTCMonth() + 1}`);
+      assert((await month.getAttribute("aria-label")).endsWith(": 1 book"), `this month: ${await month.getAttribute("aria-label")}`);
+      await month.click();
+      equal(await page.getByTestId("month-slip").getByTestId("slip-book").count(), 1, "books on the slip of this month");
+      assert((await page.getByTestId("month-slip").innerText()).includes("Der Vorleser"), "the book on the slip of this month");
       await shot(page, "stats", { fullPage: true });
 
       await page.getByTestId("open-calendar").click();
       await page.getByTestId("calendar-page").waitFor();
       const day = new Date().getUTCDate();
-      await page.getByTestId(`day-${day}`).locator(".cover").waitFor();
-      await page.getByTestId(`day-${day}`).click();
+      await page.getByTestId(`day-${day}`).getByTestId("small-cover").waitFor();
+      // In a wide window the slip of today hangs beside the days from the start.
       await page.getByTestId("day-card").waitFor();
       const card = await page.getByTestId("day-card").innerText();
       assert(card.includes("Der Vorleser") && card.includes("Finished"), `the day knows what was read and finished: ${card}`);
@@ -1262,7 +1271,7 @@ async function main() {
       await page.goto(`${WEB}/stats/recap`);
       await page.getByTestId("recap-numbers").waitFor();
       const numbers = await page.getByTestId("recap-numbers").innerText();
-      assert(/1\s*\nBooks finished/i.test(numbers) && /2\s*\nSessions/i.test(numbers), `the month in numbers: ${numbers}`);
+      assert(/Books finished\s+1\s/i.test(numbers) && /Sessions\s+2\s/i.test(numbers), `the month in numbers: ${numbers}`);
       assert((await page.getByTestId("reader-type").innerText()).trim().length > 3, "the kind of reader has a name");
       assert((await page.getByTestId("recap-page").innerText()).includes("14.90 CHF"), "money spent on books");
       await shot(page, "recap", { fullPage: true });
@@ -2786,6 +2795,310 @@ async function main() {
       writeFileSync(`${OUTPUT}frame-times.json`, `${JSON.stringify(times, null, 2)}\n`);
     },
     () => lp0,
+  );
+
+  // ------------------------------------------------------------------------------
+  console.log("\nLists and statistics as furniture");
+
+  // The library with a whole year from which app and website take the pictures of their pages.
+  const wholeYear = JSON.parse(readFileSync(new URL("../../tools/render/reference/showcase-pages.json", import.meta.url), "utf8"));
+  /** A new account with that library, or [vault], on the day of the pictures. */
+  const withPages = async (name, { vault = wholeYear, ...options } = {}) => {
+    const who = account(name);
+    await signUpByApi(who, "Ivy");
+    await rpc(who.session.token, "shelfmark_vault_push", { p_payload: vault, p_expected: 0 });
+    const context = await newContext({ viewport: PHONE, locale: "de-CH", ...options });
+    await onTheDay(context, "2026-12-26T14:49:00Z");
+    const its = await context.newPage();
+    await signInOnPage(its, who);
+    await its.waitForURL((url) => !url.pathname.startsWith("/login"));
+    await its.locator('[data-testid^="nav-"]').first().waitFor();
+    return { who, context, page: its };
+  };
+  /** Opens [path] and waits for the page called [name]. */
+  const openPage = async (its, path, name) => {
+    await its.goto(`${WEB}${path}`);
+    await its.getByTestId(name).waitFor();
+    await its.evaluate(() => document.fonts.ready);
+  };
+  /** Where something is in the window. */
+  const placeOf = (its, locator) => locator.evaluate((element) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(element.getBoundingClientRect()));
+  /** The words of something, with single spaces between them. */
+  const wordsOf = async (locator) => (await locator.innerText()).replace(/\s+/g, " ").trim();
+  let furniture = null;
+
+  await test(
+    "the lists are drawers of a card catalogue: the books being read stand in the box on top, blank drawers go on to the foot of the window, and one's own have a menu that stays on the screen",
+    async () => {
+      const { context, page: its, who } = await withPages("Mia");
+      furniture = its;
+      await openPage(its, "/lists", "lists-page");
+      // All of the box is one link, and says who is in it. The front card has the author and the page.
+      const box = its.getByTestId("open-READING");
+      equal((await box.getByTestId("reading-card").allInnerTexts()).join(", "), "Middlemarch, Dune, Der Vorleser", "the cards in the box, the one last read in first");
+      const says = await wordsOf(box);
+      assert(says.includes("3 Bücher") && says.includes("George Eliot") && says.includes("S. 301 von 904"), `what stands on the box: ${says}`);
+      const drawer = async (id) => wordsOf(its.getByTestId(`open-${id}`));
+      equal([await drawer("NONE"), await drawer("READ"), await drawer("WISHLIST"), await drawer("ABANDONED")].join(", "), "Ungelesen 8 Bücher, Gelesen 32 Bücher, Wunschliste 4 Bücher, Abgebrochen 1 Buch", "the drawers of the library");
+      equal((await its.getByTestId("open-list").allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()).join(", "), "Fantasy 5 Bücher, Ferienlektüre 3 Bücher, Lieblinge 7 Bücher, Geschenkt 2 Bücher, Klassiker 6 Bücher, Nochmals 4 Bücher", "the reader's own drawers");
+      // Drawers go on to the foot of the window, and the page is one row longer than the lists.
+      const foot = await its.evaluate(() => Math.min(...Array.from(document.querySelectorAll(".drawer-pictures")).slice(-1).map((row) => row.getBoundingClientRect().bottom)));
+      assert(foot >= PHONE.height, `the last row of drawers ends at ${foot}`);
+      // The menus of a drawer at the left and of one at the right are on the screen, clear of the card index.
+      const dock = (await placeOf(its, its.locator(".index-tabs"))).top;
+      for (const i of [0, 1, 4, 5]) {
+        await its.getByTestId("list-menu").nth(i).click();
+        const menu = await placeOf(its, its.locator(".paper-menu"));
+        assert(menu.left >= 0 && menu.right <= PHONE.width && menu.top >= 0 && menu.bottom <= dock, `the menu of drawer ${i + 1} is at ${JSON.stringify(menu)}, the card index begins at ${dock}`);
+        if (i === 5) await shot(its, "furniture-lists-menu");
+        await its.keyboard.press("Escape");
+      }
+      // A new list from the card of the page, one gets another name, one goes.
+      await its.getByTestId("nav-lists").click();
+      await its.getByTestId("card-new-list").click();
+      await its.getByTestId("name-field").fill("Ein Name, der auf keine Karte passt, so lang ist er");
+      await its.getByTestId("name-save").click();
+      await untilVault(who, (v) => v.shelves.length === 7, "the seventh list");
+      const long = its.getByTestId("list-row").nth(6);
+      const [name, card] = [await placeOf(its, long.locator(".drawer-name")), await placeOf(its, long.locator(".drawer-label"))];
+      assert(name.left >= card.left - 0.5 && name.right <= card.right + 0.5, `a long name stays on its card: ${JSON.stringify([name, card])}`);
+      await its.getByTestId("list-menu").first().click();
+      await its.getByTestId("rename-list").click();
+      await its.getByTestId("name-field").fill("Drachen");
+      await its.getByTestId("name-save").click();
+      await its.getByTestId("list-menu").nth(1).click();
+      await its.getByTestId("delete-list").click();
+      await its.getByTestId("confirm").click();
+      const vault = await untilVault(who, (v) => v.shelves.length === 6 && v.shelves.some((s) => s.name === "Drachen"), "one with another name, one gone");
+      equal(vault.books.length, 48, "the books are untouched");
+      deepAudit(await audit(its), "the lists on a phone");
+      // The drawer leads to the shelf with its books.
+      await its.getByTestId("open-list").first().click();
+      await its.waitForURL((url) => url.searchParams.has("list"));
+      // In a wide window the cabinet has four drawers in a row.
+      await its.setViewportSize({ width: 1280, height: 900 });
+      await openPage(its, "/lists", "lists-page");
+      const tops = await its.getByTestId("open-list").evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().top)));
+      equal(tops.filter((top) => top === tops[0]).length, 4, `drawers beside each other in a wide window (${tops.join(", ")})`);
+      deepAudit(await audit(its), "the lists in a wide window");
+      await context.close();
+    },
+    () => furniture,
+  );
+
+  await test(
+    "a tap on a month brings the books that were finished in it, a tap on a day what was read; both go with their cross, Escape, a second tap and a push downwards",
+    async () => {
+      const { context, page: its } = await withPages("Nora", { reducedMotion: "reduce" });
+      furniture = its;
+      await openPage(its, "/stats", "stats-page");
+      // Every month is one thing to press, and one thing to hear.
+      const months = await its.locator('[data-testid^="month-"]').evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
+      equal(months.join(", "), "Januar: 2 Bücher, Februar: 1 Buch, März: 3 Bücher, April: 1 Buch, Mai: 2 Bücher, Juni: 3 Bücher, Juli: 1 Buch, August: 4 Bücher, September: 2 Bücher, Oktober: 1 Buch, November: 2 Bücher, Dezember: 1 Buch", "the months of the year");
+      equal(await its.locator(".lying").count(), 23, "books lying in the case");
+      const slip = its.getByTestId("month-slip");
+      const titles = async () => (await slip.getByTestId("slip-book").locator("span > span:first-child").allInnerTexts()).join(", ");
+      await its.getByTestId("month-3").click();
+      assert(/^MÄRZ 2026/.test(await slip.innerText()), `the stamp on the slip: ${await slip.innerText()}`);
+      equal(await titles(), "Solaris, Effi Briest, Der Steppenwolf", "the books of March, in the order they were finished");
+      equal(await its.getByTestId("month-3").getAttribute("aria-pressed"), "true", "the month is circled");
+      // The page goes on behind it: another month takes its place.
+      await its.getByTestId("month-8").click();
+      equal(await titles(), "Moby-Dick, Darkmouth, Walden, Faust", "the books of August");
+      await its.getByTestId("month-8").click();
+      equal(await slip.count(), 0, "slips after a second tap");
+      await its.getByTestId("month-1").click();
+      await its.keyboard.press("Escape");
+      equal(await slip.count(), 0, "slips after Escape");
+      await its.getByTestId("month-1").click();
+      await its.getByTestId("slip-close").click();
+      equal(await slip.count(), 0, "slips after a press on the cross");
+      await its.getByTestId("month-1").click();
+      const head = await placeOf(its, slip.locator(".rising-head"));
+      await its.mouse.move(head.left + 60, head.top + 14);
+      await its.mouse.down();
+      await its.mouse.move(head.left + 62, head.top + 60, { steps: 4 });
+      await its.mouse.move(head.left + 62, head.top + 130, { steps: 4 });
+      await its.mouse.up();
+      equal(await slip.count(), 0, "slips after a push downwards");
+      // A book on it opens.
+      await its.getByTestId("month-12").click();
+      const book = bookOf(wholeYear, "Die Verwandlung");
+      equal(await slip.getByTestId("slip-book").getAttribute("href"), `/book?id=${book.id}`, "where a book on the slip leads");
+
+      // The ledger, with the year before in its second column, and a goal that is nearly there.
+      const line = (key) => wordsOf(its.getByTestId(`ledger-${key}`));
+      equal(await line("BOOKS"), "Bücher beendet 23 9", "books in the ledger");
+      equal(await line("PAGES"), "Seiten gelesen 9100 3052", "pages in the ledger");
+      equal(await line("TIME"), "Lesezeit 154 h 51 h", "time in the ledger");
+      assert((await line("RECORD")).includes("8 Tage"), `the longest streak: ${await line("RECORD")}`);
+      const goals = await wordsOf(its.getByTestId("goals-card"));
+      assert(goals.includes("Ziel: 24 Bücher") && goals.includes("23 von 24 Bücher") && goals.includes("Eins noch!"), `the goal below the ledger: ${goals}`);
+
+      // The calendar, through its drawer.
+      await its.getByTestId("open-calendar").click();
+      await its.getByTestId("calendar-page").waitFor();
+      equal(await its.getByTestId("day-26").getAttribute("aria-label"), "26. Dezember 2026, 25 Seiten · 27 min, Middlemarch", "what is said about today");
+      equal(await its.getByTestId("day-4").getAttribute("aria-label"), "4. Dezember 2026", "what is said about a day without reading");
+      equal(await its.getByTestId("day-card").count(), 0, "slips before a day was tapped, on a phone");
+      // The light is on where somebody read, brightest on the best day of the month.
+      const lights = await its.locator(".case-glow").evaluateAll((all) => all.map((each) => Number(getComputedStyle(each).opacity)));
+      equal(lights.length, 19, "compartments with light in December");
+      equal(Math.max(...lights).toFixed(2), "0.85", "the light of the best day");
+      assert(Math.min(...lights) > 0.45 && Math.min(...lights) < 0.6, `the weakest light: ${Math.min(...lights)}`);
+      await its.getByTestId("day-15").click();
+      const day = await wordsOf(its.getByTestId("day-card"));
+      assert(day.startsWith("15. DEZ. 2026") && day.includes("80 Seiten") && day.includes("Die Verwandlung Franz Kafka Beendet"), `the slip of the 15th: ${day}`);
+      await its.getByTestId("day-4").click();
+      assert((await wordsOf(its.getByTestId("day-card"))).includes("An diesem Tag nichts gelesen."), "the slip of a day without reading");
+      equal(await wordsOf(its.getByTestId("month-summary")), "750 Seiten · 12 h 45 min · 1 beendet", "what the month came to");
+      // The year: a hole for every day, and light behind those of the reading days.
+      equal(await its.getByTestId("heatmap").getAttribute("aria-label"), "Das Jahr 2026: 189 Lesetage", "what is said about the year");
+      equal(await its.getByTestId("heatmap").locator("[data-strength]").evaluateAll((all) => all.reduce((sum, path) => sum + (path.getAttribute("d").match(/M/g)?.length ?? 0), 0)), 189, "holes with light behind them");
+      await its.getByTestId("calendar-prev").click();
+      equal(await wordsOf(its.getByTestId("calendar-month")), "November 2026", "the month before");
+      equal(await its.getByTestId("day-card").count(), 0, "the slip of a month that is gone");
+      await its.getByTestId("back").click();
+      await its.getByTestId("stats-page").waitFor();
+      deepAudit(await audit(its), "the statistics on a phone");
+
+      // In a wide window the slips hang on the wall beside the furniture, and today's is there from the start.
+      await its.setViewportSize({ width: 1280, height: 900 });
+      await openPage(its, "/stats", "stats-page");
+      await its.getByTestId("month-3").click();
+      const [hung, box] = [await placeOf(its, slip), await placeOf(its, its.getByTestId("year-case"))];
+      assert(hung.left > box.right, `the slip hangs beside the case: ${JSON.stringify([hung, box])}`);
+      await openPage(its, "/stats/calendar", "calendar-page");
+      assert((await wordsOf(its.getByTestId("day-card"))).startsWith("26. DEZ. 2026"), "today's slip hangs there");
+      equal(await its.getByTestId("day-card").getByTestId("slip-close").count(), 0, "it has no cross: there is always one");
+      await context.close();
+    },
+    () => furniture,
+  );
+
+  await test(
+    "the reading pass has gold for what is reached, the look back turns through months and years, and a goal is a card that opens",
+    async () => {
+      const { context, page: its, who } = await withPages("Olga");
+      furniture = its;
+      await openPage(its, "/stats/milestones", "milestones-page");
+      const gold = (kind) => its.getByTestId(`milestone-${kind}`).locator('[role="img"]').evaluateAll((all) => all.map((each) => `${each.textContent.trim()}${each.dataset.reached === undefined ? "" : "*"}`).join(" "));
+      equal(await gold("BOOKS"), "1* 10* 25* 50 100", "the seals for books");
+      equal(await gold("SESSIONS"), "10* 50* 100* 500 1000", "the seals for sessions");
+      equal(await wordsOf(its.getByTestId("milestone-STREAK").getByTestId("milestone-value")), "8 Tage", "the longest streak on the pass");
+      assert((await its.getByTestId("milestone-BOOKS").innerText()).includes("Nächster Meilenstein: 50"), "what comes next is said");
+      equal(await its.getByTestId("timeline-item").count(), 5, "moments on the way so far");
+      equal(await wordsOf(its.getByTestId("timeline-item").first()), "Buch Nummer 25 beendet Walden 25. AUG. 2026", "the latest of them");
+      deepAudit(await audit(its), "the milestones on a phone");
+
+      await openPage(its, "/stats/recap", "recap-page");
+      equal(await wordsOf(its.getByTestId("recap-period")), "Dezember 2026", "the period at first");
+      equal(await its.getByTestId("reader-type").innerText(), "Feierabendleser", "the kind of reader");
+      await its.getByTestId("recap-prev").click();
+      equal(await wordsOf(its.getByTestId("recap-period")), "November 2026", "the month before");
+      equal(await its.getByTestId("album-book").count(), 2, "books finished in November");
+      await its.getByTestId("recap-year").click();
+      equal(await wordsOf(its.getByTestId("recap-period")), "2026", "the year");
+      equal(await its.getByTestId("album-book").count(), 12, "covers of a whole year at first");
+      await its.getByTestId("album-more").click();
+      equal(await its.getByTestId("album-book").count(), 23, "all of them");
+      assert((await wordsOf(its.getByTestId("recap-highlights"))).includes("Längstes Buch Ulysses (987 Seiten)"), "the longest book of the year");
+      deepAudit(await audit(its), "the look back on a phone");
+
+      await openPage(its, "/stats/goals", "goals-page");
+      const goal = its.getByTestId("goal-card");
+      const says = await wordsOf(goal);
+      assert(says.includes("24 Bücher, jedes Jahr") && says.includes("23 von 24 Bücher · 95 %") && says.includes("IM RÜCKSTAND") && says.includes("Ein Buch alle 6 Tage"), `the card of the goal: ${says}`);
+      deepAudit(await audit(its), "the goals on a phone");
+      // All of the card opens it.
+      const at = await placeOf(its, goal);
+      await its.mouse.click(at.left + 30, at.bottom - 12);
+      await its.getByTestId("goal-dialog").waitFor();
+      await its.getByTestId("goal-kind-PAGES").click();
+      await its.getByTestId("goal-target").fill("10000");
+      await its.getByTestId("goal-name").fill("Zehntausend");
+      deepAudit(await audit(its), "the form of a goal");
+      await its.getByTestId("goal-save").click();
+      await untilVault(who, (v) => v.goals[0].kind === "PAGES" && v.goals[0].target === 10_000 && v.goals[0].name === "Zehntausend", "the goal with other words");
+      assert((await wordsOf(goal)).includes("9100 von 10000 Seiten"), `pages of the goal: ${await wordsOf(goal)}`);
+      equal(await goal.locator(".page-bar").count(), 1, "a large goal is a bar of pages");
+      await its.getByTestId("goal-delete").click();
+      await its.getByTestId("confirm").click();
+      await untilVault(who, (v) => (v.goals ?? []).length === 0, "no goal left");
+      assert((await its.getByTestId("goals-page").innerText()).includes("Noch keine Ziele"), "a page without goals says so");
+      await context.close();
+    },
+    () => furniture,
+  );
+
+  await test(
+    "a new library, a crowded one, a narrow phone and letters twice as large: the pages of the statistics and the lists stay in one piece",
+    async () => {
+      const pages = [["/lists", "lists-page"], ["/stats", "stats-page"], ["/stats/calendar", "calendar-page"], ["/stats/milestones", "milestones-page"], ["/stats/recap", "recap-page"], ["/stats/goals", "goals-page"]];
+      const nothing = { ...wholeYear, books: [], sessions: [], shelves: [], links: [], quotes: [], notes: [], goals: [], purchases: [] };
+      const empty = await withPages("Pia", { vault: nothing });
+      furniture = empty.page;
+      for (const [path, name] of pages) {
+        await openPage(empty.page, path, name);
+        deepAudit(await audit(empty.page), `${path} without a book`);
+      }
+      await openPage(empty.page, "/lists", "lists-page");
+      assert((await empty.page.getByTestId("lists-page").innerText()).includes("Lege eigene Listen an"), "the hint over the blank drawers");
+      await openPage(empty.page, "/stats", "stats-page");
+      equal(await empty.page.locator('[data-testid="year-case"] button').count(), 0, "months to press in a year without books");
+      await empty.context.close();
+
+      // Forty books in one month: fourteen lie there, and a tag says how many more. The slip has all of them.
+      const day = Math.floor(Date.UTC(2026, 4, 1) / 86_400_000);
+      const more = Array.from({ length: 40 }, (_, i) => ({ id: 1000 + i, title: `Ein sehr langer Titel mit der Nummer ${i + 1}, der auf keinen Rücken passt`, authors: "Jemand", pageCount: 90 + i * 25, status: "READ", finishedOn: day + (i % 31), readCount: 1 }));
+      const names = Array.from({ length: 21 }, (_, i) => ({ id: 2000 + i, name: i % 2 ? `Liste ${i + 1}` : `Donaudampfschifffahrtsgesellschaft ${i + 1}`, position: 10 + i, createdAt: 1 }));
+      const crowded = { ...wholeYear, books: [...wholeYear.books.map((b, i) => (i === 3 ? { ...b, lentTo: "Bo" } : i === 4 ? { ...b, ownership: "BORROWED", borrowedFrom: "Lena" } : b)), ...more], shelves: [...wholeYear.shelves, ...names] };
+      const full = await withPages("Runa", { vault: crowded, viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+      furniture = full.page;
+      for (const [path, name] of pages) {
+        await openPage(full.page, path, name);
+        deepAudit(await audit(full.page), `${path} on a narrow phone`);
+        await full.page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+        await full.page.waitForTimeout(200);
+        deepAudit(await audit(full.page), `${path} on a narrow phone in large letters`);
+      }
+      await openPage(full.page, "/lists", "lists-page");
+      equal([await wordsOf(full.page.getByTestId("open-lent")), await wordsOf(full.page.getByTestId("open-borrowed"))].join(", "), "Verliehen 1 Buch, Geliehen 1 Buch", "drawers for books that are lent and borrowed");
+      equal(await full.page.getByTestId("list-row").count(), 27, "drawers of a reader with many lists");
+      await openPage(full.page, "/stats", "stats-page");
+      assert((await full.page.locator(".stack-more").innerText()) === "+28", `the tag on the highest stack: ${await full.page.locator(".stack-more").innerText()}`);
+      await full.page.getByTestId("month-5").click();
+      equal(await full.page.getByTestId("month-slip").getByTestId("slip-book").count(), 42, "books on the slip of May");
+      // What is on it takes less than half of the window, however much that is: the case above it can still be seen.
+      const slip = await placeOf(full.page, full.page.getByTestId("month-slip"));
+      assert(slip.top > 640 * 0.3, `the slip leaves the case to be seen: it begins at ${slip.top}`);
+      await full.context.close();
+    },
+    () => furniture,
+  );
+
+  await test(
+    "lists, statistics, calendar, milestones, look back and goals, for laying them beside the app: by day and by night, on a phone and in a wide window",
+    async () => {
+      const looks = { day: { theme: "paper", wallpaper: "sage", wall: "willow" }, night: { theme: "ember", wall: "night_sky", wallpaper: "" } };
+      for (const [light, prefs] of Object.entries(looks)) {
+        const { context, page: its } = await withPages(`Pages${light}`, { vault: { ...wholeYear, prefs: { ...wholeYear.prefs, ...prefs } }, reducedMotion: "reduce" });
+        furniture = its;
+        for (const [size, viewport] of Object.entries({ phone: PHONE, wide: { width: 1280, height: 900 } })) {
+          await its.setViewportSize(viewport);
+          for (const [path, name] of [["/lists", "lists"], ["/stats", "stats"], ["/stats/calendar", "calendar"], ["/stats/milestones", "milestones"], ["/stats/recap", "recap"], ["/stats/goals", "goals"]]) {
+            await openPage(its, path, `${name}-page`);
+            equal(await its.evaluate(() => document.documentElement.dataset.light), light, `the light on ${path}`);
+            // Every picture is there before it is taken.
+            await its.waitForFunction(() => Array.from(document.images).every((image) => image.complete));
+            await its.waitForTimeout(300);
+            await shot(its, `furniture-${name}-${light}-${size}`);
+          }
+        }
+        await context.close();
+      }
+    },
+    () => furniture,
   );
 
   // ------------------------------------------------------------------------------

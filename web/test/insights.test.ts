@@ -81,6 +81,14 @@ test("a recap tells the story of a month", () => {
   assert.equal(empty.spent.size, 0);
 });
 
+test("of two weekdays with as many sessions the favourite is the one read on last, in whatever order they are kept", () => {
+  // The first and the last of them on a Friday, two on a Saturday between them.
+  const read = ["2024-03-01", "2024-03-02", "2024-03-09", "2024-03-15"].map((date, i) => session({ id: i + 1, bookId: 1, startedAt: at(date, 20), startPage: i * 10, endPage: i * 10 + 10 }));
+  for (const kept of [read, read.slice().reverse()]) {
+    assert.equal(recap([paper], kept, [], day("2024-03-01"), day("2024-03-31"), utcZone).favouriteWeekday, 5);
+  }
+});
+
 test("the reader type follows the time of day", () => {
   const typeAt = (hour: number) =>
     recap([paper], [session({ bookId: 1, startedAt: at("2024-03-13", hour), startPage: 0, endPage: 10 })], [], day("2024-03-01"), day("2024-03-31"), utcZone).readerType;

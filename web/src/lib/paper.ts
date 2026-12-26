@@ -288,5 +288,5 @@ export const tierText = (tier: number): string => (tier < 10_000 ? String(tier) 
 
 /** How large it is written there, by how many letters it has. */
 export function sealSize(text: string): number {
-  return text.length > 4 ? 12 : text.length > 3 ? 13.5 : text.length > 2 ? 17 : 20;
+  return text.length > 6 ? 10 : text.length > 4 ? 12 : text.length > 3 ? 13.5 : text.length > 2 ? 17 : 20;
 }

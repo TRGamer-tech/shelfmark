@@ -1,0 +1,1622 @@
+/*
+ * The pages that are furniture: the card catalogue of the lists, the case with the books of a year, the
+ * type case of the calendar, and the papers pinned to them (components/paper). How they look is in
+ * tools/render/reference/PAGES.md, section 6, and the app has the same. The wood, the brass and the books are
+ * pictures (public/library); what is said here is where words stand on them. Furniture is drawn at one scale with
+ * everything on it (Furniture), so all measures are those of a screen 360 wide.
+ */
+
+/* Furniture has the whole width of the page, and stands on the floor behind the card index. */
+.furniture-page {
+  --card-ink: #1f1711;
+  --card-ink-soft: #453b30;
+  --card-ink-hand: #172038;
+  --wood-now: #a5341f;
+  padding-bottom: 0;
+}
+
+/* What is written on the cards in brass frames was printed through the paper in the pictures, so it is darker by night,
+   when the paper is. */
+:root[data-light="night"] .furniture-page {
+  --card-ink: #17100a;
+  --card-ink-soft: #3a2f24;
+  --card-ink-hand: #101828;
+  --wood-now: #ffb36b;
+}
+
+/* The columns are said, so that a narrow window makes the furniture smaller and not the furniture the window wider. */
+.furniture-page > .scene-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+}
+
+.furniture-page .furniture-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.furniture-page .furniture {
+  justify-self: center;
+}
+
+/* Words pressed into the wood itself. */
+.pressed-in-wood {
+  color: var(--wood-ink);
+  text-shadow: var(--wood-edge);
+}
+
+/* ---- a drawer (drawer.tsx) ----
+   All of its front is one thing to press. A second picture of the front comes out a little then, with a shade
+   around it. */
+
+.drawer-pull {
+  position: absolute;
+  display: block;
+  isolation: isolate;
+  color: var(--card-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.drawer-pull::before,
+.drawer-pull::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.drawer-pull::before {
+  background: var(--front);
+  box-shadow: 0 1px 4px 1px rgba(0, 0, 0, 0.42);
+  visibility: hidden;
+}
+
+.drawer-pull:active {
+  scale: 1.018;
+}
+
+.drawer-pull:active::before {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .drawer-pull:hover::after,
+  .box-front:hover::before {
+    background: rgba(255, 226, 178, 0.1);
+  }
+}
+
+.drawer-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drawer-label > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.drawer-pull:focus-visible,
+.box-front:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+/* ---- the card catalogue (catalogue.tsx) ---- */
+
+/* The edges of the uprights are soft: only a little nearer to what they hold is there no wall to be seen between. */
+.upright {
+  position: absolute;
+  bottom: 0;
+  margin-inline: 0.6px;
+}
+
+/* Its foot throws a shadow on the first drawers, so it is drawn after them, and lets clicks through to them. */
+.reading-box {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* All of the box opens the list of what is being read. */
+.box-front {
+  position: absolute;
+  top: 0;
+  width: 360px;
+  height: 128px;
+  color: var(--card-ink);
+  text-decoration: none;
+  pointer-events: auto;
+  clip-path: inset(0 10px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.box-front::before {
+  content: "";
+  position: absolute;
+  inset: 61px 21px 0;
+}
+
+.box-front:active > * {
+  translate: 0 1px;
+}
+
+.cabinet {
+  position: relative;
+  margin-inline: auto;
+}
+
+.drawer-rows {
+  position: relative;
+}
+
+.drawer-pictures {
+  display: flex;
+}
+
+.drawer-rows > ul {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Between two units of the cabinet stands one more upright, thinner than the others, with a gap at both sides like
+   those between the drawers. */
+.upright-middle {
+  position: absolute;
+  top: 0;
+  background-position-x: 50% !important;
+  box-shadow:
+    0 0 0 1.4px rgba(12, 8, 5, 0.94),
+    0 0 2px 1.6px rgba(12, 8, 5, 0.5);
+  clip-path: inset(0 -4px);
+}
+
+/* The card in the brass frame: a name and a number, typed for what is always there, by hand for the reader's own.
+   Two lines have to fit into it with some of the card free above them, so the reader's letters count less here. */
+.drawer-card {
+  --letter: min(1rem, 18px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.drawer-card > * {
+  flex: none;
+}
+
+.drawer-name {
+  font: 700 calc(14 / 16 * var(--letter)) / 1.143 var(--face-typed);
+  letter-spacing: -0.2px;
+}
+
+.drawer-count {
+  color: var(--card-ink-soft);
+  font: 400 calc(11 / 16 * var(--letter)) / 1.182 var(--face-typed);
+}
+
+.drawer-card-own {
+  --letter: min(1rem, 17px);
+  padding-inline: 9px;
+}
+
+/* Letters by hand hang out of their boxes a little, and are not cut off there. */
+.drawer-card-own > .drawer-name,
+.pass-name > .fitted {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+
+.drawer-card-own > .drawer-name {
+  color: var(--card-ink-hand);
+  font: 700 calc(21 / 16 * var(--letter)) / 0.905 var(--face-hand);
+  letter-spacing: 0;
+}
+
+/* Its button is 44 across. It is moved with a margin: a menu that opens in something moved in another way would lie below the next drawer. */
+.drawer-rows li {
+  position: absolute;
+}
+
+.drawer-dots {
+  position: absolute;
+  margin: -22px 0 0 -28px;
+}
+
+.drawer-dots .icon-btn {
+  color: var(--card-ink);
+}
+
+.drawer-dots .icon-btn > .icon {
+  opacity: 0.6;
+}
+
+.drawer-dots .icon-btn:hover {
+  background: rgba(60, 30, 8, 0.1);
+}
+
+/* The menu of a drawer at the left opens to the right: at its other side is the edge of the window. */
+.drawer-dots-left .menu.paper-menu {
+  right: auto;
+  left: 0;
+}
+
+.drawer-strip {
+  position: relative;
+  height: 39.5px;
+}
+
+.strip-name,
+.strip-press {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2b1c07;
+  font: 700 calc(13 / 16 * var(--letter)) / 1.3 var(--serif);
+  text-shadow: 0 0.7px 0 rgba(255, 232, 170, 0.55);
+}
+
+.strip-name {
+  padding-inline: 7px;
+  letter-spacing: 0.4px;
+}
+
+.strip-press {
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  letter-spacing: 0.3px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.strip-press > .engraved {
+  margin-left: -6px;
+}
+
+/* To a finger the plate is as high as anything else. */
+.strip-press::after {
+  content: "";
+  position: absolute;
+  inset: -15px -10px;
+}
+
+.strip-press::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--plate);
+  visibility: hidden;
+}
+
+.strip-press:active {
+  translate: 0 1px;
+}
+
+.strip-press:active::before {
+  visibility: visible;
+}
+
+.strip-press:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.card-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 calc(11.5 / 16 * var(--letter)) / 1.2 var(--face-typed);
+  letter-spacing: -0.35px;
+}
+
+.card-front {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 0;
+  color: color-mix(in srgb, var(--card-ink) 70%, var(--card-ink-soft));
+  font: 400 calc(11.5 / 16 * var(--letter)) / 1.217 var(--face-typed);
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.card-progress {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(60, 40, 25, 0.18);
+}
+
+.card-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--part) * 100%);
+  border-radius: 2px;
+  background: #b4532a;
+}
+
+/* What lists are good for, pinned over the first blank drawers. */
+.catalogue-hint {
+  position: absolute;
+  left: calc(50% - 136px);
+  top: 22px;
+  width: 272px;
+  text-align: center;
+}
+
+/* ---- the case of the year (yearcase.tsx) ---- */
+
+.year-furniture {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding-top: 2px;
+}
+
+.year-case {
+  position: relative;
+}
+
+.case-year {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 12px / 1 var(--serif);
+  letter-spacing: 3px;
+}
+
+.stack-shadows {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+}
+
+.month-stack {
+  position: absolute;
+  display: block;
+  height: 0;
+}
+
+.lying {
+  position: absolute;
+  display: block;
+}
+
+.lying > img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+/* Stamped in gold foil, which catches some light here and there, with the edge of something pressed in above it. */
+.lying-title {
+  position: absolute;
+  color: #dcbd82;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  /* The middle of the capitals of Playfair is so far down a line that is as high as its letters. */
+  transform: translate(-50%, -56.15%) scaleY(var(--stretch));
+  transform-origin: 50% 56.15%;
+}
+
+.lying-title[data-foil] {
+  text-shadow: 0 -0.45px 0 rgba(0, 0, 0, 0.55);
+}
+
+:root[data-light="night"] .lying-title {
+  filter: brightness(0.84);
+}
+
+.lying-touch {
+  position: absolute;
+  height: 1.2px;
+  background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
+}
+
+.stack-more {
+  position: absolute;
+  left: calc(50% + 16px);
+  margin-left: -14px;
+  font: 700 10.5px / 13px var(--face-typed);
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+
+.case-months {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-months > li > * {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-months button:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.case-month {
+  font: 700 10.5px / 15px var(--sans);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.case-month-now {
+  color: var(--wood-now);
+}
+
+.case-label {
+  font: 700 calc(11.5 / 16 * var(--letter)) / 1.2 var(--face-typed);
+  letter-spacing: -0.45px;
+  text-align: center;
+}
+
+/* The door below, down to the floor. */
+.year-door {
+  position: relative;
+}
+
+.year-door > .piece {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- papers pinned to furniture and to the wall ---- */
+
+.pinned-slips {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 9px 0 calc(var(--dock) + 26px);
+}
+
+/* A ledger: ruled in blue from line to line, however large the reader's letters are, with a double red margin. */
+.ledger {
+  --line: 1.5rem;
+  width: 308px;
+}
+
+.ledger-lines {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 22px, rgba(196, 72, 60, 0.45) 22px 23px, transparent 23px 24.5px, rgba(196, 72, 60, 0.45) 24.5px 25.5px, transparent 25.5px),
+    linear-gradient(180deg, rgba(74, 110, 150, 0.3) 1px, transparent 1px) 0 calc(24px + 54rem / 16) / 100% var(--line);
+}
+
+.ledger-inside {
+  position: relative;
+  container-type: inline-size;
+  margin: 0 16px 0 30px;
+  padding: 14px 0 16px;
+}
+
+.ledger-title {
+  margin-bottom: 10px;
+  line-height: calc(22 / 26);
+  white-space: nowrap;
+}
+
+.ledger-table {
+  display: grid;
+  grid-template-columns: 1fr minmax(74px, auto) minmax(66px, auto);
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ledger-table-one {
+  grid-template-columns: 1fr minmax(74px, auto);
+}
+
+.ledger-table :is(thead, tbody, tr) {
+  display: contents;
+}
+
+.ledger-table :is(th, td) {
+  height: var(--line);
+  padding: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger-table thead > tr > * {
+  height: calc(14rem / 16);
+  color: var(--ink-faint);
+  font: 500 calc(10.5rem / 16) / calc(14rem / 16) var(--face-print);
+  letter-spacing: 1px;
+}
+
+.ledger-table tbody th {
+  color: #2c241e;
+  font: 500 calc(15.5rem / 16) / var(--line) var(--face-print);
+  text-align: left;
+}
+
+.ledger-table td {
+  font: 600 calc(21rem / 16) / var(--line) var(--face-hand);
+}
+
+.ledger-now {
+  color: var(--ink-hand);
+}
+
+.ledger-table .ledger-before {
+  color: var(--ink-hand-old);
+  font-weight: 500;
+}
+
+/* In large letters there is no room for words and numbers beside each other: then the numbers stand on the line below. */
+@container (max-width: 15rem) {
+  .ledger-table {
+    grid-template-columns: 1fr auto minmax(4rem, auto);
+  }
+
+  .ledger-table-one {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ledger-table tbody th {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .ledger-table tbody .ledger-now {
+    grid-column: 2;
+  }
+}
+
+.goal-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-height: calc(2 * var(--line, 1.5rem));
+  padding-top: 5px;
+}
+
+.goal-line > .print {
+  color: #2c241e;
+  line-height: calc(24 / 15.5);
+}
+
+.goal-done {
+  display: flex;
+  margin-left: auto;
+}
+
+.ledger-goal > .page-bar {
+  margin: 0 2px 10px 0;
+}
+
+.ledger-none {
+  display: flex;
+  align-items: center;
+  min-height: calc(2 * var(--line));
+}
+
+.ledger-said {
+  line-height: 1.2;
+}
+
+.ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: var(--line);
+}
+
+.ledger-foot > .word {
+  margin: -4px 0 -4px auto;
+}
+
+/* Something counted on every line, in tally marks. */
+.count-slip {
+  width: 300px;
+  padding: 12px 18px 18px 20px;
+}
+
+.count-slip > .by-hand,
+.chart-slip .by-hand {
+  line-height: calc(26 / 24);
+}
+
+.count-slip > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count-slip li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  border-bottom: 1px solid rgba(74, 110, 150, 0.3);
+}
+
+.count-label {
+  min-width: 0;
+  overflow: hidden;
+  color: #2c241e;
+  font: 500 calc(15.5rem / 16) / 1.45 var(--face-print);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chart on squared paper, in pencil. */
+.chart-slip {
+  max-width: 100%;
+}
+
+.chart-squares {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 10.6px, rgba(74, 110, 150, 0.2) 10.6px 11.4px, transparent 11.4px) 0 0 / 11px 100%,
+    linear-gradient(180deg, transparent 10.6px, rgba(74, 110, 150, 0.2) 10.6px 11.4px, transparent 11.4px) 0 0 / 100% 11px;
+}
+
+.chart-slip > figure {
+  position: relative;
+  margin: 0;
+  padding: 12px 22px 14px;
+}
+
+.chart-slip figcaption {
+  margin-bottom: 8px;
+  text-align: right;
+}
+
+.chart-slip svg {
+  display: block;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink-lead);
+  stroke-linecap: round;
+}
+
+.chart-strokes {
+  stroke-width: 0.9px;
+  opacity: 0.62;
+}
+
+.chart-outline {
+  stroke-width: 1.2px;
+  opacity: 0.9;
+}
+
+.chart-base {
+  stroke-width: 1.3px;
+  opacity: 0.9;
+}
+
+.chart-names {
+  display: flex;
+  padding-top: 3px;
+  color: var(--ink-soft);
+  font: 500 calc(13 / 16 * var(--letter)) / 1.23 var(--face-print);
+}
+
+.chart-names > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+/* A typed card, with dots from each word to its number. */
+.typed-slip {
+  width: 300px;
+}
+
+.typed-slip > dl {
+  margin: 0;
+}
+
+.typed-slip dl > div {
+  display: flex;
+  align-items: baseline;
+}
+
+.typed-slip dt {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  line-height: 1.48;
+}
+
+.typed-slip dt::after {
+  content: "............................................................";
+  content: "............................................................" / "";
+  flex: 1 1 0;
+  overflow: hidden;
+  margin: 0 6px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.typed-slip dd {
+  flex: none;
+}
+
+/* ---- the slip of a day or a month (rising.tsx) ----
+   On a phone it comes up from below, and its lower end stands behind the card index. */
+
+.rising {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 15;
+  width: min(420px, calc(100vw - 28px));
+  translate: -50%;
+}
+
+.rising-slip {
+  --inside: 0;
+  padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom, 0px));
+}
+
+.rising-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 6px 8px 0 20px;
+}
+
+.rising-slip > .rising-head {
+  touch-action: none;
+  user-select: none;
+}
+
+.rising-head > .icon-btn {
+  color: var(--ink-soft);
+}
+
+.rising-body {
+  max-height: 46dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 16px;
+}
+
+.rising-pinned {
+  width: 320px;
+  max-width: 100%;
+}
+
+.rising-pinned > .rising-head {
+  padding-top: 12px;
+}
+
+.rising-pinned > .rising-body {
+  max-height: none;
+}
+
+.rising-book {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rising-book + .rising-book {
+  border-top: 1px solid rgba(74, 110, 150, 0.3);
+}
+
+.rising-book > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rising-book > :first-child > .print {
+  display: block;
+  overflow: hidden;
+  line-height: 1.235;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rising-book > :last-child {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .rising-book:hover {
+    background: rgba(120, 80, 35, 0.08);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .rising-slip {
+    animation: rise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+}
+
+/* ---- wide windows ----
+   The furniture stands at the left, its door down to the floor, and the slips are pinned to the wall beside it: in one
+   column, and in two where there is room. */
+
+@media (min-width: 840px) {
+  .beside-furniture {
+    display: grid;
+    grid-template-columns: minmax(360px, 414px) 320px;
+    justify-content: center;
+    gap: 0 32px;
+  }
+
+  .wall-slips {
+    padding-top: 22px;
+  }
+
+  .wall-slips > .pinned-slips {
+    gap: 24px;
+    padding-block: 9px 0;
+  }
+
+  .wall-slips > .pinned-slips:last-child {
+    padding-block: 24px calc(var(--dock) + 40px);
+  }
+}
+
+@media (min-width: 1100px) {
+  .beside-furniture {
+    grid-template-columns: minmax(360px, 414px) auto;
+  }
+
+  .wall-slips {
+    display: grid;
+    grid-template-columns: repeat(2, 310px);
+    gap: 0 28px;
+  }
+
+  .wall-slips > .pinned-slips:is(:first-child, :last-child) {
+    padding-block: 9px calc(var(--dock) + 40px);
+  }
+}
+
+/* ---- the type case of the calendar (typecase.tsx) ---- */
+
+/* The case has light of its own, so that of the room is weaker over it. */
+.calendar-page > .page-lamp {
+  opacity: 0.6;
+}
+
+.type-case {
+  align-self: start;
+  padding-block: 6px 40px;
+}
+
+.case-head,
+.case-foot,
+.case-days {
+  position: relative;
+}
+
+.case-title {
+  display: flex;
+  align-items: center;
+  color: var(--card-ink);
+}
+
+.case-title > h2 {
+  flex: 1;
+  min-width: 0;
+  font: 700 calc(19 / 16 * var(--letter)) / 1.2 var(--serif);
+  text-align: center;
+}
+
+.case-arrow {
+  position: relative;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-arrow > .icon {
+  margin: auto;
+  opacity: 0.75;
+}
+
+.case-arrow::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.case-arrow:active {
+  translate: 0 1px;
+}
+
+.case-arrow:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+
+.case-week {
+  display: flex;
+  align-items: center;
+  font: 700 11px / 15px var(--sans);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.case-week > span {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+.case-week-row {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The light of a compartment is added to the dark wood in it. */
+.case-glow {
+  position: absolute;
+  top: 0;
+  max-width: none;
+  mix-blend-mode: plus-lighter;
+  pointer-events: none;
+}
+
+.case-day {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case-day:focus-visible {
+  outline: 2.5px solid var(--wood-ink);
+  outline-offset: -3px;
+  border-radius: 3px;
+}
+
+/* A book in its compartment throws a shadow on the floor and the back of it. By night there is no other light than that
+   of the compartment, so the cover itself is darker. */
+.small-cover {
+  --dim: rgba(0, 0, 0, 0);
+  position: absolute;
+  display: block;
+  border-radius: 1px 1.5px 1.5px 1px;
+  box-shadow:
+    0 0.8px 1.4px rgba(25, 10, 2, 0.55),
+    2px 1.5px 4.8px rgba(25, 10, 2, 0.42);
+}
+
+.small-cover > :is(svg, img) {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.small-cover > img {
+  object-fit: cover;
+}
+
+:root[data-light="night"] .small-cover {
+  --dim: rgba(0, 0, 0, 0.24);
+}
+
+.small-cover::after,
+.small-cover-light {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* The light of the compartment falls on it from above, and is added to its colours. */
+.small-cover-light {
+  z-index: 1;
+  background: linear-gradient(rgb(58, 44, 26), rgba(58, 44, 26, 0) 66%);
+  mix-blend-mode: plus-lighter;
+}
+
+/* The crease where the cover meets the spine, and the light that comes from the upper left. */
+.small-cover::after {
+  background:
+    linear-gradient(var(--dim), var(--dim)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.34) 5.5%, rgba(0, 0, 0, 0) 10%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%);
+}
+
+.small-cover text {
+  text-anchor: middle;
+}
+
+.small-cover-title {
+  font-family: var(--serif);
+  font-weight: 700;
+}
+
+.small-cover-name {
+  fill-opacity: 0.9;
+  font-family: var(--sans);
+}
+
+.case-number {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-content: center;
+  place-items: center;
+  font: 700 11.5px / 1 var(--sans);
+}
+
+.case-number > * {
+  grid-area: 1 / 1;
+}
+
+/* The number of a day without reading is a little weaker: its dark compartment says it already. */
+.case-number > .pressed-in-wood:not([data-read]) {
+  opacity: 0.9;
+}
+
+/* Today's number is on a plate of brass, the one there is to press, a little more than half as large and shorter in its middle. */
+.case-today {
+  width: 34px;
+  height: 20.3px;
+  border: solid transparent;
+  border-width: 0 9px;
+  border-image: var(--lib-press) 0 12.7% fill / 0 9px stretch;
+}
+
+.case-today + .circled {
+  color: #2b1c07;
+  text-shadow: 0 0.7px 0 rgba(255, 232, 170, 0.6);
+}
+
+.case-sum {
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  color: var(--card-ink);
+  font: 700 calc(12.5 / 16 * var(--letter)) / 1.28 var(--face-typed);
+  letter-spacing: -0.75px;
+  text-align: center;
+}
+
+.case-sum > .fitted {
+  flex: 1;
+}
+
+.case-year-title {
+  font: 700 12px / 20px var(--serif);
+  letter-spacing: 0.6px;
+}
+
+.case-holes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.case-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 11px / 18px var(--sans);
+}
+
+.case-scale > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A weak light is hardly brighter than the wood by night: the edge of its hole tells it from the board. */
+.case-holes path[data-strength] {
+  stroke: #1c0d05;
+  stroke-opacity: 0.6;
+  stroke-width: 0.5px;
+}
+
+.case-holes path:is([data-strength="3"], [data-strength="4"]) {
+  stroke: none;
+}
+
+.case-scale i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.5px rgba(28, 13, 5, 0.6);
+}
+
+.case-scale i:last-of-type {
+  box-shadow: 0 0 4px #ffd98a;
+}
+
+@media (min-width: 840px) {
+  .wall-slip {
+    padding-top: 30px;
+  }
+
+  .calendar-page > .scene-content {
+    padding-bottom: calc(var(--dock) + 10px);
+  }
+}
+
+/* ---- the reading pass (stats/milestones) ---- */
+
+.scene-page.milestones-page {
+  --page-width: 448px;
+}
+
+.milestones-page > .scene-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  padding-top: 6px;
+}
+
+/* A printed form has a frame: a thin line, and inside of it a wider and paler one. */
+.reading-pass::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1.6px solid rgba(24, 92, 76, 0.55);
+  box-shadow: inset 0 0 0 3.2px rgba(24, 92, 76, 0.4);
+  pointer-events: none;
+}
+
+/* The ribbon hangs beside the title. A name that has no room beside it, because the reader's letters are large, stands below it. */
+.pass-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 12px;
+  padding-left: 34px;
+}
+
+.pass-head > h2 {
+  margin: 0;
+  line-height: 1.11;
+}
+
+.pass-name {
+  display: grid;
+  flex: 1 1 3em;
+  min-width: 0;
+  line-height: 1.12;
+  text-align: right;
+}
+
+.pass-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pass-row {
+  padding-top: 11px;
+}
+
+.pass-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+/* A long word is never cut in two: the number has the room beside it, or stands below it where there is none. */
+.pass-kind {
+  flex: 1 1 0;
+  min-width: min-content;
+  padding: 4px 0 0;
+  overflow-wrap: normal;
+  line-height: 1.25;
+  letter-spacing: 1.9px;
+  text-transform: uppercase;
+}
+
+.pass-value {
+  flex: none;
+  margin: 0 2px -0.21em auto;
+  line-height: 1;
+}
+
+.pass-value > small {
+  font-size: 0.8em;
+}
+
+/* A row of seals reaches a little further out than its name. */
+.pass-seals {
+  display: flex;
+  justify-content: space-between;
+  margin: 3px -5px 0;
+}
+
+.journey h2 {
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.journey ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey li + li {
+  border-top: 1px solid var(--rule-blue);
+}
+
+/* The stamp goes below the words where the reader's letters are so large that these had no room beside it. */
+.journey-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-height: 52px;
+  padding: 6px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.journey-line > span:first-child {
+  flex: 1 1 9em;
+}
+
+.journey-line > span:first-child > span {
+  display: block;
+  line-height: 1.25;
+}
+
+.journey-line > .stamp {
+  flex: none;
+}
+
+a.journey-line:hover > span:first-child > span:first-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Five seals need so much. On a narrower screen they are smaller. */
+@media (max-width: 355px) {
+  .pass-seals {
+    zoom: 0.87;
+  }
+}
+
+/* In a wide window the pass has two columns, and from 1200 on the way so far lies beside it. */
+@media (min-width: 840px) {
+  .scene-page.milestones-page {
+    --page-width: 748px;
+  }
+
+  .pass-rows {
+    display: grid;
+    grid-template: repeat(4, auto) / repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 52px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .scene-page.milestones-page:has(.journey) {
+    --page-width: 1136px;
+  }
+
+  .milestones-page > .scene-content:has(.journey) {
+    grid-template-columns: 720px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .journey {
+    margin-top: 28px;
+  }
+}
+
+/* ---- slips in columns (SlipColumns.tsx) ---- */
+
+.slip-columns {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+}
+
+.slip-column {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ---- pages out of a diary (stats/recap) ---- */
+
+/* The circle around the first word reaches a little out of it. */
+.recap-span {
+  padding-left: 9px;
+}
+
+.recap-turn {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.recap-turn > h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* One long word: it grows with the reader's letters as long as it has a line. */
+.reader-type {
+  margin: 6px 0 2px;
+  font-size: min(calc(28rem / 16), 11.5vw, 48px);
+  line-height: 1.14;
+}
+
+.diary-numbers {
+  margin: 0;
+}
+
+/* A number that has no room beside its words, because the reader's letters are large, stands below them. */
+.diary-numbers > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 10px;
+  min-height: 30px;
+}
+
+.diary-numbers dd {
+  margin: 0 0 0 auto;
+  line-height: 1.27;
+  white-space: nowrap;
+}
+
+.diary-numbers > div + div,
+.diary-fact + .diary-fact {
+  border-top: 1px solid var(--rule-blue);
+}
+
+.diary-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 48px;
+  padding: 6px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.diary-fact > span:first-child {
+  flex: 1 1 9em;
+  min-width: 0;
+}
+
+.diary-fact > span:first-child > span {
+  display: block;
+  line-height: 1.28;
+}
+
+a.diary-fact:hover > span:first-child > span:last-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* ---- covers stuck into a diary (Album.tsx) ---- */
+
+.album {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 20px;
+  margin: 3px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.album a {
+  position: relative;
+  display: block;
+  width: 84px;
+}
+
+.album .cover {
+  border-radius: 1px;
+  box-shadow: 0 0 1.5px rgba(40, 20, 5, 0.6);
+}
+
+/* Four corners of dark paper hold it, each with the light on its slanting fold. */
+.album a::after {
+  --fold: #4a3527 calc(50% - 0.4px), #8a786b calc(50% - 0.4px) calc(50% + 0.4px), rgba(74, 53, 39, 0) calc(50% + 0.4px);
+  content: "";
+  position: absolute;
+  inset: -2.5px;
+  background:
+    linear-gradient(135deg, var(--fold)) 0 0,
+    linear-gradient(225deg, var(--fold)) 100% 0,
+    linear-gradient(315deg, var(--fold)) 100% 100%,
+    linear-gradient(45deg, var(--fold)) 0 100%;
+  background-size: 13px 13px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.album-more {
+  display: flex;
+  width: fit-content;
+  margin: 8px auto -6px;
+}
+
+/* ---- goals (stats/goals) ---- */
+
+.goal-name {
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 38px 0 0;
+  line-height: 1.26;
+}
+
+/* All of the card opens the goal, but for the bin in its corner. */
+.goal-name > button {
+  color: inherit;
+  font: inherit;
+}
+
+.goal-name > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.goal-paper:hover .goal-name > button {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.goal-name > button:focus-visible {
+  outline: none;
+}
+
+.goal-name > button:focus-visible::after {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.goal-away {
+  position: absolute;
+  right: 10px;
+  top: 14px;
+  z-index: 1;
+  color: var(--ink-card-head);
+}
+
+.goal-marks > .tally {
+  display: block;
+  max-width: 100%;
+  margin-block: 4px;
+}
+
+.goal-marks > .page-bar {
+  margin: 4px 2px 0;
+}
+
+.goal-marks > .by-hand {
+  display: block;
+  line-height: 1.12;
+}
+
+/* The stamp stays at the right, and the words beside it take two lines if they have to. */
+.goal-stands > .print {
+  flex: 1 1 8em;
+}
+
+.goal-stands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+
+.goal-hint {
+  margin: 6px 0 0;
+  line-height: 1.15;
+}
+
+.goal-paper > .print:last-child {
+  margin-top: 4px;
+  line-height: 1.29;
+}
+
+.goal-form > .choices {
+  padding-left: 9px;
+}
+
+.goal-form > .small-heading {
+  margin: 18px 0 4px;
+}
+
+.goal-form > .small-heading:first-child {
+  margin-top: 0;
+}
+
+.goal-form > .ruled {
+  margin-top: 14px;
+}
+
+.goal-form > .field-row {
+  margin-top: 12px;
+}
