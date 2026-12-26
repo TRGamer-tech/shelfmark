@@ -263,8 +263,12 @@ interface SocialDao {
     @Query("UPDATE friends SET online = 1, serverAt = :at WHERE id = :id")
     suspend fun markOnline(id: String, at: Long)
 
-    @Query("UPDATE friends SET online = 0, serverAt = 0")
+    @Query("UPDATE friends SET online = 0, serverAt = 0, since = 0")
     suspend fun markAllOffline()
+
+    /** Remembers when the friendship began, as the server says it. */
+    @Query("UPDATE friends SET since = :since WHERE id = :id AND since != :since")
+    suspend fun setSince(id: String, since: Long)
 
     /** The newest question first, as the server hands them out. */
     @Query("SELECT * FROM loans ORDER BY askedAt DESC, id")

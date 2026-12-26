@@ -271,6 +271,8 @@ data class Friend(
     @ColumnInfo(defaultValue = "0") val online: Boolean = false,
     /** Version (server time in ms) of the library that was last fetched from the server. */
     @ColumnInfo(defaultValue = "0") val serverAt: Long = 0,
+    /** When the friendship began, in milliseconds. 0 until the server has said so, and for a friend whose shelf came as a file. */
+    @ColumnInfo(defaultValue = "0") val since: Long = 0,
 )
 
 data class FriendWithCount(

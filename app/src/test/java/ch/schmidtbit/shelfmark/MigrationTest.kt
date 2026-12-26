@@ -110,9 +110,10 @@ class MigrationTest {
             // Version 5: it shows its spine, as every book did before.
             assertFalse(book.faceOut)
 
-            // Version 6: its list has no say of its own yet, and nobody is blocked.
+            // Version 6: its list has no say of its own yet, nobody is blocked, and since when Ben is a friend nobody has said.
             assertNull(db.shelves().allLinks().single().faceOut)
             assertTrue(db.social().blocked().isEmpty())
+            assertEquals(0L, friend.since)
         } finally {
             db.close()
         }
@@ -245,8 +246,16 @@ class MigrationTest {
             assertEquals(mapOf(7L to false, 8L to false), db.books().all().associate { it.id to it.faceOut })
             assertEquals(mapOf<Long, Boolean?>(7L to true, 8L to true), db.shelves().allLinks().associate { it.bookId to it.faceOut })
 
+            // Ben is a friend as before. Since when is remembered as soon as the server says it.
+            val ben = db.social().getFriend("friend-1")!!
+            assertEquals("Ben", ben.name)
+            assertTrue(ben.online)
+            assertEquals(42L, ben.serverAt)
+            assertEquals(0L, ben.since)
+            db.social().setSince("friend-1", 1_790_000_000_000)
+            assertEquals(ben.copy(since = 1_790_000_000_000), db.social().getFriend("friend-1"))
+
             // Nobody is blocked, and somebody can be.
-            assertEquals("Ben", db.social().getFriend("friend-1")!!.name)
             assertTrue(db.social().blocked().isEmpty())
             db.social().upsertBlocked(listOf(Blocked("ben", "Ben", 9000), Blocked("anna", "anna", 8000)))
             assertEquals(listOf("anna", "Ben"), db.social().observeBlocked().first().map { it.name })
