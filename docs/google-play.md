@@ -18,6 +18,7 @@ higher `versionCode` than the one before it.
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | Free |
+| Automatic protection (Automatischer Schutz) | Turn it off. It sends people who have the app from somewhere else to Google Play, which makes no sense for an open source app that is on GitHub as well |
 
 ## 2. The signing key, before anything is uploaded
 
@@ -28,11 +29,12 @@ update with another signature. With the key the project has, both are the same a
 **Protected with Play > Play Store protection > Manage Play app signing > Change key**
 (Mit Google Play geschützt > Google Play Store-Schutz > Play App-Signatur verwalten > Schlüssel ändern)
 
-1. Choose to provide your own app signing key and to export it from a Java keystore.
+1. Choose to provide a copy of your own app signing key (Kopie deines App-Signaturschlüssels bereitstellen).
 2. Download the PEPK tool and the encryption key the page offers.
-3. Run the command the page shows with the keystore of the project (alias `shelfmark`), and upload the
-   zip it writes. It takes the file itself: GitHub has it as the secret `SHELFMARK_KEYSTORE_BASE64`,
-   but never hands a secret back.
+3. Run the command the page shows with the keystore of the project (alias `shelfmark`; the password of the
+   key is the one of the keystore), and upload the zip it writes. It takes the file itself: GitHub has it as
+   the secret `SHELFMARK_KEYSTORE_BASE64`, but never hands a secret back.
+4. Leave the optional upload key alone. The bundles from GitHub are signed with this same key.
 
 This has to happen before the first release to an open test or to production. After that the key is
 fixed. Testers who have the app already would have to install it anew.
@@ -52,7 +54,7 @@ itself, without one they save a backup first (settings, backup).
 | Privacy policy | `https://shelfmark.schmidtbit.ch/privacy` |
 | Ads | No ads |
 | App access | Some of it is restricted, see below |
-| Content rating | Category "Utility, productivity, communication or other". Everything no, but: users can interact, and they can share what they write with each other. They can block and report each other, and there are [house rules](https://shelfmark.schmidtbit.ch/rules). No location, no purchases |
+| Content rating | Category "All other app types" (Alle anderen App-Typen). Everything no, but: users can interact, and they can share what they write with each other, only with people who have their code. They can block and report each other, and there are [house rules](https://shelfmark.schmidtbit.ch/rules). Covers and blurbs come from the catalogues, so there is content that is not part of the download. No location, no purchases in the app |
 | Target audience | 13 to 15, 16 to 17, 18 and over. Not below 13, or the rules for families apply |
 | News app | No |
 | Data safety | See below |
@@ -72,12 +74,16 @@ few books on its shelf. Then enter its address and password there, with this tex
 - Accounts: with **user name and password** (the user name is the e-mail address).
 - Link for deleting the account: `https://shelfmark.schmidtbit.ch/delete-account`
 - Can data be deleted without deleting the account: **yes**, same link.
+- Is the data processed ephemerally (sitzungsspezifisch): **no**, for every type. It is stored, or it goes
+  to services whose storage nobody here controls.
 
 | Data type | Collected | Shared | Optional | Purpose |
 | --- | --- | --- | --- | --- |
 | Name | yes | no | yes | App functionality, account management |
 | Email address | yes | no | yes | App functionality, account management |
 | User IDs | yes | no | yes | App functionality, account management |
+| Purchase history (the price and the shop a reader notes for a book) | yes | no | yes | App functionality |
+| Contacts (who is friends with whom, the address book is never read) | yes | no | yes | App functionality |
 | Other in-app messages (the note with a loan request) | yes | no | yes | App functionality |
 | Photos (covers you photograph) | yes | no | yes | App functionality |
 | In-app search history (a search asks the book catalogues) | yes | no | yes | App functionality |
