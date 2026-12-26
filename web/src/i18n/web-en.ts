@@ -11,6 +11,7 @@ export const strings: Record<string, string> = {
   cart_empty: "The cart is empty. Search for books or type them in, put them on the cart, and shelve them all at once.",
   friends_empty: "No friends yet. Give your code to someone, or enter theirs.",
   library_empty_text: "Search by title or author, look a book up by its ISBN, or type it in by hand.",
+  lists_card_page: "p. %1$d of %2$d",
   quote_empty: "No quotes yet. Type a passage in or paste one from an e-book.",
   settings_about_text: "Book data comes from Open Library, Google Books, Apple Books, lobid, the German National Library, K10plus and swisscovery. Fonts: Playfair Display and Lato (SIL Open Font License).",
   settings_backup_text: "Your library is kept on the server. A backup is one file with all of it, to keep somewhere safe or to carry elsewhere.",

@@ -8,6 +8,7 @@ export const strings: Record<string, string> = {
   cart_empty: "Der Bücherwagen ist leer. Such Bücher oder tipp sie ein, leg sie auf den Wagen und räum alle auf einmal ein.",
   friends_empty: "Noch keine Freunde. Gib jemandem deinen Code, oder gib einen Code ein, den du bekommen hast.",
   library_empty_text: "Suche nach Titel oder Autor, schlage ein Buch über die ISBN nach oder erfasse es von Hand.",
+  lists_card_page: "S. %1$d von %2$d",
   quote_empty: "Noch keine Zitate. Tippe eine Textstelle ein oder füge eine aus einem E-Book ein.",
   settings_about_text: "Buchdaten stammen von Open Library, Google Books, Apple Books, lobid, der Deutschen Nationalbibliothek, K10plus und swisscovery. Schriften: Playfair Display und Lato (SIL Open Font License).",
   settings_backup_text: "Deine Bibliothek liegt auf dem Server. Ein Backup ist eine Datei mit allem darin, zum sicheren Aufbewahren oder zum Mitnehmen.",
