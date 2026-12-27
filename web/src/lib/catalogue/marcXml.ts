@@ -4,6 +4,7 @@
 
 import * as Isbn from "../isbn.ts";
 import type { BookFormat } from "../model.ts";
+import { isAdult } from "./adult.ts";
 import type { RemoteBook } from "./remoteBook.ts";
 import { extractYear, parseFormat, remoteBook } from "./remoteBook.ts";
 import type { XmlElement } from "./xml.ts";
@@ -76,18 +77,25 @@ function toBook(record: XmlElement, source: string, wantedIsbn: string | null): 
   else if (carrier.includes("cr") || carrier.toLowerCase().includes("online")) format = "EBOOK";
   else format = parseFormat(binding);
 
+  const subtitle = cleanTitle(sub(titleField, "b"));
+  const description = sub(field("520"), "a").trim();
+  // What publishers and libraries call it: 653 are free keywords, 655 is the genre. The subject headings
+  // (650, 689) are left out, for they say what a book is about.
+  const terms = [...all("653"), ...all("655")].flatMap((f) => subs(f, "a"));
+
   return remoteBook({
     title,
-    subtitle: cleanTitle(sub(titleField, "b")),
+    subtitle,
     authors: creators,
     isbn: isbns.find((isbn) => isbn === wantedIsbn) ?? isbns[0] ?? "",
     publisher: trimEnd(sub(imprint, "b").trim(), ",;:").trim(),
     year: year !== "" ? year : extractYear(control008.slice(7, 11)),
     pageCount: Number(PAGES.exec(extent)?.[1] ?? FIRST_NUMBER.exec(extent)?.[0] ?? 0) || 0,
-    description: sub(field("520"), "a").trim(),
+    description,
     language: sub(field("041"), "a") !== "" ? sub(field("041"), "a") : /^\p{L}{3}$/u.test(languageCode) ? languageCode : "",
     format,
     source,
+    adult: isAdult({ title, subtitle, description, terms }),
   });
 }
 

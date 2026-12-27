@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.text.Normalizer
 
 /** One online catalogue. */
 interface BookSource {
@@ -18,6 +19,9 @@ interface BookSource {
     suspend fun search(query: String, limit: Int, lang: String, partial: Boolean = false): List<RemoteBook>
     suspend fun byIsbn(isbn: String, lang: String): RemoteBook?
 }
+
+/** What a search brought. Books for adults are only among them if they are wanted, otherwise [hidden] says how many were left out. */
+data class Found(val books: List<RemoteBook>, val hidden: Int = 0)
 
 /**
  * Asks every catalogue at once and merges the answers, so a book missing from one
@@ -33,16 +37,24 @@ class BookLookup(
     /** Extra time for the others after the first hit, when one book is looked up by ISBN. */
     private val graceMs: Long = 3_500,
 ) {
-    suspend fun search(query: String, limit: Int = 20, lang: String = "en", partial: Boolean = false): List<RemoteBook> {
+    /** The books for everybody that fit [query]. */
+    suspend fun search(query: String, limit: Int = 20, lang: String = "en", partial: Boolean = false): List<RemoteBook> =
+        find(query, limit, lang, partial, adults = false).books
+
+    /** With [adults] the books that are meant for them are among the others ([AdultBooks]). */
+    suspend fun find(query: String, limit: Int, lang: String, partial: Boolean, adults: Boolean): Found {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.isEmpty()) return Found(emptyList())
         val asked = if (partial) sources.filter { it.suggests } else sources
         // Suggestions have to feel instant. A search the user asked for may take its time to be complete.
         val grace = if (partial) graceMs / 2 else graceMs * 2
         val perSource = askAll(asked, grace, { it.isNullOrEmpty() }) { it.search(trimmed, limit, lang, partial) }.map { it.orEmpty() }
-        return rank(trimmed, merge(perSource)).take(limit)
+        val found = rank(trimmed, sameForAll(merge(perSource)))
+        val books = if (adults) found else found.filterNot { it.adult }
+        return Found(books.take(limit), hidden = found.size - books.size)
     }
 
+    /** One book, whoever it is meant for: [RemoteBook.adult] says so, and whoever asks has to look at it. */
     suspend fun byIsbn(isbn: String, lang: String = "en"): RemoteBook? {
         val found = askAll(sources, graceMs, { it == null }) { it.byIsbn(isbn, lang) }.filterNotNull()
         if (found.isEmpty()) return null
@@ -88,21 +100,57 @@ class BookLookup(
     }
 
     companion object {
+        /** Whether a book is for adults when this is what its editions say. One odd edition among many says nothing about the others. */
+        private fun enough(marks: List<Boolean>) = marks.any { it } && marks.count { it } * 4 >= marks.size
+
         /**
          * Round-robin over the catalogues. Records with the same title and first author
          * are treated as the same book and merged, so the list shows each book once.
          */
         fun merge(perSource: List<List<RemoteBook>>): List<RemoteBook> {
             val merged = LinkedHashMap<String, RemoteBook>()
+            val marks = HashMap<String, List<Boolean>>()
             val longest = perSource.maxOfOrNull { it.size } ?: 0
             for (i in 0 until longest) {
                 for (list in perSource) {
                     val book = list.getOrNull(i) ?: continue
                     val key = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.firstOrNull().orEmpty())
                     merged[key] = merged[key]?.fillFrom(book) ?: book
+                    marks[key] = marks[key].orEmpty() + book.adult
                 }
             }
-            return merged.values.toList()
+            return merged.map { (key, book) -> book.copy(adult = enough(marks.getValue(key))) }
+        }
+
+        /**
+         * The catalogues do not know every edition equally well. A book is for adults as well when others of its author
+         * whose title begins the same are, "Fifty Shades of Grey - Die Trilogie" for instance, and when most of what was
+         * found of the author is. Where an author is missing, the title has to be long enough to stand for itself.
+         */
+        fun sameForAll(books: List<RemoteBook>): List<RemoteBook> {
+            class Work(val book: RemoteBook, val title: String, val author: String)
+            val works = books.map { Work(it, RemoteBook.normalise(it.title), signature(it.authors.firstOrNull().orEmpty())) }
+            if (works.none { it.book.adult }) return books
+            fun begins(one: String, other: String, letters: Int) = other.length >= letters && one.startsWith(other)
+            fun same(one: Work, other: Work) =
+                if (one.author.isEmpty() || other.author.isEmpty()) begins(one.title, other.title, 12) || begins(other.title, one.title, 12)
+                else one.author == other.author && (begins(one.title, other.title, 5) || begins(other.title, one.title, 5))
+            return works.map { work ->
+                if (work.book.adult) return@map work.book
+                val theirs = if (work.author.isEmpty()) emptyList() else works.filter { it.author == work.author }
+                val adults = theirs.count { it.book.adult }
+                val most = adults >= 2 && adults * 2 >= theirs.size
+                if (most || enough(works.filter { same(work, it) }.map { it.book.adult })) work.book.copy(adult = true) else work.book
+            }
+        }
+
+        /** An author as every catalogue writes them: "Anaïs Nin", "Anais Nin" and "Nin, Anaïs" are the same. */
+        internal fun signature(author: String): String {
+            val plain = Normalizer.normalize(author, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
+            val words = Regex("[\\p{L}\\d]+").findAll(plain).map { it.value }.toList()
+            // Initials are written together or apart: "E.L. James", "E. L. James", "EL James".
+            val (initials, names) = words.partition { it.length <= 2 }
+            return (listOf(initials.joinToString("")) + names.sorted()).joinToString(" ").trim()
         }
 
         /**

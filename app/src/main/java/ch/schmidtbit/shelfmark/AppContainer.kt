@@ -278,8 +278,12 @@ class AppContainer(
     private suspend fun coverFor(bookId: Long): String? {
         val book = library.getBook(bookId) ?: return null
         if (book.coverUrl.isNotBlank() || book.coverPath.isNotBlank()) return null
-        return runCatching { coverFinder.best(book.title, book.authors, book.isbn, Locale.getDefault().language.ifBlank { "en" }) }.getOrNull()
+        return bestCover(book)
     }
+
+    /** What the catalogues have for it. A book for adults gets no cover unless such books are wanted. */
+    private suspend fun bestCover(book: Book): String? =
+        runCatching { coverFinder.best(book.title, book.authors, book.isbn, Locale.getDefault().language.ifBlank { "en" }, settings.current().adultBooks) }.getOrNull()
 
     // One shelving at a time: a second tap must not shelve the same books twice.
     private val shelving = Mutex()
@@ -322,7 +326,7 @@ class AppContainer(
                     val books = library.booksWithoutCover()
                     coverJob.value = 0 to books.size
                     books.forEachIndexed { index, book ->
-                        val url = runCatching { coverFinder.best(book.title, book.authors, book.isbn, Locale.getDefault().language.ifBlank { "en" }) }.getOrNull()
+                        val url = bestCover(book)
                         if (url != null) library.modify(book.id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it }
                         coverJob.value = (index + 1) to books.size
                     }

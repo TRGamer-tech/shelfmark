@@ -7,6 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { AgeQuestion, useAdultBooks } from "@/components/adults";
 import { BookCover } from "@/components/BookCover";
 import { ListChoice } from "@/components/BookForm";
 import { CartBar, useCart } from "@/components/cart";
@@ -60,6 +61,17 @@ function recordsOf(items: unknown): RemoteBook[] {
     });
 }
 
+const countOf = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
+
+/** One book by its ISBN. [hidden] is 1 when there is one that is meant for adults, and they are not wanted. */
+async function byIsbn(isbn: string, lang: string, adults: boolean, signal: AbortSignal): Promise<{ book: RemoteBook | null; hidden: number }> {
+  const response = await fetch(`/api/books/isbn/${isbn}?lang=${lang}${adults ? "&adults=1" : ""}`, { signal });
+  if (response.status === 404) return { book: null, hidden: 0 };
+  if (!response.ok) throw new Error("lookup failed");
+  const answer = (await response.json()) as { book?: unknown; hidden?: unknown };
+  return { book: recordsOf([answer.book])[0] ?? null, hidden: countOf(answer.hidden) };
+}
+
 /** The id of the book in the library that a catalogue record means, if it is there already. */
 function existingId(record: RemoteBook, library: Book[]): number | null {
   const owned = library.find(
@@ -97,13 +109,18 @@ function useMetaLine(): (book: RemoteBook) => string {
 }
 
 export default function AddPage() {
-  const { t, lang } = useI18n();
+  const { t, plural, lang } = useI18n();
   const { vault, mutate } = useLibrary();
   const { entryOf, put, takeOff } = useCart();
+  const [adults, wantAdults] = useAdultBooks();
   const router = useRouter();
   const metaLine = useMetaLine();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<RemoteBook[]>([]);
+  /** How many books for adults the search left out. */
+  const [hidden, setHidden] = useState(0);
+  /** Asks for the age, because of what was left out or because of one book. */
+  const [asking, setAsking] = useState<"hidden" | RemoteBook | null>(null);
   const [loading, setLoading] = useState(false);
   /** True while the list holds quick suggestions for a half-typed query. */
   const [suggestions, setSuggestions] = useState(false);
@@ -115,6 +132,8 @@ export default function AddPage() {
   const [listIds, setListIds] = useState<number[]>([]);
   const running = useRef<AbortController | null>(null);
   const timer = useRef<number | null>(null);
+  /** The book whose preview is open, for an answer that comes late. */
+  const inHand = useRef<RemoteBook | null>(null);
 
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -124,7 +143,7 @@ export default function AddPage() {
   };
   useEffect(() => stop, []);
 
-  const run = async (text: string, partial: boolean, limit: number) => {
+  const run = async (text: string, partial: boolean, limit: number, withAdults = adults) => {
     stop();
     const controller = new AbortController();
     running.current = controller;
@@ -133,19 +152,24 @@ export default function AddPage() {
     try {
       const isbn = Isbn.to13(text);
       let found: RemoteBook[];
+      let left = 0;
       if (isbn) {
-        const response = await fetch(`/api/books/isbn/${isbn}?lang=${lang}`, { signal: controller.signal });
-        if (response.status !== 404 && !response.ok) throw new Error("lookup failed");
-        found = response.ok ? recordsOf([((await response.json()) as { book?: unknown }).book]) : [];
+        const answer = await byIsbn(isbn, lang, withAdults, controller.signal);
+        found = answer.book ? [answer.book] : [];
+        left = answer.hidden;
       } else {
         const params = new URLSearchParams({ q: text, lang, limit: String(limit) });
         if (partial) params.set("partial", "1");
+        if (withAdults) params.set("adults", "1");
         const response = await fetch(`/api/books/search?${params}`, { signal: controller.signal });
         if (!response.ok) throw new Error("search failed");
-        found = recordsOf(((await response.json()) as { results?: unknown }).results);
+        const answer = (await response.json()) as { results?: unknown; hidden?: unknown };
+        found = recordsOf(answer.results);
+        left = countOf(answer.hidden);
       }
       if (controller.signal.aborted) return;
       setResults(found);
+      setHidden(left);
       setSuggestions(partial && !isbn);
       setSearched(true);
       setLoading(false);
@@ -165,6 +189,7 @@ export default function AddPage() {
     stop();
     if (text.trim().length < MIN_CHARS) {
       setResults([]);
+      setHidden(0);
       setLoading(false);
       setSearched(false);
       return;
@@ -179,21 +204,42 @@ export default function AddPage() {
     void run(query.trim(), false, 30);
   };
 
-  /** Opens the preview and quietly fetches the blurb and binding the result list did not carry. */
-  const open = (book: RemoteBook) => {
+  const show = (book: RemoteBook | null) => {
+    inHand.current = book;
     setPreview(book);
+  };
+
+  /** Opens the preview and quietly fetches the blurb and binding the result list did not carry. */
+  const open = (book: RemoteBook, withAdults = adults) => {
+    show(book);
     setStatus("NONE");
     setListIds([]);
     if (book.isbn.trim() === "" || book.description.trim() !== "") return;
-    fetch(`/api/books/isbn/${book.isbn}?lang=${lang}`, { signal: AbortSignal.timeout(8000) })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((answer: { book?: unknown } | null) => {
-        const detail = recordsOf([answer?.book])[0];
-        if (!detail) return;
-        // The title and authors the reader picked stay, only the gaps are filled.
-        setPreview((current) => (current && current.isbn === book.isbn ? fillFrom(current, { ...detail, coverUrl: "" }) : current));
+    byIsbn(book.isbn, lang, withAdults, AbortSignal.timeout(8000))
+      .then(({ book: detail, hidden: left }) => {
+        // Closed in the meantime, or another book is open.
+        if (inHand.current !== book) return;
+        if (left > 0) {
+          // The other catalogues know more than the search did: it is a book for adults.
+          show(null);
+          setResults((all) => all.filter((each) => each !== book));
+          setHidden((count) => count + 1);
+          setAsking(book);
+        } else if (detail) {
+          // The title and authors the reader picked stay, only the gaps are filled.
+          show(fillFrom(book, { ...detail, coverUrl: "" }));
+        }
       })
       .catch(() => undefined);
+  };
+
+  /** Somebody who is 18 sees them from now on: the search is done again, and the book that was asked about is opened. */
+  const grownUp = () => {
+    const book = asking;
+    wantAdults(true);
+    setAsking(null);
+    if (query.trim().length >= MIN_CHARS) void run(query.trim(), suggestions, suggestions ? 8 : 30, true);
+    if (book !== null && book !== "hidden") open(book, true);
   };
 
   const add = (record: RemoteBook) => {
@@ -202,18 +248,18 @@ export default function AddPage() {
     const book = withDefaultsFor({ ...toBook(record), id }, status, today());
     void mutate(addBook(book, listIds, now));
     if (book.coverUrl.trim() === "") {
-      void findCovers(book.title, book.authors, book.isbn, lang).then((found) => {
+      void findCovers(book.title, book.authors, book.isbn, lang, adults).then((found) => {
         if (found[0]) void mutate(fillCover(id, found[0], Date.now()));
       });
     }
-    setPreview(null);
+    show(null);
     router.push(`/book?id=${id}`);
   };
 
   // What was chosen in the preview is the book's own on the cart. Left alone, it goes with the rest.
   const toCart = (record: RemoteBook) => {
     put(toBook(record), chosenWhereFound(status, listIds));
-    setPreview(null);
+    show(null);
   };
 
   const manual = (book: Book) => {
@@ -252,10 +298,21 @@ export default function AddPage() {
             <p className="problem" role="alert" data-testid="search-failed">
               {t("search_failed")}
             </p>
-          ) : searched && results.length === 0 && !loading ? (
+          ) : searched && results.length === 0 && hidden === 0 && !loading ? (
             <Print data-testid="search-nothing">{t("search_nothing")}</Print>
-          ) : results.length === 0 && !loading ? (
+          ) : results.length === 0 && hidden === 0 && !loading ? (
             <Print ink="soft">{t("search_intro")}</Print>
+          ) : null}
+          {/* Books for adults are never left out without a word. */}
+          {hidden > 0 && !failed ? (
+            <span className="add-hidden">
+              <Print as="span" ink="soft" data-testid="adults-hidden">
+                {plural("adult_hidden", hidden)}
+              </Print>
+              <Word onClick={() => setAsking("hidden")} data-testid="adults-show">
+                {t("library_show")}
+              </Word>
+            </span>
           ) : null}
           {/* Old editions without a catalogue entry can always be typed in. */}
           <Word icon="edit" onClick={() => manual(newBook({ title: Isbn.to13(query) === null ? query.trim() : "", isbn: Isbn.to13(query) ?? "" }))} data-testid="manual-entry">
@@ -299,7 +356,7 @@ export default function AddPage() {
       </div>
 
       {preview ? (
-        <PulledCard title={t(previewExisting !== null ? "add_already_in_library" : "add_book")} onClose={() => setPreview(null)} testId="preview">
+        <PulledCard title={t(previewExisting !== null ? "add_already_in_library" : "add_book")} onClose={() => show(null)} testId="preview">
           <div className="book-in-hand">
             <BookCover title={preview.title} authors={authorLine(preview)} url={preview.coverUrl !== "" ? preview.coverUrl : null} />
             <div>
@@ -335,7 +392,7 @@ export default function AddPage() {
                     icon="check"
                     onClick={() => {
                       takeOff(previewCarted.key);
-                      setPreview(null);
+                      show(null);
                     }}
                     data-testid="preview-cart"
                   >
@@ -354,6 +411,7 @@ export default function AddPage() {
           </div>
         </PulledCard>
       ) : null}
+      {asking !== null ? <AgeQuestion found={asking !== "hidden"} onYes={grownUp} onClose={() => setAsking(null)} /> : null}
     </DeskPage>
   );
 }

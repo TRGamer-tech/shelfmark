@@ -131,6 +131,12 @@ private object FakeCatalogue : BookSource {
         "der Halbblutprinz" to "9783551551726",
         "die Heiligtümer des Todes" to "9783551551733",
     ).map { (title, isbn) -> RemoteBook(title = "Harry Potter und $title", authors = listOf("J. K. Rowling"), isbn = isbn, publisher = "Carlsen", language = "de", format = BookFormat.HARDCOVER) }
+    /** One for everybody, one for adults, and one that only the lookup by its number knows to be for them. */
+    val nights = listOf(
+        RemoteBook("Nacht über Gent", authors = listOf("Ada Moor"), isbn = "9783161484100", year = "2011"),
+        RemoteBook("Nächte", authors = listOf("Nora Vale"), isbn = "9783551354044", year = "2019", description = "Ein erotischer Roman.", adult = true),
+        RemoteBook("Nachtwache", authors = listOf("Lea Brandt"), isbn = "9783462050974", year = "2020"),
+    )
     val queries = mutableListOf<Pair<String, Boolean>>()
 
     override suspend fun search(query: String, limit: Int, lang: String, partial: Boolean): List<RemoteBook> {
@@ -138,11 +144,13 @@ private object FakeCatalogue : BookSource {
         return when {
             query.contains("vorl", ignoreCase = true) -> listOf(vorleser.copy(description = ""), RemoteBook("Vorlesungen", authors = listOf("G. W. F. Hegel"), year = "1837"))
             query.contains("potter", ignoreCase = true) -> potter
+            query.contains("nacht", ignoreCase = true) -> nights
             else -> emptyList()
         }
     }
 
-    override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? = (potter + vorleser).firstOrNull { it.isbn == isbn }
+    override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? =
+        (potter + vorleser + nights).firstOrNull { it.isbn == isbn }?.let { if (it == nights[2]) it.copy(description = "Nur für Erwachsene.", adult = true) else it }
 }
 
 /** What stands on the card of the shelf. */
@@ -3236,6 +3244,91 @@ class AppFlowTest {
         waitForTag("shownNote")
         waitForText("1 Buch")
         assertEquals("Verliehen an Ben", awaySaid("coverShelf", "Dune"))
+    }
+
+    @Test fun booksForAdultsWaitBehindAQuestion() {
+        val (gent, naechte, wache) = FakeCatalogue.nights
+        fun adults() = runBlocking { container.settings.current().adultBooks }
+        fun listed(book: RemoteBook) = hasTag("cartToggle_" + Cart.keyOf(book.toBook()))
+        start()
+        tap("addBook")
+        tap("addSearch")
+        type("searchField", "nacht")
+        waitForText(gent.title)
+        // The one for adults is not among the hits, and that is said.
+        waitForText("1 Buch für Erwachsene ist ausgeblendet.")
+        assertTrue(listed(wache) && !listed(naechte))
+        shot("22_search_adults_hidden")
+
+        // The lookup by its number knows more about the third than the search did: it is put away again, and the age is asked for.
+        tapText(wache.title)
+        waitForText("Dieses Buch ist für Erwachsene.")
+        waitForText("Bist du mindestens 18?")
+        assertFalse(hasTag("previewSheet"))
+        tap("ageNo")
+        waitFor { !hasTag("ageQuestion") }
+        waitForText("2 Bücher für Erwachsene sind ausgeblendet.")
+        assertTrue(listed(gent) && !listed(wache) && !adults())
+
+        // Whoever is 18 sees them all from now on.
+        tap("adultsShow")
+        waitForTag("ageQuestion")
+        assertFalse(hasText("Dieses Buch ist für Erwachsene."))
+        shot("23_search_age")
+        tap("ageYes")
+        waitFor { adults() && listed(naechte) && listed(wache) }
+        assertFalse(hasTag("adultsHidden"))
+        tapText(wache.title)
+        waitForTag("previewSheet")
+        waitForText("Nur für Erwachsene.")
+        back()
+        waitFor { !hasTag("previewSheet") }
+        back()
+
+        // The settings know it, and take it back without a question. Switching it on asks again.
+        tap("openSettings")
+        fun ticked() = compose.onNodeWithTag("adultBooks").fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState.On
+        scrollTo("adultBooks")
+        assertTrue(ticked())
+        tap("adultBooks")
+        waitFor { !adults() && !ticked() }
+        tap("adultBooks")
+        waitForTag("ageQuestion")
+        shot("29_settings_age")
+        tap("ageNo")
+        waitFor { !hasTag("ageQuestion") }
+        assertFalse(adults() || ticked())
+        tap("adultBooks")
+        tap("ageYes")
+        waitFor { adults() && ticked() }
+    }
+
+    @Test fun aBookForAdultsInFrontOfTheScannerAsksFirst() {
+        val book = FakeCatalogue.nights[1]
+        start()
+        tap("addBook")
+        tap("addScan")
+        type("isbnField", book.isbn)
+        tap("isbnLookup")
+        waitForText("Dieses Buch ist für Erwachsene.")
+        assertFalse(hasText(book.title))
+        tap("ageNo")
+        waitFor { !hasTag("ageQuestion") }
+        // Straight onto the cart it is asked as well, and then the book is on it.
+        tap("cartStraight")
+        tap("isbnLookup")
+        waitForTag("ageQuestion")
+        assertTrue(container.cart.cart.value.items.isEmpty())
+        tap("ageYes")
+        waitFor { container.cart.cart.value.items.map { it.book.title } == listOf(book.title) }
+        assertTrue(runBlocking { container.settings.current().adultBooks })
+        // From now on nobody asks.
+        tap("cartStraight")
+        retype("isbnField", FakeCatalogue.nights[2].isbn)
+        tap("isbnLookup")
+        waitForTag("previewSheet")
+        waitForText(FakeCatalogue.nights[2].title)
+        assertFalse(hasTag("ageQuestion"))
     }
 
     @Test fun threeVolumesOfOneSearchAreShelvedTogether() {

@@ -52,8 +52,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Raise versionCode with every release, Android refuses to install a lower one over a higher one.
-        versionCode = 15
-        versionName = "2.0.0"
+        versionCode = 16
+        versionName = "2.0.1"
         buildConfigField("String", "SERVER_URL", "\"" + serverUrl.replace("\"", "") + "\"")
         buildConfigField("String", "SERVER_KEY", "\"" + serverKey.replace("\"", "") + "\"")
         buildConfigField("String", "WEBSITE_URL", "\"" + websiteUrl.replace("\"", "") + "\"")

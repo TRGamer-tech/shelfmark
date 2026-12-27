@@ -3309,6 +3309,14 @@ ul.slips {
   margin-top: 14px;
 }
 
+/* "3 books for adults are hidden. Show": one sentence, and the word goes with it. */
+.add-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
 .hits {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import type { ReactNode } from "react";
 import { findCovers } from "@/lib/findCovers";
 import { booksWithoutCover, fillCovers } from "@/lib/mutations";
+import { useAdultBooks } from "./adults";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
 
@@ -34,8 +35,9 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
   const { vault, mutate, notify } = useLibrary();
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const running = useRef(false);
-  const latest = useRef({ vault, mutate, notify, t, plural, lang });
-  latest.current = { vault, mutate, notify, t, plural, lang };
+  const [adults] = useAdultBooks();
+  const latest = useRef({ vault, mutate, notify, t, plural, lang, adults });
+  latest.current = { vault, mutate, notify, t, plural, lang, adults };
 
   const start = useCallback(() => {
     if (running.current) return;
@@ -54,7 +56,7 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
       try {
         for (let index = 0; index < books.length; index++) {
           const book = books[index];
-          const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang);
+          const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang, latest.current.adults);
           if (url) {
             waiting.push({ bookId: book.id, url });
             found++;

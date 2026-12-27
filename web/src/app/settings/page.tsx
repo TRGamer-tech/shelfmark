@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { AgeQuestion, useAdultBooks } from "@/components/adults";
 import { useAuth } from "@/components/auth";
 import { AutoSaveField } from "@/components/AutoSave";
 import { HistoryCard } from "@/components/HistoryCard";
@@ -21,6 +22,7 @@ import { PaperConfirm, PaperDialog } from "@/components/paper/slips";
 import { ThemeEditor } from "@/components/ThemeEditor";
 import { IconButton } from "@/components/ui";
 import { LANGS } from "@/i18n/index";
+import { adultsKey } from "@/lib/adults";
 import type { ImportPlan } from "@/lib/csvImport";
 import { decodeText, isZip, parseImport } from "@/lib/csvImport";
 import { toIsoDate, today } from "@/lib/dates";
@@ -104,6 +106,8 @@ export default function SettingsPage() {
   const { vault, prefs, mutate, notify, settled } = useLibrary();
   const [editing, setEditing] = useState<CustomTheme | "new" | null>(null);
   const [removing, setRemoving] = useState<CustomTheme | null>(null);
+  const [adults, wantAdults] = useAdultBooks();
+  const [askingAge, setAskingAge] = useState(false);
   const [restoring, setRestoring] = useState<Vault | null>(null);
   const [backupProblem, setBackupProblem] = useState<string | null>(null);
   const [importing, setImporting] = useState<ImportPlan | null>(null);
@@ -189,6 +193,7 @@ export default function SettingsPage() {
         window.sessionStorage.setItem("shelfmark.notice", loginKept ? "login_kept" : "deleted");
         if (user) window.localStorage.removeItem(`shelfmark.published.${user.id}`);
         if (user) window.localStorage.removeItem(`shelfmark.loans.${user.id}`);
+        if (user) window.localStorage.removeItem(adultsKey(user.id));
         window.localStorage.removeItem("shelfmark.theme");
       } catch {
         // The notice on the sign-in page is a courtesy, not a necessity.
@@ -261,6 +266,10 @@ export default function SettingsPage() {
               {t("web_speed_value", new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(speed))}
               {` · ${t("settings_speed_pph", Math.round(60 / speed))}`}
             </Typed>
+          </Slip>
+
+          <Slip title={t("settings_search")} testId="search-card">
+            <TickLine label={t("adult_show")} hint={t("adult_hint")} checked={adults} onChange={(on) => (on ? setAskingAge(true) : wantAdults(false))} testId="adults-switch" />
           </Slip>
 
           <Slip title={t("settings_profile")}>
@@ -348,6 +357,16 @@ export default function SettingsPage() {
           }
         />
       ) : null}
+      {askingAge ? (
+        <AgeQuestion
+          onYes={() => {
+            wantAdults(true);
+            setAskingAge(false);
+          }}
+          onClose={() => setAskingAge(false)}
+        />
+      ) : null}
+
       {removing ? (
         <PaperConfirm
           title={t("web_delete_theme_title", removing.name)}

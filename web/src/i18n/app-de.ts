@@ -61,6 +61,12 @@ export const strings: Record<string, string> = {
   add_scan_hint: "Kamera auf den ISBN-Code richten",
   add_search: "Online suchen",
   add_search_hint: "Nach Titel, Autor oder ISBN",
+  adult_hint: "Erotik und Bücher, die ein Verlag erst ab 18 empfiehlt. Sonst lässt die Suche sie weg, und ihre Cover auch.",
+  adult_question_text: "Ab 18 zeigt die Suche auf diesem Gerät auch Bücher für Erwachsene, mit Cover und Klappentext. In den Einstellungen kannst du das wieder ändern.",
+  adult_question_title: "Bist du mindestens 18?",
+  adult_question_yes: "Ja, ich bin 18",
+  adult_show: "Bücher für Erwachsene zeigen",
+  adult_this_book: "Dieses Buch ist für Erwachsene.",
   app_name: "Shelfmark",
   book_away_lent: "Verliehen an %1$s",
   book_away_returned: "An %1$s zurückgegeben, nicht fertig gelesen",
@@ -651,6 +657,7 @@ export const strings: Record<string, string> = {
   settings_replaced_item_account: "Bibliothek des Kontos, beiseitegelegt am %1$s",
   settings_replaced_item_device: "Bibliothek dieses Geräts, beiseitegelegt am %1$s",
   settings_replaced_text: "Eine Bibliothek, die ersetzt wurde, als du gewählt hast, welche gilt, wird hier beiseitegelegt, und ebenso beide, wenn sie zusammengeführt wurden. Die letzten drei bleiben erhalten. Tippe eine an, um sie anstelle der jetzigen Bibliothek zurückzuholen.",
+  settings_search: "Buchsuche",
   settings_server_daily: "Die App meldet sich einmal am Tag bei ihrem Server, damit er nicht schlafen gelegt wird. Über dich wird dabei nichts übertragen. Solange du angemeldet bist, schaut sie zudem etwa jede Viertelstunde nach Neuigkeiten von deinen Freunden, auch wenn sie geschlossen ist.",
   settings_speed: "Lesetempo",
   settings_speed_hint: "Damit wird geschätzt, wie lange ein Buch noch dauert.",
@@ -765,6 +772,7 @@ export const strings: Record<string, string> = {
 };
 
 export const plurals: Record<string, { one: string; other: string }> = {
+  adult_hidden: { one: "%d Buch für Erwachsene ist ausgeblendet.", other: "%d Bücher für Erwachsene sind ausgeblendet." },
   book_count: { one: "%d Buch", other: "%d Bücher" },
   cart_count: { one: "%d Buch auf dem Bücherwagen", other: "%d Bücher auf dem Bücherwagen" },
   cart_shelve: { one: "%d Buch einräumen", other: "Alle %d Bücher einräumen" },

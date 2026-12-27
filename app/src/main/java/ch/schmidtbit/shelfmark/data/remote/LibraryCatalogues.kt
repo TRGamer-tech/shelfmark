@@ -97,9 +97,10 @@ class LobidApi(private val http: HttpFetcher) : BookSource {
                 .mapNotNull { it["agent"].asObject()?.string("label") }
                 .map(MarcXml::personName)
             val medium = m.array("medium").orEmpty().mapNotNull { it.asObject()?.string("label") }.joinToString(" ")
+            val subtitle = m.strings("otherTitleInformation").firstOrNull().orEmpty()
             RemoteBook(
                 title = title,
-                subtitle = m.strings("otherTitleInformation").firstOrNull().orEmpty(),
+                subtitle = subtitle,
                 authors = creators.distinct(),
                 isbn = isbns.firstOrNull { it == wantedIsbn } ?: isbns.firstOrNull().orEmpty(),
                 publisher = publication?.strings("publishedBy")?.firstOrNull().orEmpty(),
@@ -112,6 +113,7 @@ class LobidApi(private val http: HttpFetcher) : BookSource {
                     else -> ch.schmidtbit.shelfmark.data.model.BookFormat.UNKNOWN
                 },
                 source = name,
+                adult = AdultBooks.isAdult(title, subtitle),
             )
         }
     }
@@ -141,14 +143,16 @@ class ITunesApi(private val http: HttpFetcher, private val country: () -> String
             val r = element.asObject() ?: return@mapNotNull null
             val title = r.string("trackName").orEmpty()
             if (title.isBlank()) return@mapNotNull null
+            val description = stripHtml(r.string("description").orEmpty())
             RemoteBook(
                 title = title,
                 authors = r.string("artistName").orEmpty().split(" & ", ", ").map { it.trim() }.filter { it.isNotEmpty() },
                 year = extractYear(r.string("releaseDate").orEmpty().take(4)),
-                description = stripHtml(r.string("description").orEmpty()),
+                description = description,
                 // The address carries the picture size, so a larger one is only a matter of asking.
                 coverUrl = r.string("artworkUrl100").orEmpty().replace("100x100bb", "600x600bb"),
                 source = name,
+                adult = AdultBooks.isAdult(title, description = description, terms = r.strings("genres")),
             )
         }
     }

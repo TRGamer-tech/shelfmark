@@ -46,29 +46,31 @@ class OkHttpImageProbe(private val client: OkHttpClient) : ImageProbe {
  */
 class CoverFinder(private val lookup: BookLookup, private val probe: ImageProbe) {
 
-    /** All covers found, best guesses first, without duplicates. */
-    suspend fun candidates(title: String, authors: String, isbn: String, lang: String = "en"): List<String> = coroutineScope {
+    /** All covers found, best guesses first, without duplicates. For a book that is meant for adults there are none unless [adults] are wanted. */
+    suspend fun candidates(title: String, authors: String, isbn: String, lang: String = "en", adults: Boolean = false): List<String> = coroutineScope {
         val byIsbn = async {
             if (isbn.isBlank()) emptyList() else isbnAddresses(isbn).map { url -> async { url.takeIf { safely { probe.isImage(it) } == true } } }.awaitAll().filterNotNull()
         }
         val fromLookup = async {
-            if (isbn.isBlank()) null else safely { withTimeoutOrNull(10_000) { lookup.byIsbn(isbn, lang) } }?.coverUrl
+            if (isbn.isBlank()) null else safely { withTimeoutOrNull(10_000) { lookup.byIsbn(isbn, lang) } }
         }
         val fromSearch = async {
             val query = (title + " " + authors.substringBefore(',')).trim()
             if (title.isBlank()) emptyList() else {
                 val wanted = RemoteBook.normalise(title)
-                safely { withTimeoutOrNull(12_000) { lookup.search(query, 12, lang) } }.orEmpty()
+                safely { withTimeoutOrNull(12_000) { lookup.find(query, 12, lang, partial = false, adults) } }?.books.orEmpty()
                     // Only books that are plausibly the same one, a cover of a different book is worse than none.
                     .filter { it.coverUrl.isNotBlank() && RemoteBook.normalise(it.title).let { t -> t == wanted || t.startsWith(wanted) || wanted.startsWith(t) } }
                     .map { it.coverUrl }
             }
         }
-        (byIsbn.await() + listOfNotNull(fromLookup.await()) + fromSearch.await()).filter { it.isNotBlank() }.distinct()
+        val book = fromLookup.await()
+        val all = byIsbn.await() + listOfNotNull(book?.coverUrl) + fromSearch.await()
+        if (book?.adult == true && !adults) emptyList() else all.filter { it.isNotBlank() }.distinct()
     }
 
-    suspend fun best(title: String, authors: String, isbn: String, lang: String = "en"): String? =
-        candidates(title, authors, isbn, lang).firstOrNull()
+    suspend fun best(title: String, authors: String, isbn: String, lang: String = "en", adults: Boolean = false): String? =
+        candidates(title, authors, isbn, lang, adults).firstOrNull()
 
     private suspend fun <T> safely(block: suspend () -> T): T? = try {
         block()

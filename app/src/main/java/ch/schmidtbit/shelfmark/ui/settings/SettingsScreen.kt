@@ -59,6 +59,7 @@ import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.LocalImporter
 import ch.schmidtbit.shelfmark.ui.WebsitePage
+import ch.schmidtbit.shelfmark.ui.add.AgeQuestion
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.components.SpineStyle
 import ch.schmidtbit.shelfmark.ui.components.rememberSpineReliefs
@@ -76,6 +77,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.RuledField
 import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
 import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
+import ch.schmidtbit.shelfmark.ui.paper.TickLine
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.circled
@@ -105,6 +107,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     var exported by remember { mutableStateOf<Boolean?>(null) }
     var themeEditorOpen by remember { mutableStateOf(false) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
+    var askingAge by remember { mutableStateOf(false) }
     val coverJob by container.coverJob.collectAsStateWithLifecycle()
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -143,6 +146,11 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                 Text(stringResource(R.string.settings_speed_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 SpeedChips(settings.minutesPerPage) { container.launch { container.settings.setMinutesPerPage(it) } }
+            }
+            SectionCard(stringResource(R.string.settings_search)) {
+                TickLine(stringResource(R.string.adult_show), stringResource(R.string.adult_hint), settings.adultBooks, "adultBooks") { on ->
+                    if (on) askingAge = true else container.launch { container.settings.setAdultBooks(false) }
+                }
             }
             SectionCard(stringResource(R.string.settings_profile)) {
                 SavedField(settings.profileName, stringResource(R.string.settings_profile_name), stringResource(R.string.settings_profile_hint), "profileName") {
@@ -203,6 +211,15 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                 if (progress != null && progress.second > 0) PageBar(progress.first / progress.second.toFloat())
             }
             ThemeEditorHost(themeEditorOpen, editingTheme) { themeEditorOpen = false }
+            if (askingAge) {
+                AgeQuestion(
+                    onYes = {
+                        askingAge = false
+                        container.launch { container.settings.setAdultBooks(true) }
+                    },
+                    onDismiss = { askingAge = false },
+                )
+            }
             SectionCard(stringResource(R.string.settings_about)) {
                 Text("Shelfmark ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))

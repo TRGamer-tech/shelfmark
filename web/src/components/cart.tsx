@@ -14,6 +14,7 @@ import { newId } from "@/lib/ids";
 import type { Book } from "@/lib/model";
 import { fillCovers } from "@/lib/mutations";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
+import { useAdultBooks } from "./adults";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
@@ -75,8 +76,9 @@ export function CartProvider({ userId, children }: { userId: string; children: R
   // What a screen reader is told about the cart: how many books are on it, after every change of the number.
   const [said, setSaid] = useState("");
 
-  const latest = useRef({ vault, mutate, lang, plural });
-  latest.current = { vault, mutate, lang, plural };
+  const [adults] = useAdultBooks();
+  const latest = useRef({ vault, mutate, lang, plural, adults });
+  latest.current = { vault, mutate, lang, plural, adults };
 
   // Another window of this browser changed the cart: this one follows.
   useEffect(() => {
@@ -158,7 +160,7 @@ export function CartProvider({ userId, children }: { userId: string; children: R
         const queue = bare.slice();
         const worker = async () => {
           for (let book = queue.shift(); book; book = queue.shift()) {
-            const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang);
+            const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang, latest.current.adults);
             if (url) found.push({ bookId: book.id, url });
           }
         };

@@ -44,7 +44,7 @@ fun CoverPickerDialog(title: String, authors: String, isbn: String, onDismiss: (
     val container = LocalContainer.current
     var found by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(title, authors, isbn) {
-        found = runCatching { container.coverFinder.candidates(title, authors, isbn, Locale.getDefault().language.ifBlank { "en" }) }.getOrDefault(emptyList())
+        found = runCatching { container.coverFinder.candidates(title, authors, isbn, Locale.getDefault().language.ifBlank { "en" }, container.settings.current().adultBooks) }.getOrDefault(emptyList())
     }
     PaperDialog(
         onDismissRequest = onDismiss,

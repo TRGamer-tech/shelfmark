@@ -51,7 +51,8 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
             val workKey = edition?.array("works")?.firstOrNull()?.asObject()?.string("key")
             if (!workKey.isNullOrBlank()) {
                 val work = runCatching { http.get("$BASE$workKey.json") }.getOrNull()?.let { parseObject(it) }
-                book = book.copy(description = work?.get("description").textValue())
+                val description = work?.get("description").textValue()
+                book = book.copy(description = description, adult = book.adult || AdultBooks.isAdult(description = description, terms = work?.strings("subjects").orEmpty()))
             }
         }
         book
@@ -66,9 +67,10 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
             val title = edition?.string("title").orEmpty().ifBlank { work.string("title").orEmpty() }
             if (title.isBlank()) return@mapNotNull null
             val coverId = edition?.int("cover_i") ?: work.int("cover_i")
+            val subtitle = edition?.string("subtitle").orEmpty().ifBlank { work.string("subtitle").orEmpty() }
             RemoteBook(
                 title = title,
-                subtitle = edition?.string("subtitle").orEmpty().ifBlank { work.string("subtitle").orEmpty() },
+                subtitle = subtitle,
                 authors = work.strings("author_name"),
                 isbn = pickIsbn(edition?.strings("isbn").orEmpty()),
                 publisher = edition?.strings("publisher")?.firstOrNull().orEmpty(),
@@ -78,6 +80,7 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
                 coverUrl = coverId?.let { "$COVERS/b/id/$it-L.jpg" }.orEmpty(),
                 language = edition?.strings("language")?.firstOrNull().orEmpty(),
                 source = name,
+                adult = AdultBooks.isAdult(title, subtitle, terms = work.strings("subject")),
             )
         }
     }
@@ -98,6 +101,7 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
             pageCount = entry.int("number_of_pages") ?: 0,
             coverUrl = (cover?.string("large") ?: cover?.string("medium")).orEmpty(),
             source = name,
+            adult = AdultBooks.isAdult(title, entry.string("subtitle").orEmpty(), terms = entry.array("subjects").orEmpty().mapNotNull { it.asObject()?.string("name") }),
         )
     }
 
@@ -117,6 +121,7 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
             language = edition.array("languages")?.firstOrNull()?.asObject()?.string("key")?.substringAfterLast('/').orEmpty(),
             format = parseFormat(edition.string("physical_format").orEmpty()),
             source = name,
+            adult = AdultBooks.isAdult(title, edition.string("subtitle").orEmpty(), edition["description"].textValue(), edition.strings("subjects")),
         )
     }
 
@@ -127,7 +132,7 @@ class OpenLibraryApi(private val http: HttpFetcher) : BookSource {
     private companion object {
         const val BASE = "https://openlibrary.org"
         const val COVERS = "https://covers.openlibrary.org"
-        const val SEARCH_FIELDS = "key,title,subtitle,author_name,first_publish_year,cover_i,number_of_pages_median," +
+        const val SEARCH_FIELDS = "key,title,subtitle,author_name,first_publish_year,cover_i,number_of_pages_median,subject," +
             "editions,editions.key,editions.title,editions.subtitle,editions.isbn,editions.language," +
             "editions.cover_i,editions.publisher,editions.publish_date"
     }

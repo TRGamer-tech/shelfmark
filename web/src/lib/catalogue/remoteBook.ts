@@ -17,6 +17,8 @@ export interface RemoteBook {
   language: string;
   format: BookFormat;
   source: string;
+  /** Meant for adults, says at least one catalogue, or the book itself (adult.ts). */
+  adult: boolean;
 }
 
 export function remoteBook(fields: Partial<RemoteBook> & { title: string }): RemoteBook {
@@ -32,6 +34,7 @@ export function remoteBook(fields: Partial<RemoteBook> & { title: string }): Rem
     language: "",
     format: "UNKNOWN",
     source: "",
+    adult: false,
     ...fields,
   };
 }
@@ -73,6 +76,7 @@ export function fillFrom(book: RemoteBook, other: RemoteBook): RemoteBook {
     coverUrl: blank(book.coverUrl) ? other.coverUrl : book.coverUrl,
     language: blank(book.language) ? other.language : book.language,
     format: book.format !== "UNKNOWN" ? book.format : other.format,
+    adult: book.adult || other.adult,
   };
 }
 

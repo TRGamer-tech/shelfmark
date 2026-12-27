@@ -14,6 +14,7 @@ import {
   COVER_PNG,
   FIXTURES,
   KEY,
+  NIGHT_WATCH,
   OUTPUT,
   PLAIN,
   SERVER,
@@ -1109,6 +1110,132 @@ async function main() {
       assert(!("status" in book) && !("rating" in book) && !("lendable" in book), "defaults are not written");
     },
     page,
+  );
+
+  await test(
+    "books for adults stay out of the search until somebody says to be 18, here and for this account alone",
+    async () => {
+      // What the site's own server says to anybody who asks.
+      const answer = async (path) => (await fetch(`${WEB}/api/books/${path}`)).json();
+      const titles = ({ results }) => results.map((book) => book.title).sort().join(" | ");
+      const everybody = await answer("search?q=nights");
+      equal(titles(everybody), "Night watch | Nights in Ghent", "the hits for everybody");
+      equal(everybody.hidden, 1, "how many were left out");
+      const all = await answer("search?q=nights&adults=1");
+      equal(titles(all), "Night watch | Nights | Nights in Ghent", "the hits for adults");
+      equal(all.hidden, 0, "how many were left out for them");
+      equal(JSON.stringify(await answer(`isbn/${NIGHT_WATCH}`)), JSON.stringify({ book: null, hidden: 1 }), "a book for adults by its number");
+      equal((await answer(`isbn/${NIGHT_WATCH}?adults=1`)).book.title, "Night watch", "the same for adults");
+      const cover = `covers?title=Night+watch&authors=Lea+Brandt&isbn=${NIGHT_WATCH}`;
+      equal((await answer(cover)).covers.length, 0, "covers of a book for adults");
+      assert((await answer(`${cover}&adults=1`)).covers.length > 0, "the same for adults");
+
+      const nora = account("Nora");
+      await signUpByApi(nora);
+      const context = await newContext();
+      const np = await context.newPage();
+      const kept = () => np.evaluate((id) => localStorage.getItem(`shelfmark.adults.${id}`), nora.session.id);
+      const hits = async () => (await np.locator(".hit-title").allInnerTexts()).sort().join(" | ");
+      const hint = np.getByTestId("adults-hidden");
+      const question = np.getByTestId("age-question");
+      await signInOnPage(np, nora);
+      await np.getByTestId("nav-shelf").waitFor();
+      await np.goto(`${WEB}/add`);
+      await np.getByTestId("search-field").fill("nights");
+      await np.getByTestId("search-submit").click();
+      await hint.waitFor();
+      equal(await hint.innerText(), "1 book for adults is hidden.", "what is said about it");
+      equal(await hits(), "Night watch | Nights in Ghent", "the hits");
+      await np.waitForTimeout(300);
+      deepAudit(await audit(np), "a search that left out a book for adults");
+      await shot(np, "adults-hidden");
+
+      // The lookup by its number knows more about one of them than the search did: it is put away again.
+      await np.getByTestId("search-result").filter({ hasText: "Night watch" }).click();
+      await question.waitFor();
+      equal(await question.locator("h2").innerText(), "Are you at least 18?", "the question");
+      assert((await question.innerText()).includes("This book is meant for adults."), "that it is about this book");
+      equal(await np.getByTestId("preview").count(), 0, "the preview of a book for adults");
+      await np.waitForTimeout(300);
+      deepAudit(await audit(np), "the question for the age");
+      await shot(np, "adults-question");
+      await question.getByRole("button", { name: "Cancel" }).click();
+      await question.waitFor({ state: "detached" });
+      equal(await hint.innerText(), "2 books for adults are hidden.", "what is said about both");
+      equal(await hits(), "Nights in Ghent", "the hits that are left");
+      equal(await kept(), null, "what the browser remembers without an answer");
+
+      // By its number it is not "nothing found".
+      await np.getByTestId("search-field").fill(NIGHT_WATCH);
+      await np.getByTestId("search-submit").click();
+      await hint.filter({ hasText: "1 book for adults is hidden." }).waitFor();
+      equal(await np.getByTestId("search-nothing").count(), 0, "that nothing was found");
+      await np.getByTestId("adults-show").click();
+      await question.waitFor();
+      assert(!(await question.innerText()).includes("This book is meant for adults."), "a question about no book in particular");
+      await question.getByTestId("confirm").click();
+      await np.getByTestId("search-result").filter({ hasText: "Night watch" }).waitFor();
+      equal(await hint.count(), 0, "a word about hidden books");
+      equal(await kept(), "18", "what the browser remembers");
+      await np.getByTestId("search-field").fill("nights");
+      await np.getByTestId("search-submit").click();
+      await until(async () => (await hits()) === "Night watch | Nights | Nights in Ghent", "all of them are among the hits from now on");
+      await np.getByTestId("search-result").filter({ hasText: "Night watch" }).click();
+      await np.getByTestId("preview").waitFor();
+      await np.waitForTimeout(400);
+      equal(await question.count(), 0, "another question");
+
+      // The settings know it. Switching it off needs no question, switching it on does, and other windows follow.
+      const other = await context.newPage();
+      await other.goto(`${WEB}/settings`);
+      const box = (page) => page.getByTestId("adults-switch");
+      await box(other).waitFor({ state: "attached" });
+      await until(() => box(other).isChecked(), "the settings in another window know it");
+      await np.goto(`${WEB}/settings`);
+      await until(() => box(np).isChecked(), "the settings know it");
+      await box(np).click();
+      await until(async () => !(await box(np).isChecked()) && !(await box(other).isChecked()), "both windows have it switched off");
+      equal(await kept(), null, "what the browser remembers once it is switched off");
+      await box(np).click();
+      await question.waitFor();
+      await question.getByRole("button", { name: "Cancel" }).click();
+      await question.waitFor({ state: "detached" });
+      equal(await box(np).isChecked(), false, "the switch without an answer");
+      await box(np).click();
+      await question.getByTestId("confirm").click();
+      await until(() => box(np).isChecked(), "the switch after the answer");
+      equal(await kept(), "18", "what the browser remembers then");
+      await np.getByTestId("search-card").scrollIntoViewIfNeeded();
+      await np.waitForTimeout(300);
+      deepAudit(await audit(np), "settings with the switch for books for adults");
+      await shot(np, "adults-settings");
+      await other.close();
+
+      // The next reader at this computer may be younger.
+      await np.getByTestId("sign-out").click();
+      await np.getByTestId("login-form").waitFor();
+      equal(await kept(), null, "what the browser remembers after signing out");
+      await context.close();
+
+      // In German, on a phone.
+      const phone = await newContext({ locale: "de-CH", viewport: PHONE });
+      const pp = await phone.newPage();
+      await signInOnPage(pp, nora);
+      await pp.getByTestId("nav-shelf").waitFor();
+      await pp.goto(`${WEB}/add`);
+      await pp.getByTestId("search-field").fill("nights");
+      await pp.getByTestId("search-submit").click();
+      equal(await pp.getByTestId("adults-hidden").innerText(), "1 Buch für Erwachsene ist ausgeblendet.", "what is said in German");
+      await pp.waitForTimeout(300);
+      deepAudit(await audit(pp), "the same on a phone");
+      await shot(pp, "adults-hidden-phone");
+      await pp.getByTestId("adults-show").click();
+      await pp.getByTestId("age-question").waitFor();
+      await pp.waitForTimeout(300);
+      await shot(pp, "adults-question-phone");
+      await phone.close();
+    },
+    null,
   );
 
   await test(
@@ -5443,7 +5570,7 @@ async function main() {
         ],
         "/privacy": [
           "<title>Privacy notice - Shelfmark</title>",
-          "As of 26 December 2026",
+          "As of 27 December 2026",
           'href="mailto:martin@schmidtbit.ch"',
           "Vercel (Vercel Inc., USA)",
           "Shelfmark itself sets no cookies.",
@@ -5458,7 +5585,7 @@ async function main() {
         "/de/impressum": ["<title>Impressum - Shelfmark</title>", "privates, nicht kommerzielles Projekt und Open Source unter der MIT-Lizenz", 'href="mailto:martin@schmidtbit.ch"', "Deutsche Nationalbibliothek", 'href="/de/datenschutz"'],
         "/de/datenschutz": [
           "<title>Datenschutzerklärung - Shelfmark</title>",
-          "Stand: 26. Dezember 2026",
+          "Stand: 27. Dezember 2026",
           "Shelfmark selbst setzt keine Cookies.",
           "an 7 Kataloge: Open Library, Google Books, Apple Books, lobid, Deutsche Nationalbibliothek, K10plus und swisscovery",
           "Laut Google sendet das ML Kit Nutzungs- und Diagnosezahlen über sich selbst an Google.",
@@ -5502,7 +5629,7 @@ async function main() {
       await page.goto(`${WEB}/privacy`);
       await page.getByTestId("legal-privacy").waitFor();
       equal(await page.locator("h1").innerText(), "Privacy notice", "the headline");
-      equal(await page.getByTestId("as-of").innerText(), "As of 26 December 2026", "the day the notice is from");
+      equal(await page.getByTestId("as-of").innerText(), "As of 27 December 2026", "the day the notice is from");
       equal(await page.getByTestId("operator").innerText(), "E-mail: martin@schmidtbit.ch", "who answers, as far as it is filled in");
       equal(await page.evaluate(() => document.documentElement.lang), "en", "the language the page says it is in");
       equal(await page.evaluate(() => document.documentElement.dataset.world), "front", "the look of the page");
@@ -5532,7 +5659,7 @@ async function main() {
       await page.getByTestId("legal-privacy").waitFor();
       equal(page.url(), `${WEB}/de/datenschutz`, "the address of the German notice");
       equal((await page.locator("h1").innerText()).replaceAll(String.fromCharCode(0xad), ""), "Datenschutzerklärung", "its headline");
-      equal(await page.getByTestId("as-of").innerText(), "Stand: 26. Dezember 2026", "the day, in German");
+      equal(await page.getByTestId("as-of").innerText(), "Stand: 27. Dezember 2026", "the day, in German");
       equal(await page.getByTestId("operator").innerText(), "E-Mail: martin@schmidtbit.ch", "who answers");
       equal(await page.evaluate(() => document.documentElement.lang), "de", "the language the page says it is in");
       equal(await page.evaluate(() => localStorage.getItem("shelfmark.lang")), "de", "the choice of language is remembered");

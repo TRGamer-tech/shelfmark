@@ -3,6 +3,7 @@
 import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { adultsKey } from "@/lib/adults";
 import type { Api } from "@/lib/supabase/api";
 import { makeApi, makeClient } from "@/lib/supabase/api";
 import type { ServerConfig } from "@/lib/supabase/config";
@@ -159,7 +160,8 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
   const signOut = useCallback(async () => {
     // What the site kept in this browser for the account goes with the sign-in: the copy
     // of what was last shared with friends, a timer that is running, how the loans stood,
-    // and the books on the cart. The next reader at this computer should find nothing of it.
+    // the books on the cart, and that somebody said to be 18. The next reader at this computer
+    // should find nothing of it.
     const id = (await client.auth.getSession().catch(() => null))?.data.session?.user.id;
     if (id) {
       try {
@@ -167,6 +169,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
         window.localStorage.removeItem(`shelfmark.timer.${id}`);
         window.localStorage.removeItem(`shelfmark.loans.${id}`);
         window.localStorage.removeItem(`shelfmark.cart.${id}`);
+        window.localStorage.removeItem(adultsKey(id));
       } catch {
         // A browser that keeps nothing has nothing to remove.
       }

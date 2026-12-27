@@ -1,4 +1,5 @@
-// Looks one book up by its ISBN in every catalogue and merges what they know.
+// Looks one book up by its ISBN in every catalogue and merges what they know. Of a book that is
+// meant for adults it says only that there is one, unless such books are asked for.
 
 import { cleanLang, countryOf, makeLookup } from "@/lib/catalogue/index";
 import { CataloguesFailed } from "@/lib/catalogue/lookup";
@@ -15,6 +16,7 @@ export async function GET(request: Request, context: { params: Promise<{ isbn: s
     const lookup = makeLookup(countryOf(request.headers.get("accept-language")));
     const book = await lookup.byIsbn(isbn, cleanLang(url.searchParams.get("lang")));
     if (!book) return Response.json({ book: null, error: "not_found" }, { status: 404 });
+    if (book.adult && url.searchParams.get("adults") !== "1") return Response.json({ book: null, hidden: 1 }, { headers: { "Cache-Control": "public, max-age=3600" } });
     return Response.json({ book }, { headers: { "Cache-Control": "public, max-age=3600" } });
   } catch (error) {
     if (error instanceof CataloguesFailed) return Response.json({ book: null, error: "catalogues_unreachable" }, { status: 502 });

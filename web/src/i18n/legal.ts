@@ -141,6 +141,7 @@ const en: LegalTexts = {
               "your theme with its colours and the wall behind your shelves, so that the page does not open in other colours first;",
               "a reading timer that is running, so that it survives a closed window. Signing out removes it;",
               "the books you put on the book cart, until you shelve them or take them off the cart, and how you set them to be shelved. None of it goes to your account. Signing out removes it;",
+              "that you are 18, if you said so to see books for adults in the search. It stays in this browser and does not go to your account. Signing out removes it, and so does deleting the account;",
               "how each of your loans stood when this browser last looked, and when that was, which friends it has seen, and for which books it has told you that they are due, so that each piece of news is told once. Signing out removes it, and so does deleting the account;",
               "a copy of what you last shared with friends, so that the same shelf is not sent twice. Signing out removes it, and so does deleting the account;",
               "the name you typed in when creating an account, kept under your e-mail address until your first sign-in puts it into your library;",
@@ -234,6 +235,7 @@ const en: LegalTexts = {
           {
             list: [
               "The app asks the same catalogues, but directly from the phone, and loads cover pictures from them. So they see the phone's IP address and what you searched for.",
+              "If you say that you are 18, to see books for adults in the search, only the app on this phone remembers it. Signing out makes it forget.",
               "The camera is used to read a barcode, to read a quote off a page, and to photograph a cover. Barcodes and text are read on the phone, and those pictures are not sent anywhere. Reading text uses Google's ML Kit, which is built into the app. According to Google, ML Kit sends usage and diagnostic figures about itself to Google. A photographed cover is uploaded if you have an account, as described above.",
               "About once a day the app sends a short sign of life to the server, with or without an account, so that the free database is not put to sleep. It carries nothing about you.",
               "Notifications are made on the phone itself. No push service is involved.",
@@ -444,6 +446,7 @@ const de: LegalTexts = {
               "dein Design mit seinen Farben und die Wand hinter deinen Regalen, damit die Seite nicht zuerst in anderen Farben aufgeht;",
               "einen laufenden Lese-Timer, damit er ein geschlossenes Fenster übersteht. Beim Abmelden wird er entfernt;",
               "die Bücher, die du auf den Bücherwagen gelegt hast, bis du sie einräumst oder vom Wagen nimmst, und wie du sie einräumen willst. Nichts davon geht an dein Konto. Beim Abmelden wird es entfernt;",
+              "dass du 18 bist, falls du das gesagt hast, um in der Suche Bücher für Erwachsene zu sehen. Es bleibt in diesem Browser und geht nicht an dein Konto. Beim Abmelden wird es entfernt, beim Löschen des Kontos ebenso;",
               "wie jede deiner Ausleihen stand, als dieser Browser zuletzt nachgesehen hat, und wann das war, welche Freunde er schon gesehen hat und für welche Bücher er dir gesagt hat, dass sie fällig sind, damit jede Neuigkeit einmal gemeldet wird. Beim Abmelden wird das entfernt, beim Löschen des Kontos ebenso;",
               "eine Kopie dessen, was du zuletzt mit Freunden geteilt hast, damit dasselbe Regal nicht zweimal gesendet wird. Beim Abmelden wird sie entfernt, beim Löschen des Kontos ebenso;",
               "den Namen, den du beim Erstellen des Kontos eingetippt hast, abgelegt unter deiner E-Mail-Adresse, bis ihn die erste Anmeldung in deine Bibliothek schreibt;",
@@ -537,6 +540,7 @@ const de: LegalTexts = {
           {
             list: [
               "Die App fragt dieselben Kataloge, aber direkt vom Handy aus, und lädt Cover-Bilder von ihnen. Sie sehen also die IP-Adresse des Handys und wonach du gesucht hast.",
+              "Wenn du sagst, dass du 18 bist, um in der Suche Bücher für Erwachsene zu sehen, merkt sich das nur die App auf diesem Handy. Beim Abmelden vergisst sie es.",
               "Die Kamera wird gebraucht, um einen Strichcode zu lesen, ein Zitat von einer Buchseite abzulesen und ein Cover zu fotografieren. Strichcodes und Text werden auf dem Handy gelesen, und diese Bilder werden nirgendwohin gesendet. Für das Lesen von Text nutzt die App das ML Kit von Google, das in die App eingebaut ist. Laut Google sendet das ML Kit Nutzungs- und Diagnosezahlen über sich selbst an Google. Ein fotografiertes Cover wird hochgeladen, wenn du ein Konto hast, wie oben beschrieben.",
               "Etwa einmal am Tag schickt die App ein kurzes Lebenszeichen an den Server, mit oder ohne Konto, damit die kostenlose Datenbank nicht schlafen gelegt wird. Es enthält nichts über dich.",
               "Benachrichtigungen entstehen auf dem Handy selbst. Ein Push-Dienst ist nicht beteiligt.",

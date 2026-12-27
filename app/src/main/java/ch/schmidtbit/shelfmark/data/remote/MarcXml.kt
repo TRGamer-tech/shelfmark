@@ -58,15 +58,21 @@ internal object MarcXml {
             all("700").filter { f -> f.subs('4').any { it == "aut" || it == "cre" } }.forEach { add(it.sub('a')) }
         }.map(::personName).filter { it.isNotBlank() }.distinct()
 
+        val subtitle = cleanTitle(titleField.sub('b'))
+        val description = field("520")?.sub('a').orEmpty().trim()
+        // What publishers and libraries call it: 653 are free keywords, 655 is the genre. The subject headings
+        // (650, 689) are left out, for they say what a book is about.
+        val terms = (all("653") + all("655")).flatMap { it.subs('a') }
+
         return RemoteBook(
             title = title,
-            subtitle = cleanTitle(titleField.sub('b')),
+            subtitle = subtitle,
             authors = creators,
             isbn = isbns.firstOrNull { it == wantedIsbn } ?: isbns.firstOrNull().orEmpty(),
             publisher = imprint?.sub('b').orEmpty().trim().trimEnd(',', ';', ':').trim(),
             year = extractYear(imprint?.sub('c').orEmpty()).ifBlank { extractYear(control008.drop(7).take(4)) },
             pageCount = (PAGES.find(extent)?.groupValues?.get(1) ?: FIRST_NUMBER.find(extent)?.value)?.toIntOrNull() ?: 0,
-            description = field("520")?.sub('a').orEmpty().trim(),
+            description = description,
             language = field("041")?.sub('a').orEmpty().ifBlank { control008.drop(35).take(3).trim().takeIf { it.length == 3 && it.all(Char::isLetter) }.orEmpty() },
             format = when {
                 kind == 'i' -> BookFormat.AUDIOBOOK
@@ -74,6 +80,7 @@ internal object MarcXml {
                 else -> parseFormat(binding)
             },
             source = source,
+            adult = AdultBooks.isAdult(title, subtitle, description, terms),
         )
     }
 

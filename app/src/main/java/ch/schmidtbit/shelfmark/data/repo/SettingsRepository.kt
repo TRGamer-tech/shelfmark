@@ -92,6 +92,8 @@ data class Settings(
     val notifyNoDialog: Boolean = false,
     /** How often the card of the shelf has looked out of the index by itself, to show that it can be pulled. It is about this phone, not about the account. */
     val cardPeeks: Int = 0,
+    /** Books for adults are among the hits of a search: whoever has this phone in hand said to be 18. It never travels to another device, and signing out takes it back. */
+    val adultBooks: Boolean = false,
 ) {
     val signedIn: Boolean get() = refreshToken.isNotBlank()
 
@@ -187,6 +189,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             signedOutNotice = p[SIGNED_OUT_NOTICE] ?: false,
             notifyNoDialog = p[NOTIFY_NO_DIALOG] ?: false,
             cardPeeks = p[CARD_PEEKS] ?: 0,
+            adultBooks = p[ADULT_BOOKS] ?: false,
         )
 
     suspend fun current(): Settings = settings.first()
@@ -244,6 +247,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             listOf(TOKEN_EXPIRES, LAST_SYNC).forEach { p.remove(it) }
             p.remove(LOANS_SEEN)
             p.remove(REPORTS)
+            // The next reader at this phone may be younger.
+            p.remove(ADULT_BOOKS)
         }
     }
 
@@ -261,12 +266,17 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
-    /** Remembers, or forgets, that Android no longer shows its question about notifications. */
+    /** Whether books for adults are among the hits of a search. Only after somebody said to be 18. */
+    suspend fun setAdultBooks(shown: Boolean) {
+        store.edit { p -> if (shown) p[ADULT_BOOKS] = true else p.remove(ADULT_BOOKS) }
+    }
+
     /** The card of the shelf has looked out of the index once more. */
     suspend fun countCardPeek() {
         store.edit { p -> p[CARD_PEEKS] = (p[CARD_PEEKS] ?: 0) + 1 }
     }
 
+    /** Remembers, or forgets, that Android no longer shows its question about notifications. */
     suspend fun setNotifyNoDialog(gone: Boolean) {
         store.edit { p -> if (gone) p[NOTIFY_NO_DIALOG] = true else p.remove(NOTIFY_NO_DIALOG) }
     }
@@ -402,6 +412,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val SIGNED_OUT_NOTICE = booleanPreferencesKey("signed_out_notice")
         val NOTIFY_NO_DIALOG = booleanPreferencesKey("notify_no_dialog")
         val CARD_PEEKS = intPreferencesKey("card_peeks")
+        val ADULT_BOOKS = booleanPreferencesKey("adult_books")
         val themeJson = Json { ignoreUnknownKeys = true }
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,7 @@ import ch.schmidtbit.shelfmark.data.cart.Cart
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
+import ch.schmidtbit.shelfmark.data.remote.Found
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.containerViewModel
@@ -89,6 +91,11 @@ data class SearchUiState(
     /** True once a search has finished, so "nothing found" is only shown after really looking. */
     val searched: Boolean = false,
     val preview: RemoteBook? = null,
+    /** How many books for adults the search left out. */
+    val hidden: Int = 0,
+    /** The age is asked for: because of what was left out, or because of one book, [askedFor]. */
+    val asking: Boolean = false,
+    val askedFor: RemoteBook? = null,
 )
 
 class SearchViewModel(private val container: AppContainer, initialQuery: String) : ViewModel() {
@@ -107,12 +114,12 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
         state = state.copy(query = text, failed = false)
         job?.cancel()
         if (text.trim().length < MIN_CHARS) {
-            state = state.copy(results = emptyList(), loading = false, searched = false)
+            state = state.copy(results = emptyList(), hidden = 0, loading = false, searched = false)
             return
         }
         job = viewModelScope.launch {
             delay(TYPING_PAUSE_MS)
-            run(partial = true, limit = 8)
+            run(partial = true, limit = FEW)
         }
     }
 
@@ -120,7 +127,7 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
     fun submit() {
         job?.cancel()
         if (state.query.isBlank()) return
-        job = viewModelScope.launch { run(partial = false, limit = 30) }
+        job = viewModelScope.launch { run(partial = false, limit = MANY) }
     }
 
     private suspend fun run(partial: Boolean, limit: Int) {
@@ -128,8 +135,12 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
         state = state.copy(loading = true, failed = false)
         try {
             val isbn = Isbn.to13(query)
-            val results = if (isbn != null) listOfNotNull(container.lookup.byIsbn(isbn, lang)) else container.lookup.search(query, limit, lang, partial)
-            state = state.copy(results = results, loading = false, suggestions = partial && isbn == null, searched = true)
+            val adults = container.settings.current().adultBooks
+            val found = if (isbn == null) container.lookup.find(query, limit, lang, partial, adults) else {
+                val book = container.lookup.byIsbn(isbn, lang)
+                if (book != null && book.adult && !adults) Found(emptyList(), hidden = 1) else Found(listOfNotNull(book))
+            }
+            state = state.copy(results = found.books, hidden = found.hidden, loading = false, suggestions = partial && isbn == null, searched = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -144,10 +155,35 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
         if (book == null || book.isbn.isBlank() || book.description.isNotBlank()) return
         enrichJob = viewModelScope.launch {
             val detail = runCatching { withTimeoutOrNull(8_000) { container.lookup.byIsbn(book.isbn, lang) } }.getOrNull() ?: return@launch
-            if (state.preview?.isbn == book.isbn) {
+            if (state.preview?.isbn != book.isbn) return@launch
+            state = if (detail.adult && !container.settings.current().adultBooks) {
+                // The other catalogues know more than the search did: it is a book for adults.
+                state.copy(preview = null, results = state.results - book, hidden = state.hidden + 1, asking = true, askedFor = book)
+            } else {
                 // The title and authors the user picked stay, only the gaps are filled.
-                state = state.copy(preview = state.preview?.fillFrom(detail.copy(coverUrl = "")))
+                state.copy(preview = state.preview?.fillFrom(detail.copy(coverUrl = "")))
             }
+        }
+    }
+
+    /** Asks for the age, to show the books that were left out. */
+    fun askAge() {
+        state = state.copy(asking = true, askedFor = null)
+    }
+
+    fun notAsked() {
+        state = state.copy(asking = false, askedFor = null)
+    }
+
+    /** Somebody who is 18 sees them from now on: the search is done again, and the book that was asked about is opened. */
+    fun grownUp() {
+        val book = state.askedFor
+        notAsked()
+        job?.cancel()
+        job = viewModelScope.launch {
+            container.settings.setAdultBooks(true)
+            if (book != null) preview(book)
+            if (state.query.trim().length >= MIN_CHARS) run(state.suggestions, if (state.suggestions) FEW else MANY)
         }
     }
 
@@ -179,6 +215,9 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
 
     companion object {
         const val MIN_CHARS = 3
+        /** How many hits are asked for: while somebody is typing, and when they want to see them all. */
+        const val FEW = 8
+        const val MANY = 30
         const val TYPING_PAUSE_MS = 450L
     }
 }
@@ -258,6 +297,11 @@ fun SearchScreen(
                             val inks = inks()
                             when {
                                 state.failed -> Text(stringResource(R.string.search_failed), color = inks.red, style = MaterialTheme.typography.bodyLarge)
+                                // Books for adults are never left out without a word.
+                                state.hidden > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(pluralStringResource(R.plurals.adult_hidden, state.hidden, state.hidden), Modifier.weight(1f).testTag("adultsHidden"), style = MaterialTheme.typography.bodyLarge, color = inks.soft)
+                                    Word(onClick = { keyboard?.hide(); viewModel.askAge() }, modifier = Modifier.offset(x = 8.dp).testTag("adultsShow")) { Text(stringResource(R.string.library_show)) }
+                                }
                                 state.searched && state.results.isEmpty() && !state.loading -> Text(stringResource(R.string.search_nothing), style = MaterialTheme.typography.bodyLarge)
                                 state.results.isEmpty() -> Text(stringResource(R.string.search_intro), style = MaterialTheme.typography.bodyLarge, color = inks.soft)
                             }
@@ -273,6 +317,8 @@ fun SearchScreen(
         }
         CartBar(onOpenCart, Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()))
     }
+
+    if (state.asking) AgeQuestion(onYes = viewModel::grownUp, onDismiss = viewModel::notAsked, found = state.askedFor != null)
 
     state.preview?.let { book ->
         var existingId by remember(book.title, book.isbn) { mutableStateOf<Long?>(null) }

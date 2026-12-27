@@ -35,6 +35,8 @@ available in English and German.
   for old editions that have no barcode.
 - Seven catalogues are asked at once (see [Book data](#book-data)), so a book missing from one
   is usually found in another.
+- Books for adults stay out of the search, with a line that says how many there were. Whoever is
+  18 can switch them on (Settings > Book search).
 - Enter a book completely by hand when no catalogue knows it.
 - Many books at once: put them on the **book cart** from the search, the scanner or by hand
   (the scanner can put every book it finds straight onto the cart), set list, ownership and
@@ -430,6 +432,12 @@ needs an account.
 | [swisscovery](https://swisscovery.slsp.ch) | Swiss libraries, Swiss publishers |
 
 Cover pictures also come from the Open Library and DNB cover services, which answer by ISBN.
+
+A book counts as one for adults when a catalogue files it under erotica, when its publisher
+recommends it from 18 on, or when its title or blurb says so. The rule is the same in the app
+([`AdultBooks.kt`](app/src/main/java/ch/schmidtbit/shelfmark/data/remote/AdultBooks.kt)) and on the
+website ([`adult.ts`](web/src/lib/catalogue/adult.ts)), and both are tested against the same
+[cases](web/test/fixtures/adult-cases.json).
 
 ## Not here yet
 

@@ -59,6 +59,12 @@
     <string name="add_scan_hint">Kamera auf den ISBN-Code richten</string>
     <string name="add_search">Online suchen</string>
     <string name="add_search_hint">Nach Titel, Autor oder ISBN</string>
+    <string name="adult_hint">Erotik und Bücher, die ein Verlag erst ab 18 empfiehlt. Sonst lässt die Suche sie weg, und ihre Cover auch.</string>
+    <string name="adult_question_text">Ab 18 zeigt die Suche auf diesem Gerät auch Bücher für Erwachsene, mit Cover und Klappentext. In den Einstellungen kannst du das wieder ändern.</string>
+    <string name="adult_question_title">Bist du mindestens 18?</string>
+    <string name="adult_question_yes">Ja, ich bin 18</string>
+    <string name="adult_show">Bücher für Erwachsene zeigen</string>
+    <string name="adult_this_book">Dieses Buch ist für Erwachsene.</string>
     <string name="book_away_lent">Verliehen an %1$s</string>
     <string name="book_away_returned">An %1$s zurückgegeben, nicht fertig gelesen</string>
     <string name="book_borrowed_from">Ausgeliehen von</string>
@@ -674,6 +680,7 @@
     <string name="settings_replaced_item_account">Bibliothek des Kontos, beiseitegelegt am %1$s</string>
     <string name="settings_replaced_item_device">Bibliothek dieses Geräts, beiseitegelegt am %1$s</string>
     <string name="settings_replaced_text">Eine Bibliothek, die ersetzt wurde, als du gewählt hast, welche gilt, wird hier beiseitegelegt, und ebenso beide, wenn sie zusammengeführt wurden. Die letzten drei bleiben erhalten. Tippe eine an, um sie anstelle der jetzigen Bibliothek zurückzuholen.</string>
+    <string name="settings_search">Buchsuche</string>
     <string name="settings_server_daily">Die App meldet sich einmal am Tag bei ihrem Server, damit er nicht schlafen gelegt wird. Über dich wird dabei nichts übertragen. Solange du angemeldet bist, schaut sie zudem etwa jede Viertelstunde nach Neuigkeiten von deinen Freunden, auch wenn sie geschlossen ist.</string>
     <string name="settings_speed">Lesetempo</string>
     <string name="settings_speed_hint">Damit wird geschätzt, wie lange ein Buch noch dauert.</string>
@@ -759,6 +766,10 @@
     <string name="view_covers">Cover</string>
     <string name="view_list">Liste</string>
     <string name="view_spines">Buchrücken</string>
+    <plurals name="adult_hidden">
+        <item quantity="one">%d Buch für Erwachsene ist ausgeblendet.</item>
+        <item quantity="other">%d Bücher für Erwachsene sind ausgeblendet.</item>
+    </plurals>
     <plurals name="book_count">
         <item quantity="one">%d Buch</item>
         <item quantity="other">%d Bücher</item>

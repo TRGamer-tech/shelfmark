@@ -2,6 +2,7 @@
 
 import * as Isbn from "../isbn.ts";
 import type { BookFormat } from "../model.ts";
+import { isAdult } from "./adult.ts";
 import type { HttpFetcher } from "./http.ts";
 import { enc } from "./http.ts";
 import { array, asObject, parseObject, str, strings } from "./json.ts";
@@ -101,10 +102,11 @@ export function parseLobid(body: string, wantedIsbn: string | null = null): Remo
     let format: BookFormat = "UNKNOWN";
     if (medium.includes("audio")) format = "AUDIOBOOK";
     else if (medium.includes("online")) format = "EBOOK";
+    const subtitle = strings(m, "otherTitleInformation")[0] ?? "";
     out.push(
       remoteBook({
         title,
-        subtitle: strings(m, "otherTitleInformation")[0] ?? "",
+        subtitle,
         authors: Array.from(new Set(creators)),
         isbn: isbns.find((isbn) => isbn === wantedIsbn) ?? isbns[0] ?? "",
         publisher: strings(publication, "publishedBy")[0] ?? "",
@@ -113,6 +115,7 @@ export function parseLobid(body: string, wantedIsbn: string | null = null): Remo
         language: languageId.slice(languageId.lastIndexOf("/") + 1),
         format,
         source: "lobid",
+        adult: isAdult({ title, subtitle }),
       }),
     );
   }
@@ -152,6 +155,7 @@ export function parseITunes(body: string): RemoteBook[] {
     if (!r) continue;
     const title = str(r, "trackName") ?? "";
     if (title.trim() === "") continue;
+    const description = stripHtml(str(r, "description") ?? "");
     out.push(
       remoteBook({
         title,
@@ -160,10 +164,11 @@ export function parseITunes(body: string): RemoteBook[] {
           .map((name) => name.trim())
           .filter((name) => name !== ""),
         year: extractYear((str(r, "releaseDate") ?? "").slice(0, 4)),
-        description: stripHtml(str(r, "description") ?? ""),
+        description,
         // The address carries the picture size, so a larger one is only a matter of asking.
         coverUrl: (str(r, "artworkUrl100") ?? "").replaceAll("100x100bb", "600x600bb"),
         source: "applebooks",
+        adult: isAdult({ title, description, terms: strings(r, "genres") }),
       }),
     );
   }

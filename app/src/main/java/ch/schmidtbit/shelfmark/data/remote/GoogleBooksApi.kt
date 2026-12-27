@@ -32,20 +32,23 @@ class GoogleBooksApi(private val http: HttpFetcher, private val apiKey: suspend 
             val isbn13 = identifiers.firstOrNull { it.string("type") == "ISBN_13" }?.string("identifier")
             val isbn10 = identifiers.firstOrNull { it.string("type") == "ISBN_10" }?.string("identifier")
             val images = info["imageLinks"].asObject()
+            val subtitle = info.string("subtitle").orEmpty()
+            val description = stripHtml(info.string("description").orEmpty())
             RemoteBook(
                 title = title,
-                subtitle = info.string("subtitle").orEmpty(),
+                subtitle = subtitle,
                 authors = info.strings("authors"),
                 isbn = (isbn13 ?: isbn10)?.let { Isbn.to13(it) }.orEmpty(),
                 publisher = info.string("publisher").orEmpty(),
                 year = extractYear(info.string("publishedDate").orEmpty()),
                 pageCount = info.int("pageCount") ?: 0,
-                description = stripHtml(info.string("description").orEmpty()),
+                description = description,
                 coverUrl = (images?.string("thumbnail") ?: images?.string("smallThumbnail")).orEmpty()
                     .replace("http://", "https://")
                     .replace("&edge=curl", ""),
                 language = info.string("language").orEmpty(),
                 source = name,
+                adult = info.string("maturityRating") == "MATURE" || AdultBooks.isAdult(title, subtitle, description, info.strings("categories")),
             )
         }
     }

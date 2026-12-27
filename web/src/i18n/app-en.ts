@@ -61,6 +61,12 @@ export const strings: Record<string, string> = {
   add_scan_hint: "Point the camera at the ISBN code",
   add_search: "Search online",
   add_search_hint: "By title, author or ISBN",
+  adult_hint: "Erotica, and books that a publisher recommends from 18 on. Otherwise the search leaves them out, and their covers too.",
+  adult_question_text: "From 18 on, the search on this device also shows books for adults, with their covers and blurbs. You can change that in the settings.",
+  adult_question_title: "Are you at least 18?",
+  adult_question_yes: "Yes, I am 18",
+  adult_show: "Show books for adults",
+  adult_this_book: "This book is meant for adults.",
   app_name: "Shelfmark",
   book_away_lent: "Lent to %1$s",
   book_away_returned: "Given back to %1$s, not finished",
@@ -651,6 +657,7 @@ export const strings: Record<string, string> = {
   settings_replaced_item_account: "The account's library, put aside on %1$s",
   settings_replaced_item_device: "This device's library, put aside on %1$s",
   settings_replaced_text: "A library that was replaced when you said which one counts is put aside here, and so are both when they were put together. The last three are kept. Tap one to bring it back in place of the current library.",
+  settings_search: "Book search",
   settings_server_daily: "The app checks in with its server once a day, so that it is not put to sleep. Nothing about you is sent with that. While you are signed in, it also looks for news from your friends about every quarter of an hour, also when it is closed.",
   settings_speed: "Reading speed",
   settings_speed_hint: "Used to estimate how long a book will still take.",
@@ -765,6 +772,7 @@ export const strings: Record<string, string> = {
 };
 
 export const plurals: Record<string, { one: string; other: string }> = {
+  adult_hidden: { one: "%d book for adults is hidden.", other: "%d books for adults are hidden." },
   book_count: { one: "%d book", other: "%d books" },
   cart_count: { one: "%d book on the cart", other: "%d books on the cart" },
   cart_shelve: { one: "Shelve %d book", other: "Shelve all %d books" },

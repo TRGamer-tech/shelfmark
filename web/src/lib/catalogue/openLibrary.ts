@@ -1,6 +1,7 @@
 // Client for openlibrary.org, a free catalogue that needs no key (data/remote/OpenLibraryApi.kt).
 
 import * as Isbn from "../isbn.ts";
+import { isAdult } from "./adult.ts";
 import type { HttpFetcher } from "./http.ts";
 import { enc } from "./http.ts";
 import type { Json } from "./json.ts";
@@ -12,7 +13,7 @@ import type { BookSource } from "./source.ts";
 const BASE = "https://openlibrary.org";
 const COVERS = "https://covers.openlibrary.org";
 const SEARCH_FIELDS =
-  "key,title,subtitle,author_name,first_publish_year,cover_i,number_of_pages_median," +
+  "key,title,subtitle,author_name,first_publish_year,cover_i,number_of_pages_median,subject," +
   "editions,editions.key,editions.title,editions.subtitle,editions.isbn,editions.language," +
   "editions.cover_i,editions.publisher,editions.publish_date";
 const NAME = "openlibrary";
@@ -57,10 +58,11 @@ export function parseSearch(body: string): RemoteBook[] {
     if (title.trim() === "") continue;
     const coverId = int(edition, "cover_i") ?? int(work, "cover_i");
     const editionYear = extractYear(strings(edition, "publish_date")[0] ?? "");
+    const subtitle = (str(edition, "subtitle") ?? "").trim() !== "" ? (str(edition, "subtitle") as string) : (str(work, "subtitle") ?? "");
     out.push(
       remoteBook({
         title,
-        subtitle: (str(edition, "subtitle") ?? "").trim() !== "" ? (str(edition, "subtitle") as string) : (str(work, "subtitle") ?? ""),
+        subtitle,
         authors: strings(work, "author_name"),
         isbn: pickIsbn(strings(edition, "isbn")),
         publisher: strings(edition, "publisher")[0] ?? "",
@@ -69,6 +71,7 @@ export function parseSearch(body: string): RemoteBook[] {
         coverUrl: coverId !== null ? `${COVERS}/b/id/${coverId}-L.jpg` : "",
         language: strings(edition, "language")[0] ?? "",
         source: NAME,
+        adult: isAdult({ title, subtitle, terms: strings(work, "subject") }),
       }),
     );
   }
@@ -93,6 +96,7 @@ export function parseData(body: string, isbn: string): RemoteBook | null {
     pageCount: int(entry, "number_of_pages") ?? 0,
     coverUrl: str(cover, "large") ?? str(cover, "medium") ?? "",
     source: NAME,
+    adult: isAdult({ title, subtitle: str(entry, "subtitle") ?? "", terms: (array(entry, "subjects") ?? []).map((s) => str(asObject(s), "name") ?? "") }),
   });
 }
 
@@ -114,6 +118,7 @@ export function parseEdition(edition: Json, isbn: string): RemoteBook | null {
     language: languageKey.slice(languageKey.lastIndexOf("/") + 1),
     format: parseFormat(str(edition, "physical_format") ?? ""),
     source: NAME,
+    adult: isAdult({ title, subtitle: str(edition, "subtitle") ?? "", description: textValue(edition.description), terms: strings(edition, "subjects") }),
   });
 }
 
@@ -163,7 +168,8 @@ export function openLibrary(http: HttpFetcher, extrasMs = 6_000): BookSource {
         if (workKey && workKey.trim() !== "") {
           const workBody = await optional(http(`${BASE}${workKey}.json`, signal), extrasMs);
           const work = workBody !== null ? parseObject(workBody) : null;
-          book = { ...book, description: textValue(work?.description) };
+          const description = textValue(work?.description);
+          book = { ...book, description, adult: book.adult || isAdult({ description, terms: strings(work, "subjects") }) };
         }
       }
       return book;

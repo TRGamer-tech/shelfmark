@@ -79,6 +79,8 @@ sealed interface ScanState {
     data class Looking(val isbn: String) : ScanState
     data class Found(val book: RemoteBook, val existingId: Long?) : ScanState
     data class NotFound(val isbn: String) : ScanState
+    /** A book for adults, and nobody has said yet to be 18. */
+    data class ForAdults(val isbn: String) : ScanState
     data class Failed(val isbn: String) : ScanState
 }
 
@@ -126,7 +128,11 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
             }
             state = try {
                 val found = container.lookup.byIsbn(isbn, Locale.getDefault().language.ifBlank { "en" })
-                if (found != null) ScanState.Found(found, null) else ScanState.NotFound(isbn)
+                when {
+                    found == null -> ScanState.NotFound(isbn)
+                    leftOut(found) -> ScanState.ForAdults(isbn)
+                    else -> ScanState.Found(found, null)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -154,8 +160,8 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
                     state = ScanState.Failed(isbn)
                     return
                 }
-                if (found == null) {
-                    state = ScanState.NotFound(isbn)
+                if (found == null || leftOut(found)) {
+                    state = if (found == null) ScanState.NotFound(isbn) else ScanState.ForAdults(isbn)
                     return
                 }
                 val book = found.toBook()
@@ -171,6 +177,16 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         state = ScanState.Scanning
+    }
+
+    private suspend fun leftOut(book: RemoteBook) = book.adult && !container.settings.current().adultBooks
+
+    /** Whoever scans it is 18: books for adults are shown from now on, and this one is looked up again. */
+    fun grownUp(isbn: String) {
+        viewModelScope.launch {
+            container.settings.setAdultBooks(true)
+            retry(isbn)
+        }
     }
 
     /** The button of the preview: onto the cart with the list chosen there, or off it again. Then the next book. */
@@ -330,6 +346,7 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
             },
             dismissButton = { Word(onClick = viewModel::resume) { Text(stringResource(R.string.scan_continue)) } },
         )
+        is ScanState.ForAdults -> AgeQuestion(onYes = { viewModel.grownUp(state.isbn) }, onDismiss = viewModel::resume, found = true)
         is ScanState.Failed -> PaperDialog(
             onDismissRequest = viewModel::resume,
             title = { Text(stringResource(R.string.scan_failed_title)) },

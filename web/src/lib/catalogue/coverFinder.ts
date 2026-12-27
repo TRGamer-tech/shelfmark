@@ -56,8 +56,8 @@ export class CoverFinder {
     this.probe = probe;
   }
 
-  /** All covers found, best guesses first, without duplicates. */
-  async candidates(title: string, authors: string, isbn: string, lang = "en"): Promise<string[]> {
+  /** All covers found, best guesses first, without duplicates. For a book that is meant for adults there are none unless [adults] are wanted. */
+  async candidates(title: string, authors: string, isbn: string, lang = "en", adults = false): Promise<string[]> {
     const byIsbn =
       isbn.trim() === ""
         ? Promise.resolve<string[]>([])
@@ -66,12 +66,12 @@ export class CoverFinder {
               (await this.probe(url).catch(() => false)) ? url : null,
             ),
           ).then((urls) => urls.filter((url): url is string => url !== null));
-    const fromLookup = isbn.trim() === "" ? Promise.resolve(null) : within(this.lookup.byIsbn(isbn, lang), 10_000).then((book) => book?.coverUrl ?? null);
+    const fromLookup = isbn.trim() === "" ? Promise.resolve(null) : within(this.lookup.byIsbn(isbn, lang), 10_000);
     const fromSearch = (async () => {
       if (title.trim() === "") return [];
       const query = (title + " " + authors.split(",")[0]).trim();
       const wanted = normalise(title);
-      const found = (await within(this.lookup.search(query, 12, lang), 12_000)) ?? [];
+      const found = (await within(this.lookup.find(query, 12, lang, false, adults), 12_000))?.books ?? [];
       return (
         found
           // Only books that are plausibly the same one, a cover of a different book is worse than none.
@@ -84,11 +84,12 @@ export class CoverFinder {
       );
     })();
     const [a, b, c] = await Promise.all([byIsbn, fromLookup, fromSearch]);
-    const all = [...a, ...(b ? [b] : []), ...c].filter((url) => url.trim() !== "");
+    if (b?.adult && !adults) return [];
+    const all = [...a, ...(b ? [b.coverUrl] : []), ...c].filter((url) => url.trim() !== "");
     return Array.from(new Set(all));
   }
 
-  async best(title: string, authors: string, isbn: string, lang = "en"): Promise<string | null> {
-    return (await this.candidates(title, authors, isbn, lang))[0] ?? null;
+  async best(title: string, authors: string, isbn: string, lang = "en", adults = false): Promise<string | null> {
+    return (await this.candidates(title, authors, isbn, lang, adults))[0] ?? null;
   }
 }

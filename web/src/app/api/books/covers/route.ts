@@ -14,7 +14,7 @@ export async function GET(request: Request): Promise<Response> {
   if (title === "" && isbn === "") return Response.json({ covers: [] });
   try {
     const finder = makeCoverFinder(countryOf(request.headers.get("accept-language")));
-    const covers = await finder.candidates(title, authors, isbn, cleanLang(url.searchParams.get("lang")));
+    const covers = await finder.candidates(title, authors, isbn, cleanLang(url.searchParams.get("lang")), url.searchParams.get("adults") === "1");
     return Response.json({ covers }, { headers: { "Cache-Control": "public, max-age=3600" } });
   } catch {
     // Nothing found is an answer too. The reader can still upload a picture.

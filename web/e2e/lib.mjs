@@ -204,6 +204,17 @@ export const COVER_PNG = png(200, 300);
 
 const fixture = (name) => readFileSync(`${FIXTURES}${name}`);
 
+/** Three books with a night in the title: for everybody, for adults, and for adults as only the lookup by its number says. */
+const NIGHTS = {
+  docs: [
+    { title: "Nights in Ghent", author_name: ["Ada Moor"], first_publish_year: 2011, cover_i: 7001 },
+    { title: "Nights", author_name: ["Nora Vale"], first_publish_year: 2019, cover_i: 7002, subject: ["Erotic stories", "Love"] },
+    { title: "Night watch", author_name: ["Lea Brandt"], first_publish_year: 2020, cover_i: 7003, editions: { docs: [{ title: "Night watch", isbn: ["9783462050974"] }] } },
+  ],
+};
+export const NIGHT_WATCH = "9783462050974";
+const NIGHT_WATCH_DATA = { [`ISBN:${NIGHT_WATCH}`]: { title: "Night watch", authors: [{ name: "Lea Brandt" }], subjects: [{ name: "Erotic fiction" }] } };
+
 /**
  * Stands in for the seven catalogues. The site is started with SHELFMARK_CATALOGUE_GATEWAY
  * pointing here, so every catalogue request arrives as /<host>/<path> and is answered
@@ -220,7 +231,14 @@ export function startGateway() {
       response.end(body);
     };
     const json = (name) => send(200, "application/json", fixture(name));
+    const say = (answer) => send(200, "application/json", Buffer.from(JSON.stringify(answer)));
     const xml = (name) => send(200, "application/xml", fixture(name));
+    // The nights are known to Open Library alone.
+    if (/(?:[?&=]|%3D)night/i.test(url) || url.includes(NIGHT_WATCH)) {
+      if (url.startsWith("/openlibrary.org/search.json")) return say(NIGHTS);
+      if (url.startsWith("/openlibrary.org/api/books")) return say(NIGHT_WATCH_DATA);
+      if (!url.startsWith("/covers.openlibrary.org/")) return say({});
+    }
     if (url.startsWith("/openlibrary.org/search.json")) return json("ol_search.json");
     if (url.startsWith("/openlibrary.org/api/books")) return json("ol_data.json");
     if (url.startsWith("/openlibrary.org/isbn/")) return json("ol_isbn.json");

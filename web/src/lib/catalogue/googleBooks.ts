@@ -3,6 +3,7 @@
 // key can be supplied.
 
 import * as Isbn from "../isbn.ts";
+import { isAdult } from "./adult.ts";
 import type { HttpFetcher } from "./http.ts";
 import { enc } from "./http.ts";
 import { array, asObject, int, parseObject, str, strings } from "./json.ts";
@@ -27,19 +28,22 @@ export function parseVolumes(body: string): RemoteBook[] {
     const isbn10 = str(identifiers.find((i) => str(i, "type") === "ISBN_10") ?? null, "identifier");
     const images = asObject(info.imageLinks);
     const picked = isbn13 ?? isbn10;
+    const subtitle = str(info, "subtitle") ?? "";
+    const description = stripHtml(str(info, "description") ?? "");
     out.push(
       remoteBook({
         title,
-        subtitle: str(info, "subtitle") ?? "",
+        subtitle,
         authors: strings(info, "authors"),
         isbn: picked !== null ? (Isbn.to13(picked) ?? "") : "",
         publisher: str(info, "publisher") ?? "",
         year: extractYear(str(info, "publishedDate") ?? ""),
         pageCount: int(info, "pageCount") ?? 0,
-        description: stripHtml(str(info, "description") ?? ""),
+        description,
         coverUrl: (str(images, "thumbnail") ?? str(images, "smallThumbnail") ?? "").replaceAll("http://", "https://").replaceAll("&edge=curl", ""),
         language: str(info, "language") ?? "",
         source: NAME,
+        adult: str(info, "maturityRating") === "MATURE" || isAdult({ title, subtitle, description, terms: strings(info, "categories") }),
       }),
     );
   }

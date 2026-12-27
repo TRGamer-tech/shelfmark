@@ -54,18 +54,25 @@ itself, without one they save a backup first (settings, backup).
 | Privacy policy | `https://shelfmark.schmidtbit.ch/privacy` |
 | Ads | No ads |
 | App access | Some of it is restricted, see below |
-| Content rating | Category "All other app types" (Alle anderen App-Typen). Everything no, but: users can interact, and they can share what they write with each other, only with people who have their code. They can block and report each other, and there are [house rules](https://shelfmark.schmidtbit.ch/rules). Covers and blurbs come from the catalogues, so there is content that is not part of the download. No location, no purchases in the app |
+| Content rating | Category "All other app types" (Alle anderen App-Typen). Everything no, but: users can interact, and they can share what they write with each other, only with people who have their code. They can block and report each other, and there are [house rules](https://shelfmark.schmidtbit.ch/rules). Covers and blurbs come from the catalogues, so there is content that is not part of the download, see below. No location, no purchases in the app |
 | Target audience | 13 to 15, 16 to 17, 18 and over. Not below 13, or the rules for families apply |
 | News app | No |
 | Data safety | See below |
 | Advertising ID | No |
 | Government app, financial features, health | No, none, none |
 
+**Content rating, online content (Online-Inhalte).** The questions are about what a cover or a blurb out of
+seven catalogues may show. Violence, sexuality, strong language and drugs: **yes**, in pictures and in words, but
+it is never what the app is for. Pornographic: **no**. Gambling and the rest: no. Books for adults are left out of
+the search until somebody says to be 18, but whoever is 18 can switch them on, so the answers are the same with
+and without them.
+
 **App access.** Make an account in the app for the reviewers, with an address of your own, and put a
 few books on its shelf. Then enter its address and password there, with this text:
 
 > The app opens with the sign-in page. "Continue without an account" gives access to everything
-> except sync and friends. This account can be used to try those as well.
+> except sync and friends. This account can be used to try those as well. Books for adults are left
+> out of the search. Settings, Book search shows them after a question for the age.
 
 **Data safety (Datensicherheit).** What the app really sends, as the
 [privacy notice](https://shelfmark.schmidtbit.ch/privacy) says it:
@@ -197,14 +204,18 @@ go to production at once.
    asks how the test went and what was changed because of it.
 5. **Production > Create new release**, the same or a newer `.aab`, countries, done.
 
-Release notes for 2.0.0:
+Release notes for 2.0.1:
 
 ```text
 <en-US>
-The first official version: a real bookcase with light and shadows, and every other page as a place in a library, from the card catalogue to the open book. Change several books at once, choose a cover per shelf, block and report.
+Books for adults stay out of the search now, and are shown to whoever is 18 and switches them on in the settings.
+
+New to Shelfmark? A real bookcase with light and shadows, and every other page is a place in a library, from the card catalogue to the open book.
 </en-US>
 <de-DE>
-Die erste offizielle Version: ein richtiges Regal mit Licht und Schatten, und jede andere Seite ist ein Ort in einer Bibliothek, vom Zettelkasten bis zum aufgeschlagenen Buch. Mehrere Bücher auf einmal ändern, das Cover pro Regal wählen, blockieren und melden.
+Bücher für Erwachsene bleiben jetzt aus der Suche draussen. Wer 18 ist, schaltet sie in den Einstellungen ein.
+
+Neu bei Shelfmark? Ein richtiges Regal mit Licht und Schatten, und jede andere Seite ist ein Ort in einer Bibliothek, vom Zettelkasten bis zum aufgeschlagenen Buch.
 </de-DE>
 ```
 
@@ -216,6 +227,13 @@ report it and a way to block people. All three are there: the menu of a friend a
 and "Block", and the [house rules](https://shelfmark.schmidtbit.ch/rules) are linked where an account is made
 and where a friend is added. Reports arrive on the server, and the app tells the operator about them
 ([`supabase/README.md`](../supabase/README.md), "Blocking and reporting").
+
+The search shows titles and covers of any book in seven catalogues. For apps with a catalogue the
+[policy](https://support.google.com/googleplay/android-developer/answer/9878810) wants minors kept away from
+titles with sexual content. Shelfmark leaves out what a catalogue files under erotica, what a publisher
+recommends from 18 on and what says so in its title or blurb, tells the reader how many books that were, and shows
+them only after somebody said to be 18. No rule finds every such book: if one slips through, its title belongs into
+`web/test/fixtures/adult-cases.json`, which the app and the website are tested with.
 
 The console may also note that debug symbols are missing for the native code. That code belongs to
 Android's and Google's own libraries, and the note does not hold anything up.

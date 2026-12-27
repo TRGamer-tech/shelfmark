@@ -17,6 +17,8 @@ data class RemoteBook(
     val language: String = "",
     val format: BookFormat = BookFormat.UNKNOWN,
     val source: String = "",
+    /** Meant for adults, says at least one catalogue, or the book itself ([AdultBooks]). */
+    val adult: Boolean = false,
 ) {
     val authorLine: String get() = authors.joinToString(", ")
 
@@ -47,6 +49,7 @@ data class RemoteBook(
         coverUrl = coverUrl.ifBlank { other.coverUrl },
         language = language.ifBlank { other.language },
         format = if (format != BookFormat.UNKNOWN) format else other.format,
+        adult = adult || other.adult,
     )
 
     companion object {

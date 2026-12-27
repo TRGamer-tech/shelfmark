@@ -1,9 +1,12 @@
 // Asking the site's own server for cover pictures of a book (/api/books/covers).
 
-/** The covers the catalogues have for a book, best first. An empty list when there are none or the search failed. */
-export async function findCovers(title: string, authors: string, isbn: string, lang: string): Promise<string[]> {
+/**
+ * The covers the catalogues have for a book, best first. An empty list when there are none or the search failed,
+ * and for a book that is meant for adults unless [adults] are wanted (lib/adults.ts).
+ */
+export async function findCovers(title: string, authors: string, isbn: string, lang: string, adults: boolean): Promise<string[]> {
   try {
-    const query = new URLSearchParams({ title, authors, isbn, lang });
+    const query = new URLSearchParams({ title, authors, isbn, lang, ...(adults ? { adults: "1" } : {}) });
     const response = await fetch(`/api/books/covers?${query}`);
     if (!response.ok) return [];
     const answer = (await response.json()) as { covers?: unknown };

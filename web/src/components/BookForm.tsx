@@ -17,6 +17,7 @@ import { prepareCover } from "@/lib/picture";
 import { isAudio, withDefaultsFor } from "@/lib/rules";
 import { coverAddressOf } from "@/lib/shelf";
 import { ownCoverFile, removeCover, uploadCover } from "@/lib/supabase/covers";
+import { useAdultBooks } from "./adults";
 import { useAuth } from "./auth";
 import { BookCover } from "./BookCover";
 import { useCart } from "./cart";
@@ -71,16 +72,17 @@ export function ListChoice({ status, onStatus, listIds, onLists, card = false }:
 
 function CoverPicker({ title, authors, isbn, onPick, onClose }: { title: string; authors: string; isbn: string; onPick: (url: string) => void; onClose: () => void }) {
   const { t, lang } = useI18n();
+  const [adults] = useAdultBooks();
   const [covers, setCovers] = useState<string[] | null>(null);
   useEffect(() => {
     let alive = true;
-    void findCovers(title, authors, isbn, lang).then((found) => {
+    void findCovers(title, authors, isbn, lang, adults).then((found) => {
       if (alive) setCovers(found);
     });
     return () => {
       alive = false;
     };
-  }, [title, authors, isbn, lang]);
+  }, [title, authors, isbn, lang, adults]);
   return (
     <PaperDialog title={t("cover_search")} onClose={onClose} wide testId="cover-picker">
       {covers === null ? (
@@ -133,6 +135,7 @@ interface Props {
 export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props) {
   const { t, plural, lang } = useI18n();
   const { config, client, user } = useAuth();
+  const [adults] = useAdultBooks();
   const { mutate, notify } = useLibrary();
   const { count, entryOf, put } = useCart();
   const [book, setBook] = useState<Book>(initial);
@@ -238,7 +241,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
       void mutate(addBook(added, listIds, now));
       // A book that came without a cover gets one looked up in the background.
       if (coverUrl === "") {
-        void findCovers(fields.title, fields.authors, fields.isbn, lang).then((found) => {
+        void findCovers(fields.title, fields.authors, fields.isbn, lang, adults).then((found) => {
           if (found[0]) void mutate(fillCover(id, found[0], Date.now()));
         });
       }

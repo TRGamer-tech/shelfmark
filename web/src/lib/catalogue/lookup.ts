@@ -23,7 +23,16 @@ export interface LookupOptions {
   graceMs?: number;
 }
 
+/** What a search brought. Books for adults are only among them if they are wanted, otherwise [hidden] says how many were left out. */
+export interface Found {
+  books: RemoteBook[];
+  hidden: number;
+}
+
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+/** Whether a book is for adults when this is what its editions say. One odd edition among many says nothing about the others. */
+const enough = (marks: boolean[]) => marks.includes(true) && marks.filter((mark) => mark).length * 4 >= marks.length;
 
 /**
  * Round-robin over the catalogues. Records with the same title and first author are
@@ -31,6 +40,7 @@ type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
  */
 export function merge(perSource: RemoteBook[][]): RemoteBook[] {
   const merged = new Map<string, RemoteBook>();
+  const marks = new Map<string, boolean[]>();
   const longest = perSource.reduce((max, list) => Math.max(max, list.length), 0);
   for (let i = 0; i < longest; i++) {
     for (const list of perSource) {
@@ -39,9 +49,43 @@ export function merge(perSource: RemoteBook[][]): RemoteBook[] {
       const key = normalise(book.title) + "|" + normalise(book.authors[0] ?? "");
       const known = merged.get(key);
       merged.set(key, known ? fillFrom(known, book) : book);
+      marks.set(key, [...(marks.get(key) ?? []), book.adult]);
     }
   }
-  return Array.from(merged.values());
+  return Array.from(merged, ([key, book]) => ({ ...book, adult: enough(marks.get(key) ?? []) }));
+}
+
+/**
+ * The catalogues do not know every edition equally well. A book is for adults as well when others of its author whose
+ * title begins the same are, "Fifty Shades of Grey - Die Trilogie" for instance, and when most of what was found of the
+ * author is. Where an author is missing, the title has to be long enough to stand for itself.
+ */
+export function sameForAll(books: RemoteBook[]): RemoteBook[] {
+  const works = books.map((book) => ({ adult: book.adult, title: normalise(book.title), author: signature(book.authors[0] ?? "") }));
+  if (!works.some((work) => work.adult)) return books;
+  type Work = (typeof works)[number];
+  const begins = (one: string, other: string, letters: number) => other.length >= letters && one.startsWith(other);
+  const same = (one: Work, other: Work) =>
+    one.author === "" || other.author === ""
+      ? begins(one.title, other.title, 12) || begins(other.title, one.title, 12)
+      : one.author === other.author && (begins(one.title, other.title, 5) || begins(other.title, one.title, 5));
+  return books.map((book, index) => {
+    const work = works[index];
+    if (work.adult) return book;
+    const theirs = work.author === "" ? [] : works.filter((other) => other.author === work.author);
+    const adults = theirs.filter((other) => other.adult).length;
+    const most = adults >= 2 && adults * 2 >= theirs.length;
+    return most || enough(works.filter((other) => same(work, other)).map((other) => other.adult)) ? { ...book, adult: true } : book;
+  });
+}
+
+/** An author as every catalogue writes them: "Anaïs Nin", "Anais Nin" and "Nin, Anaïs" are the same. */
+function signature(author: string): string {
+  const words = author.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  // Initials are written together or apart: "E.L. James", "E. L. James", "EL James".
+  const initials = words.filter((word) => word.length <= 2).join("");
+  const names = words.filter((word) => word.length > 2).sort();
+  return [initials, ...names].join(" ").trim();
 }
 
 /**
@@ -84,9 +128,15 @@ export class BookLookup {
     this.graceMs = options.graceMs ?? 3_500;
   }
 
+  /** The books for everybody that fit [query]. */
   async search(query: string, limit = 20, lang = "en", partial = false): Promise<RemoteBook[]> {
+    return (await this.find(query, limit, lang, partial, false)).books;
+  }
+
+  /** With [adults] the books that are meant for them are among the others (adult.ts). */
+  async find(query: string, limit: number, lang: string, partial: boolean, adults: boolean): Promise<Found> {
     const trimmed = query.trim();
-    if (trimmed === "") return [];
+    if (trimmed === "") return { books: [], hidden: 0 };
     const asked = partial ? this.sources.filter((s) => s.suggests) : this.sources;
     // Suggestions have to feel instant. A search the user asked for may take its time to be complete.
     const grace = partial ? this.graceMs / 2 : this.graceMs * 2;
@@ -96,9 +146,12 @@ export class BookLookup {
       (value) => value === null || value.length === 0,
       (source, signal) => source.search(trimmed, limit, lang, partial, signal),
     );
-    return rank(trimmed, merge(perSource.map((list) => list ?? []))).slice(0, limit);
+    const found = rank(trimmed, sameForAll(merge(perSource.map((list) => list ?? []))));
+    const books = adults ? found : found.filter((book) => !book.adult);
+    return { books: books.slice(0, limit), hidden: found.length - books.length };
   }
 
+  /** One book, whoever it is meant for: [RemoteBook.adult] says so, and whoever asks has to look at it. */
   async byIsbn(isbn: string, lang = "en"): Promise<RemoteBook | null> {
     const answers = await this.askAll<RemoteBook | null>(
       this.sources,
