@@ -45,3 +45,6 @@ web/e2e/screenshots/
 
 # Python
 __pycache__/
+
+# The free books that tools/letters counts, fetched again when needed.
+tools/letters/books/

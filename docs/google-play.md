@@ -204,18 +204,14 @@ go to production at once.
    asks how the test went and what was changed because of it.
 5. **Production > Create new release**, the same or a newer `.aab`, countries, done.
 
-Release notes for 2.0.1:
+Release notes for 2.0.2, the first version everybody can get:
 
 ```text
 <en-US>
-Books for adults stay out of the search now, and are shown to whoever is 18 and switches them on in the settings.
-
-New to Shelfmark? A real bookcase with light and shadows, and every other page is a place in a library, from the card catalogue to the open book.
+The first version on Google Play: a real bookcase with light and shadows, and every other page is a place in a library, from the card catalogue to the open book. Put your books on it, photograph quotes right out of them, lend books to friends.
 </en-US>
 <de-DE>
-Bücher für Erwachsene bleiben jetzt aus der Suche draussen. Wer 18 ist, schaltet sie in den Einstellungen ein.
-
-Neu bei Shelfmark? Ein richtiges Regal mit Licht und Schatten, und jede andere Seite ist ein Ort in einer Bibliothek, vom Zettelkasten bis zum aufgeschlagenen Buch.
+Die erste Version bei Google Play: ein richtiges Regal mit Licht und Schatten, und jede andere Seite ist ein Ort in einer Bibliothek, vom Zettelkasten bis zum aufgeschlagenen Buch. Stell deine Bücher hinein, fotografiere Zitate direkt aus dem Buch und leih Freunden Bücher aus.
 </de-DE>
 ```
 

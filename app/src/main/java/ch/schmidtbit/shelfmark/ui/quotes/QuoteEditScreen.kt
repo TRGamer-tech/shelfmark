@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.ui.quotes
 
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -78,7 +79,10 @@ import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.ledgerRow
 import ch.schmidtbit.shelfmark.util.OcrText
+import ch.schmidtbit.shelfmark.util.Pictures
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Create or edit a quote. The text can be typed, pasted from the clipboard (handy for
@@ -104,10 +108,10 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     var askDelete by remember { mutableStateOf(false) }
 
     var pickingBook by remember { mutableStateOf(false) }
-    var takingPhoto by remember { mutableStateOf(false) }
+    var takingPhoto by rememberSaveable { mutableStateOf(false) }
     var recognising by remember { mutableStateOf(false) }
     var ocrFailed by remember { mutableStateOf(false) }
-    var ocrLines by remember { mutableStateOf<List<String>?>(null) }
+    var reading by remember { mutableStateOf<Ocr.Reading?>(null) }
 
     LaunchedEffect(quoteId) {
         if (!loaded) {
@@ -130,18 +134,18 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
         }
     }
 
-    fun runOcr(block: suspend () -> List<String>) {
+    fun read(photo: suspend () -> Bitmap?) {
         recognising = true
         ocrFailed = false
         scope.launch {
-            val lines = runCatching { block() }.getOrNull()
+            val found = runCatching { photo()?.let { Ocr.read(context, it) } }.getOrNull()
             recognising = false
-            if (lines.isNullOrEmpty()) ocrFailed = true else ocrLines = lines
+            if (found == null || found.rows.isEmpty()) ocrFailed = true else reading = found
         }
     }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) runOcr { Ocr.lines(context, uri) }
+        if (uri != null) read { withContext(Dispatchers.IO) { Pictures.decode(context, uri, PHOTO_EDGE) } }
     }
 
     if (takingPhoto) {
@@ -150,7 +154,7 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
             hint = stringResource(R.string.quote_photo_hint),
             onCaptured = { bitmap ->
                 takingPhoto = false
-                runOcr { Ocr.lines(bitmap) }
+                read { bitmap }
             },
             onClose = { takingPhoto = false },
         )
@@ -258,9 +262,10 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
             pickingBook = false
         }
     }
-    ocrLines?.let { lines ->
-        LinePicker(lines, onDismiss = { ocrLines = null }) { chosen ->
-            ocrLines = null
+    reading?.let { found ->
+        val again = { reading = null; takingPhoto = true }
+        LinePicker(found.rows, onDismiss = { reading = null }, onAgain = again.takeIf { found.blurry }) { chosen ->
+            reading = null
             if (chosen.isNotBlank()) {
                 text = if (text.isBlank()) chosen else text.trimEnd() + " " + chosen
                 fromOcr = true
@@ -275,6 +280,9 @@ private fun Source(icon: ImageVector, text: String, tag: String, onClick: () -> 
     Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
     Text(text)
 }
+
+/** A picture from the phone is read at this size at most, about as large as a photo of a good camera. */
+private const val PHOTO_EDGE = 4000
 
 /** With more books than this there is a line to search them. */
 private const val FEW_BOOKS = 6
@@ -312,9 +320,9 @@ private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) 
     )
 }
 
-/** Shows the recognised lines so the user can tick the ones that belong to the quote. */
+/** Shows the recognised lines so the user can tick the ones that belong to the quote. After a blurry photo [onAgain] offers to take it once more. */
 @Composable
-internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onAgain: (() -> Unit)? = null, onConfirm: (String) -> Unit) {
     val selected = remember(lines) { mutableStateListOf<Boolean>().apply { addAll(List(lines.size) { false }) } }
     val chosen = lines.filterIndexed { index, _ -> selected[index] }
     val inks = inks()
@@ -323,6 +331,13 @@ internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onConfirm: (
         title = { Text(stringResource(R.string.quote_pick_lines)) },
         text = {
             Column {
+                if (onAgain != null) {
+                    Text(stringResource(R.string.quote_blurry), color = inks.red, style = Print(15f, 19f, weight = 600))
+                    Word(onClick = onAgain, modifier = Modifier.offset(x = (-8).dp).testTag("photoAgain")) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Text(stringResource(R.string.quote_photo_again))
+                    }
+                }
                 FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Word(onClick = { selected.indices.forEach { selected[it] = true } }) { Text(stringResource(R.string.action_select_all)) }
                     Word(onClick = { selected.indices.forEach { selected[it] = false } }) { Text(stringResource(R.string.action_select_none)) }

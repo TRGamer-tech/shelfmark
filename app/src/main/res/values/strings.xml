@@ -471,10 +471,10 @@
     <string name="quote_from_image">From picture</string>
     <string name="quote_no_books">Add a book first</string>
     <string name="quote_note">Note (optional)</string>
-    <string name="quote_ocr_failed">No text found in the picture.</string>
+    <string name="quote_ocr_failed">No text found in the picture. Go closer and make sure there is enough light.</string>
     <string name="quote_page">p. %1$d</string>
     <string name="quote_paste">Paste</string>
-    <string name="quote_photo_hint">Photograph the page with the quote</string>
+    <string name="quote_photo_hint">Photograph the page with the quote. Tap the text to focus.</string>
     <string name="quote_pick_lines">Which lines belong to the quote?</string>
     <string name="quote_recognising">Reading the text...</string>
     <string name="quote_search_hint">Search quotes</string>
@@ -623,6 +623,8 @@
     <string name="milestone_open">%1$d, not yet</string>
     <string name="milestone_reached">%1$d, reached</string>
     <string name="milestones_pass">Reading pass</string>
+    <string name="quote_blurry">The photo is blurry, so some words may be wrong. Hold the phone still and tap the text first, then it comes into focus.</string>
+    <string name="quote_photo_again">Take it again</string>
     <string name="report_about">What is it about?</string>
     <string name="report_action">Report</string>
     <string name="report_block_too">Block %1$s as well</string>

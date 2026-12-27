@@ -90,7 +90,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
     var seriesPosition by rememberSaveable { mutableStateOf("") }
     var openedPosition by rememberSaveable { mutableStateOf("") }
     var askDiscard by remember { mutableStateOf(false) }
-    var takingPhoto by remember { mutableStateOf(false) }
+    var takingPhoto by rememberSaveable { mutableStateOf(false) }
     var searchingCover by remember { mutableStateOf(false) }
     val isNew = bookId == 0L
     val context = LocalContext.current

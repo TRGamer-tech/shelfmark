@@ -1,0 +1,27 @@
+# Names and words of our days, for letters.py: the free books are too old for them. Only words with a small c inside matter.
+
+# First names
+Alice Alicia Beatrice Bianca Blanca Bruce Candice Cecil Cecile Cecilia Cedric Clarice Clarissa Constance Darcy Dominic Dominica Duncan Enrico Eric Erica Federica Federico Felice Felicia Felicity Florence Frances Francesca Francesco Francine Francis Francisca Francisco Franco Francois Frederic Frederica Grace Gracie Isaac Jacinta Jack Jackie Jacob Jacques Jacqueline Janice Jessica Jocelyn Joyce Lance Lancelot Laurence Lawrence Luca Lucas Lucia Lucie Lucien Lucinda Lucy Ludovic Macy Malcolm Marc Marcel Marcela Marcella Marcelo Marcia Marco Marcos Marcus Marcy Maurice Mauricio Mercedes Mercy Monica Nancy Nic Niclas Nico Nicola Nicolai Nicolas Nicole Nicoletta Oscar Patrice Patricia Patrick Percival Percy Priscilla Prudence Quincy Rebecca Ricardo Riccardo Rico Rocco Roderick Sacha Sancho Scarlett Scott Stacy Terence Tracey Tracy Ulrica Vance Veronica Vic Vicente Victor Victoria Vince Vincent Vincente Vincenzo Wallace Yannic Zac Zack
+
+# Family names
+Alcott Asimov Barclay Becker Beckett Benedict Bismarck Boccaccio Brecht Byatt Canetti Capote Clancy Cocteau Coelho Collins Corcoran Descartes Dickens Eco Escobar Fitzgerald Forster Foucault Franck Franzen Garcia García Hancock Hardcastle Heathcliff Hickock Hitchcock Kerouac Lacan Lamarck Lancaster Larcher Lecter Lorca Lovecraft Macbeth Macdonald Machiavelli Macleod Marceau Marcuse Mercator Mercer Mercier Moncrieff Pascal Picasso Prescott Pynchon Racine Radcliffe Rockefeller Rowling Sacher Salcedo Sanchez Scorsese Shackleton Spencer Vinci Warwick Westcott Wilcox Winckelmann Wollstonecraft Wulckow Zuckerberg
+Babic Horvatic Ivanovic Jankovic Jovanovic Kovac Kovacs Markovic Milosevic Modric Nikolic Pavlovic Petrovic Popovic Radic Rakitic Stankovic Tomic
+
+# Places
+Africa America American Barcelona Calcutta Caracas Chicago Costa Rica Damascus Edinburgh France Francisco Frisco Glencoe Gloucester Greece Greenwich Inca Incas Ithaca Jamaica Lancashire Lecce Leicester Leicestershire Lucca Macao Mallorca Manchester Mecklenburg Mexico Monaco Morocco Nantucket Nice Pacific Provence Puerto Tucson Vancouver Vatican Venice Worcester
+
+# Words that German has borrowed
+Account Accounts Acryl Acrylglas Action Addicted Avocado Avocados Bacon Basic Basics Broccoli Bruschetta Buchclub Buchclubs Cafe Café Cafes Cafés Cappuccino Cappuccinos Checkliste Checkpoint Clan Clans Coach Coaches Cocktail Cocktails Cockpit Comeback Comic Comics Concierge Container Couch Countdown Creme Cricket Croissant Croissants Curriculum Dance Dancefloor Disc Discjockey Disco Discos Discount Discounter Discounters Dschungelcamp Eclair Eiscreme Electronic Face Facebook Facette Facetten Fantastic Fiction Fitnesscenter Focaccia Focus Force Francs Frikassee Gnocchi Gothic Graphic Hacker Hacking Hardcore Hardcover Icon Icons Internetcafe Jackpot Jacuzzi Kerncurriculum Lockdown Macbook Macchiato Macho Machos Magic Mascara Microsoft Minecraft Musical Musicals Netflix Notice Office Outdoor Pancake Pancakes Pancetta Peace Percussion Perfect Picknick Picture Pictures Podcast Podcasts Police Popcorn Princess Produce Producer Prosecco Racing Radicchio Recherche Recherchen Reclam Recycling Resort Sauce Saucen Scan Scanner Scene Science Sciencefiction Score Scotch Screen Screenshot Script Service Services Sketch Smoothie Social Source Space Spaceshuttle Stracciatella Subject Success Taco Tacos Techno Tesco Traffic Truck Vampirclan Vice Voice Voicemail Voucher Zucchini Zucchinis
+campen campt campte gecampt canceln cancelt cancelte gecancelt chatten chattet chattete gechattet checken checkt checkte gecheckt chic chillen chillig chillt chillte gechillt circa clever clevere cleveren cleverer cleveres cleverste coachen coacht coachte gecoacht cool coole coolen cooler cooles coolste covern gecovert facettenreich recyceln recycelt recycelte recyceltem recyceltes scannen scannt scannte gescannt scrollen scrollt scrollte gescrollt
+
+# English words younger than the word list
+academics acne anticlimactic arcs briefcase carjacking childcare cinematic clinics cyclist cycle cycles cycling dreamcatcher eclectic encrypted generic genetics impeccable impeccably interconnected masterclass medics motorcycle motorcycles narcotics pacemaker paramedic paramedics pediatrics pics postcard postcards resurrects romcom romcoms scifi sci shortcuts sicle starcrossed subculture therapeutic undercity vampiric
+
+# Other languages, as they are quoted
+c'est ça merci avec ce ces cet cette ceci cela voici ici donc sec sac lac parc franc blanc chacun comme comment coeur accord encore toucher bouche cercle ecole ecoute lecon facon garcon francais francaise mademoiselle commissaire patisserie cuisine
+cum nec ecce hoc hic haec ac sic dic duc cetera cogito vice versa pace pacem dulce decorum ars longa vita brevis veni vidi vici lucem lux facto acta facta
+ciao ecco dolce bacio amico amica amici cosa che piacere macchina caro cara carina carissima vecchio vecchia capisce capito cacio pecorino ricotta piccolo piccola calcio vaticano grazie accanto
+chico chica loco loca gracias cerveza corazon muchacho muchacha hacienda gringo barrio circo cinco once doce rico rica poco poca nunca blanco banco marco
+
+# Shortened
+ca cl cm ccm etc incl mc nc pc sc bbc cbs cia cnn abc nbc pvc dvd cds pcs

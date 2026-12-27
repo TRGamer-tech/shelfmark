@@ -62,13 +62,43 @@ class LogicTest {
     // ---- OCR ----
 
     @Test fun ocrLinesBecomeRunningText() {
-        assertEquals(
-            "Die unendliche Geschichte beginnt in einem Antiquariat.",
-            OcrText.join(listOf("Die unendliche Geschich-", "te beginnt in einem", " Antiquariat. ", "")),
-        )
-        // A hyphen before a capital letter is a real compound and stays.
-        assertEquals("Reise nach Nord- Amerika", OcrText.join(listOf("Reise nach Nord-", "Amerika")))
+        fun joined(vararg lines: String) = OcrText.join(lines.toList())
+        assertEquals("Die unendliche Geschichte beginnt in einem Antiquariat.", joined("Die unendliche Geschich-", "te beginnt in einem", " Antiquariat. ", ""))
         assertEquals("", OcrText.join(emptyList()))
+        // A real compound keeps its hyphen, and nothing comes between.
+        assertEquals("Reise nach Nord-Amerika zum Hals-Nasen-Ohren-Arzt", joined("Reise nach Nord-", "Amerika zum Hals-", "Nasen-Ohren-", "Arzt"))
+        // Here it stands for a word that is left out.
+        assertEquals("Haupt- und Nebensatz, fünf- bis sechsjährige", joined("Haupt-", "und Nebensatz, fünf-", "bis sechsjährige"))
+        assertEquals("Er bleibt stehen, unten.", joined("Er bleibt ste-", "hen, un-", "ten."))
+        // Words in capitals are parted like all others.
+        assertEquals("OHNE FRIEDEN, sagt die US-Armee", joined("OHNE FRIE-", "DEN, sagt die US-", "Armee"))
+        assertEquals("1914-1918, und/oder", joined("1914-", "1918, und/", "oder"))
+        // Whatever the recogniser took the hyphen for.
+        for (hyphen in listOf("\u2010", "\u2011", "\u00AD", "\u00AC", "\u2013")) assertEquals("Fenster", joined("Fen$hyphen", "ster"))
+        // A dash is no hyphen.
+        assertEquals("das Wetter \u2013 man hörte Regen \u2013", joined("das Wetter -", "man hörte Regen --"))
+    }
+
+    @Test fun signsOfAPageAreTidiedUp() {
+        fun joined(vararg lines: String) = OcrText.join(lines.toList())
+        assertEquals("\u201EWas ist mit mir geschehen?\u201C dachte er.", joined(",,Was ist mit mir ge-", "schehen?\" dachte er."))
+        // The second mark is not there at all, but the text goes on in small letters.
+        assertEquals("\u201EWas ist mit mir geschehen?\u201C dachte er. Wirklich? Ja.", joined("\u201EWas ist mit mir geschehen? dachte er. Wirklich? Ja."))
+        assertEquals("\u00BBKommst du?\u00AB fragte sie. \u00ABJa!\u00BB rief er.", joined("\u00BBKommst du? fragte sie. \u00ABJa! rief er."))
+        assertEquals("Was nun? dachte sie.", joined("Was nun? dachte sie."))
+        assertEquals("\u201CDo you want to know?\u201D cried his wife, \"or not?\"", joined("\u201CDo you want to know? cried his wife, \"or not?\""))
+        // Angles by their shape, for books from Germany as well as from Switzerland.
+        assertEquals("\u00BBNein\u00AB, sagte sie, und \"ja\".", joined(">>Nein<\u00AB, sagte sie, und \"ja\"."))
+        assertEquals("\u00ABNein\u00BB, sagte sie. 3 < 4", joined("<Nein>, sagte sie. 3 < 4"))
+        assertEquals("Wo könnte er schlafen? Öffnen!", OcrText.tidy("Wo kÖnnte  er schlafen? Öffnen!"))
+        assertEquals("war Reisender \u2013, hing \u2013 so", OcrText.tidy("war Reisender - -, hing - so"))
+        assertEquals("hinterher. Ich wei\u00DF, da\u00DF ihr lacht", OcrText.tidy("| hinterher. |ch weif\u00DF, dal\u00DF ihr lacht |"))
+        assertEquals("Ich, Ihnen, It, I'm, also, lieb, lb, als", OcrText.tidy("lch, lhnen, lt, l'm, also, lieb, lb, aIs"))
+        assertEquals("Über dem Tisch, Übrigens, Übung, Öffnung, Öffentlich, Offen, Ähnlich, dünn", OcrText.tidyGerman("Uber dem Tisch, Ubrigens, Ubung, Offnung, Offentlich, Offen, Ahnlich, d\u00F9nn"))
+        assertEquals("für Träumen trägt gänzlich auf bin", OcrText.tidyGerman("f\u1EE7r Tr\u1EA3umen tr\u0103gt g\u00E0nzlich au\u0165 b\u00ECn"))
+        // Not every accent is a mistake.
+        for (name in listOf("Knausgård", "Málaga", "Voilà", "vis-à-vis", "Citroën", "Bartók", "così", "Café", "São Paulo")) assertEquals(name, OcrText.tidyGerman(OcrText.tidy(name)))
+        assertEquals("\u201EWas ist geschehen?\u201C dachte er. 5 * 3", joined("\u201EWas ist geschehen?* dachte er. 5 * 3"))
     }
 
     // ---- library ----

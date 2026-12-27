@@ -470,10 +470,10 @@
     <string name="quote_from_image">Aus Bild</string>
     <string name="quote_no_books">Zuerst ein Buch hinzufügen</string>
     <string name="quote_note">Notiz (optional)</string>
-    <string name="quote_ocr_failed">Im Bild wurde kein Text erkannt.</string>
+    <string name="quote_ocr_failed">Im Bild wurde kein Text erkannt. Geh näher heran und sorge für Licht.</string>
     <string name="quote_page">S. %1$d</string>
     <string name="quote_paste">Einfügen</string>
-    <string name="quote_photo_hint">Fotografiere die Seite mit dem Zitat</string>
+    <string name="quote_photo_hint">Fotografiere die Seite mit dem Zitat. Antippen stellt scharf.</string>
     <string name="quote_pick_lines">Welche Zeilen gehören zum Zitat?</string>
     <string name="quote_recognising">Text wird erkannt...</string>
     <string name="quote_search_hint">Zitate durchsuchen</string>
@@ -622,6 +622,8 @@
     <string name="milestone_open">%1$d, noch nicht</string>
     <string name="milestone_reached">%1$d, erreicht</string>
     <string name="milestones_pass">Lesepass</string>
+    <string name="quote_blurry">Das Foto ist unscharf, einzelne Wörter können falsch sein. Halte das Handy ruhig und tippe vorher auf den Text, dann wird er scharf.</string>
+    <string name="quote_photo_again">Nochmal fotografieren</string>
     <string name="report_about">Worum geht es?</string>
     <string name="report_action">Melden</string>
     <string name="report_block_too">%1$s auch blockieren</string>

@@ -111,8 +111,9 @@ available in English and German.
   you started and finished.
 - Reading sessions with progress and an estimate of the time left. A timer is there for
   those who want one, on the Reading tab of a book.
-- Quotes: photograph the page (text recognition runs on the phone), paste from the clipboard,
-  or share selected text from an e-book reader straight into Shelfmark.
+- Quotes: photograph the page of an open book. Its paper is pulled flat before it is read, all of
+  it on the phone. Or paste from the clipboard, or share selected text from an e-book reader
+  straight into Shelfmark.
 - Notes, goals (books, pages or minutes, once or repeating), statistics and reading streaks.
 - A calendar with the covers of what you read each day and a heatmap of the year.
 - Recaps of every month and year: what you finished, your best day, favourite authors,
@@ -390,6 +391,18 @@ it again or change it: `tools/render` builds the things, timber, bindings and th
 that the app and the website can mix the light themselves; `tools/wallpaper` paints the walls
 from fixed seeds. The rules both sides follow for light and perspective, with pictures to
 compare against, are in [`tools/render/reference`](tools/render/reference/README.md).
+
+**Reading a page.** A text recogniser expects a flat sheet, and an open book is none.
+[`Ocr.kt`](app/src/main/java/ch/schmidtbit/shelfmark/ui/camera/Ocr.kt) therefore reads a photo
+twice. The first time says where the print is and which way up.
+[`PageBend.kt`](app/src/main/java/ch/schmidtbit/shelfmark/util/PageBend.kt) then measures from
+the lines themselves how the paper bends, [`FlatPage.kt`](app/src/main/java/ch/schmidtbit/shelfmark/ui/camera/FlatPage.kt)
+draws the page flat, and that is what gets read.
+[`PageText.kt`](app/src/main/java/ch/schmidtbit/shelfmark/util/PageText.kt) puts the pieces into
+rows and the pages into their order, [`OcrText.kt`](app/src/main/java/ch/schmidtbit/shelfmark/util/OcrText.kt)
+mends parted words and signs, and [`Letters.kt`](app/src/main/java/ch/schmidtbit/shelfmark/util/Letters.kt)
+knows where a c has to be an e that lost its bar. Its tables are counted in free books by
+[`tools/letters`](tools/letters/letters.py).
 
 **Changing the database.** Raise the version in `AppDatabase` and add a migration (an
 `AutoMigration` is enough for new tables and columns). `MigrationTest` opens a database of the

@@ -18,11 +18,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +55,7 @@ import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.ui.camera.CameraPreview
 import ch.schmidtbit.shelfmark.ui.camera.IsbnAnalyzer
+import ch.schmidtbit.shelfmark.ui.camera.LightSwitch
 import ch.schmidtbit.shelfmark.ui.camera.PicturePage
 import ch.schmidtbit.shelfmark.ui.containerViewModel
 import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
@@ -260,9 +258,7 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
     PicturePage(
         stringResource(R.string.scan_hint), onBack,
         beside = {
-            IconButton(onClick = { torch = !torch }, modifier = Modifier.testTag("torch")) {
-                Icon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, contentDescription = stringResource(R.string.scan_torch), tint = inks().cardHead)
-            }
+            LightSwitch(torch) { torch = it }
         },
         picture = {
             CameraPreview(Modifier.fillMaxSize(), torch = torch, analyzer = analyzer)
