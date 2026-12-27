@@ -208,8 +208,9 @@ const en: LegalTexts = {
         title: "Which mails will I get?",
         blocks: [
           {
-            p: "Two kinds, and only when you cause them: one to confirm your e-mail address when you create an account, and one with a link for a new password when you ask for it. Both are sent by the sign-in service of Supabase. Shelfmark sends no newsletter and no other mail.",
+            p: "Two kinds, and only when you cause them: one to confirm your e-mail address when you create an account, and one with a link for a new password when you ask for it. The sign-in service of Supabase writes them, and Infomaniak (Infomaniak Network SA, Switzerland), where the mail of this website is hosted, delivers them. So Infomaniak sees your e-mail address and the mail. Shelfmark sends no newsletter and no other mail.",
           },
+          { p: "What you write to {email} arrives at Infomaniak as well, and stays in that mailbox until it is deleted." },
         ],
       },
       {
@@ -513,8 +514,9 @@ const de: LegalTexts = {
         title: "Welche Mails bekomme ich?",
         blocks: [
           {
-            p: "Zwei Arten, und nur, wenn du sie auslöst: eine zur Bestätigung deiner E-Mail-Adresse, wenn du ein Konto erstellst, und eine mit einem Link für ein neues Passwort, wenn du danach fragst. Beide verschickt der Anmeldedienst von Supabase. Einen Newsletter oder andere Mails gibt es von Shelfmark nicht.",
+            p: "Zwei Arten, und nur, wenn du sie auslöst: eine zur Bestätigung deiner E-Mail-Adresse, wenn du ein Konto erstellst, und eine mit einem Link für ein neues Passwort, wenn du danach fragst. Der Anmeldedienst von Supabase schreibt sie, und Infomaniak (Infomaniak Network SA, Schweiz), wo die Mails dieser Website liegen, stellt sie zu. Infomaniak sieht also deine E-Mail-Adresse und die Mail. Einen Newsletter oder andere Mails gibt es von Shelfmark nicht.",
           },
+          { p: "Auch was du an {email} schreibst, kommt bei Infomaniak an und bleibt in diesem Postfach, bis es gelöscht wird." },
         ],
       },
       {

@@ -227,8 +227,9 @@ the three parts is written down in [`supabase/README.md`](supabase/README.md).
 
 "Forgot the password" needs mail that actually arrives. For people outside your Supabase
 organisation that means setting up a mail service of your own under **Authentication >
-Emails > SMTP Settings**. Without one, a password can still be reset by hand in the
-dashboard (**Authentication > Users**).
+Emails > SMTP Settings**, and naming it in the privacy notice (`web/src/i18n/legal.ts`, section
+"mail"). Without one, a password can still be reset by hand in the dashboard
+(**Authentication > Users**).
 
 **What it stores, and who can read it**
 

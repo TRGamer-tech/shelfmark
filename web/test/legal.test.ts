@@ -133,6 +133,10 @@ test("the privacy notice keeps to what was asked of it", () => {
     const text = textOf(LEGAL[lang].privacy);
     // The three companies, and where they are.
     for (const name of ["Vercel Inc., USA", "Supabase Inc., USA", "GitHub Inc., USA"]) assert.ok(text.includes(name), `${lang}: ${name}`);
+    // The fourth delivers the mails, and has the mailbox of whoever runs the site.
+    const mail = textOf({ ...LEGAL[lang].privacy, sections: LEGAL[lang].privacy.sections.filter((section) => section.id === "mail") });
+    assert.ok(mail.includes(lang === "de" ? "Infomaniak Network SA, Schweiz" : "Infomaniak Network SA, Switzerland"), `${lang}: who delivers the mails`);
+    assert.ok(mail.includes("{email}"), `${lang}: what becomes of a mail to whoever runs the site`);
     // No region of a server is named: it is not known.
     assert.ok(!/Frankfurt|Ireland|Irland|Zurich|Zürich|eu-|us-east|us-west|region|Region/.test(text), `${lang}: a region`);
     // No certificates, contracts or safeguards are claimed.
