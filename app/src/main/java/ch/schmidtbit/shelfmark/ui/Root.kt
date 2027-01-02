@@ -1,8 +1,12 @@
 package ch.schmidtbit.shelfmark.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -259,7 +263,8 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     // A book of a pile that no catalogue knows was typed in. The scanner goes on with the others, and with what it still has to ask about them.
     fun fromThePile() = container.cart.straight.value && nav.previousBackStackEntry?.destination?.hasRoute(ScanRoute::class) == true
     // After adding a book the add screens are dropped, so Back leads to the shelf.
-    fun openNewBook(id: Long) = nav.navigate(BookRoute(id)) { popUpTo<LibraryRoute>() }
+    // A quote that was begun before there was a book for it is what the book was added for, and goes on with it.
+    fun openNewBook(id: Long) { if (!nav.popBackStack<QuoteRoute>(inclusive = false)) nav.navigate(BookRoute(id)) { popUpTo<LibraryRoute>() } }
     fun openEditor(draft: Book) {
         container.draft = draft
         nav.navigate(EditRoute())
@@ -374,6 +379,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                     QuotesScreen(
                         onSettings = ::openSettings,
                         onAdd = { open(QuoteRoute()) },
+                        onAddBook = { adding = true },
                         onEdit = { open(QuoteRoute(quoteId = it)) },
                         onOpenBook = { open(BookRoute(it)) },
                     )
@@ -412,12 +418,12 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                     CartScreen(onBack = backFrom(stackEntry)) { count ->
                         Toast.makeText(context, context.resources.getQuantityString(R.plurals.cart_shelved, count, count), Toast.LENGTH_LONG).show()
                         // The books are on the shelf, and so is the reader, unless they went on already. The screens that found them are done.
-                        if (isOpen(stackEntry) && !nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
+                        if (isOpen(stackEntry) && !nav.popBackStack<QuoteRoute>(inclusive = false) && !nav.popBackStack<LibraryRoute>(inclusive = false)) openTab(LibraryRoute)
                     }
                 }
                 page<QuoteRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     val route = stackEntry.toRoute<QuoteRoute>()
-                    QuoteEditScreen(route.quoteId, route.bookId, onBack = backFrom(stackEntry))
+                    QuoteEditScreen(route.quoteId, route.bookId, onAddBook = { adding = true }, onBack = backFrom(stackEntry))
                 }
                 page<TimerRoute>(swipe, { Framed(Edge.CLOSED, it) }) { stackEntry -> TimerScreen(stackEntry.toRoute<TimerRoute>().bookId, onBack = backFrom(stackEntry)) }
                 page<GoalsRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry -> GoalsScreen(onBack = backFrom(stackEntry)) }
@@ -511,6 +517,15 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 if (result is SyncResult.Failed) Toast.makeText(context, context.getString(serverProblemRes(result.reason), result.reason), Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    // Somebody signed in: what a friend does to a loan should not have to wait until the app is opened.
+    val askForNews = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val justSignedIn by container.justSignedIn.collectAsState()
+    LaunchedEffect(justSignedIn) {
+        if (!justSignedIn) return@LaunchedEffect
+        container.justSignedIn.value = false
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) runCatching { askForNews.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
 
     // In front, the app looks at the server right away and then once a minute: the other

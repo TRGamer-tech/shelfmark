@@ -35,6 +35,7 @@ import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.data.server.AuthApi
+import ch.schmidtbit.shelfmark.data.server.AuthException
 import ch.schmidtbit.shelfmark.data.server.HttpAnswer
 import ch.schmidtbit.shelfmark.data.server.HttpPoster
 import ch.schmidtbit.shelfmark.data.server.OkHttpPoster
@@ -341,7 +342,10 @@ class FakeServer : HttpPoster {
                 ended.forEach { access -> tokens.remove(access); sessions.remove(access)?.let(refreshTokens::remove) }
                 HttpAnswer(204, "")
             }
-            path == "recover" -> HttpAnswer(200, "{}")
+            path.substringBefore('?') == "recover" -> {
+                returnTo = path.substringAfter("redirect_to=", "").takeIf { it.isNotEmpty() }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                HttpAnswer(200, "{}")
+            }
             else -> HttpAnswer(404, "{}")
         }
     }
@@ -3460,6 +3464,21 @@ class ServerSyncTest : ServerStory() {
         } finally {
             lonely.close()
         }
+    }
+
+    @Test fun theLinkInTheMailForANewPasswordLeadsToThePageForIt() = runBlocking {
+        val api = AuthApi(config, server)
+        api.recover("anna@example.org", "https://shelfmark.example/reset")
+        assertEquals("https://shelfmark.example/reset", server.returnTo)
+        // A build that knows no website leaves it to the server where the link goes.
+        api.recover("anna@example.org")
+        assertNull(server.returnTo)
+        // One mail a minute to the same address is another matter than no more mails for an hour, and the server has one code for the two.
+        suspend fun refused(words: String) = runCatching {
+            AuthApi(config, { _, _, _ -> HttpAnswer(429, """{"code":429,"error_code":"over_email_send_rate_limit","msg":"$words"}""") }).recover("anna@example.org")
+        }.exceptionOrNull()?.let { (it as AuthException).reason }
+        assertEquals("mail_wait:42", refused("For security purposes, you can only request this after 42 seconds."))
+        assertEquals("over_email_send_rate_limit", refused("email rate limit exceeded"))
     }
 }
 

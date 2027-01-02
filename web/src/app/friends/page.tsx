@@ -140,7 +140,7 @@ export default function FriendsPage() {
   const { push } = useIndexCard();
   const columns = useColumns(1200);
   const [adding, setAdding] = useState(false);
-  const [naming, setNaming] = useState<"name" | "before-adding" | null>(null);
+  const [naming, setNaming] = useState<"name" | "before-adding" | "before-sharing" | null>(null);
   const [renewing, setRenewing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -156,9 +156,11 @@ export default function FriendsPage() {
       // The code is on the page to be copied by hand.
     }
   };
-  const share = async () => {
-    if ((await handOn(t("server_code_message", named ? prefs.profileName.trim() : t("friends_someone"), code))) === "copied") notify(t("server_code_copied"));
+  const handCodeOn = async (name: string) => {
+    if ((await handOn(t("server_code_message", name, code))) === "copied") notify(t("server_code_copied"));
   };
+  // Whoever gets the code is told whose it is, so there has to be a name, as before the first friend.
+  const share = () => (named ? void handCodeOn(prefs.profileName.trim()) : setNaming("before-sharing"));
   const add = () => (named ? setAdding(true) : setNaming("before-adding"));
 
   const fail = (error: unknown) => {
@@ -206,7 +208,7 @@ export default function FriendsPage() {
           </div>
           <div className="own-card-signs">
             <IconButton icon="copy" size={22} label={t("server_copy_code")} onClick={() => void copy()} disabled={code === ""} data-testid="copy-code" />
-            <IconButton icon="share" size={22} label={t("server_share_code")} onClick={() => void share()} disabled={code === ""} data-testid="share-code" />
+            <IconButton icon="share" size={22} label={t("server_share_code")} onClick={share} disabled={code === ""} data-testid="share-code" />
             <PaperMenu size={22} label={`${t("action_more")}: ${t("server_your_code")}`} testId="code-menu" items={[{ label: t("server_new_code"), icon: "refresh", disabled: code === "", onPick: () => setRenewing(true), testId: "new-code" }]} />
           </div>
         </div>
@@ -296,7 +298,7 @@ export default function FriendsPage() {
           <CardLine icon="personAdd" onClick={() => push(add)}>
             {t("server_add_friend")}
           </CardLine>
-          <CardLine icon="share" hint={t("server_code_hint")} disabled={code === ""} onClick={() => push(() => void share())}>
+          <CardLine icon="share" hint={t("server_code_hint")} disabled={code === ""} onClick={() => push(share)}>
             {t("server_share_code")}
           </CardLine>
           <CardLine icon="book" href="/friends/loans">
@@ -340,10 +342,11 @@ export default function FriendsPage() {
           initial={prefs.profileName}
           onClose={() => setNaming(null)}
           onSave={(name) => {
-            const next = naming === "before-adding";
+            const then = naming;
             setNaming(null);
             void setName(name);
-            if (next) setAdding(true);
+            if (then === "before-adding") setAdding(true);
+            if (then === "before-sharing") void handCodeOn(name.trim());
           }}
         />
       ) : null}

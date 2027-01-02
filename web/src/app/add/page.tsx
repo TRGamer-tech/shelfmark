@@ -278,8 +278,8 @@ export default function AddPage() {
     show(null);
   };
 
-  const manual = (book: Book) => {
-    setDraft(book);
+  const manual = (book: Book, status: ReadingStatus = "NONE", listIds: readonly number[] = []) => {
+    setDraft({ book, status, listIds });
     router.push("/add/manual");
   };
 
@@ -308,7 +308,7 @@ export default function AddPage() {
         </form>
         <span className="sr-only" role="status">
           {/* How much was found, in a word. The list itself would be read out from end to end, over what is being typed. */}
-          {loading ? t("server_syncing") : !searched || failed ? "" : results.length > 0 ? plural(suggestions ? "web_hits_suggested" : "web_hits", results.length) : hidden > 0 ? plural("adult_hidden", hidden) : t("search_nothing")}
+          {loading ? t("search_running") : !searched || failed ? "" : results.length > 0 ? plural(suggestions ? "web_hits_suggested" : "web_hits", results.length) : hidden > 0 ? plural("adult_hidden", hidden) : t("search_nothing")}
         </span>
         <div className="add-words">
           {failed ? (
@@ -401,7 +401,7 @@ export default function AddPage() {
               </LeatherButton>
             ) : (
               <>
-                <Word onClick={() => manual(toBook(preview))} data-testid="edit-first">
+                <Word onClick={() => manual(toBook(preview), status, listIds)} data-testid="edit-first">
                   {t("add_edit_first")}
                 </Word>
                 {previewCarted ? (

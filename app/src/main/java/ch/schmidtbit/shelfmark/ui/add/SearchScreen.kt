@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +47,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -309,6 +315,16 @@ fun SearchScreen(
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); viewModel.submit() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("searchField"),
                 )
+                Said(
+                    when {
+                        state.loading -> stringResource(R.string.search_running)
+                        state.failed -> stringResource(R.string.search_failed)
+                        state.results.isNotEmpty() -> state.results.size.let { pluralStringResource(if (state.suggestions) R.plurals.search_hits_suggested else R.plurals.search_hits, it, it) }
+                        state.hidden > 0 -> pluralStringResource(R.plurals.adult_hidden, state.hidden, state.hidden)
+                        state.searched -> stringResource(R.string.search_nothing)
+                        else -> ""
+                    },
+                )
                 // What the list below it is, and whether more of it is being looked for. It has a place of its own, so that nothing jumps.
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.results.isNotEmpty()) SmallHeading(stringResource(if (state.suggestions) R.string.search_suggestions else R.string.search_results))
@@ -374,6 +390,15 @@ fun SearchScreen(
         )
     }
 }
+
+/** What became of the search, in a word, for whoever hears the page instead of seeing it. The list itself would be read out from end to end, over what is being typed. */
+@Composable
+private fun Said(words: String) = Spacer(
+    Modifier.size(1.dp).semantics {
+        liveRegion = LiveRegionMode.Polite
+        text = AnnotatedString(words)
+    }.testTag("searchSaid"),
+)
 
 /** A hit as a card of a catalogue: what it is, whether it is on the shelf already, and a plus in red pencil that puts it on the cart. */
 @Composable

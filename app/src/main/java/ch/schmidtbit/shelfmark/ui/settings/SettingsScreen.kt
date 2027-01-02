@@ -48,7 +48,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
@@ -185,12 +188,12 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     Text(stringResource(R.string.settings_backup_export))
                 }
                 when (importer.saving) {
-                    Saving.RUNNING -> Row(Modifier.padding(top = 4.dp).testTag("backupSaving"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Saving.RUNNING -> Row(Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("backupSaving"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TurningPages(wide = 34.dp)
                         Text(stringResource(R.string.settings_backup_saving))
                     }
-                    Saving.DONE -> Text(stringResource(R.string.settings_backup_done), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
-                    Saving.FAILED -> Text(stringResource(R.string.settings_backup_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("backupFailed"))
+                    Saving.DONE -> Text(stringResource(R.string.settings_backup_done), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                    Saving.FAILED -> Text(stringResource(R.string.settings_backup_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("backupFailed"))
                     null -> Unit
                 }
                 Word(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.offset(x = (-8).dp).testTag("importBackup")) {

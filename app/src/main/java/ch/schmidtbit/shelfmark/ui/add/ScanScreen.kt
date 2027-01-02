@@ -399,7 +399,7 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
             }
         }
         viewModel.lastAdded?.takeIf { !straight }?.let { (id, title) ->
-            Slip(Modifier.fillMaxWidth().testTag("scanAdded")) {
+            Slip(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("scanAdded")) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.scan_added, title), Modifier.weight(1f), style = Typed(13f, 17f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Word(onClick = { onOpenBook(id) }) { Text(stringResource(R.string.action_open)) }

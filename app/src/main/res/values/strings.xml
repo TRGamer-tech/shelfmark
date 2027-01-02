@@ -4,13 +4,16 @@
     <string name="account_delete">Delete account</string>
     <string name="account_delete_confirm">Delete for good</string>
     <string name="account_delete_text">Your account, your library on the server, what you share and your connections to friends are deleted for good. The books on this phone stay.</string>
+    <string name="account_deleted">Your account is deleted. The books on this device stay.</string>
+    <string name="account_deleting">Your account is being deleted. This can take a minute.</string>
     <string name="account_email">E-mail</string>
     <string name="account_error_closed">New accounts cannot be created at the moment.</string>
     <string name="account_error_credentials">E-mail or password is not right.</string>
     <string name="account_error_email">That is not an e-mail address.</string>
     <string name="account_error_exists">There is an account for this address already. Sign in instead.</string>
-    <string name="account_error_mail_limit">The server cannot send any more confirmation mails right now. This is not your fault. Please try again in an hour.</string>
-    <string name="account_error_mail_refused">The server could not send a confirmation mail to this address. Please try again later.</string>
+    <string name="account_error_mail_limit">The server has sent all the mails it may for now. This is not your fault. Please try again in an hour.</string>
+    <string name="account_error_mail_refused">No mail can be sent to this address from here at the moment. Whoever runs Shelfmark can help you, their address is in the imprint.</string>
+    <string name="account_error_mail_wait">A mail went to this address just now. You can ask for another one in %1$s seconds.</string>
     <string name="account_error_rate">Too many attempts. Please wait a moment.</string>
     <string name="account_error_signed_out">You are no longer signed in. Please sign in again.</string>
     <string name="account_error_unconfirmed">Confirm your address first: open the link in the mail you got.</string>
@@ -21,7 +24,7 @@
     <string name="account_password">Password (at least 6 characters)</string>
     <string name="account_pitch">With an account your library is the same on every phone and on the website, and friends are one code away. Without one everything stays on this device, as before.</string>
     <string name="account_privacy_hint">An account keeps your e-mail address and your library on the server.</string>
-    <string name="account_reset_sent">A mail with a link for a new password is on its way.</string>
+    <string name="account_reset_sent">If there is an account with this address, a mail with a link for a new password is on its way.</string>
     <string name="account_sign_in">Sign in</string>
     <string name="account_sign_out">Sign out</string>
     <string name="account_sign_up">Create account</string>
@@ -294,7 +297,7 @@
     <string name="import_library_text">The library of %1$s was imported: %2$s.</string>
     <string name="import_library_title">Library imported</string>
     <string name="import_newer_version">This file comes from a newer version of Shelfmark. Please update the app.</string>
-    <string name="import_not_shelfmark">This is not a Shelfmark file.</string>
+    <string name="import_not_shelfmark">This is no Shelfmark file and no list of books. A list needs a first line with the names of its columns, and one of them has to be the title.</string>
     <string name="import_old_request">This file comes from an older version of Shelfmark. Borrowing now works between accounts, without files.</string>
     <string name="import_own_library">This is your own library. Send the file to a friend instead.</string>
     <string name="import_unreadable">The file could not be read.</string>
@@ -433,7 +436,7 @@
     <string name="onboarding_no_account_hint">Everything then stays on this device. You can sign in later, in the settings.</string>
     <string name="onboarding_start">How do you want to start?</string>
     <string name="onboarding_start_empty">Start with an empty shelf</string>
-    <string name="onboarding_start_import">Import a backup</string>
+    <string name="onboarding_start_import">Import a backup or a list</string>
     <string name="onboarding_start_samples">Look around with sample books</string>
     <string name="onboarding_tagline">Your books, your shelves, your quotes.</string>
     <string name="ornament_add">Put something on the shelf</string>
@@ -634,6 +637,7 @@
     <string name="goal_hint_per_day_one">%1$d %2$s a day gets you there</string>
     <string name="goal_line">Goal: %1$s</string>
     <string name="import_damaged">This file is damaged and cannot be read to its end. Nothing was changed. If you can, fetch or copy it once more.</string>
+    <string name="import_excel">This is an Excel file, and Shelfmark reads CSV. In Excel choose File > Save as > CSV, then open that file here.</string>
     <string name="import_no_access">Shelfmark may not read this file any more. Open it again from where it is kept.</string>
     <string name="import_no_room">There is not enough room for this on your phone. Nothing was changed. Make some room and try again.</string>
     <string name="import_odd_names">This file holds names that lead out of its folder. Shelfmark never writes a file like that, so nothing of it was taken over.</string>
@@ -642,13 +646,17 @@
     <string name="import_too_large">This is too large to be a library or a list of books. Nothing was changed.</string>
     <string name="import_working_text">This can take a while. It goes on when you close this.</string>
     <string name="isbn_invalid">This is not a valid ISBN.</string>
+    <string name="library_not_fetched">The library on your account could not be fetched yet.</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="lists_card_page">p. %1$d of %2$d</string>
     <string name="milestone_open">%1$d, not yet</string>
     <string name="milestone_reached">%1$d, reached</string>
     <string name="milestones_pass">Reading pass</string>
+    <string name="onboarding_fetching">Fetching your library...</string>
+    <string name="onboarding_import_hint">A Shelfmark backup, or a list of your books from Goodreads, StoryGraph or another app as a CSV file.</string>
     <string name="quote_blurry">The photo is blurry, so some words may be wrong. Hold the phone still and tap the text first, then it comes into focus.</string>
+    <string name="quote_needs_book">A quote belongs to a book. Add a book first, then you can photograph or type what you want to keep.</string>
     <string name="quote_photo_again">Take it again</string>
     <string name="quote_picture_failed">The picture could not be opened.</string>
     <string name="quote_shared">“%1$s”</string>
@@ -676,6 +684,7 @@
     <string name="rules_title">House rules</string>
     <string name="save_failed">That could not be saved. Is the storage of this device full?</string>
     <string name="scan_left">Not on the cart: ISBN %1$s</string>
+    <string name="search_running">Searching the catalogues...</string>
     <string name="select_all">All</string>
     <string name="select_books">Select several</string>
     <string name="select_delete_text">They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone.</string>
@@ -882,6 +891,14 @@
     <plurals name="scan_looking_up">
         <item quantity="one">Looking up one book...</item>
         <item quantity="other">Looking up %d books...</item>
+    </plurals>
+    <plurals name="search_hits">
+        <item quantity="one">%d book found</item>
+        <item quantity="other">%d books found</item>
+    </plurals>
+    <plurals name="search_hits_suggested">
+        <item quantity="one">%d suggestion</item>
+        <item quantity="other">%d suggestions</item>
     </plurals>
     <plurals name="select_delete_title">
         <item quantity="one">Delete %1$d book?</item>

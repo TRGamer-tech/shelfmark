@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookForm } from "@/components/BookForm";
-import { takeDraft } from "@/lib/draft";
+import { type Draft, takeDraft } from "@/lib/draft";
 import { newBook } from "@/lib/model";
 
 /**
@@ -12,7 +12,7 @@ import { newBook } from "@/lib/model";
  */
 export default function ManualPage() {
   const router = useRouter();
-  const [initial] = useState(() => takeDraft() ?? newBook({ title: "" }));
+  const [draft] = useState<Draft>(() => takeDraft() ?? { book: newBook({ title: "" }), status: "NONE", listIds: [] });
   // The form is done with then: what comes next takes its place, and Back leads to where it was opened.
-  return <BookForm initial={initial} isNew backHref="/add" onSaved={(id) => router.replace(`/book?id=${id}`)} onCarted={() => router.replace("/add")} />;
+  return <BookForm initial={draft.book} chosen={draft} isNew backHref="/add" onSaved={(id) => router.replace(`/book?id=${id}`)} onCarted={() => router.replace("/add")} />;
 }

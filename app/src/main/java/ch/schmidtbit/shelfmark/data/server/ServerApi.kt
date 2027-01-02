@@ -565,8 +565,11 @@ class AuthException(val reason: String, val status: Int) : IOException("Sign-in:
      */
     val endsSignIn: Boolean get() = reason in OVER
 
-    private companion object {
-        val OVER = setOf("refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired", "user_not_found", "user_banned", "invalid_grant", "bad_jwt")
+    companion object {
+        /** A mail went to this address a moment ago. Behind it stand the seconds until the next one may. */
+        const val MAIL_WAIT = "mail_wait:"
+
+        private val OVER = setOf("refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired", "user_not_found", "user_banned", "invalid_grant", "bad_jwt")
     }
 }
 
@@ -578,10 +581,12 @@ class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, 
      * [returnTo] is the page the link in that mail leads to once Supabase has checked it. Without
      * one, Supabase sends people to the address in its own settings, which may be no page of ours.
      */
-    suspend fun signUp(email: String, password: String, returnTo: String? = null): Session? {
-        val path = if (returnTo.isNullOrBlank()) "signup" else "signup?redirect_to=" + java.net.URLEncoder.encode(returnTo, "UTF-8")
-        return session(post(path, buildJsonObject { put("email", email.trim()); put("password", password) }))
-    }
+    suspend fun signUp(email: String, password: String, returnTo: String? = null): Session? =
+        session(post(leadingBack("signup", returnTo), buildJsonObject { put("email", email.trim()); put("password", password) }))
+
+    /** [path] with the page that the link in its mail is to end on, if one is named. */
+    private fun leadingBack(path: String, returnTo: String?): String =
+        if (returnTo.isNullOrBlank()) path else path + "?redirect_to=" + java.net.URLEncoder.encode(returnTo, "UTF-8")
 
     suspend fun signIn(email: String, password: String): Session =
         session(post("token?grant_type=password", buildJsonObject { put("email", email.trim()); put("password", password) }))
@@ -599,9 +604,12 @@ class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, 
         post("logout?scope=local", buildJsonObject { }, accessToken)
     }
 
-    /** Has Supabase send a mail with a link for choosing a new password. */
-    suspend fun recover(email: String) {
-        post("recover", buildJsonObject { put("email", email.trim()) })
+    /**
+     * Has Supabase send a mail with a link for choosing a new password, which leads to [returnTo]. It answers the same where nobody has an account with that address,
+     * and sends nothing.
+     */
+    suspend fun recover(email: String, returnTo: String? = null) {
+        post(leadingBack("recover", returnTo), buildJsonObject { put("email", email.trim()) })
     }
 
     private suspend fun post(path: String, body: JsonObject, token: String? = null): JsonObject? {
@@ -611,8 +619,15 @@ class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, 
         val reason = (tree?.get("error_code") as? JsonPrimitive)?.content
             ?: (tree?.get("error") as? JsonPrimitive)?.content
             ?: if (answer.code == 429) "over_request_rate_limit" else "http_${answer.code}"
-        throw AuthException(reason, answer.code)
+        throw AuthException(if (reason == "over_email_send_rate_limit") secondsToWait(tree)?.let { AuthException.MAIL_WAIT + it } ?: reason else reason, answer.code)
     }
+
+    /**
+     * One address gets a mail a minute and no more. That is refused with the same code as a mail for which the server has sent too many others, and only its words tell
+     * the two apart: "For security purposes, you can only request this after 42 seconds."
+     */
+    private fun secondsToWait(refusal: JsonObject?): Int? =
+        listOf("msg", "message").firstNotNullOfOrNull { name -> Wait.find((refusal?.get(name) as? JsonPrimitive)?.content.orEmpty()) }?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(2)
 
     private fun session(tree: JsonObject?): Session? {
         val token = (tree?.get("access_token") as? JsonPrimitive)?.content ?: return null
@@ -630,5 +645,6 @@ class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, 
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
+        val Wait = Regex("after (\\d+) seconds?")
     }
 }

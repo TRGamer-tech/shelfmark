@@ -5929,7 +5929,7 @@ async function main() {
       // The link in the mail is to lead to the page of this site that sets the new password.
       assert(decodeURIComponent(request.url()).includes(`redirect_to=${WEB}/reset`), `where the link will lead: ${request.url()}`);
       equal(JSON.parse(request.postData()).email, erin.email, "whose password");
-      equal(await visitor.getByTestId("login-notice").innerText(), "A mail with a link for a new password is on its way.", "the notice");
+      equal(await visitor.getByTestId("login-notice").innerText(), "If there is an account with this address, a mail with a link for a new password is on its way.", "the notice");
       // That page opened without a link says so in words, with a way back.
       await visitor.goto(`${WEB}/reset`);
       await visitor.getByTestId("reset-invalid").waitFor();

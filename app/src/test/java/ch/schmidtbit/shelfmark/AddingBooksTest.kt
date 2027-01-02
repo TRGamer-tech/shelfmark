@@ -321,6 +321,19 @@ class AddingBooksTest : PageScreenTest() {
         assertFalse(node("searchField").config.getOrNull(SemanticsProperties.Focused) == true)
     }
 
+    @Test fun whatBecameOfASearchIsSaid() {
+        begin()
+        tap("addBook")
+        tap("addSearch")
+        waitFor { has("searchSaid") }
+        assertEquals(listOf(""), texts("searchSaid"))
+        second.slow = true
+        write("searchField", "momo")
+        waitFor { texts("searchSaid") == listOf("Die Kataloge werden durchsucht...") }
+        second.gate.complete(Unit)
+        waitFor { texts("searchSaid").single().endsWith(" Vorschläge") }
+    }
+
     @Test fun theCoversToChooseFromHaveNames() {
         begin()
         tap("addBook")
@@ -353,6 +366,8 @@ class AddingBooksTest : PageScreenTest() {
 
     @Test fun aPageThatIsReadWhileThePhoneIsTurnedIsStillRead() {
         begin()
+        // A quote belongs to a book: without one the page leads to adding it.
+        appDoes { container.library.addBook(Book(title = "Die Wand", authors = "Marlen Haushofer")) }
         fun says(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
         fun pick(picture: Uri) {
             tapAtOnce("quoteImage", times = 1)

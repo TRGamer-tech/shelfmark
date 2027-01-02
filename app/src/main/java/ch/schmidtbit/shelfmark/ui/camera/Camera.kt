@@ -37,6 +37,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +56,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
@@ -83,13 +86,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -118,10 +124,11 @@ private const val NOBODY_ASKED_MS = 400L
 
 /**
  * Shows [content] once the camera permission is granted, and asks for it otherwise. Android asks twice at most. After that only the
- * settings of the phone can change the answer, so the slip says so and its word leads there.
+ * settings of the phone can change the answer, so the slip says so and its word leads there. It lies in the middle of what is left of
+ * the page between [above] and [below], and can be scrolled where that is too little.
  */
 @Composable
-fun WithCameraPermission(content: @Composable () -> Unit) {
+fun WithCameraPermission(above: Dp = 0.dp, below: Dp = 120.dp, content: @Composable () -> Unit) {
     val context = LocalContext.current
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     fun openSettings() { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }
@@ -155,12 +162,14 @@ fun WithCameraPermission(content: @Composable () -> Unit) {
     if (granted) {
         content()
     } else {
-        Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 120.dp), contentAlignment = Alignment.Center) {
-            Slip(Modifier.widthIn(max = 340.dp), tack = Tacked.MIDDLE, padding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp)) {
-                Column {
-                    Text(stringResource(if (refused) R.string.camera_permission_refused else R.string.camera_permission_text), style = MaterialTheme.typography.bodyLarge)
-                    Word(onClick = { if (refused) openSettings() else ask(tapped = true) }, modifier = Modifier.align(Alignment.End).offset(x = 8.dp).testTag("allowCamera")) {
-                        Text(stringResource(if (refused) R.string.camera_permission_settings else R.string.camera_permission_grant))
+        Box(Modifier.fillMaxSize().padding(top = above, bottom = below), contentAlignment = Alignment.Center) {
+            Box(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 14.dp)) {
+                Slip(Modifier.widthIn(max = 340.dp), tack = Tacked.MIDDLE, padding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp)) {
+                    Column {
+                        Text(stringResource(if (refused) R.string.camera_permission_refused else R.string.camera_permission_text), style = MaterialTheme.typography.bodyLarge)
+                        Word(onClick = { if (refused) openSettings() else ask(tapped = true) }, modifier = Modifier.align(Alignment.End).offset(x = 8.dp).testTag("allowCamera")) {
+                            Text(stringResource(if (refused) R.string.camera_permission_settings else R.string.camera_permission_grant))
+                        }
                     }
                 }
             }
@@ -171,19 +180,25 @@ fun WithCameraPermission(content: @Composable () -> Unit) {
 /**
  * A page that is filled by what the camera sees. On it lie the ribbon, a slip with the [hint] what to do and what belongs [beside] it, and at the lower edge
  * the [slips]. The [picture] is only asked for once the camera may be used, and the slips are told whether there is one to be seen.
+ * Without one there is more to read, and to tap: then the slips take half of the page at most, and what asks for the camera has the rest.
  */
 @Composable
 fun PicturePage(hint: String, onBack: () -> Unit, beside: (@Composable () -> Unit)? = null, picture: @Composable BoxScope.() -> Unit, slips: @Composable ColumnScope.(seen: Boolean) -> Unit) {
     StatusSigns(dark = true, darkWood = true)
     var seen by remember { mutableStateOf(false) }
     val above = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // So much of the page the slips at its lower edge take up, by the letters somebody reads in.
+    var low by remember { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        WithCameraPermission {
+        WithCameraPermission(above + UNDER_THE_RIBBON, with(LocalDensity.current) { low.toDp() }) {
             SideEffect { seen = true }
             Box(Modifier.fillMaxSize(), content = picture)
         }
-        Box(Modifier.fillMaxSize().windowInsetsPadding(AtTheSides)) {
-            Slip(Modifier.align(Alignment.TopCenter).padding(start = 62.dp, top = above + 14.dp, end = 14.dp).widthIn(max = 420.dp).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(AtTheSides)) {
+            val half = maxHeight / 2
+            // What to do with the picture, as soon as there is one.
+            if (seen) Slip(Modifier.align(Alignment.TopCenter).padding(start = 62.dp, top = above + 14.dp, end = 14.dp).widthIn(max = 420.dp).fillMaxWidth()) {
                 Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (beside == null) 16.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(hint, Modifier.weight(1f).padding(vertical = 8.dp), style = Print(16f, 20f))
                     beside?.invoke()
@@ -191,12 +206,16 @@ fun PicturePage(hint: String, onBack: () -> Unit, beside: (@Composable () -> Uni
             }
             Ribbon(onBack, Modifier.offset(x = 4.dp, y = above))
             Column(
-                Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().navigationBarsPadding().imePadding().padding(14.dp),
+                Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().onSizeChanged { low = it.height }.navigationBarsPadding().imePadding()
+                    .then(if (seen) Modifier else Modifier.heightIn(max = half).verticalScroll(scroll)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
             ) { slips(seen) }
         }
     }
 }
+
+/** So far down the ribbon at the upper edge reaches. */
+private val UNDER_THE_RIBBON = 60.dp
 
 /** Switches the light of the camera on and off. It stands beside the hint of a page that shows what the camera sees. */
 @Composable

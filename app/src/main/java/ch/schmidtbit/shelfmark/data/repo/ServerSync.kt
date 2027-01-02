@@ -230,7 +230,7 @@ class ServerSync(
     suspend fun recover(email: String): String? {
         val config = config ?: return NO_SERVER
         return try {
-            AuthApi(config, poster, now).recover(email)
+            AuthApi(config, poster, now).recover(email, website.takeIf { it.startsWith("http") }?.let { "$it/reset" })
             null
         } catch (e: Exception) {
             reasonOf(e)
