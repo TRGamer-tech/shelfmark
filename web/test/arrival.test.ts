@@ -28,7 +28,7 @@ function load(tab: Tab, { first = "splash", online = true, locked = false }: { f
   const attributes = new Set<string>();
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   const timers: { at: number; run: () => void }[] = [];
-  const page = { reloads: 0, stuck: () => attributes.has("data-stuck") };
+  const page = { reloads: 0, stuck: () => attributes.has("data-stuck"), old: () => attributes.has("data-old") };
   const root = { hasAttribute: (name: string) => attributes.has(name), setAttribute: (name: string) => void attributes.add(name) };
   const memory = {
     getItem: (key: string) => {
@@ -51,6 +51,8 @@ function load(tab: Tab, { first = "splash", online = true, locked = false }: { f
     page,
     /** A script that was asked for is refused, or lost on the way. */
     loses: (tagName = "SCRIPT") => happens("error", { target: { tagName, src: "/_next/static/chunks/a.js" } }),
+    /** A script is there, and the browser makes nothing of it. That is an error of the window, and no tag is named. */
+    cannotRead: (filename = "https://shelf.example/_next/static/chunks/a.js", error: unknown = new SyntaxError("Invalid regular expression: invalid group specifier name")) => happens("error", { target: {}, filename, error }),
     /** The page comes to life, and shows this. */
     arrives: (next: Shows = "page") => {
       attributes.add("data-arrived");
@@ -194,4 +196,30 @@ test("a lost script is told from other mistakes", () => {
   assert.equal(isLostScript(new TypeError("Failed to fetch dynamically imported module: https://x")), true);
   assert.equal(isLostScript(new TypeError("Cannot read properties of undefined")), false);
   assert.equal(isLostScript("Loading chunk 12 failed."), false);
+});
+
+test("a browser that cannot read a script of the site is told that it is too old, at once and without loading anew", () => {
+  const visit = load(newTab());
+  visit.cannotRead();
+  assert.deepEqual([visit.page.old(), visit.page.stuck()], [true, true]);
+  // What else gets lost makes no difference any more.
+  visit.loses();
+  visit.passes(PATIENCE);
+  assert.equal(visit.page.reloads, 0, "loading again does not make the browser newer");
+
+  // A script of an extension, an error of another kind, and a page that lives: none of them says anything about the browser.
+  for (const [filename, error, lives] of [
+    ["moz-extension://a/b.js", new SyntaxError("x"), false],
+    ["https://shelf.example/_next/static/chunks/a.js", new TypeError("x"), false],
+    ["https://shelf.example/_next/static/chunks/a.js", new SyntaxError("x"), true],
+  ] as const) {
+    const other = load(newTab());
+    if (lives) other.arrives();
+    other.cannotRead(filename, error);
+    assert.equal(other.page.old(), false, filename);
+  }
+  // The front page can be read all the same.
+  const front = load(newTab(), { first: "page" });
+  front.cannotRead();
+  assert.equal(front.page.stuck(), false);
 });

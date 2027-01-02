@@ -286,7 +286,7 @@ class ImportDates {
   /** [cells] are all the dates in the file. One like 25/12/2023 says that it puts the day first, in all of them. */
   constructor(clock: ImportClock, cells: string[]) {
     this.clock = clock;
-    this.dayFirst = cells.some((cell) => Array.from(cell.matchAll(/(?<!\d)(\d{1,2})\/\d{1,2}\/\d{4}(?!\d)/g)).some((match) => Number(match[1]) > 12));
+    this.dayFirst = cells.some((cell) => Array.from(cell.matchAll(/(?:^|\D)(\d{1,2})\/\d{1,2}\/\d{4}(?!\d)/g)).some((match) => Number(match[1]) > 12));
   }
 
   private count(cell: string, understood: boolean): void {

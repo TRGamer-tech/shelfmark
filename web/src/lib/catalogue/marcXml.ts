@@ -38,7 +38,7 @@ export function volumeTitle(work: string, number: string, own: string[]): string
 /** "Schlink, Bernhard." as catalogues file it becomes "Bernhard Schlink". The point at the end is that of the record, except after an initial: "Rowling, J. K." */
 export function personName(filed: string): string {
   const name = trimEnd(filed.trim(), ",")
-    .replace(/(?<=\p{Ll}\p{Ll})\.$/u, "")
+    .replace(/(\p{Ll}\p{Ll})\.$/u, "$1")
     .trim();
   const comma = name.indexOf(",");
   if (comma < 0) return name;

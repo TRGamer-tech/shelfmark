@@ -38,11 +38,12 @@ function Word({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> | A
   );
 }
 
-/** The slip. Its button is watched by the script in the head, so that it works where no other script does. */
+/** The slip. Its button is watched by the script in the head, so that it works where no other script does. Which of the two sentences is shown says the root element: in a browser that is too old loading again does not help. */
 export function LostSlip({ lang, className }: { lang: Lang; className?: string }) {
   return (
     <Slip className={className} role="alert" lang={lang} data-testid="lost">
-      <p>{LOST[lang].web_lost}</p>
+      <p className="lost-old">{LOST[lang].web_too_old}</p>
+      <p className="lost-way">{LOST[lang].web_lost}</p>
       <Word data-again="" data-testid="lost-again">
         {LOST[lang].web_lost_again}
       </Word>
