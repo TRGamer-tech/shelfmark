@@ -12,7 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -44,15 +44,14 @@ fun formatPrice(price: Double, currency: String): String =
 /** The currency of the phone's region, as a sensible first guess. */
 private fun localCurrency(): String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault("")
 
-/** What was paid for the book, where and when, typed as on a receipt. A book can have several entries, e.g. a second copy. */
+/** What was paid for the book, where and when, typed as on a receipt. A book can have several entries, e.g. a second copy. [onEdit] opens one of them, or a new one. */
 @Composable
-internal fun Purchases(bookId: Long, purchases: List<Purchase>) {
+internal fun Purchases(bookId: Long, purchases: List<Purchase>, onEdit: (Purchase) -> Unit) {
     val inks = inks()
-    var editing by remember { mutableStateOf<Purchase?>(null) }
     purchases.forEach { purchase ->
         Column(
             Modifier.fillMaxWidth().testTag("purchase")
-                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.action_edit)) { editing = purchase }
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.action_edit)) { onEdit(purchase) }
                 .ledgerRow().padding(vertical = 7.dp),
         ) {
             Text(
@@ -63,20 +62,19 @@ internal fun Purchases(bookId: Long, purchases: List<Purchase>) {
             Text(listOfNotNull(Dates.format(purchase.day), purchase.note.takeIf { it.isNotBlank() }).joinToString(" · "), color = inks.soft, style = Typed(12f, 16f))
         }
     }
-    RedWord(stringResource(R.string.purchase_add), "addPurchase") { editing = Purchase(bookId = bookId, day = Dates.today(), currency = localCurrency()) }
-    editing?.let { purchase -> PurchaseDialog(purchase, onClose = { editing = null }) }
+    RedWord(stringResource(R.string.purchase_add), "addPurchase") { onEdit(Purchase(bookId = bookId, day = Dates.today(), currency = localCurrency())) }
 }
 
 @Composable
-private fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
+internal fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
     val container = LocalContainer.current
-    var price by remember(purchase) { mutableStateOf(purchase.price.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.2f", it) }.orEmpty()) }
-    var currency by remember(purchase) { mutableStateOf(purchase.currency) }
-    var store by remember(purchase) { mutableStateOf(purchase.store) }
-    var note by remember(purchase) { mutableStateOf(purchase.note) }
-    var day by remember(purchase) { mutableStateOf(purchase.day) }
-    var pickingDay by remember { mutableStateOf(false) }
-    var deleting by remember(purchase) { mutableStateOf(false) }
+    var price by rememberSaveable { mutableStateOf(purchase.price.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.2f", it) }.orEmpty()) }
+    var currency by rememberSaveable { mutableStateOf(purchase.currency) }
+    var store by rememberSaveable { mutableStateOf(purchase.store) }
+    var note by rememberSaveable { mutableStateOf(purchase.note) }
+    var day by rememberSaveable { mutableStateOf(purchase.day) }
+    var pickingDay by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) {
         ConfirmDelete(stringResource(R.string.delete_purchase_title), onDismiss = { deleting = false }) {
             deleting = false
@@ -92,7 +90,8 @@ private fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     RuledField(
                         value = price,
-                        onValueChange = { new -> price = new.filter { it.isDigit() || it == '.' || it == ',' }.take(9) },
+                        // A key that would spoil the number is refused, as with the position in a series: else it would be kept as no price at all, without a word.
+                        onValueChange = { new -> if (Numbers.typablePrice(new) || new.length < price.length) price = new.take(12) },
                         label = stringResource(R.string.purchase_price),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -115,7 +114,7 @@ private fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
         confirmButton = {
             Word(onClick = {
                 onClose()
-                val saved = purchase.copy(price = Numbers.decimal(price) ?: 0.0, currency = currency.trim(), store = store.trim(), note = note.trim(), day = day)
+                val saved = purchase.copy(price = Numbers.price(price) ?: 0.0, currency = currency.trim(), store = store.trim(), note = note.trim(), day = day)
                 container.launch { container.library.savePurchase(saved) }
             }, modifier = Modifier.testTag("purchaseSave")) { Text(stringResource(R.string.action_save)) }
         },

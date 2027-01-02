@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -149,9 +148,11 @@ internal fun PageSection(title: String, modifier: Modifier = Modifier, above: Dp
 @Composable
 internal fun BookTop(under: Dp, tabs: List<Pair<String, Int>>, open: Int, onOpen: (Int) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val (left, right) = pageMargins()
+    // In a wide window the tabs stand over the text, which is in the middle of it.
+    val spare = left - TEXT_LEFT
     Box(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(start = TABS_LEFT, end = TABS_RIGHT, top = under + (PAGE_FROM + 1f - OPEN_TAB_HIGH).dp).fillMaxWidth().widthIn(max = TEXT_WIDEST).selectableGroup(),
+            Modifier.padding(start = TABS_LEFT + spare, end = TABS_RIGHT + spare, top = under + (PAGE_FROM + 1f - OPEN_TAB_HIGH).dp).fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(TABS_BETWEEN), verticalAlignment = Alignment.Top,
         ) {
             tabs.forEachIndexed { i, (name, count) -> PageTab(BookTab.entries[i], name, count, i == open, { onOpen(i) }, Modifier.weight(1f).testTag(BookTabTags[i])) }

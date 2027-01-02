@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.piece
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 
 fun formatClock(seconds: Long): String = "%02d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
 
@@ -64,14 +66,18 @@ fun formatClock(seconds: Long): String = "%02d:%02d:%02d".format(seconds / 3600,
 fun TimerScreen(bookId: Long, onBack: () -> Unit) {
     val container = LocalContainer.current
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
-    val book by remember(bookId) { container.library.book(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val answer by remember(bookId) { container.library.book(bookId).map(::Answer) }.collectAsStateWithLifecycle(initialValue = null)
+    val book = answer?.book
+    // There is nothing to time any more when the book is gone, and its timer goes with it (see Root.kt).
+    val gone = answer != null && book == null
+    LaunchedEffect(gone) { if (gone) onBack() }
     val timer = settings?.timer?.takeIf { it.bookId == bookId }
     // There is one timer. While it holds time for another book, starting it here would drop that time.
     val other = settings?.timer?.takeIf { it.bookId != bookId }
     val otherBook by remember(other?.bookId) { container.library.book(other?.bookId ?: 0) }.collectAsStateWithLifecycle(initialValue = null)
-    var askOther by remember { mutableStateOf(false) }
+    var askOther by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var logging by remember { mutableStateOf(false) }
+    var logging by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(timer?.running) {
         while (timer?.running == true) {
@@ -130,10 +136,9 @@ fun TimerScreen(bookId: Long, onBack: () -> Unit) {
         }
     }
 
-    val current = book
-    if (logging && current != null && timer != null) {
+    if (logging && book != null && timer != null) {
         LogSessionDialog(
-            book = current,
+            book = book,
             presetMinutes = (elapsed / 60f).roundToInt().coerceAtLeast(1),
             onDismiss = { logging = false },
             onSave = { session ->

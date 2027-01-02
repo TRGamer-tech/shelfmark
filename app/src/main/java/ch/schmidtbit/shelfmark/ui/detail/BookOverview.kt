@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ import ch.schmidtbit.shelfmark.ui.formatRating
 import ch.schmidtbit.shelfmark.ui.friends.LoanButtons
 import ch.schmidtbit.shelfmark.ui.friends.LoanReport
 import ch.schmidtbit.shelfmark.ui.friends.LoanStatus
+import ch.schmidtbit.shelfmark.ui.kept
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.lists.NameDialog
 import ch.schmidtbit.shelfmark.ui.paper.BarSize
@@ -110,21 +112,40 @@ internal class OverviewOf(
     val reader: String,
 )
 
-/** Which question of the first page is open. */
+/** Which question of the first page is open, and what was paid for the book while that is written down. */
 @Stable
 internal class OverviewDialogState {
     var pickStart by mutableStateOf(false)
     var pickEnd by mutableStateOf(false)
     var lendTo by mutableStateOf(false)
     var newList by mutableStateOf(false)
+    var purchase by mutableStateOf<Purchase?>(null)
 }
 
+/** A question that is open is open again after the phone was turned. What was typed into it, it keeps itself. */
 @Composable
-internal fun rememberOverviewDialogs(): OverviewDialogState = remember { OverviewDialogState() }
+internal fun rememberOverviewDialogs(): OverviewDialogState {
+    val purchases = kept(Purchase.serializer())
+    return rememberSaveable(
+        saver = listSaver(
+            save = { listOf(it.pickStart, it.pickEnd, it.lendTo, it.newList, with(purchases) { save(it.purchase) }.orEmpty()) },
+            restore = { was ->
+                OverviewDialogState().apply {
+                    pickStart = was[0] as Boolean
+                    pickEnd = was[1] as Boolean
+                    lendTo = was[2] as Boolean
+                    newList = was[3] as Boolean
+                    purchase = purchases.restore(was[4] as String)
+                }
+            },
+        ),
+    ) { OverviewDialogState() }
+}
 
 @Composable
 internal fun OverviewDialogs(book: Book, open: OverviewDialogState, onChange: ((Book) -> Book) -> Unit) {
     val container = LocalContainer.current
+    open.purchase?.let { purchase -> PurchaseDialog(purchase, onClose = { open.purchase = null }) }
     if (open.pickStart) DayPickerDialog(book.startedOn, { open.pickStart = false }) { day -> open.pickStart = false; onChange { it.copy(startedOn = day) } }
     if (open.pickEnd) DayPickerDialog(book.finishedOn, { open.pickEnd = false }) { day -> open.pickEnd = false; onChange { it.copy(finishedOn = day) } }
     if (open.lendTo) {
@@ -183,7 +204,7 @@ internal fun LazyListScope.overview(of: OverviewOf, dialogs: OverviewDialogState
     item(key = "dates") { PageSlice(above = 16.dp) { Days(book, of.reader, dialogs) } }
     item(key = "covers") { PageSection(stringResource(R.string.book_cover_shown), above = 24.dp) { CoverTicks(book, of.shelves, of.links, of.faceOutReading) } }
     item(key = "ownership") { PageSection(stringResource(R.string.book_section_ownership)) { Owned(book, of.loans, onChange, onLend = { dialogs.lendTo = true }) } }
-    item(key = "purchases") { PageSection(stringResource(R.string.purchase_title)) { Purchases(book.id, of.purchases) } }
+    item(key = "purchases") { PageSection(stringResource(R.string.purchase_title)) { Purchases(book.id, of.purchases) { dialogs.purchase = it } } }
     item(key = "lists") {
         PageSection(stringResource(R.string.book_section_lists)) {
             val container = LocalContainer.current
@@ -243,7 +264,8 @@ internal fun BookProgress(book: Book, modifier: Modifier = Modifier) {
     PageBar(
         read, modifier.fillMaxWidth().padding(top = 9.dp), cover = remember(book.title) { spineLook(bookColor(book.title), spineStyleOf(book.title)).colour }, size = BarSize.LARGE,
         label = if (book.isAudio) stringResource(R.string.goal_done_of, book.currentPage, book.pageCount, unit) else stringResource(R.string.continue_page, book.currentPage, book.pageCount),
-        end = "${(read * 100).toInt()} %",
+        // In whole numbers: 53 of 100 pages as a fraction are a little less than 0.53.
+        end = "${(book.currentPage * 100L / book.pageCount).coerceAtMost(100)} %",
     )
 }
 
@@ -273,13 +295,16 @@ private fun AlongAFinger(given: Float, steps: Int, piece: Dp, onGiven: (Float) -
     content(drawn ?: given, draw, onGiven)
 }
 
-/** When a book was begun and finished, as stamps to tap, and beside them whose book it is. While it is being read there is no end to speak of. */
+/**
+ * When a book was begun and finished, as stamps to tap, and beside them whose book it is. While it is being read there is no end to speak of: a day that is
+ * written down all the same is that of the time before.
+ */
 @Composable
 private fun Days(book: Book, reader: String, dialogs: OverviewDialogState) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Day(stringResource(R.string.book_started), book.startedOn, "startedOn") { dialogs.pickStart = true }
-            if (book.status != ReadingStatus.READING || book.finishedOn != null) Day(stringResource(R.string.book_finished), book.finishedOn, "finishedOn") { dialogs.pickEnd = true }
+            if (book.status != ReadingStatus.READING) Day(stringResource(R.string.book_finished), book.finishedOn, "finishedOn") { dialogs.pickEnd = true }
         }
         // It is a stamp in the book, not on a line of the form: it goes over the edge of the line above. With large letters all of it grows a little.
         if (reader.isNotBlank()) {

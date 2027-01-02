@@ -24,6 +24,15 @@ object Numbers {
         return plain.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
+    /** A price with its thousands set apart: "1.299,00" here, "1,299.00" there. Which sign is which is only sure once both are there. */
+    private val THOUSANDS = Regex("""\d{1,3}(\.\d{3})+,\d{0,2}|\d{1,3}(,\d{3})+\.\d{0,2}""")
+
+    /** What was paid, in any of the ways people write it. Null for what is no number. */
+    fun price(text: String): Double? = text.trim().let { typed -> decimal(if (THOUSANDS.matches(typed)) typed.filterIndexed { i, sign -> sign.isDigit() || i == typed.indexOfLast { !it.isDigit() } } else typed) }
+
+    /** Whether [text] can still become a price, as [typable] says it of a plain number. */
+    fun typablePrice(text: String): Boolean = typable(text) || THOUSANDS.matches(text)
+
     /** The position in a series that [text] gives, or 0 for "not set" when it gives none that makes sense. */
     fun seriesPosition(text: String): Float = decimal(text)?.toFloat()?.takeIf { it in 0f..MAX_SERIES } ?: 0f
 

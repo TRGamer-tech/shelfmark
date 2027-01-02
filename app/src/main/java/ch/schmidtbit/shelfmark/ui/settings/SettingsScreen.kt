@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ import ch.schmidtbit.shelfmark.ui.components.rememberSpineReliefs
 import ch.schmidtbit.shelfmark.ui.friends.AccountForm
 import ch.schmidtbit.shelfmark.ui.friends.DeleteAccountDialog
 import ch.schmidtbit.shelfmark.ui.friends.RulesLink
+import ch.schmidtbit.shelfmark.ui.kept
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
@@ -105,9 +107,9 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
     // Null until a backup was tried, then whether it was written.
     var exported by remember { mutableStateOf<Boolean?>(null) }
-    var themeEditorOpen by remember { mutableStateOf(false) }
-    var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
-    var askingAge by remember { mutableStateOf(false) }
+    var themeEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingTheme by rememberSaveable(stateSaver = kept(CustomTheme.serializer())) { mutableStateOf(null) }
+    var askingAge by rememberSaveable { mutableStateOf(false) }
     val coverJob by container.coverJob.collectAsStateWithLifecycle()
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -136,7 +138,13 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
             }
             SectionCard(stringResource(R.string.settings_theme)) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
-                Word(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.offset(x = (-8).dp).testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
+                FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // A theme of one's own can be changed and deleted. A second tap on it does the same, but nobody can see that, and a screen reader has no second tap on what is chosen.
+                    settings.customThemes.firstOrNull { it.key == settings.theme }?.let { own ->
+                        Word(onClick = { editingTheme = own; themeEditorOpen = true }, modifier = Modifier.testTag("editTheme")) { Text(stringResource(R.string.theme_edit)) }
+                    }
+                    Word(onClick = { editingTheme = null; themeEditorOpen = true }, modifier = Modifier.testTag("newTheme")) { Text(stringResource(R.string.theme_new)) }
+                }
             }
             // Everything else that changes how the shelf looks is chosen at the shelf, with the shelf in view.
             SectionCard(null) {
@@ -251,7 +259,7 @@ private fun ThemeEditorHost(open: Boolean, theme: CustomTheme?, onClose: () -> U
 private fun AccountSection(settings: Settings) {
     val container = LocalContainer.current
     if (!container.server.available) return
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     SectionCard(stringResource(R.string.account_title), Modifier.testTag("accountSection")) {
         if (!settings.signedIn) {
             Text(stringResource(R.string.account_pitch), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

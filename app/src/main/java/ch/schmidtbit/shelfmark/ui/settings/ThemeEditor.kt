@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
@@ -59,14 +63,14 @@ fun parseHex(text: String): Int? {
 @Composable
 fun ThemeEditorDialog(existing: CustomTheme?, onDismiss: () -> Unit, onSave: (CustomTheme) -> Unit, onDelete: (() -> Unit)?) {
     // A new theme starts from the warm dark default, so there is something to change.
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var background by remember { mutableIntStateOf(existing?.background ?: 0xFF1F1A17.toInt()) }
-    var card by remember { mutableIntStateOf(existing?.card ?: 0xFF2C2622.toInt()) }
-    var accent by remember { mutableIntStateOf(existing?.accent ?: 0xFFE5873F.toInt()) }
-    var text by remember { mutableIntStateOf(existing?.text ?: 0xFFF0EAE4.toInt()) }
+    var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
+    var background by rememberSaveable { mutableIntStateOf(existing?.background ?: 0xFF1F1A17.toInt()) }
+    var card by rememberSaveable { mutableIntStateOf(existing?.card ?: 0xFF2C2622.toInt()) }
+    var accent by rememberSaveable { mutableIntStateOf(existing?.accent ?: 0xFFE5873F.toInt()) }
+    var text by rememberSaveable { mutableIntStateOf(existing?.text ?: 0xFFF0EAE4.toInt()) }
     // The wall of the theme, as it came: "" (or a key from a newer app) stays so until another wall is picked.
-    var wallpaper by remember { mutableStateOf(existing?.wallpaper.orEmpty()) }
-    var picking by remember { mutableStateOf<Int?>(null) }
+    var wallpaper by rememberSaveable { mutableStateOf(existing?.wallpaper.orEmpty()) }
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
 
     PaperDialog(
         onDismissRequest = onDismiss,
@@ -138,15 +142,22 @@ private fun ColourRow(label: String, argb: Int, tag: String, onClick: () -> Unit
     }
 }
 
+/** A [RuledSlider] with what it is for above it. A screen reader hears that on the slider itself, where it is needed. */
+@Composable
+private fun Measure(label: String, value: Float, tag: String, modifier: Modifier = Modifier, range: ClosedFloatingPointRange<Float> = 0f..1f, onChange: (Float) -> Unit) {
+    Text(label, style = MaterialTheme.typography.labelMedium, modifier = modifier.clearAndSetSemantics { })
+    RuledSlider(value, onChange, Modifier.testTag(tag).semantics { contentDescription = label }, range)
+}
+
 /** Hue, saturation and brightness sliders, plus a field for those who know their hex codes. */
 @Composable
 fun ColourPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
-    var hue by remember { mutableFloatStateOf(start[0]) }
-    var saturation by remember { mutableFloatStateOf(start[1]) }
-    var value by remember { mutableFloatStateOf(start[2]) }
+    var hue by rememberSaveable { mutableFloatStateOf(start[0]) }
+    var saturation by rememberSaveable { mutableFloatStateOf(start[1]) }
+    var value by rememberSaveable { mutableFloatStateOf(start[2]) }
     val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
-    var hex by remember { mutableStateOf(hexOf(initial)) }
+    var hex by rememberSaveable { mutableStateOf(hexOf(initial)) }
 
     fun sync() { hex = hexOf(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))) }
 
@@ -156,12 +167,9 @@ fun ColourPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
         text = {
             Column {
                 Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)))
-                Text(stringResource(R.string.theme_hue), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
-                RuledSlider(hue, { hue = it; sync() }, valueRange = 0f..360f, modifier = Modifier.testTag("sliderHue"))
-                Text(stringResource(R.string.theme_saturation), style = MaterialTheme.typography.labelMedium)
-                RuledSlider(saturation, { saturation = it; sync() }, modifier = Modifier.testTag("sliderSaturation"))
-                Text(stringResource(R.string.theme_brightness), style = MaterialTheme.typography.labelMedium)
-                RuledSlider(value, { value = it; sync() }, modifier = Modifier.testTag("sliderBrightness"))
+                Measure(stringResource(R.string.theme_hue), hue, "sliderHue", Modifier.padding(top = 12.dp), 0f..360f) { hue = it; sync() }
+                Measure(stringResource(R.string.theme_saturation), saturation, "sliderSaturation") { saturation = it; sync() }
+                Measure(stringResource(R.string.theme_brightness), value, "sliderBrightness") { value = it; sync() }
                 RuledField(
                     value = hex,
                     onValueChange = { typed ->
