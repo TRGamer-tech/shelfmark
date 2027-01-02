@@ -26,7 +26,8 @@ export async function pageTests(tools) {
     await page.getByTestId("greeting").waitFor();
     return { who, context, page };
   };
-  const PUSH = "**/rest/v1/rpc/shelfmark_vault_push";
+  // A save goes as a whole or, when little was changed, as that.
+  const PUSH = /\/rest\/v1\/rpc\/shelfmark_vault_(push|patch)$/;
   /** Waits until the page has nothing more to save. */
   const saved = (page) => page.locator('[data-testid="save-state"][data-state="saved"], [data-testid="save-state"][data-state="idle"]').first().waitFor({ state: "attached" });
   /** The test id, or else the words, of what has the keyboard. */
@@ -118,7 +119,7 @@ export async function pageTests(tools) {
     async () => {
       const { who, context, page } = await reader("Wim");
       let pushes = 0;
-      page.on("request", (request) => (pushes += request.url().includes("shelfmark_vault_push") ? 1 : 0));
+      page.on("request", (request) => (pushes += PUSH.test(request.url()) ? 1 : 0));
       await page.goto(`${WEB}/book?id=1`);
       const field = page.getByTestId("started-on");
       const startedOn = async () => (await vaultOf(who)).vault.books.find((b) => b.id === 1).startedOn;
@@ -233,7 +234,9 @@ export async function pageTests(tools) {
       equal(asked.length, 1, "questions of the browser after the reader has said yes");
 
       // A dialog: Back belongs to it, as in the app.
-      await page.goto(`${WEB}/book?id=1`);
+      await page.goto(`${WEB}/`);
+      await shelfThere(page);
+      await page.getByRole("link", { name: /Dune/ }).first().click();
       await page.getByTestId("tab-quotes").click();
       await page.getByTestId("add-quote").click();
       const dialog = page.getByTestId("quote-dialog");
@@ -246,10 +249,22 @@ export async function pageTests(tools) {
       await page.evaluate(() => window.location.reload()).catch(() => undefined);
       await settled();
       equal(asked.length, 2, "the browser asks about the dialog as well");
+      await page.getByTestId("quote-text").click();
       await back();
       await question(page).getByTestId("confirm").click();
       await dialog.waitFor({ state: "detached" });
       equal(new URL(page.url()).pathname, "/book", "where one is when the dialog is closed by Back");
+      // Where Back leads to a page that was loaded by itself the browser lets nobody hold it, and asks.
+      await page.goto(`${WEB}/quotes`);
+      await page.goto(`${WEB}/book?id=1`);
+      await page.getByTestId("tab-quotes").click();
+      await page.getByTestId("add-quote").click();
+      await dialog.waitFor();
+      await page.keyboard.type("I must not fear.");
+      await back();
+      await settled();
+      equal(asked.length, 3, "questions of the browser when Back leads out of the site");
+      equal(await page.getByTestId("quote-text").inputValue(), "I must not fear.", "what was written, after that");
       await context.close();
     },
     () => open,

@@ -163,7 +163,7 @@ class AddingBooksTest : PageScreenTest() {
         // Another one beside it, and back: still the same pile.
         scanner.onSeen(emma.isbn)
         scanner.onSeen(momo.isbn)
-        waitFor { titles() == listOf("Momo", "Emma") }
+        waitFor { titles() == listOf("Momo", "Emma") && scanner.looking.isEmpty() }
         turn(4)
         assertEquals(CartNote.Kind.PUT, scanner.cartNote!!.kind)
         // Taken away and shown once more it is a new scan.
