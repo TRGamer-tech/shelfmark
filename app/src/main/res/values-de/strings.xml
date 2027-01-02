@@ -632,7 +632,10 @@
     <string name="import_no_access">Shelfmark darf diese Datei nicht mehr lesen. Öffne sie noch einmal dort, wo sie liegt.</string>
     <string name="import_no_room">Dafür ist auf deinem Gerät nicht genug Platz. Es wurde nichts verändert. Schaffe etwas Platz und versuche es noch einmal.</string>
     <string name="import_odd_names">Diese Datei enthält Namen, die aus ihrem Ordner hinausführen. So etwas schreibt Shelfmark nie, darum wurde nichts daraus übernommen.</string>
+    <string name="import_opening">Datei wird geöffnet...</string>
+    <string name="import_running">Liste wird importiert...</string>
     <string name="import_too_large">Das ist zu gross für eine Bibliothek oder eine Bücherliste. Es wurde nichts verändert.</string>
+    <string name="import_working_text">Das kann eine Weile dauern. Es geht weiter, auch wenn du das hier schliesst.</string>
     <string name="isbn_invalid">Das ist keine gültige ISBN.</string>
     <string name="library_show">Zeigen</string>
     <string name="library_show_all">Alle Bücher zeigen</string>
@@ -661,6 +664,7 @@
     <string name="report_title_person">%1$s melden</string>
     <string name="report_words">Was ist passiert? (freiwillig)</string>
     <string name="reports_waiting_text">Zu finden in Supabase, Tabelle shelfmark.reports.</string>
+    <string name="restore_running">Bibliothek wird wiederhergestellt...</string>
     <string name="rules_account">Mit dem Konto nimmst du die Hausregeln an. Sie sagen, was unter Freunden nichts verloren hat.</string>
     <string name="rules_friends">Unter Freunden gelten die Hausregeln.</string>
     <string name="rules_read">Hausregeln lesen</string>
@@ -677,6 +681,7 @@
     <string name="server_error_not_put_aside">Die Bibliothek auf diesem Gerät liess sich nicht zuerst beiseitelegen. Ist der Speicher voll? Es wurde nichts geändert.</string>
     <string name="server_error_too_large">Deine Bibliothek ist grösser, als der Server sie nimmt. Auf diesem Gerät ist sie sicher.</string>
     <string name="server_error_unknown_person">Mit dieser Person hast du nichts mehr zu tun. Sie kann dich nicht mehr erreichen.</string>
+    <string name="settings_backup_saving">Backup wird gespeichert...</string>
     <string name="wall_papers">Tapeten</string>
     <string name="wall_others">Andere Wände</string>
     <string name="wall_colour">Farbe</string>

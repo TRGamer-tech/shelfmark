@@ -142,6 +142,7 @@ import ch.schmidtbit.shelfmark.ui.paper.STRIP_ABOVE
 import ch.schmidtbit.shelfmark.ui.paper.STRIP_ALONE
 import ch.schmidtbit.shelfmark.ui.paper.TabColour
 import ch.schmidtbit.shelfmark.ui.paper.TimerStrip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.quotes.QuoteEditScreen
@@ -605,6 +606,32 @@ private fun AddSheet(cartCount: Int, onDismiss: () -> Unit, onScan: () -> Unit, 
     }
 }
 
+/** So long something may take before it is said that it is being worked on. Most files are through by then. */
+private const val AT_WORK_MS = 400L
+
+/** Says that [what] is going on. It can be put away: the work goes on, and what came of it is said all the same. */
+@Composable
+private fun AtWork(what: String, onHide: () -> Unit) {
+    var late by remember(what) { mutableStateOf(false) }
+    LaunchedEffect(what) {
+        delay(AT_WORK_MS)
+        late = true
+    }
+    if (late) PaperDialog(
+        onDismissRequest = onHide,
+        title = { Text(what) },
+        text = {
+            Column {
+                Text(stringResource(R.string.import_working_text))
+                TurningPages(Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally))
+            }
+        },
+        confirmButton = {},
+        dismissButton = { Word(onClick = onHide) { Text(stringResource(R.string.action_close)) } },
+        modifier = Modifier.testTag("atWork"),
+    )
+}
+
 /** Tells the user what an opened file was, and asks where an answer is needed. */
 @Composable
 private fun ImportDialogs(nav: NavHostController) {
@@ -686,5 +713,6 @@ private fun ImportDialogs(nav: NavHostController) {
             pluralStringResource(R.plurals.book_count, outcome.books, outcome.books),
         )
         is ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(outcome.text))
+        is ImportOutcome.Working -> AtWork(stringResource(outcome.text), onHide = close)
     }
 }

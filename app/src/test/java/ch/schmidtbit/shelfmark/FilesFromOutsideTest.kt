@@ -67,7 +67,7 @@ class FilesFromOutsideTest {
         importer.outcome = null
         ask()
         val giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-        while (importer.outcome == null) {
+        while (importer.outcome.let { it == null || it is ImportOutcome.Working }) {
             ShadowLooper.idleMainLooper()
             Thread.sleep(1)
             check(System.nanoTime() < giveUp) { "Nothing was said." }
