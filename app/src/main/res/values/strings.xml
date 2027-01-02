@@ -111,8 +111,12 @@
     <string name="calendar_previous">Earlier</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_year">The year %1$d</string>
+    <string name="camera_none">The camera cannot be used right now.</string>
     <string name="camera_permission_grant">Allow camera</string>
+    <string name="camera_permission_refused">Shelfmark is not allowed to use the camera. You can change that in the settings of your phone.</string>
+    <string name="camera_permission_settings">Open settings</string>
     <string name="camera_permission_text">Shelfmark needs the camera to scan barcodes and to photograph quotes.</string>
+    <string name="camera_photo_failed">That photo did not work. Try it once more.</string>
     <string name="card_pull">Pull up the card</string>
     <string name="card_push">Push the card back</string>
     <string name="cart_already_here">Already on your shelf</string>
@@ -137,11 +141,12 @@
     <string name="choose_account">The one on my account</string>
     <string name="choose_device">The one on this device</string>
     <string name="choose_merge">Put both together</string>
-    <string name="choose_merged">Both libraries are one now: %1$d books.</string>
-    <string name="choose_text">Your account holds %1$d books, this device %2$d. The two have not been brought in step yet. Put both together, or go on with one of them. A library that is replaced is kept as a backup on this device, you find it in the settings.</string>
+    <string name="choose_merged">Both libraries are one now: %1$s.</string>
+    <string name="choose_text">Books in your account: %1$d, on this device: %2$d. The two have not been brought in step yet. Put both together, or go on with one of them. A library that is replaced is kept as a backup on this device, you find it in the settings.</string>
     <string name="choose_title">Which library counts?</string>
     <string name="continue_page">Page %1$d of %2$d</string>
     <string name="continue_reading">Continue reading</string>
+    <string name="cover_candidate">Cover %1$d of %2$d</string>
     <string name="cover_find_missing">Find missing covers</string>
     <string name="cover_finding">Searching covers: %1$d of %2$d</string>
     <string name="cover_none_found">No catalogue has a cover for this book. You can still take a photo or choose a picture.</string>
@@ -447,7 +452,7 @@
     <string name="ornament_mug">Mug</string>
     <string name="ornament_plant">Plant</string>
     <string name="ornament_pumpkin">Pumpkin</string>
-    <string name="ornament_title">Decorate shelf</string>
+    <string name="ornament_title">Decorate the shelf</string>
     <string name="ornament_trophy">Trophy</string>
     <string name="ornament_vase">Vase</string>
     <string name="ownership_borrowed">Borrowed</string>
@@ -562,7 +567,7 @@
     <string name="server_new_code_title">Get a new friend code?</string>
     <string name="server_share_code">Share code</string>
     <string name="server_sync_now">Sync now</string>
-    <string name="server_syncing">Looking for news ...</string>
+    <string name="server_syncing">Looking for news...</string>
     <string name="server_your_code">Your friend code</string>
     <string name="session_book_length">The book has %1$d pages.</string>
     <string name="session_empty">No reading sessions yet.</string>
@@ -617,6 +622,7 @@
     <string name="friends_unblock">Unblock</string>
     <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
     <string name="goal_line">Goal: %1$s</string>
+    <string name="isbn_invalid">This is no valid ISBN.</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="lists_card_page">p. %1$d of %2$d</string>
@@ -625,6 +631,8 @@
     <string name="milestones_pass">Reading pass</string>
     <string name="quote_blurry">The photo is blurry, so some words may be wrong. Hold the phone still and tap the text first, then it comes into focus.</string>
     <string name="quote_photo_again">Take it again</string>
+    <string name="quote_picture_failed">The picture could not be opened.</string>
+    <string name="quote_shared">“%1$s”</string>
     <string name="report_about">What is it about?</string>
     <string name="report_action">Report</string>
     <string name="report_block_too">Block %1$s as well</string>
@@ -646,6 +654,7 @@
     <string name="rules_friends">Among friends the house rules apply.</string>
     <string name="rules_read">Read the house rules</string>
     <string name="rules_title">House rules</string>
+    <string name="save_failed">That could not be saved. Is there still room on the phone?</string>
     <string name="select_all">All</string>
     <string name="select_books">Select several</string>
     <string name="select_delete_text">They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone.</string>
@@ -840,6 +849,10 @@
     <plurals name="reports_waiting">
         <item quantity="one">%1$d report is waiting</item>
         <item quantity="other">%1$d reports are waiting</item>
+    </plurals>
+    <plurals name="scan_looking_up">
+        <item quantity="one">Looking up one book...</item>
+        <item quantity="other">Looking up %d books...</item>
     </plurals>
     <plurals name="select_delete_title">
         <item quantity="one">Delete %1$d book?</item>
