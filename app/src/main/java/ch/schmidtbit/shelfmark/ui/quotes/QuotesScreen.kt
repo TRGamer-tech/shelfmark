@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** From the status bar to the first cutting, and between two of them. */
 private val ABOVE = 8.dp
@@ -77,7 +79,12 @@ private val WIDEST = 460.dp
  * nothing is found from the end of one into the next. With a few thousand quotes this is the dear part of a search, so it is done once for each of them, not again for every letter.
  */
 internal class Sought(val item: QuoteWithBook) {
-    private val said = alike(listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).joinToString("\u0000"))
+    private val said by lazy(LazyThreadSafetyMode.PUBLICATION) { alike(listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).joinToString("\u0000")) }
+
+    /** Does it now, so that nobody has to wait for it later. */
+    fun makeReady() {
+        said
+    }
 
     /** Whether every one of the [words] is somewhere in it ([wordsOf]). */
     fun has(words: List<String>): Boolean = words.all { it in said }
@@ -95,6 +102,8 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
     val container = LocalContainer.current
     val context = LocalContext.current
     val quotes by remember(container) { container.library.quotes.map { all -> all.map(::Sought) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(initialValue = null)
+    // The quotes are there at once. What a search asks for is made ready behind them, away from the thread that draws.
+    LaunchedEffect(quotes) { withContext(Dispatchers.Default) { quotes?.forEach { it.makeReady() } } }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = quotes ?: emptyList()
