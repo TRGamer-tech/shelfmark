@@ -1,9 +1,11 @@
 package ch.schmidtbit.shelfmark.ui.stats
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,16 +26,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,7 +50,6 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Goal
 import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.model.GoalRepeat
-import ch.schmidtbit.shelfmark.data.stats.GoalMath
 import ch.schmidtbit.shelfmark.data.stats.GoalProgress
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
@@ -64,9 +72,11 @@ import ch.schmidtbit.shelfmark.ui.paper.Tally
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import ch.schmidtbit.shelfmark.util.Dates
 import java.time.LocalDate
 import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun GoalKind.unit(count: Int): String = when (this) {
@@ -93,18 +103,18 @@ private val WIDEST = 560.dp
 
 /** Every goal on a card of its own. A tap on one changes it, the leather label sets a new one. [today] is only given by tests. */
 @Composable
-fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now() }) {
+fun GoalsScreen(onBack: () -> Unit, today: LocalDate = rememberToday()) {
     val container = LocalContainer.current
-    val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val goals by container.library.goals.collectAsStateWithLifecycle(initialValue = null)
-    val progress = remember(goals, books, sessions, today) { goals.orEmpty().filter { !it.archived }.map { GoalMath.progress(it, books, sessions, today) } }
-    var editing by remember { mutableStateOf<Goal?>(null) }
-    var deleting by remember { mutableStateOf<Goal?>(null) }
-    deleting?.let { goal ->
+    val context = LocalContext.current
+    val counted by remember(container, today) { container.library.goalsToday(today) }.collectAsStateWithLifecycle(initialValue = null)
+    val progress = counted.orEmpty()
+    // The goal in the dialog, by its id: what is typed there is still there after the phone was turned. A new one has none yet.
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+    deleting?.let { id ->
         ConfirmDelete(stringResource(R.string.delete_goal_title), onDismiss = { deleting = null }) {
             deleting = null
-            container.launch { container.library.deleteGoal(goal.id) }
+            container.launch { container.library.deleteGoal(id) }
         }
     }
 
@@ -114,7 +124,7 @@ fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now(
             LeatherButton(
                 text = { Text(stringResource(R.string.goal_new)) },
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                onClick = { editing = Goal(target = 12, startDay = today.withDayOfYear(1).toEpochDay(), endDay = today.withDayOfYear(today.lengthOfYear()).toEpochDay(), repeat = GoalRepeat.YEARLY) },
+                onClick = { editing = NEW_GOAL },
                 modifier = Modifier.testTag("newGoal"),
             )
         },
@@ -125,20 +135,39 @@ fun GoalsScreen(onBack: () -> Unit, today: LocalDate = remember { LocalDate.now(
         ) {
             item(key = "title") {
                 TitleSlip(stringResource(R.string.goals_title), Modifier.widthIn(max = WIDEST)) {
-                    if (goals != null && progress.isEmpty()) Text(stringResource(R.string.goals_empty), color = inks().soft, style = Print(17f, 23f))
+                    if (counted?.isEmpty() == true) Text(stringResource(R.string.goals_empty), color = inks().soft, style = Print(17f, 23f))
                 }
             }
-            items(progress, key = { it.goal.id }) { GoalCard(it, onEdit = { editing = it.goal }, onDelete = { deleting = it.goal }) }
+            items(progress, key = { it.goal.id }) { GoalCard(it, onEdit = { editing = it.goal.id }, onDelete = { deleting = it.goal.id }) }
         }
     }
 
-    editing?.let { goal ->
+    val goal = when (editing) {
+        null -> null
+        NEW_GOAL -> remember(today) {
+            Goal(target = 12, startDay = today.withDayOfYear(1).toEpochDay(), endDay = today.withDayOfYear(today.lengthOfYear()).toEpochDay(), repeat = GoalRepeat.YEARLY)
+        }
+        else -> progress.firstOrNull { it.goal.id == editing }?.goal
+    }
+    if (goal != null) {
         GoalDialog(goal, onDismiss = { editing = null }) { saved ->
             editing = null
-            container.launch { container.library.saveGoal(saved) }
+            container.launch {
+                try {
+                    container.library.saveGoal(saved)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // On a phone without any room left nothing can be kept.
+                    Toast.makeText(context, R.string.error_not_saved, Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 }
+
+/** The id of a goal that is not kept yet. */
+private const val NEW_GOAL = 0L
 
 /** A goal: what it is, how far one is, and stamped on it whether that is enough. */
 @Composable
@@ -170,12 +199,14 @@ private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () ->
                     GoalStamp(progress)
                 }
                 progress.perDay?.let { perDay ->
-                    val hint = if (goal.kind == GoalKind.BOOKS && perDay < 1f) {
-                        // "A book every N days" reads better than "0.07 books a day".
-                        stringResource(R.string.goal_hint_book_every, (progress.daysLeft / progress.remaining.coerceAtLeast(1)).coerceAtLeast(1))
-                    } else {
-                        val amount = ceil(perDay).toInt()
-                        stringResource(R.string.goal_hint_per_day, amount, goal.kind.unit(amount))
+                    // "A book every N days" reads better than "0.07 books a day".
+                    val apart = if (goal.kind == GoalKind.BOOKS && perDay <= 1f) (progress.daysLeft / progress.remaining.coerceAtLeast(1)).coerceAtLeast(1) else 0
+                    val amount = ceil(perDay).toInt()
+                    val hint = when {
+                        apart == 1 -> stringResource(R.string.goal_hint_book_daily)
+                        apart > 1 -> stringResource(R.string.goal_hint_book_every, apart)
+                        amount == 1 -> stringResource(R.string.goal_hint_per_day_one, amount, goal.kind.unit(amount))
+                        else -> stringResource(R.string.goal_hint_per_day, amount, goal.kind.unit(amount))
                     }
                     Text(hint, Modifier.padding(top = 6.dp), color = inks.hand, style = Hand(20f, 23f, weight = 500))
                 }
@@ -188,10 +219,14 @@ private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () ->
     }
 }
 
-/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. */
+/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. One that has not begun says when it will: nobody is ahead of it or behind. */
 @Composable
 private fun GoalStamp(progress: GoalProgress) {
     val inks = inks()
+    if (!progress.begun && !progress.reached) {
+        Text(stringResource(R.string.goal_begins, Dates.format(progress.start)), Modifier.testTag("goalBegins"), color = inks.soft, style = Print(15f, 19f, italic = true))
+        return
+    }
     val (words, colour) = when {
         progress.reached -> R.string.goal_reached to inks.stamp
         progress.daysLeft <= 0 -> R.string.goal_over to inks.stampRed
@@ -203,15 +238,15 @@ private fun GoalStamp(progress: GoalProgress) {
 
 @Composable
 private fun GoalDialog(goal: Goal, onDismiss: () -> Unit, onSave: (Goal) -> Unit) {
-    var name by remember { mutableStateOf(goal.name) }
-    var kind by remember { mutableStateOf(goal.kind) }
-    var target by remember { mutableStateOf(goal.target.toString()) }
-    var repeat by remember { mutableStateOf(goal.repeat) }
-    var start by remember { mutableStateOf(goal.startDay) }
-    var end by remember { mutableStateOf(goal.endDay) }
-    var picking by remember { mutableStateOf(0) }
+    var name by rememberSaveable { mutableStateOf(goal.name) }
+    var kind by rememberSaveable { mutableStateOf(goal.kind) }
+    var target by rememberSaveable { mutableStateOf(goal.target.toString()) }
+    var repeat by rememberSaveable { mutableStateOf(goal.repeat) }
+    var start by rememberSaveable { mutableLongStateOf(goal.startDay) }
+    var end by rememberSaveable { mutableLongStateOf(goal.endDay) }
+    var picking by rememberSaveable { mutableIntStateOf(0) }
     val amount = target.toIntOrNull() ?: 0
-    val valid = amount > 0 && (repeat != GoalRepeat.ONCE || end >= start)
+    val backwards = repeat == GoalRepeat.ONCE && end < start
 
     PaperDialog(
         onDismissRequest = onDismiss,
@@ -232,19 +267,26 @@ private fun GoalDialog(goal: Goal, onDismiss: () -> Unit, onSave: (Goal) -> Unit
                     GoalRepeat.entries.forEach { r -> Choice(repeat == r, { repeat = r }, label = { Text(stringResource(r.labelRes())) }, modifier = Modifier.testTag("goalRepeat_${r.name}")) }
                 }
                 if (repeat == GoalRepeat.ONCE) {
-                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Word(onClick = { picking = 1 }, quiet = false) { Text(stringResource(R.string.goal_from, Dates.format(start))) }
-                        Word(onClick = { picking = 2 }, quiet = false) { Text(stringResource(R.string.goal_until, Dates.format(end))) }
+                    // In large letters the second day goes to a line of its own.
+                    FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Word(onClick = { picking = 1 }, quiet = false, modifier = Modifier.testTag("goalFrom")) { Text(stringResource(R.string.goal_from, Dates.format(start))) }
+                        Word(onClick = { picking = 2 }, quiet = false, modifier = Modifier.testTag("goalUntil")) { Text(stringResource(R.string.goal_until, Dates.format(end))) }
                     }
+                    // Why it cannot be saved like this.
+                    if (backwards) Text(
+                        stringResource(R.string.goal_end_before_start), Modifier.padding(start = 8.dp).testTag("goalBackwards").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = inks().red, style = Print(15f, 19f, weight = 600),
+                    )
                 }
                 RuledField(name, { name = it.take(60) }, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).testTag("goalName"), byHand = true, label = stringResource(R.string.goal_name), singleLine = true)
             }
         },
         confirmButton = {
-            Word(enabled = valid, onClick = { onSave(goal.copy(name = name.trim(), kind = kind, target = amount, repeat = repeat, startDay = start, endDay = end)) }, modifier = Modifier.testTag("goalSave")) { Text(stringResource(R.string.action_save)) }
+            Word(enabled = amount > 0 && !backwards, onClick = { onSave(goal.copy(name = name.trim(), kind = kind, target = amount, repeat = repeat, startDay = start, endDay = end)) }, modifier = Modifier.testTag("goalSave")) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
-    if (picking == 1) DayPickerDialog(start, { picking = 0 }) { picking = 0; if (it != null) start = it }
-    if (picking == 2) DayPickerDialog(end, { picking = 0 }) { picking = 0; if (it != null) end = it }
+    // A goal always has both days. Cleared, one of them is again what it was when the dialog came up.
+    if (picking == 1) DayPickerDialog(start, { picking = 0 }) { picking = 0; start = it ?: goal.startDay }
+    if (picking == 2) DayPickerDialog(end, { picking = 0 }) { picking = 0; end = it ?: goal.endDay }
 }

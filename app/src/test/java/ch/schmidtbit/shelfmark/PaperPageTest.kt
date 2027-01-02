@@ -100,7 +100,13 @@ abstract class PaperPageTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     protected lateinit var container: AppContainer
     protected val server = FakeServer()
+
+    /** What lies between the app and the server: an answer can be held back here. */
+    protected val line = Between(server)
     protected val today: Long = LocalDate.of(2026, 12, 26).toEpochDay()
+
+    /** The day on the calendar of the app. */
+    protected var calendarDay: LocalDate = LocalDate.ofEpochDay(today)
 
     @Before fun openLibrary() {
         val app = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
@@ -111,9 +117,9 @@ abstract class PaperPageTest {
             settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "page.preferences_pb") },
             coverProbeOverride = ImageProbe { false },
             serverConfig = ServerConfig("https://example.supabase.co", "sb_publishable_test"),
-            serverPoster = server,
+            serverPoster = line,
             websiteUrl = "https://shelfmark.example",
-            calendar = { LocalDate.ofEpochDay(today) },
+            calendar = { calendarDay },
         )
         app.container = container
         compose.mainClock.autoAdvance = false
