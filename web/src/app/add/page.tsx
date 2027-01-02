@@ -13,6 +13,7 @@ import { ListChoice } from "@/components/BookForm";
 import { CartBar, useCart } from "@/components/cart";
 import { useI18n } from "@/components/i18n";
 import { formatKey } from "@/components/labels";
+import { keepHere, keptHere } from "@/components/kept";
 import { useLibrary } from "@/components/library";
 import { DeskPage } from "@/components/paper/frame";
 import { Print, Typed } from "@/components/paper/light";
@@ -36,6 +37,11 @@ import { withDefaultsFor } from "@/lib/rules";
 
 const MIN_CHARS = 3;
 const TYPING_PAUSE_MS = 450;
+/** The words of the search, as they are kept with the page (components/kept.ts). */
+const WORDS = "add.words";
+
+/** What the last search found, for as long as the site is open: whoever comes back from the form, or from a book, does not search again. */
+let found: { words: string; adults: boolean; results: RemoteBook[]; hidden: number; suggestions: boolean } | null = null;
 
 /** Whatever the route sent, as catalogue records. Anything else is left out. */
 function recordsOf(items: unknown): RemoteBook[] {
@@ -115,18 +121,23 @@ export default function AddPage() {
   const [adults, wantAdults] = useAdultBooks();
   const router = useRouter();
   const metaLine = useMetaLine();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<RemoteBook[]>([]);
+  // Where somebody comes back to this page, it goes on with what they searched for.
+  const [began] = useState(() => {
+    const words = String(keptHere(WORDS) ?? "");
+    return { words, found: found !== null && words !== "" && found.words === words && found.adults === adults ? found : null };
+  });
+  const [query, setQuery] = useState(began.words);
+  const [results, setResults] = useState<RemoteBook[]>(began.found?.results ?? []);
   /** How many books for adults the search left out. */
-  const [hidden, setHidden] = useState(0);
+  const [hidden, setHidden] = useState(began.found?.hidden ?? 0);
   /** Asks for the age, because of what was left out or because of one book. */
   const [asking, setAsking] = useState<"hidden" | RemoteBook | null>(null);
   const [loading, setLoading] = useState(false);
   /** True while the list holds quick suggestions for a half-typed query. */
-  const [suggestions, setSuggestions] = useState(false);
+  const [suggestions, setSuggestions] = useState(began.found?.suggestions ?? false);
   const [failed, setFailed] = useState(false);
   /** True once a search has finished, so "nothing found" is only said after really looking. */
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(began.found !== null);
   const [preview, setPreview] = useState<RemoteBook | null>(null);
   const [status, setStatus] = useState<ReadingStatus>("NONE");
   const [listIds, setListIds] = useState<number[]>([]);
@@ -141,21 +152,26 @@ export default function AddPage() {
     running.current?.abort();
     running.current = null;
   };
-  useEffect(() => stop, []);
+  useEffect(() => {
+    // After a reload the words are still there, and what they found is not.
+    if (began.words.length >= MIN_CHARS && !began.found) void run(began.words, true, 8);
+    return stop;
+  }, []);
 
   const run = async (text: string, partial: boolean, limit: number, withAdults = adults) => {
     stop();
+    keepHere(WORDS, text);
     const controller = new AbortController();
     running.current = controller;
     setLoading(true);
     setFailed(false);
     try {
       const isbn = Isbn.to13(text);
-      let found: RemoteBook[];
+      let hits: RemoteBook[];
       let left = 0;
       if (isbn) {
         const answer = await byIsbn(isbn, lang, withAdults, controller.signal);
-        found = answer.book ? [answer.book] : [];
+        hits = answer.book ? [answer.book] : [];
         left = answer.hidden;
       } else {
         const params = new URLSearchParams({ q: text, lang, limit: String(limit) });
@@ -164,13 +180,14 @@ export default function AddPage() {
         const response = await fetch(`/api/books/search?${params}`, { signal: controller.signal });
         if (!response.ok) throw new Error("search failed");
         const answer = (await response.json()) as { results?: unknown; hidden?: unknown };
-        found = recordsOf(answer.results);
+        hits = recordsOf(answer.results);
         left = countOf(answer.hidden);
       }
       if (controller.signal.aborted) return;
-      setResults(found);
+      found = { words: text, adults: withAdults, results: hits, hidden: left, suggestions: partial && !isbn };
+      setResults(hits);
       setHidden(left);
-      setSuggestions(partial && !isbn);
+      setSuggestions(found.suggestions);
       setSearched(true);
       setLoading(false);
     } catch {
@@ -188,6 +205,7 @@ export default function AddPage() {
     setFailed(false);
     stop();
     if (text.trim().length < MIN_CHARS) {
+      keepHere(WORDS, "");
       setResults([]);
       setHidden(0);
       setLoading(false);
@@ -282,7 +300,7 @@ export default function AddPage() {
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={t("search_hint")}
-            autoFocus
+            autoFocus={began.words === ""}
             autoComplete="off"
             data-testid="search-field"
           />
@@ -291,7 +309,8 @@ export default function AddPage() {
           </Word>
         </form>
         <span className="sr-only" role="status">
-          {loading ? t("server_syncing") : ""}
+          {/* How much was found, in a word. The list itself would be read out from end to end, over what is being typed. */}
+          {loading ? t("server_syncing") : !searched || failed ? "" : results.length > 0 ? plural(suggestions ? "web_hits_suggested" : "web_hits", results.length) : hidden > 0 ? plural("adult_hidden", hidden) : t("search_nothing")}
         </span>
         <div className="add-words">
           {failed ? (
@@ -321,7 +340,7 @@ export default function AddPage() {
         </div>
       </TitleSlip>
 
-      <div className="hits" data-testid="search-results" aria-live="polite">
+      <div className="hits" data-testid="search-results">
         {results.length > 0 ? (
           <div className="on-wood">
             <h2 data-testid="results-heading">{t(suggestions ? "search_suggestions" : "search_results")}</h2>
