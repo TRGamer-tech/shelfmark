@@ -2,7 +2,7 @@
 
 // Reading goals (ui/stats/GoalsScreen.kt): each on a card of its own, with tally marks for what is done.
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useGoalTitle } from "@/components/Charts";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/icons";
@@ -194,7 +194,7 @@ export default function GoalsPage() {
   const [editing, setEditing] = useState<{ goal: Goal; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
   const day = today();
-  const progress = vault.goals.filter((g) => !g.archived).map((g) => goalProgress(g, vault.books, vault.sessions, day));
+  const progress = useMemo(() => vault.goals.filter((g) => !g.archived).map((g) => goalProgress(g, vault.books, vault.sessions, day)), [vault.goals, vault.books, vault.sessions, day]);
 
   const create = () => {
     const { year } = fromEpochDay(day);

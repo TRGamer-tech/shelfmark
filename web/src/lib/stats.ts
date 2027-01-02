@@ -2,7 +2,7 @@
 
 import type { Book, BookFormat, Goal, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
-import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, toEpochDay, weekdayOf } from "./dates.ts";
+import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, onceForALibrary, toEpochDay, weekdayOf } from "./dates.ts";
 import { authorList, finishedOnce, genreList, isAudio, readAgainOn } from "./rules.ts";
 import { sessionPages } from "./readingMath.ts";
 
@@ -67,7 +67,7 @@ export function ranking(names: string[], take: number): Ranked[] {
  * any session counts with all its pages on the day it was finished, so people who only
  * tick books off still get page totals. The sessions of a later reading change nothing about that.
  */
-function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] {
+const dayAmounts = onceForALibrary((books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] => {
   const byId = new Map(books.map((b) => [b.id, b]));
   const withSessions = new Set<number>();
   const out: DayAmount[] = [];
@@ -90,7 +90,7 @@ function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayA
     out.push(isAudio(book) ? { day: book.finishedOn, pages: 0, minutes: book.pageCount } : { day: book.finishedOn, pages: book.pageCount, minutes: 0 });
   }
   return out;
-}
+});
 
 function yearStats(year: number, books: Book[], sessions: ReadingSession[], amounts: DayAmount[], days: Set<number>, zone: Zone): YearStats {
   const booksPerMonth = new Array<number>(12).fill(0);

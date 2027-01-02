@@ -3,9 +3,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { utcZone } from "../src/lib/dates.ts";
-import { MILESTONE_TIERS, dayAmount, daySummaries, milestone, milestoneTimeline, milestones, recap, timeOfDay } from "../src/lib/insights.ts";
+import { DAY_MS, dayOf, utcZone } from "../src/lib/dates.ts";
+import { dayAmount, daySummaries, milestone, MILESTONE_TIERS, milestones, milestoneTimeline, recap, timeOfDay } from "../src/lib/insights.ts";
 import { at, book, day, purchase, session } from "./helpers.ts";
+import { computeStats, goalProgress } from "../src/lib/stats.ts";
+import { newBook } from "../src/lib/model.ts";
 
 const paper = book({ id: 1, title: "Paper", authors: "Ann Author", pageCount: 300, status: "READING", genres: "Novel" });
 const audio = book({ id: 2, title: "Audio", authors: "Ben Voice", pageCount: 600, format: "AUDIOBOOK", status: "READING" });
@@ -132,4 +134,32 @@ test("milestones count and remember when they were reached", () => {
   assert.equal(done.next, null);
   assert.equal(done.progress, 1);
   assert.equal(done.reached, 5);
+});
+
+test("the days of a library are worked out once for all figures, goals and months, and again when something changed", () => {
+  let asked = 0;
+  const zone = { parts: (millis: number) => (asked++, utcZone.parts(millis)) };
+  const books = [1, 2, 3].map((id) => newBook({ id, title: `Book ${id}`, pageCount: 300, status: "READ", readCount: 1, finishedOn: 20000 + id }));
+  const sessions = Array.from({ length: 400 }, (_, i) => ({ id: i + 1, bookId: 1 + (i % 3), startedAt: (20000 + i) * DAY_MS + i * 211_000, startPage: 0, endPage: 7, minutes: 12, note: "" }));
+  const goals = (["PAGES", "MINUTES", "PAGES"] as const).map((kind, id) => ({ id, name: "", kind, target: 900, startDay: 20000 + 40 * id, endDay: 20300, repeat: "ONCE" as const, archived: false, createdAt: 0 }));
+  const count = () => JSON.stringify([computeStats(books, sessions, 0, 20400, zone), goals.map((goal) => goalProgress(goal, books, sessions, 20400, zone)), Array.from(daySummaries(books, sessions, zone))]);
+  const before = count();
+  // Once for the pages and minutes of the days, once for what the calendar says of them, and a little for the two years.
+  assert.ok(asked < 400 * 5, `${asked} times`);
+  const first = asked;
+  assert.equal(count(), before);
+  assert.ok(asked - first < first - 700, `${asked - first} times more`);
+  // A month asks for the days of its own sessions, and it is the same month as if everybody had been asked.
+  asked = 0;
+  const month = recap(books, sessions, [], 20100, 20130, zone);
+  assert.equal(month.sessions, sessions.filter((session) => dayOf(session.startedAt, utcZone) >= 20100 && dayOf(session.startedAt, utcZone) <= 20130).length);
+  assert.ok(asked < 100, `${asked} times for a month`);
+  for (const far of [-11, 14]) {
+    const away = { parts: (millis: number) => utcZone.parts(millis + far * 3_600_000) };
+    const there = (day: number) => day >= 20100 && day <= 20130;
+    assert.equal(recap(books, sessions, [], 20100, 20130, away).sessions, sessions.filter((session) => there(dayOf(session.startedAt, away))).length, `${far} hours away`);
+  }
+  // Another session is another library.
+  const more = [...sessions, { ...sessions[0], id: 9000, endPage: 107 }];
+  assert.equal(computeStats(books, more, 0, 20400, zone).pagesByWeekday.reduce((sum, pages) => sum + pages, 0) - computeStats(books, sessions, 0, 20400, zone).pagesByWeekday.reduce((sum, pages) => sum + pages, 0), 107);
 });
