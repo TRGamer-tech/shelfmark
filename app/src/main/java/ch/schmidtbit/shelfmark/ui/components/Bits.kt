@@ -4,7 +4,9 @@ package ch.schmidtbit.shelfmark.ui.components
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -64,21 +66,24 @@ fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
 @Composable
 fun SectionCard(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = SlipSection(title, modifier, content = content)
 
-/** Date picker working in epoch days. [onPick] receives null when the date is cleared. */
+/**
+ * Date picker working in epoch days. [onPick] receives null when the date is cleared, which is only offered where a day may be missing ([clearable]). A date that is
+ * typed can be half there or none at all, like the 31st of February: then there is nothing to take over, and the day stays as it is.
+ */
 @Composable
-fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
+fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, clearable: Boolean = true, onPick: (Long?) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = Dates.toUtcMillis(initial ?: Dates.today()))
     // It is Android's calendar, in the inks of the page.
     PaperTheme(Paper.WHITE) {
         DatePickerDialog(
             onDismissRequest = onDismiss,
             confirmButton = {
-                Word(onClick = { onPick(state.selectedDateMillis?.let(Dates::fromUtcMillis)) }) { Text(stringResource(R.string.action_ok)) }
+                Word(onClick = { state.selectedDateMillis?.let { onPick(Dates.fromUtcMillis(it)) } }, modifier = Modifier.testTag("dayOk"), enabled = state.selectedDateMillis != null) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
                 // The dialog has room for one thing here.
                 Row {
-                    if (initial != null) Word(onClick = { onPick(null) }, quiet = true) { Text(stringResource(R.string.action_clear)) }
+                    if (initial != null && clearable) Word(onClick = { onPick(null) }, modifier = Modifier.testTag("dayClear"), quiet = true) { Text(stringResource(R.string.action_clear)) }
                     Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) }
                 }
             },
@@ -86,7 +91,8 @@ fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, onPick: (Long?) -> Un
             tonalElevation = 0.dp,
             colors = DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())),
         ) {
-            DatePicker(state = state, colors = DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())))
+            // On a phone that lies on its side there is room for two weeks at the most: the others are scrolled to.
+            DatePicker(state = state, modifier = Modifier.verticalScroll(rememberScrollState()), colors = DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())))
         }
     }
 }

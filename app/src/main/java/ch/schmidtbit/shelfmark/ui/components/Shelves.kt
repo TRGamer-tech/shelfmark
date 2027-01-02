@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,13 +72,10 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -104,11 +102,15 @@ import ch.schmidtbit.shelfmark.ui.paper.Slip
 import ch.schmidtbit.shelfmark.ui.paper.Tacked
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.tiltOf
+import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 /** Anything that can stand on a shelf: one of my books or a friend's. */
@@ -121,6 +123,8 @@ data class ShelfItem(
     val format: BookFormat = BookFormat.UNKNOWN,
     /** Small coloured ribbon, e.g. for "currently reading" or "available to borrow". */
     val ribbon: Color? = null,
+    /** What the ribbon means, in words ("Can be borrowed"): a screen reader sees no colour. Null where the shelf says it already. */
+    val says: String? = null,
     /** Why the book is away, in words ("Lent to Bo"), or null for a book that is here. */
     val away: String? = null,
     /** Stands with its cover to the front in the spine view (see Book.standsFaceOut). */
@@ -128,6 +132,12 @@ data class ShelfItem(
     /** A long press turns it, from its spine to its cover or back. */
     val canTurn: Boolean = false,
 )
+
+/** What a screen reader says of [item]: its title, and then what its ribbon means and why it is away. There is no room for these words next to a book, so they are only heard. */
+private fun Modifier.saying(item: ShelfItem): Modifier = semantics {
+    contentDescription = item.title
+    listOfNotNull(item.says, item.away).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
+}
 
 /** A run of books under one heading, e.g. everything on the "Reading" list. */
 data class ShelfSection(
@@ -187,6 +197,9 @@ internal fun arrange(itemCount: Int, ornaments: List<Pair<Int, OrnamentKind>>): 
     return out
 }
 
+/** How high this is, in dp. */
+private val ShelfThing.height: Float get() = bookHeight() ?: ornamentSize((this as ShelfThing.Deco).kind).second
+
 /** How tall a book on a shelf is, by its spine or by its cover. Null for an ornament. */
 internal fun ShelfThing.bookHeight(): Float? = when (this) {
     is ShelfThing.Spine -> spineHeight(item.title, item.format)
@@ -238,9 +251,12 @@ internal fun litRow(things: List<ShelfThing>, lean: Lean?, width: Float, density
     return LitRow(items, width)
 }
 
+/** How wide a cover is in the covers view, where [columns] of them stand in a bookcase [width] wide. */
+private fun coverWidth(columns: Int, width: Float): Float = (width - 2 * COVER_INSET_DP - (columns - 1) * COVER_SPACING_DP) / columns
+
 /** The same for a row of the covers view: [items] in [columns] of the bookcase. */
 internal fun litCovers(items: List<ShelfItem>, columns: Int, width: Float): LitRow {
-    val cover = (width - 2 * COVER_INSET_DP - (columns - 1) * COVER_SPACING_DP) / columns
+    val cover = coverWidth(columns, width)
     return LitRow(
         items.mapIndexed { i, item -> Standing(COVER_INSET_DP + i * (cover + COVER_SPACING_DP), cover, cover * 1.5f, away = item.away != null, deep = thickness(item.pageCount)) },
         width,
@@ -253,11 +269,11 @@ internal fun litStillLife(kinds: List<OrnamentKind>, spacing: Float, width: Floa
     return LitRow(kinds.map { kind -> ornamentSize(kind).let { (w, h) -> Standing(x, w, h, kind = kind).also { x += w + spacing } } }, width)
 }
 
-/** How high a compartment is, in pixels at [density] to the dp, before it is measured: its heading, when it has one, and its [row], or the words of an empty shelf. */
-private fun roughHeight(titled: Boolean, row: LitRow?, density: Float): Int {
+/** How high a compartment is, in pixels at [density] to the dp, before it is measured: its heading, when it has one, and the [tallest] of its row, or the words of an empty shelf. */
+private fun roughHeight(titled: Boolean, tallest: Float?, density: Float): Int {
     fun whole(dp: Float) = (dp * density).roundToInt()
-    val free = if (row == null) (if (titled) HEADROOM_DP else UNDER_BOARD_DP + HEADROOM_DP) else roomAbove(titled)
-    return (if (titled) whole(HEADING_DP) else 0) + whole(free) + whole(row?.items?.maxOfOrNull { it.h } ?: EMPTY_DP) + whole(STAND_DP)
+    val free = if (tallest == null) (if (titled) HEADROOM_DP else UNDER_BOARD_DP + HEADROOM_DP) else roomAbove(titled)
+    return (if (titled) whole(HEADING_DP) else 0) + whole(free) + whole(tallest ?: EMPTY_DP) + whole(STAND_DP)
 }
 
 /** From the edge of the screen to the first cover of a row in the covers view. */
@@ -340,7 +356,7 @@ private fun ShelfHeading(section: ShelfSection, title: String, decorate: Boolean
                 enabled = !still,
                 // It is not broken while books are being chosen, only not what this is about.
                 fades = false,
-            ) { Icon(Icons.Rounded.LocalFlorist, contentDescription = stringResource(R.string.ornament_title)) }
+            ) { Icon(Icons.Rounded.LocalFlorist, contentDescription = "$title: ${stringResource(R.string.ornament_title)}") }
         }
     }
 }
@@ -352,17 +368,23 @@ private fun shows(section: ShelfSection, rows: Int): Boolean = section.title != 
  * A compartment of the bookcase as it is planned: of [section], the row of it with this [index],
  * and with the heading of the section when it is its first. [number] counts it from the crown.
  */
-private class Planned<R>(val section: ShelfSection, val index: Int, val number: Int, val row: R?, val lit: LitRow?) {
+private class Planned<R>(val section: ShelfSection, val index: Int, val number: Int, private val standing: Standings<R>?) {
+    val row: R? get() = standing?.row
+    val tallest: Float? get() = standing?.tallest
+    val lit: LitRow? by lazy(LazyThreadSafetyMode.NONE) { standing?.lit?.invoke() }
     val heading: String? get() = section.title.takeIf { index == 0 }
     val key: String get() = if (heading != null) "heading_${section.key}" else "${section.key}_row$index"
 }
 
-/** The compartments of a bookcase: [rows] of each section, one under the other, a heading together with the first row under it. */
-private fun <R> plan(sections: List<Pair<ShelfSection, List<Pair<R, LitRow>>>>): List<Planned<R>> {
+/** What stands in a [row], how high the [tallest] of it is, in dp, and how light sees it: that is worked out once the row is shown, and most rows of a large library never are. */
+private class Standings<R>(val row: R, val tallest: Float, val lit: () -> LitRow)
+
+/** The compartments of a bookcase: the rows of each section, one under the other, a heading together with the first row under it. */
+private fun <R> plan(sections: List<Pair<ShelfSection, List<Standings<R>>>>): List<Planned<R>> {
     var number = 0
     return sections.filter { (section, rows) -> shows(section, rows.size) }.flatMap { (section, rows) ->
-        if (rows.isEmpty()) listOf(Planned<R>(section, 0, number++, null, null))
-        else rows.mapIndexed { i, (row, lit) -> Planned(section, i, number++, row, lit) }
+        if (rows.isEmpty()) listOf(Planned<R>(section, 0, number++, null))
+        else rows.mapIndexed { i, row -> Planned(section, i, number++, row) }
     }
 }
 
@@ -398,6 +420,10 @@ private suspend fun LazyListState.show(index: Int, motion: Boolean) {
     if (motion) animateScrollToItem(index) else scrollToItem(index)
 }
 
+/** So many compartments above the first one in sight have their shades ready, and so many from there on down: about two more than there are on the screen. */
+private const val SHADED_ABOVE = 2
+private const val SHADED_BELOW = 7
+
 /**
  * A list with a bookcase in it, from its crown to its plinth, each of its compartments an item.
  * [content] is a row of it, and [keys] are the books of a row by their place. With each new [lookAt]
@@ -425,12 +451,28 @@ private fun <R> Bookcase(
 ) {
     val density = LocalDensity.current.density
     val perspective = LocalWallScroll.current?.perspective ?: remember { Perspective() }
-    val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, it.lit, density) }) }
+    val stack = remember(planned, density) { Stack(planned.map { roughHeight(it.heading != null, it.tallest, density) }) }
     val list = rememberLazyListState()
     val motion = LocalMotion.current
     BeginsAnew(list, shown)
     // Above the compartments are the header and the crown.
-    LaunchedEffect(lookAt, goal) { if (goal >= 0) list.show(goal + (if (header != null) 1 else 0) + 1, motion) }
+    val first = (if (header != null) 1 else 0) + 1
+    LaunchedEffect(lookAt, goal) { if (goal >= 0) list.show(goal + first, motion) }
+    val room = roomLight()
+    val open = LocalWall.current.open
+    LaunchedEffect(planned, stack, density, room, open) {
+        snapshotFlow { list.firstVisibleItemIndex to list.layoutInfo.viewportSize.width }.distinctUntilChanged().collectLatest { (at, width) ->
+            if (width <= 0) return@collectLatest
+            // What is near has its shades before it comes into sight.
+            val near = planned.subList((at - first - SHADED_ABOVE).coerceIn(0, planned.size), (at - first + SHADED_BELOW).coerceIn(0, planned.size)).map { it.lit to stack.high(it.number) }
+            withContext(Dispatchers.Default) {
+                near.forEach { (row, high) ->
+                    ensureActive()
+                    SoftShades.of(row, width / density - 2 * BOARD_INSET_DP, high / density - BOARD_FRONT_DP, room, open)
+                }
+            }
+        }
+    }
     CompositionLocalProvider(LocalPerspective provides perspective) {
         RunsOn(list, above, covered, Modifier.eyeOf(perspective)) { place ->
             LazyColumn(state = list, contentPadding = runsOn(contentPadding, above, covered), modifier = Modifier.testTag(tag).then(place)) {
@@ -490,7 +532,9 @@ fun CoverShelf(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
         val width = maxWidth.value
-        val planned = remember(sections, columns, width) { plan(sections.map { section -> section to section.items.chunked(columns).map { it to litCovers(it, columns, width) } }) }
+        val planned = remember(sections, columns, width) {
+            plan(sections.map { section -> section to section.items.chunked(columns).map { row -> Standings(row, coverWidth(columns, width) * 1.5f) { litCovers(row, columns, width) } } })
+        }
         Bookcase(
             planned, "coverShelf", contentPadding, header, decorate = false, lookAt, planned.at(lookAt, { it.size }),
             above, covered, picked, shown, keys = { row -> row.map { it.key } },
@@ -507,11 +551,7 @@ fun CoverShelf(
                                 .fillMaxWidth()
                                 .bookPress(onLongClick = onHold?.let { { it(item) } }, onLongClickLabel = holdLabel) { onClick(item) }
                                 .saysPicked(picked, item.key)
-                                .semantics {
-                                    contentDescription = item.title
-                                    // There is no room for the words next to a cover, so they are only heard.
-                                    item.away?.let { stateDescription = it }
-                                },
+                                .saying(item),
                             away = item.away != null,
                             backing = backing,
                         )
@@ -568,19 +608,29 @@ internal fun spineHeight(title: String, format: BookFormat): Float =
 /** Width in dp of a book that stands face out: its cover, as tall as its spine would be. */
 internal fun faceOutWidth(title: String, format: BookFormat): Float = spineHeight(title, format) * 2f / 3f
 
-/** Breaks a run of widths into rows that each fit [maxWidth]. Returns index ranges. */
-internal fun packRows(widths: List<Float>, maxWidth: Float, gap: Float): List<IntRange> {
+/**
+ * Breaks a run of widths into rows that each fit [maxWidth]. Returns index ranges. A row is laid out in whole pixels, of which [density] make a dp, and every width
+ * and every gap is rounded for itself: at 2.75 a gap of two dp is half a pixel wider than it is. So the pixels have to fit as well, or the last book is squeezed.
+ */
+internal fun packRows(widths: List<Float>, maxWidth: Float, gap: Float, density: Float? = null): List<IntRange> {
+    fun pixels(dp: Float) = if (density == null) 0 else (dp * density).roundToInt()
+    val room = if (density == null) 0 else (maxWidth * density + 0.01f).toInt()
+    val between = pixels(gap)
     val rows = mutableListOf<IntRange>()
     var start = 0
     var used = 0f
+    var usedPixels = 0
     widths.forEachIndexed { i, w ->
         val needed = if (i == start) w else used + gap + w
-        if (i > start && needed > maxWidth) {
+        val neededPixels = if (i == start) pixels(w) else usedPixels + between + pixels(w)
+        if (i > start && (needed > maxWidth || neededPixels > room)) {
             rows += start until i
             start = i
             used = w
+            usedPixels = pixels(w)
         } else {
             used = needed
+            usedPixels = neededPixels
         }
     }
     if (widths.isNotEmpty()) rows += start until widths.size
@@ -651,10 +701,10 @@ fun SpineShelf(
             plan(
                 sections.map { section ->
                     val things = thingsOf(section)
-                    section to packRows(things.map { it.width }, available, gap = ROW_SPACING_DP).mapIndexed { index, range ->
+                    section to packRows(things.map { it.width }, available, gap = ROW_SPACING_DP, density).mapIndexed { index, range ->
                         val row = range.map { things[it] }
                         val lean = leanOf(section.key, index, row, available)
-                        SpineRow(row, lean) to litRow(row, lean, width, density)
+                        Standings(SpineRow(row, lean), row.maxOf { it.height }) { litRow(row, lean, width, density) }
                     }
                 },
             )
@@ -784,10 +834,7 @@ private fun FaceOut(item: ShelfItem, standing: Standing, at: Int, place: Modifie
                     drawContent()
                     coverLight(shape)
                 }
-                .semantics {
-                    contentDescription = item.title
-                    item.away?.let { stateDescription = it }
-                },
+                .saying(item),
         ) {
             ShelfCover(item, picked, room, Modifier.fillMaxSize(), ratio = null)
         }
@@ -863,10 +910,7 @@ private fun Spine(item: ShelfItem, standing: Standing, at: Int, reliefs: Map<Spi
             .height(height.dp)
             .drawBehind { crease(crease) }
             .block(standing, at, paint.colour)
-            .semantics {
-                contentDescription = item.title
-                item.away?.let { stateDescription = it }
-            },
+            .saying(item),
     ) {
         // The spine itself never changes, so it is drawn once and kept as a picture: scrolling past
         // forty books moves forty pictures. One that leans is drawn turned, so that its edges stay smooth.
@@ -886,7 +930,7 @@ private fun Spine(item: ShelfItem, standing: Standing, at: Int, reliefs: Map<Spi
                     if (room < 1f) drawRect(Night.copy(alpha = 1f - room))
                 },
         ) {
-            SpineText(item, words)
+            SpineText(words)
             item.ribbon?.let {
                 Box(Modifier.align(Alignment.TopCenter).size(width = 8.dp, height = 16.dp).clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)).background(it))
             }
@@ -1018,16 +1062,16 @@ internal object SetWords {
     fun clear() = kept.evictAll()
 }
 
-/** The title down the spine, and the surname at its foot where it has room. Only the title is heard: it is the book's name. */
+/** The title down the spine, and the surname at its foot where it has room. Neither is heard: the book has said its name, and a screen reader would read it a second time. */
 @Composable
-private fun BoxScope.SpineText(item: ShelfItem, words: SpineWords) {
-    Words(item.title, words.title, words.titleMiddle, Modifier)
-    if (words.name != null) Words(words.name.layoutInput.text.text, words.name, words.nameMiddle, Modifier.testTag("surname").clearAndSetSemantics { })
+private fun BoxScope.SpineText(words: SpineWords) {
+    Words(words.title, words.titleMiddle, Modifier.testTag("title"))
+    if (words.name != null) Words(words.name, words.nameMiddle, Modifier.testTag("surname"))
 }
 
-/** One line of a spine, or two: [text] as it was [laid], turned to run down the spine, its middle [middle] dp from the head. */
+/** One line of a spine, or two, as it was [laid], turned to run down the spine, its middle [middle] dp from the head. */
 @Composable
-private fun BoxScope.Words(text: String, laid: TextLayoutResult, middle: Float, modifier: Modifier) {
+private fun BoxScope.Words(laid: TextLayoutResult, middle: Float, modifier: Modifier) {
     Spacer(
         modifier
             .align(Alignment.TopCenter)
@@ -1037,7 +1081,6 @@ private fun BoxScope.Words(text: String, laid: TextLayoutResult, middle: Float, 
                     turned.place((constraints.maxWidth - laid.size.height) / 2, (middle.dp.toPx() - laid.size.width / 2f).roundToInt())
                 }
             }
-            .semantics { this.text = AnnotatedString(text) }
             .drawBehind {
                 rotate(90f, Offset.Zero) { translate(0f, -size.width) { drawText(laid) } }
             },
