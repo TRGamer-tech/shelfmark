@@ -787,6 +787,7 @@ export const plurals: Record<string, { one: string; other: string }> = {
   import_completed: { one: "%d vorhandenes Buch ergänzt", other: "%d vorhandene Bücher ergänzt" },
   import_known_books: { one: "%d Buch ist schon da und wird nur ergänzt", other: "%d Bücher sind schon da und werden nur ergänzt" },
   import_new_books: { one: "%d neues Buch", other: "%d neue Bücher" },
+  import_unread_dates: { one: "%d Datum war nicht zu lesen und fehlt dann.", other: "%d Daten waren nicht zu lesen und fehlen dann." },
   ornament_after: { one: "Nach %d Buch", other: "Nach %d Büchern" },
   pages_count: { one: "%d Seite", other: "%d Seiten" },
   quote_count: { one: "%d Zitat", other: "%d Zitate" },

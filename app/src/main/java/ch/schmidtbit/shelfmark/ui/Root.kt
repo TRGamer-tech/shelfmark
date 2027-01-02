@@ -621,7 +621,8 @@ private fun ImportDialogs(nav: NavHostController) {
             text = {
                 Text(
                     pluralStringResource(R.plurals.import_new_books, outcome.newBooks, outcome.newBooks) + "\n" +
-                        pluralStringResource(R.plurals.import_known_books, outcome.known, outcome.known),
+                        pluralStringResource(R.plurals.import_known_books, outcome.known, outcome.known) +
+                        (outcome.plan.unreadDates.takeIf { it > 0 }?.let { "\n" + pluralStringResource(R.plurals.import_unread_dates, it, it) } ?: ""),
                 )
             },
             confirmButton = { Word(onClick = { importer.confirmImport(outcome) }, modifier = Modifier.testTag("importConfirm")) { Text(stringResource(R.string.import_books_confirm)) } },

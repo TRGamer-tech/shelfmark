@@ -821,6 +821,10 @@
         <item quantity="one">%d new book</item>
         <item quantity="other">%d new books</item>
     </plurals>
+    <plurals name="import_unread_dates">
+        <item quantity="one">%d date could not be read and will be missing.</item>
+        <item quantity="other">%d dates could not be read and will be missing.</item>
+    </plurals>
     <plurals name="ornament_after">
         <item quantity="one">After %d book</item>
         <item quantity="other">After %d books</item>
