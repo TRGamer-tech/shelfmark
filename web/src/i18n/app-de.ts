@@ -591,6 +591,7 @@ export const strings: Record<string, string> = {
   scan_continue: "Weiter scannen",
   scan_failed_title: "Keine Verbindung",
   scan_hint: "Barcode in den Rahmen halten",
+  scan_left: "Nicht auf dem Bücherwagen: ISBN %1$s",
   scan_looking: "Suche %1$s...",
   scan_lookup: "Suchen",
   scan_not_found_text: "Kein Katalog kennt die ISBN %1$s. Du kannst das Buch von Hand erfassen.",
