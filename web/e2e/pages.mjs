@@ -196,6 +196,66 @@ export async function pageTests(tools) {
   );
 
   await test(
+    "Back pressed twice, a reload and closing the tab take nothing that was written, in a form and in a dialog, and one yes is enough",
+    async () => {
+      const { context, page } = await reader("Xenia", SOME, { viewport: { width: 1280, height: 800 } });
+      const back = () => page.evaluate(() => window.history.back());
+      const settled = () => page.waitForTimeout(400);
+      // A form.
+      await page.goto(`${WEB}/add`);
+      await page.getByTestId("manual-entry").click();
+      const title = page.getByTestId("field-title");
+      await title.waitFor();
+      await title.click();
+      await page.keyboard.type("Written by hand");
+      await back();
+      await question(page).waitFor();
+      // Again, before anything was answered: the form is still there, and so is the question.
+      await page.keyboard.press("Shift");
+      await back();
+      await settled();
+      equal(new URL(page.url()).pathname, "/add/manual", "where one is after Back was pressed twice");
+      await question(page).getByRole("button", { name: "Keep editing" }).click();
+      equal(await title.inputValue(), "Written by hand", "what was written, after Back was pressed twice");
+      const asked = [];
+      page.on("dialog", (dialog) => {
+        asked.push(dialog.type());
+        void dialog.dismiss();
+      });
+      await page.evaluate(() => window.location.reload()).catch(() => undefined);
+      await settled();
+      equal(asked.join(), "beforeunload", "the browser asks before the page is loaded anew");
+      equal(await title.inputValue(), "Written by hand", "what was written, after staying");
+      // One yes, and nobody asks a second time.
+      await back();
+      await question(page).getByTestId("confirm").click();
+      await page.getByTestId("add-page").waitFor();
+      equal(asked.length, 1, "questions of the browser after the reader has said yes");
+
+      // A dialog: Back belongs to it, as in the app.
+      await page.goto(`${WEB}/book?id=1`);
+      await page.getByTestId("tab-quotes").click();
+      await page.getByTestId("add-quote").click();
+      const dialog = page.getByTestId("quote-dialog");
+      await dialog.waitFor();
+      await page.keyboard.type("Fear is the mind-killer.");
+      await back();
+      await question(page).waitFor();
+      await question(page).getByRole("button", { name: "Keep editing" }).click();
+      equal(await page.getByTestId("quote-text").inputValue(), "Fear is the mind-killer.", "what was written in the dialog, after Back");
+      await page.evaluate(() => window.location.reload()).catch(() => undefined);
+      await settled();
+      equal(asked.length, 2, "the browser asks about the dialog as well");
+      await back();
+      await question(page).getByTestId("confirm").click();
+      await dialog.waitFor({ state: "detached" });
+      equal(new URL(page.url()).pathname, "/book", "where one is when the dialog is closed by Back");
+      await context.close();
+    },
+    () => open,
+  );
+
+  await test(
     "a book is saved once however often Save is pressed, and Back leads to where its form was opened and not to the form",
     async () => {
       const { who, context, page } = await reader("Yann");
