@@ -29,6 +29,11 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   most. If that does not help, a slip of paper says so, with a button (`src/components/Lost.tsx`);
   the same slip stands on a page that could not be drawn (`src/app/error.tsx`). What the frame of
   the site draws itself, the shelf above all, has nets of its own (`Providers.tsx`, `src/app/global-error.tsx`).
+- The site is built for the browsers named under `browserslist` in `package.json`, the oldest of them
+  Safari 15.4, which is the last one of many an iPhone. A browser that cannot read one of the scripts
+  is told by the same watch that it is too old. No setting of the build takes an expression that looks
+  behind out of a script, so `npm run lint` refuses it. What a browser of that age does not have is
+  asked for before it is used, or done without (`src/lib/within.ts`).
 - Without a connection the site is not left. The frames of the pages are fetched ahead and kept for a
   day, and what was never fetched is waited for (`next.config.ts`).
 - A long shelf is drawn only around the screen (`src/components/nearby.tsx`). A compartment or a line far
@@ -44,6 +49,9 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   from the address by replacing the entry in the history, and only then takes the
   sign-in, so that neither a reload nor the Back button plays a link again. The link of a
   confirmation mail, and any link that does not work any more, ends on `/confirmed`.
+  Anybody can send a link that carries a sign-in of their own. So only the kinds the server sends
+  are taken, and where somebody else is signed in, or was the last time, the page asks first
+  (`src/lib/supabase/here.ts`, `LinkQuestion.tsx`).
 - The imprint (`/imprint`, `/de/impressum`), the privacy notice (`/privacy`,
   `/de/datenschutz`), the page about deleting an account (`/delete-account`,
   `/de/konto-entfernen`) and the house rules (`/rules`, `/de/regeln`) take their words from
@@ -596,7 +604,9 @@ The website does what the app does, with these exceptions:
 - The book search routes need no sign-in. They can only ask the seven catalogues the
   questions the app asks, so they are of little use to anybody else, but they are open.
 - Pictures of covers are loaded by the browser straight from wherever the catalogue
-  keeps them, without a referrer.
+  keeps them, without a referrer. On the books of other people they come only from the places in
+  `src/lib/theirCovers.ts` (the same as in the app): any other address would tell a friend who looks
+  at their shelf, when and from where.
 - A cover that is uploaded goes to the storage of the Supabase project, below a folder
   named after the account (`src/lib/supabase/covers.ts`). Giving a book another cover
   clears the name of the photo a phone may have taken of it (`coverPath`). A picture

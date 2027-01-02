@@ -337,7 +337,12 @@ const post = (base, path, body) => fetch(`${base}${path}`, { method: "POST", hea
 async function signUpByApi(who, name = who.name) {
   const created = await (await post(SERVER, "/auth/v1/signup", { email: who.email, password: who.password })).json();
   who.session = { token: created.access_token, id: created.user.id };
-  await rpc(who.session.token, "shelfmark_hello", name === "" ? {} : { p_name: name });
+  const hello = () => rpc(who.session.token, "shelfmark_hello", name === "" ? {} : { p_name: name });
+  // The stand-in answers a moment before the account is written down. On a busy machine this question came first now and then.
+  await hello().catch(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await hello();
+  });
 }
 
 /** The loans of an account as the server lists them: one record that both sides read. */
