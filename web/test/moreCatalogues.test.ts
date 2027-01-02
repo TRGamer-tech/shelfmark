@@ -7,10 +7,10 @@ import { CoverFinder, isbnAddresses } from "../src/lib/catalogue/coverFinder.ts"
 import type { HttpFetcher } from "../src/lib/catalogue/http.ts";
 import { cleanLang, countryOf } from "../src/lib/catalogue/index.ts";
 import { dnb, iTunes, k10plus, lobid, swisscovery } from "../src/lib/catalogue/libraryCatalogues.ts";
-import { BookLookup, rank } from "../src/lib/catalogue/lookup.ts";
-import { cleanTitle, parseMarc, personName } from "../src/lib/catalogue/marcXml.ts";
+import { BookLookup, merge, rank } from "../src/lib/catalogue/lookup.ts";
+import { cleanTitle, parseMarc, personName, volumeTitle } from "../src/lib/catalogue/marcXml.ts";
 import type { RemoteBook } from "../src/lib/catalogue/remoteBook.ts";
-import { remoteBook } from "../src/lib/catalogue/remoteBook.ts";
+import { remoteBook, stripHtml } from "../src/lib/catalogue/remoteBook.ts";
 import type { BookSource } from "../src/lib/catalogue/source.ts";
 import { parseXml } from "../src/lib/catalogue/xml.ts";
 import { fixture } from "./helpers.ts";
@@ -21,6 +21,9 @@ function serving(name: string, seen: string[] = []): HttpFetcher {
     return fixture(name);
   };
 }
+
+/** A catalogue that knows one book, and gives it for every question. */
+const knowing = (book: Partial<RemoteBook> & { title: string }): BookSource => ({ name: "one", suggests: true, search: async () => [remoteBook(book)], byIsbn: async () => remoteBook(book) });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -213,4 +216,59 @@ test("the route handlers pass on only a language and a country", () => {
   assert.equal(cleanLang(""), "en");
   assert.equal(cleanLang(null), "en");
   assert.equal(cleanLang("../x"), "en");
+});
+
+test("the volumes of a work have titles of their own", async () => {
+  const volume = (number: number) => dnb(serving(`dnb_panem_${number}.xml`));
+  const titles = [];
+  for (const [i, isbn] of ["9783789132186", "9783789132193", "9783789132209"].entries()) titles.push((await new BookLookup([volume(i + 1)]).byIsbn(isbn, "de"))!.title);
+  assert.deepEqual(titles, ["Die Tribute von Panem 1. Tödliche Spiele", "Die Tribute von Panem 2. Gefährliche Liebe", "Die Tribute von Panem 3. Flammender Zorn"]);
+  // A catalogue that only knows the name of the work gets the volume from one that knows it, and a subtitle is no volume.
+  const brief = knowing({ title: "Die Tribute von Panem", isbn: "9783789132193", pageCount: 430 });
+  assert.equal((await new BookLookup([brief, volume(2)]).byIsbn("9783789132193"))!.title, "Die Tribute von Panem 2. Gefährliche Liebe");
+  const long = knowing({ title: "Die Tribute von Panem: Roman", isbn: "9783789132193" });
+  assert.equal((await new BookLookup([brief, long]).byIsbn("9783789132193"))!.title, "Die Tribute von Panem");
+  assert.equal(volumeTitle("Faust", "", []), "Faust");
+  assert.equal(volumeTitle("Faust", "Teil 2.", []), "Faust 2");
+  assert.equal(volumeTitle("Werke", "", ["Der Sturm."]), "Werke. Der Sturm");
+});
+
+test("the number and the binding are those of the book that was asked for", async () => {
+  // The record of this hardcover names the number of the e-book as well, and that one first.
+  const educated = (await new BookLookup([swisscovery(serving("swisscovery_educated.xml"))]).byIsbn("9780399590504"))!;
+  assert.deepEqual([educated.isbn, educated.format], ["9780399590504", "HARDCOVER"]);
+  // Here it is the record of the e-book that is found, for it mentions the printed one.
+  const online = swisscovery(serving("swisscovery_habits_online.xml"));
+  assert.equal(await online.byIsbn("9781982137274", "en"), null);
+  const printed = knowing({ title: "The 7 Habits of Highly Effective People", isbn: "9781982137274", pageCount: 464 });
+  const habits = (await new BookLookup([online, printed]).byIsbn("9781982137274"))!;
+  assert.deepEqual([habits.isbn, habits.format], ["9781982137274", "UNKNOWN"]);
+  // Whoever knows only another edition says what the book is called, and not how it is bound.
+  const other = knowing({ title: "Momo", authors: ["Michael Ende"], isbn: "9783522177504", publisher: "Thienemann", pageCount: 304, format: "EBOOK" });
+  assert.deepEqual(await new BookLookup([other]).byIsbn("9783522202558"), remoteBook({ title: "Momo", authors: ["Michael Ende"], isbn: "9783522202558" }));
+});
+
+test("initials keep their point", () => {
+  assert.equal(personName("Rowling, J. K."), "J. K. Rowling");
+  assert.equal(personName("Hoffmann, E. T. A.,"), "E. T. A. Hoffmann");
+  assert.equal(personName("King Jr."), "King Jr.");
+  assert.equal(personName("Schlink, Bernhard."), "Bernhard Schlink");
+});
+
+test("an audiobook lends nobody its format", () => {
+  const printed = remoteBook({ title: "Der Vorleser", authors: ["Bernhard Schlink"], isbn: "9783257229530", pageCount: 206 });
+  const spoken = remoteBook({ ...printed, isbn: "9783257801234", pageCount: 265, format: "AUDIOBOOK", publisher: "Diogenes" });
+  const bound = remoteBook({ ...spoken, isbn: "9783257065510", pageCount: 210, format: "HARDCOVER" });
+  assert.deepEqual(merge([[printed], [spoken]]), [{ ...printed, publisher: "Diogenes" }]);
+  assert.equal(merge([[spoken], [printed]])[0].pageCount, 265);
+  assert.equal(merge([[printed], [bound]])[0].format, "HARDCOVER");
+  // The same number is the same edition.
+  assert.equal(merge([[{ ...printed, isbn: spoken.isbn }], [spoken]])[0].format, "AUDIOBOOK");
+});
+
+test("a review keeps what only looks like a tag", () => {
+  assert.equal(stripHtml("I <3 this book and its <i>world</i>"), "I <3 this book and its world");
+  assert.equal(stripHtml("a < b and c > d"), "a < b and c > d");
+  assert.equal(stripHtml('<p>It&#8217;s &uuml;ber &ldquo;good&rdquo; &amp; cheap&hellip;</p><p class="x">Really&#x2e;</p>'), "It\u2019s \u00FCber \u201Cgood\u201D & cheap\u2026\n\nReally.");
+  assert.equal(stripHtml("&amp;lt;b&gt; and &unknown;"), "&lt;b> and &unknown;");
 });

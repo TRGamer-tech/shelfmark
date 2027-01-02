@@ -5,7 +5,7 @@
 // their part. That keeps a lookup quick even when one catalogue is having a slow day.
 
 import type { RemoteBook } from "./remoteBook.ts";
-import { authorLine, fillFrom, normalise, searchWords } from "./remoteBook.ts";
+import { authorLine, fillFrom, fillFromEdition, normalise, searchWords } from "./remoteBook.ts";
 import type { BookSource } from "./source.ts";
 
 /** Thrown only when every catalogue failed. */
@@ -48,12 +48,18 @@ export function merge(perSource: RemoteBook[][]): RemoteBook[] {
       if (!book) continue;
       const key = normalise(book.title) + "|" + normalise(book.authors[0] ?? "");
       const known = merged.get(key);
-      merged.set(key, known ? fillFrom(known, book) : book);
+      merged.set(key, known ? fillFromEdition(known, book) : book);
       marks.set(key, [...(marks.get(key) ?? []), book.adult]);
     }
   }
   return Array.from(merged, ([key, book]) => ({ ...book, adult: enough(marks.get(key) ?? []) }));
 }
+
+/** How a title goes on that says which volume it is: " 2. Gefährliche Liebe", ", Bd. 2". */
+const VOLUME = /^[\s.,:;([-]*(?:(?:bd|band|vol|volume|teil|buch|book|part|no|nr)\b\.?\s*)?#?\d/i;
+
+/** "Die Tribute von Panem 2. Gefährliche Liebe" says more than "Die Tribute von Panem": all three volumes are called that. */
+const saysWhichVolume = (title: string, other: string) => other.length > title.length && other.toLowerCase().startsWith(title.toLowerCase()) && VOLUME.test(other.slice(title.length));
 
 /**
  * The catalogues do not know every edition equally well. A book is for adults as well when others of its author whose
@@ -161,9 +167,13 @@ export class BookLookup {
     );
     const found = answers.filter((book): book is RemoteBook => book !== null);
     if (found.length === 0) return null;
-    // The first catalogue that knows the book sets the base, the others fill the gaps.
-    const merged = found.slice(1).reduce((acc, other) => fillFrom(acc, other), found[0]);
-    return { ...merged, isbn: merged.isbn.trim() === "" ? isbn : merged.isbn };
+    // The first catalogue that knows the book sets the base, the others fill the gaps. What only knows another edition of it
+    // comes last, and says nothing about binding, pages and year.
+    const others = found.filter((book) => book.isbn !== isbn).map((book): RemoteBook => ({ ...book, publisher: "", year: "", pageCount: 0, format: "UNKNOWN" }));
+    const known = [...found.filter((book) => book.isbn === isbn), ...others];
+    const merged = known.slice(1).reduce((acc, other) => fillFrom(acc, other), known[0]);
+    // The number is the one on the book in the hand, whatever else the catalogues know it by.
+    return { ...merged, title: known.find((book) => saysWhichVolume(merged.title, book.title))?.title ?? merged.title, isbn };
   }
 
   private askAll<T>(
