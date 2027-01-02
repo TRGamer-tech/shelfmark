@@ -18,7 +18,7 @@ const FIRST_LINES = 40;
 class Nearby {
   private range: Range | null = null;
   /** For a list, whose lines are not all of one height: the first and the last that are drawn. */
-  private lines: [number, number] = [0, FIRST_LINES];
+  private lines: [number, number];
   /** On paper there is no screen. */
   private printing = false;
   private frame = 0;
@@ -26,9 +26,10 @@ class Nearby {
   private readonly whole: RefObject<HTMLElement | null>;
   private readonly list: boolean;
 
-  constructor(whole: RefObject<HTMLElement | null>, list: boolean) {
+  constructor(whole: RefObject<HTMLElement | null>, list: boolean, first: number) {
     this.whole = whole;
     this.list = list;
+    this.lines = [0, first];
   }
 
   readonly subscribe = (tell: () => void): (() => void) => {
@@ -87,6 +88,16 @@ class Nearby {
     }
   };
 
+  /** Other lines stand in the list, as after a letter of a search. Nobody scrolled, so they are looked for where the screen is now. */
+  renew(): void {
+    const next = this.next();
+    if (!this.list || !next) return;
+    this.range = next;
+    this.lines = [this.lineAt(next.from), this.lineAt(next.to)];
+    this.tell();
+    this.look();
+  }
+
   listen(): () => void {
     const print = (on: boolean) => () => {
       this.printing = on;
@@ -111,10 +122,17 @@ class Nearby {
 
 const Context = createContext<Nearby | null>(null);
 
-/** Around the pieces of something [long] that stands in the element [whole]. Where it is not long, everything in it is always drawn. With [list] its children are the lines of a list. */
-export function NearbyArea({ whole, long, list = false, children }: { whole: RefObject<HTMLElement | null>; long: boolean; list?: boolean; children: ReactNode }) {
-  const nearby = useMemo(() => (long ? new Nearby(whole, list) : null), [whole, long, list]);
+/**
+ * Around the pieces of something [long] that stands in the element [whole]. Where it is not long, everything in it is always
+ * drawn. With [list] its children are the lines of a list, of which the [first] ones are drawn before anything is known. Where
+ * the lines are of many heights, [of] is another thing whenever others stand there.
+ */
+export function NearbyArea({ whole, long, list = false, first = FIRST_LINES, of, children }: { whole: RefObject<HTMLElement | null>; long: boolean; list?: boolean; first?: number; of?: unknown; children: ReactNode }) {
+  const nearby = useMemo(() => (long ? new Nearby(whole, list, first) : null), [whole, long, list, first]);
   useLayoutEffect(() => nearby?.listen(), [nearby]);
+  useLayoutEffect(() => {
+    if (of !== undefined) nearby?.renew();
+  }, [nearby, of]);
   return <Context.Provider value={nearby}>{children}</Context.Provider>;
 }
 
