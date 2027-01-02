@@ -20,8 +20,9 @@ import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
 import { acceptLibraries, readSyncAnswer } from "@/lib/social";
 import type { Profile } from "@/lib/supabase/api";
+import { makeApi } from "@/lib/supabase/api";
 import type { SaveStatus } from "@/lib/sync";
-import { ServerError, VaultStore, reasonOf } from "@/lib/sync";
+import { ServerError, VaultStore, anythingLeft, leaveBehind, reasonOf, retryAfter, takeUp } from "@/lib/sync";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { PassingSlips } from "./paper/slips";
@@ -39,6 +40,8 @@ interface Library {
   status: SaveStatus;
   /** The revision of the library as the server last confirmed it. It moves on with every save. */
   revision: number;
+  /** When this tab last asked the server and learned what the library is, as a moment. */
+  seenAt: number;
   problem: string | null;
   pending: number;
   retry: () => void;
@@ -117,10 +120,15 @@ function remember(key: string, value: string | null): void {
 }
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
-  const { api, client, config, user, signOut } = useAuth();
+  const { client, config, user, leaving, sessionEnded, leftUnsaved } = useAuth();
   const { t } = useI18n();
   const userId = user?.id ?? "";
   const email = user?.email ?? "";
+  // Made for this account alone. Whoever is signed in by the time something here comes to
+  // speak to the server: it is not done in the name of another one.
+  const api = useMemo(() => makeApi(client, userId), [client, userId]);
+  /** Whether this library is still open. Nothing that ends after it is taken any more. */
+  const open = useRef(true);
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [friends, setFriends] = useState<ServerFriend[]>([]);
@@ -158,13 +166,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const publishIfChanged = useCallback(
     async (vault: Vault) => {
       // Not before the loans are known: a book reserved for a friend would be offered to everybody.
-      if (!userId || loansRef.current === null) return;
+      if (!userId || !open.current || loansRef.current === null) return;
       wanted.current = vault;
       // One publish at a time. A save that happens meanwhile is picked up when this one is done.
       if (publishing.current) return;
       publishing.current = true;
       try {
-        while (wanted.current) {
+        while (wanted.current && open.current) {
           const next = wanted.current;
           wanted.current = null;
           const envelope = libraryEnvelope(next, userId, Date.now(), heldBookIds(loansRef.current ?? []));
@@ -295,6 +303,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [seenKey, unsay, bringInLine],
   );
 
+  /** Who the reader is to friends. Every look at the server says it as well, should the first question have failed. */
+  const takeProfile = useCallback(
+    (mine: Profile) => {
+      if (!open.current || mine.id === "") return;
+      profileRef.current = mine;
+      setProfile(mine);
+      const { status, revision, vault } = store.getState();
+      if (status !== "loading" && status !== "failed" && revision > 0) void syncName(vault);
+    },
+    [store, syncName],
+  );
+
   /** The friend code as the server has it now. It is another one after a new one was asked for, here or elsewhere, and after somebody was blocked. */
   const takeCode = useCallback((code: string) => {
     if (!profileRef.current || code === "" || code === profileRef.current.code) return;
@@ -313,6 +333,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         const known: Record<string, number> = {};
         for (const [owner, entry] of librariesRef.current) known[owner] = entry.at;
         const answer = readSyncAnswer(await api.sync(known));
+        if (!open.current) return;
         // Another look follows whenever somebody was blocked.
         if (people.current !== peopleBefore) return;
         const friendIds = new Set(answer.friends.map((f) => f.id));
@@ -325,7 +346,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setFriends(answer.friends);
         setBlocked(answer.blocked);
         setReports(answer.reports);
-        takeCode(answer.code);
+        if (profileRef.current) takeCode(answer.code);
+        else takeProfile({ id: answer.id, code: answer.code, name: answer.name });
         // The reader took a step in a loan while this was on its way: what it says about
         // loans is older than that step, and the step asks again by itself.
         const taken = steps.current !== stepsBefore || takeNews(answer);
@@ -338,7 +360,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setFriendsBusy(false);
     }
-  }, [api, userId, takeCode, takeNews]);
+  }, [api, userId, takeCode, takeProfile, takeNews]);
 
   /** One look at a time. [afresh] waits for a look that is on its way and then looks again, for news that is certain to be newer. */
   const sync = useCallback(
@@ -358,39 +380,43 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
   const syncFriends = useCallback(() => sync(false), [sync]);
 
-  // The first fetch after signing in: who am I, then the library, then news from friends.
+  // The store works for as long as this library is open. What an earlier sign-in of this account
+  // could not save any more goes on here. What this one cannot save because the server ended the
+  // sign-in waits for the next. A reader who leaves was asked about it (app/settings/page.tsx).
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const mine = await api.hello();
-        if (!alive) return;
-        profileRef.current = mine;
-        setProfile(mine);
-      } catch (error) {
-        if (reasonOf(error) === "signed_out") {
-          await signOut();
-          return;
-        }
-      }
-      await store.load();
-      if (!alive) return;
-      const loaded = store.getState();
-      if (loaded.status === "failed") return;
-      // A name given when the account was created waits here until the library exists.
-      const pendingName = remembered(`shelfmark.name.${email}`);
-      if (pendingName && prefsOf(loaded.vault).profileName === "") {
-        void store.mutate(setPrefs({ profileName: pendingName }));
-      }
-      remember(`shelfmark.name.${email}`, null);
-      if (loaded.revision > 0) void syncName(loaded.vault);
-      // Friends get the shelf once the loans are known, which this brings.
-      void syncFriends();
-    })();
+    open.current = true;
+    store.open(takeUp(userId));
     return () => {
-      alive = false;
+      open.current = false;
+      const waiting = store.close();
+      if (waiting.length === 0 || leaving.current) return;
+      leaveBehind(userId, waiting);
+      leftUnsaved();
     };
-  }, [api, store, email, signOut, syncFriends, syncName]);
+  }, [store, userId, leaving, leftUnsaved]);
+
+  // The first fetch after signing in: who am I, and the library. Neither needs the answer of the
+  // other, so both are asked at once. Should the first one fail, every look at the server makes up for it.
+  useEffect(() => {
+    void api.hello().then(takeProfile, () => undefined);
+    void store.load();
+  }, [api, store, takeProfile]);
+
+  // What has to wait for the library, done once it is open, whichever try opened it.
+  const opened = state.status !== "loading" && state.status !== "failed";
+  const followed = useRef(false);
+  useEffect(() => {
+    if (!opened || followed.current) return;
+    followed.current = true;
+    const { vault, revision } = store.getState();
+    // A name given when the account was created waits here until the library exists.
+    const pendingName = remembered(`shelfmark.name.${email}`);
+    if (pendingName && prefsOf(vault).profileName === "") void store.mutate(setPrefs({ profileName: pendingName }));
+    remember(`shelfmark.name.${email}`, null);
+    if (revision > 0) void syncName(vault);
+    // Friends get the shelf once the loans are known, which this brings.
+    void syncFriends();
+  }, [opened, store, email, syncFriends, syncName]);
 
   // Changes made on the phone appear here: a look every minute, and whenever the tab comes back.
   useEffect(() => {
@@ -417,27 +443,32 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     };
   }, [store, syncFriends, mayLook]);
 
-  // A save that failed is tried again by itself, the reader does not have to press anything.
+  // A save that failed is tried again by itself, the reader does not have to press anything. It
+  // is the whole library each time, so the tries become rarer.
   useEffect(() => {
-    if (state.status !== "error") return;
-    const timer = window.setTimeout(() => void store.flush(), 8000);
+    const wait = state.status === "error" ? retryAfter(state.problem, state.failures) : null;
+    if (wait === null) return;
+    const timer = window.setTimeout(() => void store.flush(), wait);
     return () => window.clearTimeout(timer);
-  }, [state.status, state.pending, store]);
+  }, [state.status, state.problem, state.failures, store]);
 
-  // Closing the tab while something is not saved yet deserves a warning.
+  // Closing the tab while something is not saved yet deserves a warning. What waits for its
+  // reader to sign in again is lost with the tab too (see leaving above).
   useEffect(() => {
     if (state.pending === 0) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      if (!anythingLeft()) window.removeEventListener("beforeunload", warn);
+    };
   }, [state.pending]);
 
-  // The session ran out and could not be renewed: back to the sign-in page.
+  // The session ran out and could not be renewed: back to the sign-in page, which says so.
   useEffect(() => {
-    if (state.problem === "signed_out") void signOut();
-  }, [state.problem, signOut]);
+    if (state.problem === "signed_out") void sessionEnded();
+  }, [state.problem, sessionEnded]);
 
   const worn = useAppliedTheme(prefs, state.status !== "loading" && state.status !== "failed", state.status === "loading");
   useEffect(() => {
@@ -571,6 +602,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // The shelf is shown in its own theme from the first moment.
       status: worn ? state.status : "loading",
       revision: state.revision,
+      seenAt: state.asOf,
       problem: state.problem,
       pending: state.pending,
       retry,

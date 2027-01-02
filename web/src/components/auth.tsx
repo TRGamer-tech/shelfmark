@@ -1,8 +1,8 @@
 "use client";
 
 import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { adultsKey } from "@/lib/adults";
 import type { Api } from "@/lib/supabase/api";
 import { makeApi, makeClient } from "@/lib/supabase/api";
@@ -42,10 +42,29 @@ interface Auth {
   /** True while the reader is owed the confirmation page and is not on it yet. */
   dueAtConfirmation: boolean;
   arrivedAtConfirmation: () => void;
+  /** The reader leaves. What this browser kept for the account goes with the sign-in. */
   signOut: () => Promise<void>;
+  /** True from the moment the reader chose to leave, until somebody signs in. */
+  leaving: RefObject<boolean>;
+  /**
+   * The server ended the sign-in, and the reader did not. The sign-in page says so. The cart
+   * and the timer stay in this browser, for when they are back.
+   */
+  sessionEnded: () => Promise<void>;
+  /** The library closed with changes that could not be saved any more (leaveBehind in lib/sync.ts). The sign-in page says so, if that is where the reader is going. */
+  leftUnsaved: () => void;
 }
 
 const Context = createContext<Auth | null>(null);
+
+/** Leaves a word for the sign-in page, which says it once. */
+function leaveNotice(word: string): void {
+  try {
+    window.sessionStorage.setItem("shelfmark.notice", word);
+  } catch {
+    // Then the sign-in page opens without a word.
+  }
+}
 
 interface Arrival {
   link: MailLink;
@@ -82,6 +101,9 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
   const [turnedAway, setTurnedAway] = useState(false);
   const [confirmation, setConfirmation] = useState<Auth["confirmation"]>(null);
   const [dueAtConfirmation, setDueAtConfirmation] = useState(false);
+  const leaving = useRef(false);
+  /** Whether somebody is signed in, for what has to know it before the next drawing. */
+  const here = useRef(false);
 
   useEffect(() => {
     // Whatever stood behind the "#" has been read. It is wiped from the address before
@@ -123,17 +145,15 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
             break;
           case "turned_away":
             // The link was opened and nobody is signed in. The sign-in page says why, once.
-            try {
-              window.sessionStorage.setItem("shelfmark.notice", noticeFor(arrival.link) ?? "link_failed");
-            } catch {
-              // Then the sign-in page opens without a word.
-            }
+            leaveNotice(noticeFor(arrival.link) ?? "link_failed");
             setTurnedAway(true);
             break;
           default:
             break;
         }
       }
+      here.current = next !== null;
+      if (next) leaving.current = false;
       setSession(next);
       setStatus(next ? "in" : "out");
     };
@@ -158,6 +178,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
   }, [client, arrival]);
 
   const signOut = useCallback(async () => {
+    leaving.current = true;
     // What the site kept in this browser for the account goes with the sign-in: the copy
     // of what was last shared with friends, a timer that is running, how the loans stood,
     // the books on the cart, and that somebody said to be 18. The next reader at this computer
@@ -177,6 +198,19 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     // Signing out of this browser has to work without a connection too.
     await client.auth.signOut({ scope: "local" }).catch(() => undefined);
   }, [client]);
+
+  const sessionEnded = useCallback(async () => {
+    leaveNotice("signed_out");
+    setTurnedAway(true);
+    await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+  }, [client]);
+
+  const leftUnsaved = useCallback(() => {
+    // Another account took over in another tab. Then there is no sign-in page to say it on.
+    if (here.current) return;
+    leaveNotice("signed_out_unsaved");
+    setTurnedAway(true);
+  }, []);
 
   const doneRecovering = useCallback(() => setRecovering(false), []);
   const dismissWelcome = useCallback(() => setWelcome(null), []);
@@ -201,8 +235,11 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       dueAtConfirmation,
       arrivedAtConfirmation,
       signOut,
+      leaving,
+      sessionEnded,
+      leftUnsaved,
     }),
-    [config, client, api, status, session, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut],
+    [config, client, api, status, session, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut, sessionEnded, leftUnsaved],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

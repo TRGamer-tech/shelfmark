@@ -47,6 +47,10 @@ export default function LoginPage() {
           return t("web_notice_link_pending");
         case "link_failed":
           return t("web_notice_link_failed", t("account_forgot"));
+        case "signed_out":
+          return t("web_notice_signed_out");
+        case "signed_out_unsaved":
+          return t("web_notice_signed_out_unsaved");
         default:
           return null;
       }

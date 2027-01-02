@@ -4,7 +4,7 @@
 // app (findMissingCovers in the app's AppContainer.kt). It goes on while the reader
 // moves to other pages, so it lives above them.
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { findCovers } from "@/lib/findCovers";
 import { booksWithoutCover, fillCovers } from "@/lib/mutations";
@@ -35,6 +35,14 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
   const { vault, mutate, notify } = useLibrary();
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const running = useRef(false);
+  // The search ends with the library it is for: whoever signs in next has other books.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [adults] = useAdultBooks();
   const latest = useRef({ vault, mutate, notify, t, plural, lang, adults });
   latest.current = { vault, mutate, notify, t, plural, lang, adults };
@@ -55,6 +63,7 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
       };
       try {
         for (let index = 0; index < books.length; index++) {
+          if (!open.current) return;
           const book = books[index];
           const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang, latest.current.adults);
           if (url) {
@@ -65,8 +74,9 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
           setProgress([index + 1, books.length]);
         }
       } finally {
-        save();
         running.current = false;
+        if (!open.current) return;
+        save();
         setProgress(null);
         const say = latest.current;
         say.notify(found > 0 ? say.plural("web_covers_found", found) : say.t("web_covers_none"));

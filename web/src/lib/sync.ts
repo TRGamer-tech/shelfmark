@@ -41,6 +41,10 @@ export interface VaultState {
   problem: string | null;
   /** How many changes still wait to be saved. */
   pending: number;
+  /** How many saves in a row did not go through. */
+  failures: number;
+  /** When this tab last asked the server and was told what it holds, or made it hold something. Zero before the first answer. */
+  asOf: number;
 }
 
 interface Options {
@@ -54,6 +58,23 @@ interface Options {
   now?: () => number;
 }
 
+/** A save that failed is tried again by itself after this long, then after twice as long each time, but at least every five minutes. */
+const RETRY_FIRST_MS = 8_000;
+const RETRY_MOST_MS = 300_000;
+
+/** What the server refuses for what it is. The same library would be refused again, and it is megabytes each time. */
+const REFUSED_FOR_GOOD = ["too_large", "bad_request"];
+
+/**
+ * How long to wait before a save that did not go through is tried again by itself. Null for
+ * one that would only be refused again: the next change to the library, or the reader who
+ * says so, makes it worth another try.
+ */
+export function retryAfter(problem: string | null, failures: number): number | null {
+  if (problem !== null && REFUSED_FOR_GOOD.includes(problem)) return null;
+  return Math.min(RETRY_MOST_MS, RETRY_FIRST_MS * 2 ** Math.max(0, failures - 1));
+}
+
 export class VaultStore {
   private api: VaultApi;
   private options: Options;
@@ -62,8 +83,19 @@ export class VaultStore {
   private revision = 0;
   /** Changes the reader made that the server has not confirmed yet, oldest first. */
   private pending: Change[] = [];
+  /**
+   * The library with those changes: what the reader sees, and what the next save sends. It is
+   * counted once for each change and stays the same object while it is saved, so that the
+   * pages do not draw everything again for a library in which nothing is different.
+   */
+  private applied: Vault = this.base;
   private status: SaveStatus = "loading";
   private problem: string | null = null;
+  private failures = 0;
+  private asOf = 0;
+  private closed = false;
+  private loading: Promise<void> | null = null;
+  private looking: Promise<void> | null = null;
   private flushing: Promise<void> | null = null;
   private listeners = new Set<() => void>();
   private snapshot: VaultState;
@@ -81,19 +113,59 @@ export class VaultStore {
 
   getState = (): VaultState => this.snapshot;
 
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
   private makeSnapshot(): VaultState {
     return {
-      vault: this.pending.reduce((doc, change) => change(doc), this.base),
+      vault: this.applied,
       revision: this.revision,
       status: this.status,
       problem: this.problem,
       pending: this.pending.length,
+      failures: this.failures,
+      asOf: this.asOf,
     };
   }
 
   private publish(): void {
     this.snapshot = this.makeSnapshot();
     for (const listener of Array.from(this.listeners)) listener();
+  }
+
+  /**
+   * Opens the store, which it is from the start. [waiting] are changes that an earlier store of
+   * the same account could not save any more (leaveBehind): they are shown and saved by this one.
+   */
+  open(waiting: readonly Change[] = []): void {
+    this.closed = false;
+    if (waiting.length === 0) return;
+    this.pending = [...waiting, ...this.pending];
+    this.applied = this.pending.reduce((doc, change) => change(doc), this.base);
+    this.publish();
+    void this.flush();
+  }
+
+  /**
+   * The page of the account goes, because somebody signed out for instance. From here on the
+   * server is asked nothing and told nothing, whoever still holds on to this store: a search
+   * that goes on in the background must not save into the library of whoever signs in next.
+   * Gives back the changes the server has not confirmed.
+   */
+  close(): Change[] {
+    this.closed = true;
+    const waiting = this.pending;
+    this.pending = [];
+    this.applied = this.base;
+    return waiting;
+  }
+
+  /** Puts a document of the server below the changes that wait, which are made to it again. */
+  private stand(base: Vault, revision: number): void {
+    this.base = base;
+    this.revision = revision;
+    this.applied = this.pending.reduce((doc, change) => change(doc), base);
   }
 
   /**
@@ -111,13 +183,11 @@ export class VaultStore {
         this.problem = read.why;
         return false;
       }
-      this.base = read.vault;
-      this.revision = answer.revision;
+      this.stand(read.vault, answer.revision);
     } else if (answer.revision === 0) {
       // An account that never saved anything starts with an empty library. This is the
       // one case in which the website writes without having read.
-      this.base = emptyVault();
-      this.revision = 0;
+      this.stand(emptyVault(), 0);
     } else if (answer.revision !== this.revision) {
       // The server holds a library and did not hand it over. What was not read is not
       // written over either.
@@ -132,18 +202,29 @@ export class VaultStore {
   /**
    * The first fetch after signing in, and every later try to read a library that was
    * not opened. [quietly] leaves the page as it is while the answer is on its way: the
-   * look that is taken every minute must not make the message blink.
+   * look that is taken every minute must not make the message blink. Somebody who asks
+   * while it is being fetched waits for the same answer.
    */
-  async load(quietly = false): Promise<void> {
+  load(quietly = false): Promise<void> {
     if (!quietly || this.status !== "failed") {
       this.status = "loading";
       this.problem = null;
       this.publish();
     }
+    this.loading ??= this.fetchLibrary().finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  private async fetchLibrary(): Promise<void> {
+    const asked = this.now();
     try {
-      if (this.take(await this.api.pull(0))) {
+      const answer = await this.api.pull(0);
+      if (this.take(answer)) {
         this.status = "idle";
         this.problem = null;
+        this.asOf = asked;
       }
     } catch (error) {
       this.status = "failed";
@@ -153,23 +234,42 @@ export class VaultStore {
     if (this.status === "idle" && this.pending.length > 0) void this.flush();
   }
 
-  /** Asks the server whether anything changed, which is cheap when nothing did. */
-  async refresh(): Promise<void> {
-    if (this.status === "loading" || this.status === "failed") return;
+  /**
+   * Asks the server whether anything changed, which is cheap when nothing did. One question at
+   * a time: a tab that comes back to the front is told so twice, and would load a library that
+   * changed twice.
+   */
+  refresh(): Promise<void> {
+    if (this.closed || this.status === "loading" || this.status === "failed") return Promise.resolve();
     // While a save is on its way it brings the news back by itself.
-    if (this.flushing) return;
-    const asked = this.revision;
+    if (this.flushing) return Promise.resolve();
+    this.looking ??= this.look().finally(() => {
+      this.looking = null;
+    });
+    return this.looking;
+  }
+
+  private async look(): Promise<void> {
+    const known = this.revision;
+    const asked = this.now();
     try {
-      const answer = await this.api.pull(asked);
+      const answer = await this.api.pull(known);
       // A save that started or finished meanwhile knows more than this answer does.
-      if (this.flushing || this.revision !== asked) return;
-      if (answer.revision !== asked) {
+      if (this.closed || this.flushing || this.revision !== known) return;
+      if (answer.revision !== known) {
         const understood = this.take(answer);
+        if (understood) this.asOf = asked;
         this.publish();
         // Another device left something this website cannot read. Nothing goes over it.
         if (!understood) return;
+      } else {
+        // Nobody is told that there is nothing new. Whoever asks when this tab last looked finds it here.
+        this.asOf = asked;
+        this.snapshot = this.makeSnapshot();
       }
-      if (this.pending.length > 0) void this.flush();
+      // The way to the server is open again. What only waited for that goes now. What the server
+      // itself refused waits for its time (retryAfter).
+      if (this.pending.length > 0 && (this.problem === null || this.problem === "network")) void this.flush();
     } catch {
       // No connection right now. The next look, or the next change, tries again.
     }
@@ -183,7 +283,9 @@ export class VaultStore {
    */
   async reread(): Promise<void> {
     while (this.flushing) await this.flushing;
+    const asked = this.now();
     const understood = this.take(await this.api.pull(0));
+    if (understood) this.asOf = asked;
     if (understood && this.pending.length === 0 && this.status !== "loading") this.status = "idle";
     this.publish();
     if (understood && this.pending.length > 0) void this.flush();
@@ -191,17 +293,22 @@ export class VaultStore {
 
   /** The one way to change the library: shown at once, then saved. */
   mutate(change: Change): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    const opened = this.status !== "loading" && this.status !== "failed";
+    const next = change(this.applied);
+    // It is so already. There is nothing to show, and nothing to send.
+    if (opened && next === this.applied) return this.flushing ?? Promise.resolve();
     this.pending.push(change);
-    if (this.status !== "loading" && this.status !== "failed") this.status = "saving";
+    this.applied = next;
+    if (opened) this.status = "saving";
     this.publish();
-    if (this.status === "loading" || this.status === "failed") return Promise.resolve();
-    return this.flush();
+    return opened ? this.flush() : Promise.resolve();
   }
 
   /** Saves whatever waits. Runs once at a time, further changes join the running save. */
   flush(): Promise<void> {
     // Not before the library was read, and not while what the server holds cannot be read.
-    if (this.status === "loading" || this.status === "failed") return Promise.resolve();
+    if (this.closed || this.status === "loading" || this.status === "failed") return Promise.resolve();
     if (!this.flushing) {
       this.flushing = this.run().finally(() => {
         this.flushing = null;
@@ -216,26 +323,49 @@ export class VaultStore {
     return this.pending.length === 0;
   }
 
+  /** The changes stay where they are and are tried again later. Nothing typed is lost. */
+  private giveUp(reason: string): void {
+    this.failures++;
+    this.status = "error";
+    this.problem = reason;
+    this.publish();
+  }
+
   private async run(): Promise<void> {
     const maxConflicts = this.options.maxConflicts ?? 5;
     let conflicts = 0;
-    while (this.pending.length > 0) {
+    while (this.pending.length > 0 && !this.closed) {
+      if (this.applied === this.base) {
+        // Another device did the very same in the meantime. Its library is the one that is wanted.
+        this.pending = [];
+        this.failures = 0;
+        this.status = "saved";
+        this.problem = null;
+        this.publish();
+        return;
+      }
       this.status = "saving";
       this.problem = null;
       this.publish();
       const count = this.pending.length;
-      const document: Vault = { ...this.pending.slice(0, count).reduce((doc, change) => change(doc), this.base), exportedAt: (this.options.now ?? Date.now)() };
+      const asked = this.now();
+      const document: Vault = { ...this.applied, exportedAt: asked };
       try {
         const before = this.base;
         const answer = await this.api.push(writeVault(document), this.revision);
+        if (this.closed) return;
         this.base = document;
         this.revision = answer.revision;
+        // What was changed while this was on its way is in the library that is shown already.
         this.pending = this.pending.slice(count);
+        this.asOf = asked;
         conflicts = 0;
+        this.failures = 0;
         this.status = this.pending.length > 0 ? "saving" : "saved";
         this.publish();
         this.options.onSaved?.(document, before);
       } catch (error) {
+        if (this.closed) return;
         const reason = reasonOf(error);
         if (reason === "conflict" && conflicts < maxConflicts) {
           conflicts++;
@@ -247,16 +377,11 @@ export class VaultStore {
             if (!understood) return;
             continue;
           } catch (pullError) {
-            this.status = "error";
-            this.problem = reasonOf(pullError);
-            this.publish();
+            this.giveUp(reasonOf(pullError));
             return;
           }
         }
-        // The changes stay where they are and are tried again later. Nothing typed is lost.
-        this.status = "error";
-        this.problem = reason;
-        this.publish();
+        this.giveUp(reason);
         return;
       }
     }
@@ -266,4 +391,29 @@ export class VaultStore {
 export function reasonOf(error: unknown): string {
   if (error instanceof ServerError) return error.reason;
   return "network";
+}
+
+// ---- changes that outlive a sign-in ----
+
+const left = new Map<string, Change[]>();
+
+/**
+ * Keeps the changes that could not be saved because the sign-in of an account ended by itself,
+ * until the same account is signed in again. They live in the memory of the page: a change is
+ * something to do, not something to write down.
+ */
+export function leaveBehind(userId: string, waiting: readonly Change[]): void {
+  if (waiting.length > 0) left.set(userId, [...(left.get(userId) ?? []), ...waiting]);
+}
+
+/** Hands over what was left behind for an account, once. */
+export function takeUp(userId: string): Change[] {
+  const waiting = left.get(userId) ?? [];
+  left.delete(userId);
+  return waiting;
+}
+
+/** Whether anything of anybody would be lost with this page. */
+export function anythingLeft(): boolean {
+  return left.size > 0;
 }

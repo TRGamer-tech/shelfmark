@@ -6,11 +6,11 @@
 // the library: a stopwatch on this screen means nothing on another device.
 
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Book } from "@/lib/model";
 import type { TimerState } from "@/lib/timer";
-import { elapsedSeconds, formatClock, isRunning, readTimer, writeTimer } from "@/lib/timer";
+import { elapsedSeconds, formatClock, isRunning, readTimer, timerIsLost, writeTimer } from "@/lib/timer";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
 import { TimedStrip } from "./paper/frame";
@@ -39,7 +39,7 @@ function stored(key: string): TimerState | null {
 }
 
 export function TimerProvider({ userId, children }: { userId: string; children: ReactNode }) {
-  const { vault, status } = useLibrary();
+  const { vault, status, seenAt } = useLibrary();
   // Every account its own: whoever signs in next on this browser has other books.
   const key = `shelfmark.timer.${userId}`;
   const [timer, setState] = useState<TimerState | null>(() => stored(key));
@@ -66,17 +66,22 @@ export function TimerProvider({ userId, children }: { userId: string; children: 
     return () => window.removeEventListener("storage", changed);
   }, [key]);
 
-  // A timer for a book that is no longer in the library has nothing left to count for.
+  // A timer for a book that is no longer in the library has nothing left to count for. One whose
+  // book this tab does not know yet is only not shown (useTimedBook): another tab counts with it.
   const loaded = status !== "loading" && status !== "failed";
-  const orphaned = loaded && timer !== null && !vault.books.some((book) => book.id === timer.bookId);
+  const here = timer !== null && vault.books.some((book) => book.id === timer.bookId);
+  /** The book of the timer, once this tab saw it in the library. */
+  const seen = useRef<number | null>(null);
   useEffect(() => {
-    if (orphaned) setTimer(null);
-  }, [orphaned, setTimer]);
+    if (!loaded || timer === null) return;
+    if (here) seen.current = timer.bookId;
+    else if (timerIsLost(timer, { wasHere: seen.current === timer.bookId, inFront: document.visibilityState === "visible", seenAt })) setTimer(null);
+  }, [loaded, timer, here, seenAt, setTimer]);
 
   const value = useMemo(() => ({ timer, setTimer }), [timer, setTimer]);
   return (
     <Context.Provider value={value}>
-      <ReadingSession.Provider value={timer !== null && isRunning(timer)}>{children}</ReadingSession.Provider>
+      <ReadingSession.Provider value={timer !== null && isRunning(timer) && (here || !loaded)}>{children}</ReadingSession.Provider>
     </Context.Provider>
   );
 }

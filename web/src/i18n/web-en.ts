@@ -105,6 +105,8 @@ export const strings: Record<string, string> = {
   web_notice_email_changed: "Your new e-mail address is confirmed. Sign in with it.",
   web_notice_link_failed: "This link does not work any more: it is too old, or it was used before. If your address is confirmed already, sign in. If signing in tells you to confirm your address, you can have the mail sent again from there. For a new password, choose “%1$s”.",
   web_notice_link_pending: "That link was accepted. One step is left: open the link in the mail that went to your other address.",
+  web_notice_signed_out: "Your sign-in has ended. Sign in again to go on.",
+  web_notice_signed_out_unsaved: "Your sign-in ended before everything was saved. Keep this page open and sign in again: then the rest is saved as well.",
   web_page_missing: "This address leads to a gap on the shelf. Maybe the page has moved, or the address was mistyped.",
   web_page_set: "Set page",
   web_password: "Password",

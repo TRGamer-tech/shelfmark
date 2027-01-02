@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { elapsedSeconds, formatClock, isRunning, minutesOf, readTimer, ringDegrees, toggled, writeTimer } from "../src/lib/timer.ts";
+import { elapsedSeconds, formatClock, isRunning, minutesOf, readTimer, ringDegrees, timerIsLost, toggled, writeTimer } from "../src/lib/timer.ts";
 
 const T0 = 1_760_000_000_000;
 
@@ -89,4 +89,19 @@ test("what is no timer is read as none", () => {
   // What can be mended is mended: a missing total or page counts as none.
   assert.deepEqual(readTimer('{"bookId":7,"runningSince":null,"startedAt":5}'), { bookId: 7, runningSince: null, accumulatedSeconds: 0, startedAt: 5, startPage: 0 });
   assert.deepEqual(readTimer('{"bookId":7,"runningSince":9,"accumulatedSeconds":-4,"startedAt":5,"startPage":-1}'), { bookId: 7, runningSince: 9, accumulatedSeconds: 0, startedAt: 5, startPage: 0 });
+});
+
+test("a tab that does not know the book yet does not stop the timer of another one", () => {
+  const started = 1_000_000;
+  const timer = toggled(null, 7, 0, started);
+  // The book was added in the other tab a moment ago. This one stands in the background and has not looked since.
+  assert.equal(timerIsLost(timer, { wasHere: false, inFront: false, seenAt: started - 60_000 }), false);
+  assert.equal(timerIsLost(timer, { wasHere: false, inFront: false, seenAt: started + 3_600_000 }), false);
+  // In front, but with a library from before the timer was started, or from so soon after that the book may not have been saved.
+  assert.equal(timerIsLost(timer, { wasHere: false, inFront: true, seenAt: started - 1 }), false);
+  assert.equal(timerIsLost(timer, { wasHere: false, inFront: true, seenAt: started + 5_000 }), false);
+  // In front, and the server was asked well after that: the book is not there.
+  assert.equal(timerIsLost(timer, { wasHere: false, inFront: true, seenAt: started + 61_000 }), true);
+  // Deleted under its eyes.
+  assert.equal(timerIsLost(timer, { wasHere: true, inFront: false, seenAt: 0 }), true);
 });

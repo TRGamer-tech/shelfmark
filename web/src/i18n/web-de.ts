@@ -102,6 +102,8 @@ export const strings: Record<string, string> = {
   web_notice_email_changed: "Deine neue E-Mail-Adresse ist bestätigt. Melde dich damit an.",
   web_notice_link_failed: "Dieser Link funktioniert nicht mehr: Er ist zu alt oder wurde schon benutzt. Ist deine Adresse schon bestätigt, dann melde dich an. Sagt die Anmeldung, dass du deine Adresse bestätigen sollst, kannst du dir die Mail von dort nochmals senden lassen. Für ein neues Passwort wähle «%1$s».",
   web_notice_link_pending: "Dieser Link wurde angenommen. Ein Schritt fehlt noch: Öffne den Link in der Mail, die an deine andere Adresse ging.",
+  web_notice_signed_out: "Deine Anmeldung ist abgelaufen. Melde dich wieder an, dann geht es weiter.",
+  web_notice_signed_out_unsaved: "Deine Anmeldung ist abgelaufen, bevor alles gespeichert war. Lass diese Seite offen und melde dich wieder an: Dann wird auch der Rest gespeichert.",
   web_page_missing: "Diese Adresse führt zu einer Lücke im Regal. Vielleicht ist die Seite umgezogen, oder die Adresse hat einen Tippfehler.",
   web_page_set: "Seite setzen",
   web_password: "Passwort",
