@@ -145,7 +145,7 @@ test("a book that is put on a list starts there with its spine, and one that is 
   // A new book, by hand or from the cart, and a list from another app.
   const added = done(library([]), addBook(newBook({ id: 5, title: "Emma" }), [FANTASY, 99], 3));
   assert.deepEqual(writeVault(added).links, [{ bookId: 5, shelfId: FANTASY, faceOut: false }]);
-  const plan: ImportPlan = { source: "CSV", books: [{ book: newBook({ title: "Momo" }), lists: ["fantasy"] }, { book: newBook({ title: "Krabat" }), lists: ["Winter"] }], columns: [], ignored: [] };
+  const plan: ImportPlan = { source: "CSV", books: [{ book: newBook({ title: "Momo" }), lists: ["fantasy"] }, { book: newBook({ title: "Krabat" }), lists: ["Winter"] }], columns: [], ignored: [], unreadDates: 0 };
   let next = 100;
   const imported = applyImport(library([]), plan, importIdsFor(plan, () => next++), 4).vault;
   assert.equal(imported.links.length, 2);

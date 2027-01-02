@@ -418,7 +418,7 @@ test("a known book the file names twice keeps what both rows know, and is counte
   assert.deepEqual([again.added.length, again.known.length], [0, 4]);
 });
 
-test("a row matches the first book it could mean, by ISBN or by title and first author", () => {
+test("a row matches by its ISBN, and else the first book with its title and first author", () => {
   // Two copies of a title are in the library already. One has an ISBN.
   const paperback = makeBook({ id: 1, title: "Emma", authors: "Jane Austen" });
   const hardcover = makeBook({ id: 2, title: "Emma: A Novel", authors: "Austen, Jane", isbn: "9780141439587" });
@@ -426,9 +426,9 @@ test("a row matches the first book it could mean, by ISBN or by title and first 
   const plan = parseImport(
     [
       "title,author,isbn,pages,publisher",
-      // The ISBN of the second, the name of the first: the first book in the library that matches is taken.
+      // The ISBN of the second, the name of the first: the number says more than the name.
       "Emma,Jane Austen,9780141439587,474,",
-      // Only the ISBN matches. The first copy has it by now, from the row above, and comes first again.
+      // Only the ISBN matches.
       "Emma (Penguin Classics),J. Austen,9780141439587,,Penguin",
       // A known book that gains an ISBN from one row is found by it from the next.
       "Persuasion,Jane Austen,9780141439686,,",
@@ -441,16 +441,16 @@ test("a row matches the first book it could mean, by ISBN or by title and first 
   assert.deepEqual(
     done.vault.books.map((b) => [b.id < 100 ? b.id : "new", b.title, b.isbn, b.pageCount, b.publisher]),
     [
-      [1, "Emma", "9780141439587", 474, "Penguin"],
-      [2, "Emma: A Novel", "9780141439587", 0, ""],
+      [1, "Emma", "", 0, ""],
+      [2, "Emma: A Novel", "9780141439587", 474, "Penguin"],
       ["new", "Persuasion", "9780141439686", 249, ""],
     ],
   );
   // Three rows met a book that was there by then. One book that was there before gained
-  // something: the first Emma. Persuasion came with this file and does not count as completed.
+  // something: the second Emma. Persuasion came with this file and does not count as completed.
   assert.deepEqual([done.added.length, done.known.length, done.completed], [1, 3, 1]);
   // What one row filled in is still there after the next row for the same book.
-  assert.equal(done.vault.books[0].pageCount, 474);
+  assert.equal(done.vault.books[1].pageCount, 474);
 });
 
 test("a long list is imported in good time", () => {
@@ -515,4 +515,70 @@ test("books without a cover get the ones that were found, in one change", () => 
   // Nothing found is nothing to save.
   assert.equal(fillCovers([], 600)(after), after);
   assert.equal(fillCovers(found, 600)(after), after);
+});
+
+test("a single quote sign in a title is a sign, and the rows behind it are read", () => {
+  const plan = parseImport('title;author\nThe 5" gun;A\nSecond;B\n"Third; with a ""word"" in it";C\n  "Fourth" ;D', UTC)!;
+  assert.deepEqual(plan.books.map(({ book }) => [book.title, book.authors]), [['The 5" gun', "A"], ["Second", "B"], ['Third; with a "word" in it', "C"], ["Fourth", "D"]]);
+  // As Goodreads writes a number for spreadsheets, in quotes of its own or without.
+  const numbers = parseImport('title,isbn\nOne,="9780141439587"\nTwo,"=""9780141439686"""', UTC)!;
+  assert.deepEqual(numbers.books.map(({ book }) => book.isbn), ["9780141439587", "9780141439686"]);
+  // A line break inside of quotes still belongs to the field, and a NUL to nothing.
+  assert.deepEqual(parseCsv('a,b\n"one\ntwo",th\0ree'), [["a", "b"], ["one\ntwo", "three"]]);
+});
+
+test("dates are read however a program writes them, with a time behind them or without", () => {
+  const fifth = day("2024-01-05");
+  for (const text of ["1/5/2024", "01/05/2024", "5.1.2024", "05.01.2024", "5.1.2024 12:30", "2024/1/5", "2024/01/05 08:00:00", "2024-1-5", "2024-01-05T08:00:00Z", " 2024-01-05 "]) assert.equal(importDay(text), fifth, text);
+  // The day a short month does not have is its last one.
+  assert.equal(importDay("31.2.2024"), day("2024-02-29"));
+  for (const text of ["", "soon", "5/2024", "2024", "13/13/2024", "1/5/24", "0/5/2024", "12024-01-05"]) assert.equal(importDay(text), null, text);
+});
+
+test("a list that puts the day first says so somewhere, and is read so everywhere", () => {
+  const dates = (...rows: string[]) => parseImport(["title,date read,date added", ...rows.map((row, i) => `Book ${i},${row}`)].join("\n"), UTC)!.books.map(({ book }) => book.finishedOn);
+  // Month first, as a spreadsheet in America writes it.
+  assert.deepEqual(dates("1/5/2024,", "2/28/2024,"), [day("2024-01-05"), day("2024-02-28")]);
+  // 25/12 can only be the day first, and then 1/5 is the first of May. It may stand in another column.
+  assert.deepEqual(dates("1/5/2024,", "25/12/2023,"), [day("2024-05-01"), day("2023-12-25")]);
+  assert.deepEqual(dates("1/5/2024,25/12/2023"), [day("2024-05-01")]);
+  // One that makes no sense that way is read the other way round.
+  assert.deepEqual(dates("25/12/2023,", "12/31/2023,"), [day("2023-12-25"), day("2023-12-31")]);
+});
+
+test("the dates nobody can read are counted, and the others are there", () => {
+  const plan = parseImport("title,status,date read,date started,date added\nOne,read,soon,2024-1-2,1/5/2024\nTwo,read,,someday,\nThree,read,5.1.2024,,yesterday", UTC)!;
+  assert.equal(plan.unreadDates, 3);
+  assert.deepEqual(plan.books.map(({ book }) => [book.startedOn, book.finishedOn]), [[day("2024-01-02"), null], [null, null], [null, day("2024-01-05")]]);
+  assert.deepEqual(plan.ignored, []);
+  // StoryGraph writes ranges, and one cell is one date that is missing.
+  const story = parseImport("Title,Read Status,Dates Read,Last Date Read\nOne,read,2024/01/03-2024/01/20,\nTwo,read,some-time,\nThree,read,25/12/2023-1/2/2024,", UTC)!;
+  assert.equal(story.unreadDates, 1);
+  assert.deepEqual(story.books.map(({ book }) => [book.startedOn, book.finishedOn]), [[day("2024-01-03"), day("2024-01-20")], [null, null], [day("2023-12-25"), day("2024-02-01")]]);
+  assert.equal(parseImport(fixture("goodreads_export.csv"), UTC)!.unreadDates, 0);
+  assert.equal(parseImport(fixture("storygraph_export.csv"), UTC)!.unreadDates, 0);
+});
+
+test("a file says itself what letters it is written in", () => {
+  const text = "title\n\u00dcber allem";
+  const utf16 = (little: boolean) => {
+    const bytes = Buffer.from(`\ufeff${text}`, "utf16le");
+    return new Uint8Array(little ? bytes : bytes.swap16());
+  };
+  for (const bytes of [utf16(true), utf16(false), new Uint8Array(Buffer.from(`\ufeff${text}`)), new Uint8Array(Buffer.from(text)), new Uint8Array(Buffer.from(text, "latin1"))]) assert.equal(decodeText(bytes).replace("\ufeff", ""), text);
+  // With the mark it is UTF-8 whatever comes.
+  assert.equal(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x41, 0xff])), "A\ufffd");
+});
+
+test("the volumes of a series that go by one name are several books", () => {
+  const plan = parseImport(["title,author,isbn", "One Piece,Eiichiro Oda,9783551756114", "One Piece,Eiichiro Oda,9783551756121", "One Piece,Eiichiro Oda,9783551756138"].join("\n"), UTC)!;
+  const first = applyImport(emptyVault(), plan, importIdsFor(plan, ids()), NOW);
+  assert.equal(first.added.length, 3);
+  // The same list once more finds each of them, by its number.
+  const again = applyImport(first.vault, plan, importIdsFor(plan, ids()), NOW);
+  assert.equal(again.vault, first.vault);
+  // Another edition of a book that is there once is still that book.
+  const novel = { ...emptyVault(), books: [makeBook({ id: 1, title: "Emma", authors: "Jane Austen", isbn: "9780141439587" })] };
+  const edition = parseImport("title,author,isbn\nEmma,Jane Austen,9780141439686", UTC)!;
+  assert.equal(applyImport(novel, edition, importIdsFor(edition, ids()), NOW).added.length, 0);
 });

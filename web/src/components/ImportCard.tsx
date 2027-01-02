@@ -167,6 +167,7 @@ export function ImportFlow({ plan, onClose }: { plan: ImportPlan | null; onClose
       <Counted text={plural("import_new_books", preview.added.length)} books={preview.added} testId="import-new" />
       <Counted text={plural("import_known_books", preview.known.length)} books={preview.known} testId="import-known" />
       {preview.newLists.length > 0 ? <p data-testid="import-lists">{t("web_import_new_lists", preview.newLists.join(", "))}</p> : null}
+      {plan.unreadDates > 0 ? <p data-testid="import-unread-dates">{plural("web_import_unread_dates", plan.unreadDates)}</p> : null}
       <Typed as="p" size={12.5} ink="soft" data-testid="import-columns">
         {t("web_import_columns", plan.columns.join(", "))}
       </Typed>

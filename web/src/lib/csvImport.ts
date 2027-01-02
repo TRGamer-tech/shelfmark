@@ -4,11 +4,15 @@
 // Goodreads and StoryGraph are recognised by their columns. Anything else is matched
 // by column name, so most CSV exports work.
 
-import { extractYear, normalise, parseFormat, stripHtml } from "./catalogue/remoteBook.ts";
+import { extractYear, parseFormat, stripHtml } from "./catalogue/remoteBook.ts";
 import { daysInMonth, localNoon, toEpochDay } from "./dates.ts";
 import * as Isbn from "./isbn.ts";
 import type { Book, BookFormat, ReadingStatus, Shelf, Vault } from "./model.ts";
 import { newBook, newLink } from "./model.ts";
+import { BookIndex } from "./sameBook.ts";
+
+// Whether two books are the same is asked of this file by others (the book cart, a friend's shelf).
+export { sameBook } from "./sameBook.ts";
 
 // ---- plain CSV reading ----
 
@@ -27,11 +31,15 @@ function separatorOf(header: string): string {
   return best;
 }
 
-/** Quoted fields, doubled quotes, line breaks inside quotes, any common separator. Empty lines are dropped. */
+/**
+ * Quoted fields, doubled quotes, line breaks inside quotes, any common separator. Empty lines are dropped. A quote
+ * sign begins a quoted field only where nothing but blanks stand before it. Anywhere else it is a sign like any
+ * other: a title that holds a single one (5" for five inches) would take all rows behind it into itself.
+ */
 export function parseCsv(text: string): string[][] {
   // The mark some programs put at the very start of a text file. Written as a number: the
   // character itself cannot be seen, and an editor might quietly drop it from this line.
-  const content = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const content = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).replaceAll("\0", "");
   const separator = separatorOf(content.split(/\r\n|\n|\r/, 1)[0] ?? "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -48,7 +56,7 @@ export function parseCsv(text: string): string[][] {
     if (quoted && c === '"' && content[i + 1] === '"') {
       field += '"';
       i++;
-    } else if (c === '"') {
+    } else if (c === '"' && (quoted || blank(field))) {
       quoted = !quoted;
     } else if (!quoted && c === separator) {
       row.push(field);
@@ -102,6 +110,12 @@ export class CsvTable {
     return found;
   }
 
+  /** Everything that stands in the columns of these names. Looking at it does not count as making use of them. */
+  cells(names: readonly string[]): string[] {
+    const indexes = this.header.flatMap((title, index) => (names.includes(title) ? [index] : []));
+    return this.rows.flatMap((row) => indexes.map((index) => row[index] ?? ""));
+  }
+
   /** The names of the columns as the file spells them: those that were read, and the rest. */
   columns(): { recognised: string[]; ignored: string[] } {
     const recognised: string[] = [];
@@ -128,6 +142,8 @@ export interface ImportPlan {
   /** The columns of the file that were understood, and those that were not, for the preview. */
   columns: string[];
   ignored: string[];
+  /** How many dates stand in the file that nobody could make a day of. The reader is told before the import. */
+  unreadDates: number;
 }
 
 export const GOODREADS = "Goodreads";
@@ -229,37 +245,75 @@ function rating(text: string): number {
   return clamp(float(text.replace(",", ".")) ?? 0, 0, 5);
 }
 
-// The ways of writing a date that are tried, in this order: yyyy/MM/dd, yyyy-MM-dd,
-// dd.MM.yyyy, d.M.yyyy, MM/dd/yyyy, yyyy/M/d. Each names where year, month and day stand.
+// The ways of writing a date: yyyy/M/d, yyyy-M-d and d.M.yyyy. Each names where year, month and day
+// stand. With slashes and the year at the end it depends on the country, see below.
 const DATE_FORMATS: [RegExp, number, number, number][] = [
-  [/^(\d{4,})\/(\d{2})\/(\d{2})$/, 1, 2, 3],
-  [/^(\d{4,})-(\d{2})-(\d{2})$/, 1, 2, 3],
-  [/^(\d{2})\.(\d{2})\.(\d{4,})$/, 3, 2, 1],
-  [/^(\d+)\.(\d+)\.(\d{4,})$/, 3, 2, 1],
-  [/^(\d{2})\/(\d{2})\/(\d{4,})$/, 3, 1, 2],
-  [/^(\d{4,})\/(\d+)\/(\d+)$/, 1, 2, 3],
+  [/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/, 1, 2, 3],
+  [/^(\d{4})-(\d{1,2})-(\d{1,2})$/, 1, 2, 3],
+  [/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, 3, 2, 1],
 ];
+const SLASHES = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 
-/** A date as other apps write it, with or without a time behind it, as a day since 1970. Null for anything else. */
-export function importDay(text: string): number | null {
-  const value = text.trim().slice(0, 10).trim();
-  if (value === "") return null;
-  for (const [pattern, y, m, d] of DATE_FORMATS) {
-    const match = pattern.exec(value);
-    if (!match) continue;
-    const year = Number(match[y]);
-    const month = Number(match[m]);
-    const day = Number(match[d]);
-    if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) continue;
-    // As java.time does when it is lenient about the 31st of a short month: the last day that exists.
-    return toEpochDay(year, month, Math.min(day, daysInMonth(year, month)));
-  }
-  return null;
+function dayFrom(year: number, month: number, day: number): number | null {
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // As java.time does when it is lenient about the 31st of a short month: the last day that exists.
+  return toEpochDay(year, month, Math.min(day, daysInMonth(year, month)));
 }
 
-function moment(text: string, clock: ImportClock): number {
-  const day = importDay(text);
-  return day === null ? clock.now : clock.noon(day);
+/**
+ * A date as other apps write it, with or without a time behind it, as a day since 1970. Null for anything else.
+ * "1/5/2024" is the fifth of January, as a spreadsheet in America makes it of a list, unless the file puts the day
+ * first ([dayFirst]). One that only makes sense the other way round is read the other way round.
+ */
+export function importDay(text: string, dayFirst = false): number | null {
+  const value = text.trim().split(/[\sT]/, 1)[0];
+  for (const [pattern, y, m, d] of DATE_FORMATS) {
+    const match = pattern.exec(value);
+    if (match) return dayFrom(Number(match[y]), Number(match[m]), Number(match[d]));
+  }
+  const match = SLASHES.exec(value);
+  if (!match) return null;
+  const [first, second, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return dayFirst ? (dayFrom(year, second, first) ?? dayFrom(year, first, second)) : (dayFrom(year, first, second) ?? dayFrom(year, second, first));
+}
+
+/** The dates of one file: how it writes them, and how many of them could not be read. */
+class ImportDates {
+  unread = 0;
+  private readonly clock: ImportClock;
+  private readonly dayFirst: boolean;
+
+  /** [cells] are all the dates in the file. One like 25/12/2023 says that it puts the day first, in all of them. */
+  constructor(clock: ImportClock, cells: string[]) {
+    this.clock = clock;
+    this.dayFirst = cells.some((cell) => Array.from(cell.matchAll(/(?<!\d)(\d{1,2})\/\d{1,2}\/\d{4}(?!\d)/g)).some((match) => Number(match[1]) > 12));
+  }
+
+  private count(cell: string, understood: boolean): void {
+    if (!understood && !blank(cell)) this.unread++;
+  }
+
+  day(cell: string): number | null {
+    const day = importDay(cell, this.dayFirst);
+    this.count(cell, day !== null);
+    return day;
+  }
+
+  /** The moment a book was added: noon of that day, or now where the file does not say. */
+  moment(cell: string): number {
+    const day = this.day(cell);
+    return day === null ? this.clock.now : this.clock.noon(day);
+  }
+
+  /** "2024/01/03-2024/01/20", several of them for a book that was read again. The last one counts. A single day is the end. */
+  range(cell: string): { from: number | null; to: number | null } {
+    const last = (cell.split(",").pop() ?? "").trim();
+    const dash = last.lastIndexOf("-");
+    const from = last.includes("-") ? importDay(last.slice(0, last.indexOf("-")), this.dayFirst) : null;
+    const to = importDay(dash < 0 ? last : last.slice(dash + 1), this.dayFirst);
+    this.count(cell, from !== null || to !== null);
+    return { from, to };
+  }
 }
 
 /** Settles the fields that depend on the list the book ends up on. */
@@ -277,13 +331,13 @@ function finish(book: Book, status: ReadingStatus, owned: boolean): Book {
 
 const GOODREADS_STATES = new Set(["read", "currently-reading", "to-read"]);
 
-function goodreads(t: CsvTable, row: string[], clock: ImportClock): PlannedBook | null {
+function goodreads(t: CsvTable, row: string[], dates: ImportDates): PlannedBook | null {
   const { title, series, position } = splitSeries(t.get(row, "title"));
   if (blank(title)) return null;
   const shelf = t.get(row, "exclusive shelf");
   const owned = (int(t.get(row, "owned copies")) ?? 0) > 0;
   const status = statusOf(shelf, owned);
-  const finished = importDay(t.get(row, "date read"));
+  const finished = dates.day(t.get(row, "date read"));
   const book = newBook({
     title,
     authors: [t.get(row, "author"), ...people(t.get(row, "additional authors"))].filter((name) => !blank(name)).join(", "),
@@ -298,7 +352,7 @@ function goodreads(t: CsvTable, row: string[], clock: ImportClock): PlannedBook 
     readCount: status === "READ" ? Math.max(1, int(t.get(row, "read count")) ?? 1) : 0,
     series,
     seriesPosition: position,
-    addedAt: moment(t.get(row, "date added"), clock),
+    addedAt: dates.moment(t.get(row, "date added")),
   });
   return {
     book: finish(book, status, owned),
@@ -311,15 +365,13 @@ function goodreads(t: CsvTable, row: string[], clock: ImportClock): PlannedBook 
   };
 }
 
-function storygraph(t: CsvTable, row: string[], clock: ImportClock): PlannedBook | null {
+function storygraph(t: CsvTable, row: string[], dates: ImportDates): PlannedBook | null {
   const title = t.get(row, "title");
   if (blank(title)) return null;
   const owned = ["yes", "true", "1"].includes(t.get(row, "owned?", "owned").toLowerCase());
   const status = statusOf(t.get(row, "read status"), owned);
-  // "Dates Read" holds ranges like 2024/01/03-2024/01/20, several of them for re-reads.
-  const lastRange = (t.get(row, "dates read").split(",").pop() ?? "").trim();
-  const dash = lastRange.lastIndexOf("-");
-  const finished = importDay(t.get(row, "last date read")) ?? importDay(dash < 0 ? lastRange : lastRange.slice(dash + 1));
+  const range = dates.range(t.get(row, "dates read"));
+  const finished = dates.day(t.get(row, "last date read")) ?? range.to;
   const kind = t.get(row, "format");
   const format: BookFormat = kind.toLowerCase() === "audio" ? "AUDIOBOOK" : kind.toLowerCase() === "digital" ? "EBOOK" : parseFormat(kind);
   const book = newBook({
@@ -329,18 +381,23 @@ function storygraph(t: CsvTable, row: string[], clock: ImportClock): PlannedBook
     format,
     rating: rating(t.get(row, "star rating")),
     review: stripHtml(t.get(row, "review")),
-    startedOn: lastRange.includes("-") ? importDay(lastRange.slice(0, lastRange.indexOf("-"))) : null,
+    startedOn: range.from,
     finishedOn: status === "READ" ? finished : null,
     readCount: status === "READ" ? Math.max(1, int(t.get(row, "read count")) ?? 1) : 0,
     tags: t.get(row, "tags"),
-    addedAt: moment(t.get(row, "date added"), clock),
+    addedAt: dates.moment(t.get(row, "date added")),
   });
   return { book: finish(book, status, owned), lists: [] };
 }
 
 const TITLE_COLUMNS = ["title", "book_title", "name", "titel", "buchtitel"];
+const STARTED_COLUMNS = ["start_date", "started", "date started"];
+const FINISHED_COLUMNS = ["end_date", "finished", "date read", "date finished"];
+const ADDED_COLUMNS = ["date_added", "added", "created_at", "dateadded", "date added"];
+/** Every column a date can stand in, whichever app the file is from. */
+const DATE_COLUMNS = [...STARTED_COLUMNS, ...FINISHED_COLUMNS, ...ADDED_COLUMNS, "dates read", "last date read"];
 
-function generic(t: CsvTable, row: string[], clock: ImportClock): PlannedBook | null {
+function generic(t: CsvTable, row: string[], dates: ImportDates): PlannedBook | null {
   const title = t.get(row, ...TITLE_COLUMNS);
   if (blank(title)) return null;
   // A list one keeps oneself is a list of books one has, so a wish stays on the shelf of unread books.
@@ -366,10 +423,10 @@ function generic(t: CsvTable, row: string[], clock: ImportClock): PlannedBook | 
     tags: t.get(row, "tags"),
     favorite: ["true", "yes", "1", "y"].includes(t.get(row, "favorite", "favourite", "is_favorite").toLowerCase()),
     coverUrl: cover.startsWith("http") ? cover : "",
-    startedOn: importDay(t.get(row, "start_date", "started", "date started")),
-    finishedOn: importDay(t.get(row, "end_date", "finished", "date read", "date finished")),
+    startedOn: dates.day(t.get(row, ...STARTED_COLUMNS)),
+    finishedOn: dates.day(t.get(row, ...FINISHED_COLUMNS)),
     readCount: int(t.get(row, "read_count", "read count")) ?? 0,
-    addedAt: moment(t.get(row, "date_added", "added", "created_at", "dateadded", "date added"), clock),
+    addedAt: dates.moment(t.get(row, ...ADDED_COLUMNS)),
   });
   return { book: finish(book, status, true), lists: [] };
 }
@@ -378,32 +435,23 @@ function generic(t: CsvTable, row: string[], clock: ImportClock): PlannedBook | 
 export function parseImport(text: string, clock: ImportClock = { now: Date.now(), noon: localNoon }): ImportPlan | null {
   const table = new CsvTable(parseCsv(text));
   let source: string;
-  let read: (t: CsvTable, row: string[], clock: ImportClock) => PlannedBook | null;
+  let read: (t: CsvTable, row: string[], dates: ImportDates) => PlannedBook | null;
   if (table.has("exclusive shelf") && table.has("title")) [source, read] = [GOODREADS, goodreads];
   else if (table.has("read status") && table.has("title")) [source, read] = [STORYGRAPH, storygraph];
   else if (table.has(...TITLE_COLUMNS)) [source, read] = [GENERIC, generic];
   else return null;
   const books: PlannedBook[] = [];
+  const dates = new ImportDates(clock, table.cells(DATE_COLUMNS));
   for (const row of table.rows) {
-    const planned = read(table, row, clock);
+    const planned = read(table, row, dates);
     if (planned) books.push(planned);
   }
   if (books.length === 0) return null;
   const { recognised, ignored } = table.columns();
-  return { source, books, columns: recognised, ignored };
+  return { source, books, columns: recognised, ignored, unreadDates: dates.unread };
 }
 
 // ---- into the library ----
-
-/**
- * Two records describe the same book when the ISBN matches, or title and first author do.
- * The book cart (cart.ts) asks the same question, so that both say "already here" alike.
- */
-export function sameBook(a: Pick<Book, "title" | "authors" | "isbn">, b: Pick<Book, "title" | "authors" | "isbn">): boolean {
-  if (!blank(a.isbn) && a.isbn === b.isbn) return true;
-  const first = (authors: string) => normalise(authors.split(",", 1)[0] ?? "");
-  return normalise(a.title) === normalise(b.title) && first(a.authors) === first(b.authors);
-}
 
 /** Adds what [incoming] knows and [existing] lacks. Nothing the reader already entered is overwritten. */
 export function fillGaps(existing: Book, incoming: Book): Book {
@@ -464,35 +512,15 @@ export interface ImportOutcome {
  * one is reused whatever its case.
  */
 export function applyImport(vault: Vault, plan: ImportPlan, ids: ImportIds, now: number): ImportOutcome {
-  const library = vault.books.slice();
   const shelves: Shelf[] = vault.shelves.slice();
   const links = vault.links.slice();
   const lists = new Map(shelves.map((shelf) => [shelf.name.toLowerCase(), shelf.id]));
   const linked = new Set(links.map((link) => `${link.bookId}|${link.shelfId}`));
 
   // Where each book stands, by id, by ISBN and by title with first author, so that a long
-  // list does not have to be held against the whole library row by row. Each keeps the
-  // first book it was given, which is the one "the first book that matches" would find.
-  const byId = new Map<number, number>();
-  const byIsbn = new Map<string, number>();
-  const byName = new Map<string, number>();
-  const nameOf = (book: Book) => `${normalise(book.title)}|${normalise(book.authors.split(",", 1)[0] ?? "")}`;
-  const earliest = (index: Map<string, number>, key: string, at: number) => {
-    const known = index.get(key);
-    if (known === undefined || at < known) index.set(key, at);
-  };
-  const note = (book: Book, at: number) => {
-    byId.set(book.id, at);
-    if (!blank(book.isbn)) earliest(byIsbn, book.isbn, at);
-    earliest(byName, nameOf(book), at);
-  };
-  library.forEach(note);
-  const find = (book: Book): number => {
-    const isbnAt = blank(book.isbn) ? undefined : byIsbn.get(book.isbn);
-    const nameAt = byName.get(nameOf(book));
-    if (isbnAt === undefined) return nameAt ?? -1;
-    return nameAt === undefined ? isbnAt : Math.min(isbnAt, nameAt);
-  };
+  // list does not have to be held against the whole library row by row.
+  const index = new BookIndex(vault.books, plan.books.map((planned) => planned.book));
+  const byId = new Map(vault.books.map((book, at) => [book.id, at]));
 
   const added: Book[] = [];
   const known: Book[] = [];
@@ -500,27 +528,24 @@ export function applyImport(vault: Vault, plan: ImportPlan, ids: ImportIds, now:
   // Books, not rows: a file can name the same book twice.
   const completedIds = new Set<number>();
   let changed = false;
-  plan.books.forEach((planned, index) => {
-    const id = ids.books[index];
+  plan.books.forEach((planned, row) => {
+    const id = ids.books[row];
     // A book with this id is this very row, saved by an earlier attempt of the same import.
-    const matchAt = byId.get(id) ?? find(planned.book);
+    const matchAt = byId.get(id) ?? index.at(planned.book);
     let bookId: number;
     if (matchAt < 0) {
       const book: Book = { ...planned.book, id, updatedAt: now };
-      library.push(book);
-      note(book, library.length - 1);
+      byId.set(id, index.add(book));
       added.push(book);
       bookId = id;
       changed = true;
     } else {
-      const match = library[matchAt];
+      const match = index.get(matchAt);
       const filled = fillGaps(match, planned.book);
       if (FILLED.some((key) => filled[key] !== match[key])) {
         // "Completed" are books that were here before, not ones this file just brought.
         if (!added.some((book) => book.id === match.id)) completedIds.add(match.id);
-        library[matchAt] = { ...filled, updatedAt: now };
-        // It may have gained an ISBN, by which a later row can find it.
-        note(library[matchAt], matchAt);
+        index.replace(matchAt, { ...filled, updatedAt: now });
         changed = true;
       }
       known.push(planned.book);
@@ -547,7 +572,7 @@ export function applyImport(vault: Vault, plan: ImportPlan, ids: ImportIds, now:
     }
   });
   // Nothing to do leaves the library as it is, so that nothing is saved for it.
-  return { vault: changed ? { ...vault, books: library, shelves, links } : vault, added, known, completed: completedIds.size, newLists };
+  return { vault: changed ? { ...vault, books: index.books(), shelves, links } : vault, added, known, completed: completedIds.size, newLists };
 }
 
 /** What an import would do, without doing it. */
@@ -562,8 +587,12 @@ export function previewImport(vault: Vault, plan: ImportPlan): Omit<ImportOutcom
 /**
  * The text of a file. Lists that come out of a spreadsheet on Windows are often not
  * UTF-8, and read as such every umlaut would be lost, so those are read as Windows-1252.
+ * Some begin with a mark that says what they are ("Unicode text" of Excel is UTF-16).
  */
 export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder("utf-8").decode(bytes);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
