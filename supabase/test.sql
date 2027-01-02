@@ -743,6 +743,12 @@ begin
             assert said = 'shelfmark:bad_request', bad::text || ': ' || said;
         end loop;
     end;
+    begin
+        perform public.shelfmark_vault_patch(2, (select jsonb_object_agg('list' || i, '[]'::jsonb) from generate_series(1, 21) i));
+        said := 'none';
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:bad_request', 'more lists than a library has: ' || said;
     assert (public.shelfmark_vault_pull(2) ->> 'revision')::int = 2, 'nothing was saved';
     -- A whole save in between ends the row of changes.
     perform public.shelfmark_vault_push('{"books":[{"id":2}]}', 2);
@@ -859,6 +865,30 @@ begin
 end
 $$;
 reset role;
+
+-- Changes are kept for the last fifty saves, and only as long as they are light.
+do $$
+declare
+    ivy constant uuid := '99999999-9999-4999-8999-999999999999';
+    heavy text;
+begin
+    insert into auth.users (id, email) values (ivy, 'ivy@example.org');
+    perform set_config('request.jwt.claim.sub', ivy::text, false);
+    select string_agg(md5(i::text), '') into heavy from generate_series(1, 20000) i;
+    perform public.shelfmark_vault_push(jsonb_build_object('books', '[]'::jsonb, 'own', heavy), 0);
+    for i in 1..60 loop
+        perform public.shelfmark_vault_patch(i, jsonb_build_object('books', jsonb_build_array(jsonb_build_object('id', i))));
+    end loop;
+    assert (select count(*) from shelfmark.vault_patches where owner_id = ivy) = 50, 'fifty are enough';
+    assert jsonb_array_length(public.shelfmark_vault_pull(11, true) -> 'patches') = 50 and public.shelfmark_vault_pull(10, true) -> 'payload' ? 'books', 'who is further behind gets all of it';
+    for i in 61..66 loop
+        perform public.shelfmark_vault_patch(i, jsonb_build_object('books', jsonb_build_array(jsonb_build_object('id', 1, 'text', i || heavy))));
+    end loop;
+    assert (select sum(pg_column_size(patch)) from shelfmark.vault_patches where owner_id = ivy) <= 1000000, 'and a megabyte of them';
+    delete from auth.users where id = ivy;
+    raise notice 'changes do not pile up';
+end
+$$;
 
 -- A library that is changed a hundred times in parts is the one that was saved whole. Chance decides what changes.
 do $$

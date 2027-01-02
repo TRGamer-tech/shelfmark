@@ -658,10 +658,14 @@ begin
     update shelfmark.libraries set payload = document, updated_at = stamp where owner_id = me;
     insert into shelfmark.library_patches (owner_id, published_at, before_at, patch)
     values (me, stamp, mine.updated_at, jsonb_build_object('set', p_set, 'gone', p_gone, 'rest', p_rest));
-    -- A friend who is further behind than that gets the whole shelf.
-    delete from shelfmark.library_patches where owner_id = me and published_at <= (
-        select published_at from shelfmark.library_patches where owner_id = me order by published_at desc offset 50 limit 1
-    );
+    -- The last fifty, and no more than a megabyte of them. A friend who is further behind gets the whole shelf.
+    delete from shelfmark.library_patches p
+    using (
+        select published_at, row_number() over newest as place, sum(pg_column_size(patch)) over newest as weight
+        from shelfmark.library_patches where owner_id = me
+        window newest as (order by published_at desc)
+    ) w
+    where p.owner_id = me and p.published_at = w.published_at and (w.place > 50 or w.weight > 1000000);
     return jsonb_build_object('at', shelfmark.millis(stamp), 'holds', shelfmark.holds(document -> 'library'));
 end
 $$;
@@ -1024,7 +1028,8 @@ begin
 end
 $$;
 
--- Whether these three are what shelfmark.patched takes: lists by their names, and every entry of them with an id.
+-- Whether these three are what shelfmark.patched takes: lists by their names, not more than a
+-- library could have, and every entry of them with an id.
 create or replace function shelfmark.is_patch(p_set jsonb, p_gone jsonb, p_rest jsonb)
 returns boolean
 language plpgsql
@@ -1038,6 +1043,9 @@ begin
     if exists (select 1 from jsonb_each(p_set || p_gone) where jsonb_typeof(value) <> 'array')
         or exists (select 1 from jsonb_each(p_set) where jsonb_typeof(value) <> 'array')
     then
+        return false;
+    end if;
+    if (select count(*) from jsonb_object_keys(p_set)) > 20 or (select count(*) from jsonb_object_keys(p_gone)) > 20 then
         return false;
     end if;
     return not exists (select 1 from jsonb_each(p_set) l, jsonb_array_elements(l.value) e where jsonb_typeof(e.value -> 'id') is distinct from 'number');
@@ -1223,8 +1231,14 @@ begin
     fresh := vault.revision + 1;
     update shelfmark.vaults set payload = document, revision = fresh, updated_at = stamp where owner_id = me;
     insert into shelfmark.vault_patches (owner_id, revision, patch) values (me, fresh, jsonb_build_object('set', p_set, 'gone', p_gone, 'rest', p_rest));
-    -- Whoever is further behind than that fetches the whole library.
-    delete from shelfmark.vault_patches where owner_id = me and revision <= fresh - 50;
+    -- The last fifty, and no more than a megabyte of them. Whoever is further behind fetches the whole library.
+    delete from shelfmark.vault_patches p
+    using (
+        select revision, row_number() over newest as place, sum(pg_column_size(patch)) over newest as weight
+        from shelfmark.vault_patches where owner_id = me
+        window newest as (order by revision desc)
+    ) w
+    where p.owner_id = me and p.revision = w.revision and (w.place > 50 or w.weight > 1000000);
     return jsonb_build_object('revision', fresh, 'at', shelfmark.millis(stamp), 'holds', shelfmark.holds(document));
 end
 $$;
