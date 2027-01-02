@@ -7,7 +7,7 @@ import type { Vault } from "../src/lib/model.ts";
 import { emptyVault, readVault, writeVault } from "../src/lib/model.ts";
 import type { BookFields } from "../src/lib/mutations.ts";
 import { isbnOfCover, lastingCovers } from "../src/lib/catalogue/lasting.ts";
-import { editBook, fillCover, modifyBook, moveCovers, withCover } from "../src/lib/mutations.ts";
+import { editBook, fillCover, modifyBook, moveCovers, saveForm, withCover } from "../src/lib/mutations.ts";
 import { coverAddress, droppedCoverFiles, listCoverFiles, ownCoverFile, ownCoverFiles, removeAllCovers, removeCoverFiles, uploadCover } from "../src/lib/supabase/covers.ts";
 import { ServerError } from "../src/lib/sync.ts";
 import { book as makeBook } from "./helpers.ts";
@@ -70,6 +70,16 @@ test("saving the form without touching the cover leaves coverPath and coverUrl a
   assert.equal(after.books[0].coverUrl, mine("a1b2.jpg"));
   const written = writeVault(after) as { books: Record<string, unknown>[] };
   assert.equal(written.books[0].coverPath, "a1b2.jpg");
+});
+
+test("a book that another device deleted while its form was open stands on the shelf again, with what was written", () => {
+  const opened = makeBook({ id: 7, title: "Emma", rating: 4, coverUrl: "https://covers.example/emma.jpg" });
+  const fields = fieldsOf(opened, { authors: "Jane Austen" });
+  const after = saveForm(opened, fields, null, 500, fieldsOf(opened))({ ...vaultWith(photographed), books: [] });
+  assert.deepEqual(after.books, [{ ...opened, authors: "Jane Austen", addedAt: 500, updatedAt: 500 }]);
+  // One that is still there is changed as it stands now.
+  const now = { ...opened, rating: 5 };
+  assert.deepEqual(saveForm(opened, fields, null, 600, fieldsOf(opened))(vaultWith(now)).books, [{ ...now, authors: "Jane Austen", updatedAt: 600 }]);
 });
 
 test("a photo taken on the phone while the form was open survives the save", () => {

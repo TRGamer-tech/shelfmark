@@ -415,11 +415,18 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
         call("shelfmark_delete_account", buildJsonObject { })
     }
 
-    /** Uploads a cover photo to [path] ("<my user id>/<file name>"). Replaces a picture that is there already. */
+    /** Uploads a cover photo to [path] ("<my user id>/<file name>"). Replaces a picture that is there already. Refused with [COVERS_FULL] when the folder takes no more. */
     suspend fun uploadCover(path: String, jpeg: ByteArray) {
         val headers = config.headers(token ?: throw ServerException("signed_out", 0)) + mapOf("Content-Type" to "image/jpeg", "x-upsert" to "true")
         val answer = poster.send("POST", config.cover(path), headers, jpeg)
-        if (answer.code !in 200..299) throw ServerException(if ("JWT" in answer.body || "jwt" in answer.body) "expired" else "upload_${answer.code}", answer.code)
+        if (answer.code in 200..299) return
+        val reason = when {
+            "JWT" in answer.body || "jwt" in answer.body -> "expired"
+            // It is the reader's own folder, so what the rule of the storage says no to is one picture too many.
+            "row-level security" in answer.body -> COVERS_FULL
+            else -> "upload_${answer.code}"
+        }
+        throw ServerException(reason, answer.code)
     }
 
     suspend fun deleteCover(path: String) {
@@ -481,6 +488,9 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
     private fun JsonObject.list(name: String): List<JsonObject> = (get(name) as? JsonArray)?.jsonArray?.mapNotNull { it as? JsonObject }.orEmpty()
 
     companion object {
+        /** The folder of the account takes no more pictures. */
+        const val COVERS_FULL = "covers_full"
+
         private const val PREFIX = "shelfmark:"
         private const val LIST_PAGE = 100
         private const val LIST_PAGES = 200

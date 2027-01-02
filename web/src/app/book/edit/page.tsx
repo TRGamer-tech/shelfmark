@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
 import { BookForm } from "@/components/BookForm";
 import { useI18n } from "@/components/i18n";
 import { useLibrary } from "@/components/library";
@@ -14,7 +15,11 @@ export default function EditBookPage() {
   const { vault } = useLibrary();
   const router = useRouter();
   const id = Number(useSearchParams().get("id"));
-  const book = vault.books.find((b) => b.id === id);
+  const there = vault.books.find((b) => b.id === id);
+  // Another device may delete the book while its form is open here. What is being written stays, and saving it puts the book back on the shelf.
+  const opened = useRef(there);
+  if (there) opened.current = there;
+  const book = opened.current?.id === id ? opened.current : undefined;
   if (!book) {
     return (
       <DeskPage title={t("edit_title")} titled back="/">

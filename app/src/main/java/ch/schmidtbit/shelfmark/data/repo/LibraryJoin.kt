@@ -32,7 +32,8 @@ import ch.schmidtbit.shelfmark.util.Ids
  * between friends know. Something of the device whose number is taken gets a new one.
  */
 object LibraryJoin {
-    fun join(account: BackupPayload, device: BackupPayload, newId: () -> Long = Ids::next): BackupPayload {
+    /** [renumbered] is told of every book of the device and the number it goes by afterwards. */
+    fun join(account: BackupPayload, device: BackupPayload, newId: () -> Long = Ids::next, renumbered: (Long, Long) -> Unit = { _, _ -> }): BackupPayload {
         // ---- books ----
         val books = account.books.toMutableList()
         // Two volumes of a series on the device say that it is one, also when the account has but one of it.
@@ -57,6 +58,8 @@ object LibraryJoin {
                 bookOf[copy.id] = theirs.id
             }
         }
+
+        bookOf.forEach(renumbered)
 
         // ---- lists ----
         val shelves = account.shelves.toMutableList()

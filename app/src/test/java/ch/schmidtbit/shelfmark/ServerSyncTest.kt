@@ -33,6 +33,7 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.TimerState
 import ch.schmidtbit.shelfmark.data.server.AuthApi
 import ch.schmidtbit.shelfmark.data.server.HttpAnswer
 import ch.schmidtbit.shelfmark.data.server.HttpPoster
@@ -192,6 +193,8 @@ class FakeServer : HttpPoster {
     var storageStuck = false
     /** So many pictures the folder of an account holds. What comes after that is refused. */
     var mostPictures = Int.MAX_VALUE
+    /** A picture of more bytes than this is refused. */
+    var heaviest = Int.MAX_VALUE
     /** The line breaks when so many pictures have gone up. */
     var breaksAfter = Int.MAX_VALUE
 
@@ -296,6 +299,7 @@ class FakeServer : HttpPoster {
                 if (sent > breaksAfter) throw IOException("the line broke")
                 calls["storage_upload"] = sent
                 if (path !in pictures && pictures.keys.count { it.startsWith("$caller/") } >= mostPictures) return@synchronized HttpAnswer(400, """{"statusCode":"403","message":"new row violates row-level security policy"}""")
+                if ((body?.size ?: 0) > heaviest) return@synchronized HttpAnswer(400, """{"statusCode":"413","error":"Payload too large","message":"The object exceeded the maximum allowed size"}""")
                 pictures[path] = body ?: ByteArray(0)
             }
             HttpAnswer(200, "{}")
@@ -1795,8 +1799,16 @@ abstract class ServerStory {
         second.library.saveQuote(Quote(bookId = emmaHere, text = "Emma Woodhouse, handsome, clever, and rich.", page = 1))
         second.library.saveQuote(Quote(bookId = emmaHere, text = "Seldom, very seldom, does complete truth belong to any human disclosure.", page = 400))
         second.library.logSession(ReadingSession(bookId = emmaHere, startPage = 0, endPage = 50, minutes = 40f))
+        // It is being read at this moment, and goes on being timed under the number the account knows it by.
+        second.settings.setTimer(TimerState(emmaHere, runningSince = 5, accumulatedSeconds = 60, startedAt = 1, startPage = 50))
         assertEquals(SyncResult.Choose(onAccount = 2, onDevice = 2), second.server.signIn(first.email, first.password))
         assertTrue(second.server.choose(Keep.BOTH) is SyncResult.Done)
+        assertEquals(TimerState(emma, runningSince = 5, accumulatedSeconds = 60, startedAt = 1, startPage = 50), second.settings.current().timer)
+        // The app stops the timer of a book that is gone. By then it is another book that is being timed.
+        second.settings.stopTimerOf(emmaHere)
+        assertEquals(emma, second.settings.current().timer?.bookId)
+        second.settings.stopTimerOf(emma)
+        assertNull(second.settings.current().timer)
 
         // Both phones show the same afterwards: three books, and Emma once.
         assertTrue(first.server.sync() is SyncResult.Done)
@@ -2735,11 +2747,30 @@ class ServerSyncTest : ServerStory() {
         val anna = phone("Anna")
         anna.photograph(8)
         assertTrue(anna.join() is SyncResult.Done)
-        // Three in a row were refused: the folder is full, and the others are not tried.
-        assertEquals(2 + 3, server.calls["storage_upload"])
+        // One was refused: the folder is full, and the others are not tried.
+        assertEquals(2 + 1, server.calls["storage_upload"])
         anna.library.modify(anna.library.allBooks().first().id) { it.copy(rating = 5f) }
         assertTrue(anna.server.sync() is SyncResult.Done)
-        assertEquals(2 + 3, server.calls["storage_upload"])
+        assertEquals(2 + 1, server.calls["storage_upload"])
+        // It is the folder of that account. Another one on the same phone has its own.
+        anna.server.signOut()
+        anna.library.allBooks().forEach { anna.library.modify(it.id) { book -> book.copy(coverUrl = "") } }
+        assertTrue(anna.server.signUp("zweite@example.org", "geheim123") is SyncResult.Done)
+        assertEquals(3 + 3, server.calls["storage_upload"])
+    }
+
+    @Test fun aPhotoThatIsTooHeavyKeepsNoOtherOneBack() = runBlocking {
+        server.heaviest = 2
+        val anna = phone("Anna")
+        anna.photograph(2)
+        anna.covers.file("leicht.jpg").writeBytes(byteArrayOf(1))
+        anna.library.addBook(Book(title = "Leicht", coverPath = "leicht.jpg"))
+        assertTrue(anna.join() is SyncResult.Done)
+        assertEquals(listOf("${anna.id}/leicht.jpg"), server.pictures.keys.toList())
+        assertEquals(3, server.calls["storage_upload"])
+        anna.library.modify(anna.library.allBooks().first().id) { it.copy(rating = 5f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(3, server.calls["storage_upload"])
     }
 
     @Test fun friendsAreToldThatABookIsFreeAgainAlsoWhenAnotherDeviceHandedOutTheShelf() = runBlocking {

@@ -6596,16 +6596,14 @@ async function main() {
       // The same when it happens while the site is only looked at: the next look at the server closes the library ...
       const halfWritten = { ...after, books: [{ id: 1, title: "Paused", pageCount: "many" }] };
       await push(quin, halfWritten, revision + 3);
-      await lookNow(qp);
-      await closed.waitFor();
+      await lookUntilShown(qp, closed, "the library that can no longer be read is closed");
       equal(await closed.getAttribute("data-problem"), "unreadable", "why the library was closed while it was looked at");
       await qp.waitForTimeout(600);
       equal(canon((await onServer(quin)).payload), canon(halfWritten), "the half-written library, as it was left");
       equal((await onServer(quin)).revision, revision + 4, "the revision of the half-written library");
       // ... and the look after it was repaired opens it again, without anybody pressing anything.
       await push(quin, after, revision + 4);
-      await lookNow(qp);
-      await qp.getByTestId("friends-page").waitFor();
+      await lookUntilShown(qp, qp.getByTestId("friends-page"), "the library is open again");
       await qp.goto(`${WEB}/`);
       await qp.getByTestId("greeting").waitFor();
       assert((await qp.getByTestId("greeting").innerText()).includes("Quin Q."), "the library is open again");
@@ -6701,7 +6699,9 @@ async function main() {
       await edit("Ronja");
       const unused = await upload(second);
       equal(await answers(unused), 200, "the picture that is only in the form");
+      // A new picture is something that would be lost, so the form asks.
       await sp.getByTestId("back").click();
+      await sp.getByTestId("discard-dialog").getByTestId("confirm").click();
       await sp.getByTestId("book-page").waitFor();
       await gone(unused, "the address of the picture that was never saved stops answering");
       equal(await answers(second), 200, "the cover the book still shows");

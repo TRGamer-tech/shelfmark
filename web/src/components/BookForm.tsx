@@ -12,7 +12,7 @@ import { newId } from "@/lib/ids";
 import * as Isbn from "@/lib/isbn";
 import type { Book, BookFormat, ReadingStatus } from "@/lib/model";
 import type { BookFields } from "@/lib/mutations";
-import { addBook, editBook, fillCover, withCover } from "@/lib/mutations";
+import { addBook, fillCover, saveForm, withCover } from "@/lib/mutations";
 import { prepareCover } from "@/lib/picture";
 import { isAudio, withDefaultsFor } from "@/lib/rules";
 import { coverAddressOf } from "@/lib/shelf";
@@ -270,7 +270,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
     } else {
       // The picture the book showed before, if this account uploaded it, is taken off the
       // server once the save went through and no other book shows it (components/library.tsx).
-      void mutate(editBook(book.id, fields, coverTouched ? coverUrl : null, now, opened));
+      void mutate(saveForm(initial, fields, coverTouched ? coverUrl : null, now, opened));
       leave(() => onSaved(book.id));
     }
   };

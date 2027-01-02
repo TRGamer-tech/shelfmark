@@ -74,6 +74,18 @@ export function editBook(bookId: number, fields: BookFields, cover: string | nul
   return modifyBook(bookId, (stored) => (cover === null ? { ...stored, ...written } : withCover({ ...stored, ...written }, cover)), now);
 }
 
+/**
+ * What the form of a [book] writes. One that another device deleted while the form was open stands on the shelf again,
+ * as it was when the form was opened and with what was written: a change is worth more than a deletion, as in lib/merge.ts.
+ */
+export function saveForm(book: Book, fields: BookFields, cover: string | null, now: number, opened?: BookFields): Change {
+  return (vault) => {
+    if (vault.books.some((stored) => stored.id === book.id)) return editBook(book.id, fields, cover, now, opened)(vault);
+    const whole = { ...book, ...fields };
+    return addBook(cover === null ? whole : withCover(whole, cover), [], now)(vault);
+  };
+}
+
 /** Gives a book the cover that was looked up for it, unless it got one in the meantime. */
 export function fillCover(bookId: number, url: string): Change {
   return fillCovers([{ bookId, url }]);

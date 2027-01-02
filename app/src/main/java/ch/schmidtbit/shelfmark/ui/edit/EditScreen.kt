@@ -206,8 +206,8 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
             } else {
                 // Onto the book as it is stored now, not as it was when the form was opened: stars
                 // given on the book page behind this form, or a change a sync brought, are not written over.
-                container.library.modify(toSave.id) { stored -> stored.withFormOf(found, toSave) }
-                toSave.id
+                // One that another device deleted while the form was open stands on the shelf again: a change is worth more than a deletion, as everywhere (see VaultMerge).
+                if (container.library.modify(toSave.id) { stored -> stored.withFormOf(found, toSave) }) toSave.id else container.library.addBook(toSave)
             }
             onSaved(id)
         }

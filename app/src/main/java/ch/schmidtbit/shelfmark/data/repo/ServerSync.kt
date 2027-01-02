@@ -465,8 +465,12 @@ class ServerSync(
                     else -> {
                         // Both are put aside: neither is what it was afterwards.
                         val aside = if (joined) emptyList() else listOfNotNull(putAside(theirs, BackupManager.OF_ACCOUNT), putAside(local, BackupManager.OF_DEVICE))
+                        // A book that is being timed may go by the number of the account from here on, and its timer goes along.
+                        val timer = settings.current().timer
+                        var timed = timer?.bookId
                         try {
-                            replace(LibraryJoin.join(account = theirs, device = local), seen)
+                            replace(LibraryJoin.join(account = theirs, device = local) { was, now -> if (was == timer?.bookId) timed = now }, seen)
+                            if (timer != null && timed != null && timed != timer.bookId) settings.setTimer(timer.copy(bookId = timed!!))
                         } catch (e: ChangedMeanwhile) {
                             aside.forEach { it.delete() }
                             throw e
@@ -718,17 +722,22 @@ class ServerSync(
         // came out of a backup. What the account showed the last time is.
         val address = Regex(Regex.escape(config.coverAddress("$me/")) + "[^\"]+")
         val there by lazy { runCatching { baseFile.readText() }.getOrNull()?.let { text -> address.findAll(text).mapTo(HashSet()) { it.value } }.orEmpty() }
+        // What lies in the folder of the account, asked once and only when it matters. Null when the server does not say it.
+        var asked = false
         var lying: Set<String>? = null
         for (book in db.books().withPhoto()) {
-            if (refusals >= REFUSALS_MOST) break
+            if (fullFor == me) break
             val path = "$me/${book.coverPath}"
             val address = config.coverAddress(path)
-            if (book.coverPath in refusedPictures) continue
+            if (path in refusedPictures) continue
             if (book.coverUrl == address) {
                 if (address in there) continue
                 // Sent by a look that did not get as far as the library, on a slow line or because the reader has to be asked first. The folder says what is there.
-                val names = lying ?: quietly { api.listCovers(me) }.orEmpty().toHashSet().also { lying = it }
-                if (book.coverPath in names) continue
+                if (!asked) {
+                    asked = true
+                    lying = quietly { api.listCovers(me) }?.toHashSet()
+                }
+                if (lying?.contains(book.coverPath) != false) continue
             }
             // Taken on another device: the file is not here, and its address came with the book.
             val file = covers.file(book.coverPath).takeIf { it.exists() } ?: continue
@@ -737,14 +746,13 @@ class ServerSync(
             } catch (e: ServerException) {
                 // One picture that is refused must not keep the library from being saved.
                 if (e.reason == "expired") throw e
-                if (e.status >= 500 || e.status == TOO_MANY) all = false
-                else {
-                    refusedPictures += book.coverPath
-                    refusals++
+                when {
+                    e.reason == ServerApi.COVERS_FULL -> fullFor = me
+                    e.status >= 500 || e.status == TOO_MANY -> all = false
+                    else -> refusedPictures += path
                 }
                 continue
             }
-            refusals = 0
             // Onto the book as it is now: the reader may have changed it while the picture was on its way. That the picture has an
             // address now is nothing the reader did, so the moment of their last change stays.
             db.withTransaction {
@@ -1044,9 +1052,9 @@ class ServerSync(
     /** Covers of friends that could not be fetched. They are not asked for again until the app is started anew. */
     private val outOfReach = ConcurrentHashMap.newKeySet<String>()
 
-    /** Photos the server does not take, and how many of them in a row: then the folder is full, and no other is sent before the app is started the next time. */
+    /** Photos the server does not take, one that is too heavy for instance, and the account whose folder is full. Both are tried once more when the app is started the next time. */
     private val refusedPictures = ConcurrentHashMap.newKeySet<String>()
-    @Volatile private var refusals = 0
+    @Volatile private var fullFor: String? = null
 
     /** Friends the reader removed or blocked while a look was on its way. What it brings of them is not taken in. */
     private val removedWhile = ConcurrentHashMap.newKeySet<String>()
@@ -1346,9 +1354,6 @@ class ServerSync(
 
         /** The phone is full. */
         const val NO_ROOM = "no_room"
-
-        /** After so many photos that were refused one after the other no more are tried. */
-        private const val REFUSALS_MOST = 3
 
         /** Every device that is open looks once a minute. What happened within two of them another one may not have known. */
         private const val TWO_LOOKS_MS = 120_000L

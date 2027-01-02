@@ -271,6 +271,26 @@ export async function pageTests(tools) {
   );
 
   await test(
+    "a form stays when another device deletes its book, and saving it puts the book back",
+    async () => {
+      const { who, context, page } = await reader("Yves");
+      await page.goto(`${WEB}/book/edit?id=1`);
+      const title = page.getByTestId("field-title");
+      await title.fill("Dune, corrected");
+      const { vault, revision } = await vaultOf(who);
+      await rpc(who.session.token, "shelfmark_vault_push", { p_payload: { ...vault, books: vault.books.filter((b) => b.id !== 1) }, p_expected: revision });
+      await lookNow(page);
+      await page.waitForTimeout(600);
+      equal(await title.inputValue(), "Dune, corrected", "what was written, after the book was deleted elsewhere");
+      await page.getByTestId("save-book").click();
+      await page.getByTestId("book-page").waitFor();
+      await untilVault(who, (v) => v.books.length === 4 && v.books.find((b) => b.title === "Dune, corrected")?.authors === "Frank Herbert", "the book, back with what was written");
+      await context.close();
+    },
+    () => open,
+  );
+
+  await test(
     "a book is saved once however often Save is pressed, and Back leads to where its form was opened and not to the form",
     async () => {
       const { who, context, page } = await reader("Yann");

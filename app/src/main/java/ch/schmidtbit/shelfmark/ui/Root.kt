@@ -299,7 +299,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     LaunchedEffect(timer?.bookId) {
         val timed = timer?.bookId ?: return@LaunchedEffect
         container.library.book(timed).first { it == null }
-        container.settings.setTimer(null)
+        container.settings.stopTimerOf(timed)
     }
     // While a book is being timed a strip of paper says so: behind the tabs of the index, or at the lower edge of a page without one.
     val strip: (@Composable () -> Unit)? = timer?.let { timed -> { TimedBook(timed) { open(TimerRoute(timed.bookId)) } } }
@@ -398,7 +398,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 }
                 page<EditRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     val route = stackEntry.toRoute<EditRoute>()
-                    EditScreen(route.id, onBack = backFrom(stackEntry), onSaved = { id -> if (route.id != 0L || fromThePile()) backFrom(stackEntry)() else if (isOpen(stackEntry)) openNewBook(id) }, onOpenCart = ::openCart)
+                    EditScreen(route.id, onBack = backFrom(stackEntry), onSaved = { id -> if (route.id == id || fromThePile()) backFrom(stackEntry)() else if (isOpen(stackEntry)) openNewBook(id) }, onOpenCart = ::openCart)
                 }
                 page<ScanRoute>(swipe, { Framed(Edge.CLOSED, it) }) { stackEntry -> ScanScreen(onBack = backFrom(stackEntry), onOpenBook = { if (isOpen(stackEntry)) openNewBook(it) }, onManual = ::openEditor, onOpenCart = ::openCart) }
                 page<SearchRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->

@@ -230,7 +230,7 @@ class AppContainer(
      * The reader was asked which library counts and has put the answer off. They are left in peace until they ask for a sync
      * themselves, sign in again or start the app anew: the same question once a minute is no "later".
      */
-    private var later = false
+    @Volatile private var later = false
 
     init {
         // Once the app is up and nobody waits for it any more, and only where somebody uses it.
@@ -241,7 +241,7 @@ class AppContainer(
     }
 
     /** The reader has said which library counts, and that is being done. */
-    private var answering = false
+    @Volatile private var answering = false
 
     /** Keeps a question the sync could not answer by itself, for the screen to ask. */
     fun remember(result: SyncResult): SyncResult {

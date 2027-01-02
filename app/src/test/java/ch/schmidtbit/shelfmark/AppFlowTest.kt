@@ -2033,6 +2033,20 @@ class AppFlowTest {
         waitForText("Getippt.")
     }
 
+    @Test fun aBookThatAnotherDeviceDeletesWhileItsFormIsOpenIsKeptWithWhatWasTyped() {
+        val id = runBlocking { container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 600)) }
+        start()
+        openBook("Dune")
+        tap("editBook")
+        retype("fieldTitle", "Dune, verbessert")
+        runBlocking { container.library.deleteBook(id) }
+        tap("saveBook")
+        waitForTag("bookOverview")
+        waitForText("Dune, verbessert")
+        assertEquals(600, book("Dune, verbessert").pageCount)
+        assertEquals(1, runBlocking { container.library.allBooks() }.size)
+    }
+
     @Test fun theEditFormOnlySavesWhatWasChangedInItAndAsksBeforeItThrowsAnythingAway() {
         runBlocking { container.library.addBook(Book(title = "Dune", authors = "Frank Herbert", pageCount = 600, series = "Dune")) }
         start()

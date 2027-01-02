@@ -420,6 +420,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** Stops the timer of a book that is gone, unless another one is being timed by now. */
+    suspend fun stopTimerOf(bookId: Long) {
+        if (current().timer?.bookId == bookId) setTimer(null)
+    }
+
     suspend fun setTimer(timer: TimerState?) {
         store.edit { p ->
             if (timer == null) {
