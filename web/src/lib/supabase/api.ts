@@ -16,6 +16,22 @@ import { writableAll } from "../text.ts";
 import type { ServerConfig } from "./config.ts";
 import { renewalRefused, rpcError, signInExpired } from "./errors.ts";
 
+/** A no. From the server it says something about the sign-in, and then it comes as JSON. */
+const REFUSALS = new Set([401, 403, 407, 511]);
+
+/**
+ * [ask] for what the server says, and nobody else. A filter that looks into everything, in an office or a school, refuses
+ * with a page of its own, and so does the guard in front of the server. That says nothing about the sign-in of the reader.
+ * It counts as what it is, no connection to the server, and nobody is signed out by it.
+ */
+export function heard(ask: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const answer = await ask(input, init);
+    if (REFUSALS.has(answer.status) && !/\bjson\b/i.test(answer.headers.get("Content-Type") ?? "")) throw new TypeError("Failed to fetch: something on the way to the server refused it");
+    return answer;
+  };
+}
+
 const clients = new Map<string, SupabaseClient>();
 
 /** One client per server for the whole page: two of them would fight over the same remembered sign-in. */
@@ -28,10 +44,20 @@ export function makeClient(config: ServerConfig): SupabaseClient {
       // Left to the client, the address with the sign-in in it would stay in the history
       // of the browser, and the Back button would play the link again.
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "shelfmark.auth" },
+      global: { fetch: heard((input, init) => fetch(input, init)) },
     });
     clients.set(id, client);
   }
   return client;
+}
+
+/**
+ * For whoever asks on purpose, or because the connection is back. The client keeps a renewal of the sign-in that failed for
+ * a minute, and for so long it says "no connection" again without asking anybody. That is forgotten here.
+ */
+export function askAfresh(client: SupabaseClient): void {
+  const auth = client.auth as unknown as { lastRefreshFailure?: unknown };
+  if (auth.lastRefreshFailure) auth.lastRefreshFailure = null;
 }
 
 function asObject(value: unknown): Record<string, unknown> {

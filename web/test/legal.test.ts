@@ -292,17 +292,17 @@ test("the notice says what the server keeps of earlier versions and of who joine
 
 test("what the notice says about the browser is what the code keeps there", () => {
   // Every key the website writes into the storage of the browser, found in its own code.
-  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/lib/palette.ts", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx", "../src/components/AppShell.tsx"];
+  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/lib/supabase/here.ts", "../src/lib/visitor.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/lib/palette.ts", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx", "../src/components/AppShell.tsx"];
   const keys = new Set<string>();
   for (const path of sources) for (const match of read(path).matchAll(/["`](shelfmark\.[a-z]+)/g)) keys.add(match[1]);
   // One entry of the notice for each of them. A new key means a new sentence there.
-  assert.deepEqual([...keys].sort(), ["shelfmark.adults", "shelfmark.auth", "shelfmark.card", "shelfmark.cart", "shelfmark.lang", "shelfmark.loans", "shelfmark.name", "shelfmark.notice", "shelfmark.notify", "shelfmark.palette", "shelfmark.ping", "shelfmark.published", "shelfmark.theme", "shelfmark.timer"]);
+  assert.deepEqual([...keys].sort(), ["shelfmark.adults", "shelfmark.auth", "shelfmark.card", "shelfmark.cart", "shelfmark.lang", "shelfmark.last", "shelfmark.loans", "shelfmark.name", "shelfmark.notice", "shelfmark.notify", "shelfmark.palette", "shelfmark.ping", "shelfmark.published", "shelfmark.theme", "shelfmark.timer"]);
   const section = LEGAL.en.privacy.sections.find((s) => s.id === "browser");
   const list = section?.blocks.find((block): block is { list: string[] } => "list" in block);
-  // Language, daily check, sign-in, theme (two keys), timer, book cart, books for adults, news told (loans, friends, due
-  // books), fingerprint of what was shared, name, the card of the shelf, the card about notifications: twelve entries, and the note
-  // for the next page as a sentence. The thirteenth is the library itself, which lies in the database of the browser (lib/kept.ts).
-  assert.equal(list?.list.length, 13);
+  // Language, daily check, sign-in, whose it was last, theme (two keys), timer, book cart, books for adults, news told (loans, friends, due
+  // books), fingerprint of what was shared, name, the card of the shelf, the card about notifications: thirteen entries, and the note for the
+  // next page as a sentence. The fourteenth is the library itself, which lies in the database of the browser (lib/kept.ts).
+  assert.equal(list?.list.length, 14);
   // What is remembered of the news is one entry of the browser (lib/news.ts, NewsMemory), and the notice names its three
   // parts. The fourth, how many reports wait, is only ever there for whoever runs the site, who wrote the notice.
   const told = list?.list.find((entry) => entry.includes("loans stood")) ?? "";
@@ -313,7 +313,7 @@ test("what the notice says about the browser is what the code keeps there", () =
   assert.equal(list?.list.filter((entry) => entry.includes("Signing out removes")).length, 7);
   // Deleting the account takes the same with it, also when the sign-in can no longer be asked whose it is.
   const deleting = /const deleteAccount = [\s\S]*?\n {2}\};/.exec(read("../src/app/settings/page.tsx"))?.[0] ?? "";
-  for (const key of ["shelfmark.published", "shelfmark.loans", "adultsKey(user.id)"]) assert.ok(deleting.includes(key), `deleting the account removes ${key}`);
+  for (const key of ["shelfmark.published", "shelfmark.loans", "adultsKey(user.id)", "forgetLast("]) assert.ok(deleting.includes(key), `deleting the account removes ${key}`);
   // The book cart stays in the browser (components/cart.tsx), and the notice says so in both languages.
   const cart = list?.list.find((entry) => entry.includes("book cart")) ?? "";
   assert.ok(cart.includes("None of it goes to your account."), cart);

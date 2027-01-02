@@ -33,6 +33,7 @@ test("pictures and letters are not asked for again on every visit, and every ans
     const sent = sentWith(path);
     assert.equal(sent.get("X-Content-Type-Options"), "nosniff");
     assert.equal(sent.get("X-Frame-Options"), "SAMEORIGIN");
+    assert.equal(sent.get("Content-Security-Policy"), "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
     assert.equal(sent.get("Referrer-Policy"), "strict-origin-when-cross-origin");
     assert.match(sent.get("Permissions-Policy")!, /camera=\(\)/);
   }

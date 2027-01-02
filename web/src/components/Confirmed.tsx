@@ -19,7 +19,7 @@ import { LeatherButton } from "./paper/press";
  * by itself, so it is given one after the "@": on a narrow screen it then breaks there
  * and not in the middle of a word.
  */
-function Naming({ text, who }: { text: string; who: string }) {
+export function Naming({ text, who }: { text: string; who: string }) {
   const [before, after] = text.split("\n");
   const at = who.indexOf("@");
   return (

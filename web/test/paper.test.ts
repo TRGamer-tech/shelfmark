@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import type { IndexColour } from "../src/lib/paper.ts";
 import { FITS, HIGHLIGHTERS, INK_TILE, KEEP, TALLY_MOST, barCode, bindingOf, chance, code39, cutOutline, dyeOf, finishOf, fitStep, highlighterOf, markerStrokes, sealSize, stampTilt, stampWorn, tallyMarks, tierText, tiltOf } from "../src/lib/paper.ts";
@@ -192,4 +192,19 @@ test("words that are too long get smaller by steps, down to three quarters", () 
 test("the numbers on the seals", () => {
   assert.deepEqual([1, 50, 100, 1000, 10_000, 50_000].map(tierText), ["1", "50", "100", "1000", "10\u202F000", "50\u202F000"]);
   assert.deepEqual([1, 50, 100, 1000, 10_000].map((tier) => sealSize(tierText(tier))), [20, 20, 17, 13.5, 12]);
+});
+
+test("what comes and goes before a word leaves the word in an element of its own, so that a translated page stays whole", () => {
+  // A browser that translates wraps every bare text. An element that is put before such a text then has no place to go to (components/paper/marks.tsx, Circled).
+  const folder = new URL("../src/", import.meta.url);
+  const pages = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".tsx"));
+  let circles = 0;
+  for (const name of pages) {
+    const source = readFileSync(new URL(name, folder), "utf8").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+    for (const match of source.matchAll(/<PencilCircle \/> : null\}\s*([\s\S]{0,40})/g)) {
+      circles++;
+      assert.match(match[1], /^(<|\{\w+ \? <)/, `${name}: a bare text behind the circle: ${match[1]}`);
+    }
+  }
+  assert.ok(circles >= 6, `${circles} circles looked at`);
 });

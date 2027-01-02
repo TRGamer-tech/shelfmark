@@ -460,6 +460,9 @@ img {
 html[data-stuck] .splash > .waiting,
 .splash:has(> noscript > .lost) > .waiting,
 .lost-waiting,
+html:not([data-old]) .lost-old,
+html[data-old] .lost-way,
+html[data-old] .lost-old ~ .word,
 html[data-stuck][lang="de"] .lost-waiting:lang(en),
 html[data-stuck]:not([lang="de"]) .lost-waiting:lang(de) {
   display: none;
@@ -478,7 +481,7 @@ html[data-stuck] .lost-waiting {
   font: 400 1.0625rem / 1.4 var(--face-print);
 }
 
-.lost p + p,
+.lost p + p:not(.lost-way),
 .lost .word {
   margin-top: 12px;
 }

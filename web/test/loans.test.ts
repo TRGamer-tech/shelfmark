@@ -70,7 +70,7 @@ function loan(fields: Partial<Loan> = {}): Loan {
       peer: BEN,
       peerName: "Ben",
       bookId: 7,
-      book: { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://example.org/emma.jpg", pageCount: 474, format: "PAPERBACK" },
+      book: { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://covers.openlibrary.org/b/id/12818862-L.jpg", pageCount: 474, format: "PAPERBACK" },
       note: "",
       state: "asked",
       reason: "",
@@ -98,7 +98,7 @@ test("a loan is read as the server hands it out", () => {
     peer: ANNA,
     peerName: "Anna",
     bookId: 1795439271489008,
-    book: { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://example.org/emma.jpg", pageCount: 474, format: "PAPERBACK" },
+    book: { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://covers.openlibrary.org/b/id/12818862-L.jpg", pageCount: 474, format: "PAPERBACK" },
     note: "For the holidays?",
     state: "on_loan",
     reason: "",
@@ -115,7 +115,7 @@ test("a loan is read as the server hands it out", () => {
   assert.equal(read.role, "borrower");
   assert.equal(read.peerName, "Anna");
   assert.equal(read.bookId, 1795439271489008);
-  assert.deepEqual(read.book, { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://example.org/emma.jpg", pageCount: 474, format: "PAPERBACK" });
+  assert.deepEqual(read.book, { title: "Emma", authors: "Jane Austen", isbn: "9780141439587", coverUrl: "https://covers.openlibrary.org/b/id/12818862-L.jpg", pageCount: 474, format: "PAPERBACK" });
   assert.equal(read.dueOn, 20800);
   assert.equal(read.receivedAt, 400);
   assert.equal(read.givenBackAt, null);
@@ -601,7 +601,7 @@ test("as borrower, a book that is out stands on my own shelf as borrowed", () =>
     assert.equal(copy.title, "Emma");
     assert.equal(copy.authors, "Jane Austen");
     assert.equal(copy.isbn, "9780141439587");
-    assert.equal(copy.coverUrl, "https://example.org/emma.jpg");
+    assert.equal(copy.coverUrl, "https://covers.openlibrary.org/b/id/12818862-L.jpg");
     assert.equal(copy.pageCount, 474);
     assert.equal(copy.format, "PAPERBACK");
     // What the friend's shelf says beyond that: the blurb. Their stars and their review stay theirs.

@@ -61,7 +61,7 @@ export function coverTitle(title: string, room: number, largest: number, wide: (
   const sizes: number[] = [];
   for (let size = largest; size >= SMALLEST_TITLE; size -= TITLE_STEP) sizes.push(size);
   // The words, each in the pieces it has already: a line may also end after a hyphen that is there.
-  const words = wordsOf(title).map((word) => word.split(/(?<=-)/));
+  const words = wordsOf(title).map((word) => word.match(/[^-]*-|[^-]+/g) ?? [word]);
   const whole = sizes.find((size) => words.flat().every((piece) => wide(piece, size) <= room));
   if (whole !== undefined) return { title: title.trim(), size: whole };
   // One hyphen in a word is better than two, also when the type has to be smaller for it.

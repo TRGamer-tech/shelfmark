@@ -48,7 +48,7 @@ export function mailLinkOf(address: string): MailLink {
     case "magiclink":
       return "magiclink";
     default:
-      // A sign-in of a kind this site does not send for, e.g. after a third-party login. Nothing to say about it.
+      // A sign-in of a kind this site does not send for. It is not taken (sessionOf), and there is nothing to say about it.
       return null;
   }
 }
@@ -64,12 +64,22 @@ export interface LinkSession {
 }
 
 /**
+ * Whether anything of a link stands in the address, which then has to be wiped: also a sign-in
+ * of a kind nobody here sent for. Left there, it would be found again in the history.
+ */
+export function carriesLink(address: string): boolean {
+  return mailLinkOf(address) !== null || /[#&](access|refresh)_token=/.test(address);
+}
+
+/**
  * The sign-in a link carries behind the "#", or null when it carries none that can be
- * taken. Only what stands behind the "#" counts: behind the "?" anybody can write.
+ * taken. Only what stands behind the "#" counts: behind the "?" anybody can write. And only
+ * in a link of a kind that is sent from here (mailLinkOf): of another one nobody could be told
+ * what it did, and the mails of the server all name their kind.
  */
 export function sessionOf(address: string): LinkSession | null {
   const hashAt = address.indexOf("#");
-  if (hashAt < 0) return null;
+  if (hashAt < 0 || mailLinkOf(address) === null) return null;
   const hash = new URLSearchParams(address.slice(hashAt + 1));
   const access_token = hash.get("access_token") ?? "";
   const refresh_token = hash.get("refresh_token") ?? "";

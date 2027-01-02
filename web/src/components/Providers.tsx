@@ -14,6 +14,7 @@ import { CoverJobProvider } from "./coverJob";
 import { FrontDesk } from "./FrontDesk";
 import { useI18n } from "./i18n";
 import { useLeaving } from "./leaving";
+import { LinkQuestion } from "./LinkQuestion";
 import { LibraryProvider } from "./library";
 import { Broken } from "./Lost";
 import { Slip } from "./paper/papers";
@@ -112,7 +113,7 @@ function Unreachable() {
 }
 
 function Gate({ home, children }: { home: boolean; children: ReactNode }) {
-  const { status, user, recovering, turnedAway, arrivedAtDesk, dueAtConfirmation, arrivedAtConfirmation } = useAuth();
+  const { status, user, stranger, answerLink, recovering, turnedAway, arrivedAtDesk, dueAtConfirmation, arrivedAtConfirmation } = useAuth();
   const pathname = usePathname().replace(/(.)\/+$/, "$1");
   const router = useRouter();
   useDailyPing();
@@ -174,6 +175,7 @@ function Gate({ home, children }: { home: boolean; children: ReactNode }) {
     if (landingLang) document.documentElement.lang = landingLang;
   }, [landingLang]);
 
+  if (stranger) return <LinkQuestion stranger={stranger} onAnswer={answerLink} />;
   // Not known yet who is here, or on the way to another page: nothing to show for the
   // blink it takes. Neither the library nor the sign-in page is opened on the way.
   if (status === "loading" || heading) return <Splash home={home} />;

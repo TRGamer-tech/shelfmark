@@ -3,6 +3,7 @@
 // account is the only place the server lets that account write to.
 
 import { ServerError } from "../sync.ts";
+import { within } from "../within.ts";
 import type { ServerConfig } from "./config.ts";
 
 export const COVER_BUCKET = "shelfmark-covers";
@@ -20,12 +21,15 @@ export function ownCoverFile(config: ServerConfig, userId: string, url: string):
   return /^[A-Za-z0-9._-]+$/.test(file) ? file : null;
 }
 
+/** So long a picture may take on its way up. Without an end the form it belongs to could not be saved on a line that answers nothing. */
+const UPLOAD_MS = 60_000;
+
 /**
  * Uploads a cover picture and returns its address. The picture goes up as the plain
  * body of the request, below a folder named after the account, which is the only place
  * the server lets an account write to.
  */
-export async function uploadCover(config: ServerConfig, token: string, userId: string, picture: Blob): Promise<string> {
+export async function uploadCover(config: ServerConfig, token: string, userId: string, picture: Blob, patience = UPLOAD_MS): Promise<string> {
   const file = `${crypto.randomUUID()}.jpg`;
   let response: Response;
   try {
@@ -33,6 +37,7 @@ export async function uploadCover(config: ServerConfig, token: string, userId: s
       method: "POST",
       headers: { apikey: config.key, Authorization: `Bearer ${token}`, "Content-Type": "image/jpeg", "x-upsert": "true" },
       body: picture,
+      signal: within(patience),
     });
   } catch {
     throw new ServerError("network");
@@ -48,7 +53,7 @@ export async function removeCover(config: ServerConfig, token: string, userId: s
       method: "DELETE",
       headers: { apikey: config.key, Authorization: `Bearer ${token}` },
       // A server that does not answer must not hold up whatever comes next for ever.
-      signal: AbortSignal.timeout(10_000),
+      signal: within(10_000),
     });
   } catch {
     // The picture stays where it is. Nothing points at it any more.
@@ -94,7 +99,7 @@ export async function listCoverFiles(config: ServerConfig, token: string, userId
         method: "POST",
         headers: { apikey: config.key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ prefix: userId, limit: LIST_PAGE, offset: page * LIST_PAGE }),
-        signal: AbortSignal.timeout(10_000),
+        signal: within(10_000),
       });
       if (!response.ok) break;
       answer = await response.json();

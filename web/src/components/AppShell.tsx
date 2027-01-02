@@ -72,14 +72,14 @@ export function SaveState() {
  */
 function Welcome() {
   const { t } = useI18n();
-  const { welcome, dismissWelcome } = useAuth();
+  const { welcome, dismissWelcome, user } = useAuth();
   const { notify } = useLibrary();
 
   useEffect(() => {
     if (!welcome) return;
-    notify(t(welcome === "email_change" ? "web_welcome_email_changed" : welcome === "pending" ? "web_notice_link_pending" : welcome === "failed" ? "web_welcome_link_used" : "web_welcome_signed_in"));
+    notify(t(welcome === "email_change" ? "web_welcome_email_changed" : welcome === "pending" ? "web_notice_link_pending" : welcome === "failed" ? "web_welcome_link_used" : "web_welcome_signed_in"), { detail: user?.email });
     dismissWelcome();
-  }, [welcome, notify, t, dismissWelcome]);
+  }, [welcome, notify, t, dismissWelcome, user]);
 
   return null;
 }
