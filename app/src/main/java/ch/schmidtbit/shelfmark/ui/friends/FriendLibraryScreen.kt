@@ -92,6 +92,7 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.Dates
+import ch.schmidtbit.shelfmark.util.SortKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -144,7 +145,7 @@ private class FriendCounts(books: List<FriendBook>) {
     val byStatus: Map<ReadingStatus?, Int> = books.groupingBy { it.status }.eachCount()
 
     /** The names of the lists in order, each with its number of books. */
-    val byList: List<Pair<String, Int>> = books.flatMap { it.listNames().distinct() }.groupingBy { it }.eachCount().toList().sortedBy { it.first }
+    val byList: List<Pair<String, Int>> = books.flatMap { it.listNames().distinct() }.groupingBy { it }.eachCount().toList().sortedBy { SortKeys.of(it.first) }
 }
 
 /** What the database says about a friend: they, or that there is nobody of this name any more. */
@@ -166,7 +167,9 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     // Both are null until they are read for the first time: before that nobody is gone, and no shelf is empty.
     val known by remember(friendId) { container.social.friend(friendId).map { Known(it) } }.collectAsStateWithLifecycle(initialValue = null)
-    val read by remember(friendId) { container.social.friendBooks(friendId) }.collectAsStateWithLifecycle(initialValue = null)
+    // In the order of one's own shelf, and worked out beside the thread that draws.
+    val read by remember(friendId) { container.social.friendBooks(friendId).map { books -> books.sortedBy { SortKeys.ofTitle(it.title) } }.flowOn(Dispatchers.Default) }
+        .collectAsStateWithLifecycle(initialValue = null)
     val friend = known?.friend
     val books = read.orEmpty()
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -223,11 +226,12 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
             }
         }
     }
-    val sections = remember(visible, available) {
+    val borrowable = stringResource(R.string.friend_filter_available)
+    val sections = remember(visible, available, borrowable) {
         listOf(
             ShelfSection(
                 key = "friend",
-                items = visible.map { ShelfItem(it.localId, it.title, it.authors, it.coverUrl.ifBlank { null }, it.pageCount, it.format, ribbon = if (it.available) available else null) },
+                items = visible.map { ShelfItem(it.localId, it.title, it.authors, it.coverUrl.ifBlank { null }, it.pageCount, it.format, ribbon = if (it.available) available else null, says = if (it.available) borrowable else null) },
             ),
         )
     }

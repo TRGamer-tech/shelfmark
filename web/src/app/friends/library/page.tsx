@@ -26,6 +26,7 @@ import { IconButton } from "@/components/ui";
 import { sameBook } from "@/lib/csvImport";
 import { formatDay, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { inOrder, inOrderOfTitles } from "@/lib/libraryLogic";
 import { myLoanOf } from "@/lib/loans";
 import type { ReadingStatus, SharedBook, SharedLibrary } from "@/lib/model";
 import { newBook } from "@/lib/model";
@@ -239,10 +240,11 @@ export default function FriendLibraryPage() {
   const friend = friends.find((f) => f.id === friendId);
   const entry = libraries.get(friendId);
   const name = (friend?.name ?? entry?.library.ownerName ?? "").trim() || t("friends_someone");
-  const books = entry?.library.books ?? NO_BOOKS;
+  const handedOn = entry?.library.books ?? NO_BOOKS;
+  const books = useMemo(() => inOrderOfTitles(handedOn), [handedOn]);
   const visible = useMemo(() => books.filter((book) => matches(book, filter)), [books, filter]);
   const open = books.find((book) => book.id === openId);
-  const listNames = Array.from(new Set(books.flatMap((book) => book.shelves))).sort();
+  const listNames = useMemo(() => inOrder(new Set(books.flatMap((book) => book.shelves))), [books]);
 
   const chips: { filter: FriendFilter; label: string; key: string }[] = [
     { filter: { kind: "all" }, label: t("filter_all"), key: "all" },

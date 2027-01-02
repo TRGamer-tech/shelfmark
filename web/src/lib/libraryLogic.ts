@@ -97,7 +97,7 @@ function comparing(language: string): (a: string, b: string) => number {
 }
 
 /** Sorts by the first key, and where that is the same by the next. The keys are made once for each book, not for each comparison. */
-function sortedBy(books: readonly Book[], keys: ((book: Book) => string)[], compare: (a: string, b: string) => number): Book[] {
+function sortedBy<T>(books: readonly T[], keys: ((book: T) => string)[], compare: (a: string, b: string) => number): T[] {
   return books
     .map((book) => ({ book, keys: keys.map((key) => key(book)) }))
     .sort((a, b) => {
@@ -109,6 +109,12 @@ function sortedBy(books: readonly Book[], keys: ((book: Book) => string)[], comp
     })
     .map(({ book }) => book);
 }
+
+/** The books of a friend, in the order one's own stand in by their titles. */
+export const inOrderOfTitles = <T extends { title: string }>(books: readonly T[], language: string = siteLanguage()): T[] => sortedBy(books, [(book) => sortKey(book.title)], comparing(language));
+
+/** Names of lists or of people, in the order of the same catalogue. */
+export const inOrder = (names: Iterable<string>, language: string = siteLanguage()): string[] => Array.from(names).sort(comparing(language));
 
 export function sortBooks(books: Book[], order: SortOrder, language: string = siteLanguage()): Book[] {
   const byTitle = (book: Book) => sortKey(book.title);

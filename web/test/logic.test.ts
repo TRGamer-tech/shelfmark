@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { utcZone } from "../src/lib/dates.ts";
 import { daySummaries } from "../src/lib/insights.ts";
 import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
-import { applyFilter, authorKey, formatPrice, formatRating, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
+import { applyFilter, authorKey, formatPrice, formatRating, inOrder, inOrderOfTitles, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
 import type { SortOrder } from "../src/lib/model.ts";
 import { minutesLeft, pace, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
 import { packRows } from "../src/lib/shelf.ts";
@@ -221,6 +221,12 @@ test("a book is found by the number on its back and without the marks of its nam
   assert.deepEqual(found("vorleser clowns"), []);
   assert.deepEqual(found("vorleserroman"), []);
   assert.deepEqual(found("  "), [1, 2, 3]);
+});
+
+test("the shelf of a friend stands in the order of one's own", () => {
+  const books = ["Zorn", "The Hobbit", "Ähren", "Emma"].map((title) => ({ title }));
+  assert.deepEqual(inOrderOfTitles(books, "de").map((b) => b.title), ["Ähren", "Emma", "The Hobbit", "Zorn"]);
+  assert.deepEqual(inOrder(new Set(["Zug", "Östlich", "Ostern"]), "de"), ["Ostern", "Östlich", "Zug"]);
 });
 
 test("a book that is read a second time still counts for the year it was finished in", () => {
