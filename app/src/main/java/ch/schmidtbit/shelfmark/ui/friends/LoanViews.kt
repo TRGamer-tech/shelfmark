@@ -19,7 +19,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,8 @@ import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanRules
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
+import ch.schmidtbit.shelfmark.ui.components.DaysInOurWords
+import ch.schmidtbit.shelfmark.ui.components.rememberPickedDay
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
 import ch.schmidtbit.shelfmark.ui.paper.Paper
@@ -217,10 +218,10 @@ private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: (
         return
     }
     val today = Dates.today()
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = Dates.toUtcMillis(maxOf(initial ?: (today + USUAL_LOAN_DAYS), today)),
+    val state = rememberPickedDay(
+        maxOf(initial ?: (today + USUAL_LOAN_DAYS), today),
         // A book cannot be wanted back before it is lent.
-        selectableDates = object : SelectableDates {
+        object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean = Dates.fromUtcMillis(utcTimeMillis) >= today
             override fun isSelectableYear(year: Int): Boolean = year >= Dates.yearOf(today)
         },
@@ -240,6 +241,7 @@ private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: (
         ) {
             DatePicker(
                 state = state,
+                dateFormatter = DaysInOurWords,
                 title = { Text(stringResource(R.string.loan_due_date), modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
             )
         }

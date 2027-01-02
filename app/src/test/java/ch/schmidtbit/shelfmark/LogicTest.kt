@@ -17,10 +17,15 @@ import ch.schmidtbit.shelfmark.ui.components.nextRating
 import ch.schmidtbit.shelfmark.ui.components.packRows
 import ch.schmidtbit.shelfmark.ui.library.BookOrder
 import ch.schmidtbit.shelfmark.ui.library.LibraryFilter
+import ch.schmidtbit.shelfmark.ui.stats.dayAndMonth
+import ch.schmidtbit.shelfmark.ui.stats.monthName
+import ch.schmidtbit.shelfmark.ui.stats.weekdayName
 import ch.schmidtbit.shelfmark.util.BarcodeDecoder
+import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.OcrText
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.oned.EAN13Writer
+import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -246,5 +252,26 @@ class LogicTest {
         val daily = Goal(id = 4, kind = GoalKind.PAGES, target = 20, startDay = 0, endDay = 0, repeat = GoalRepeat.DAILY)
         assertEquals(0, GoalMath.progress(daily, statBooks, statSessions, today, zone).done)
         assertEquals(40, GoalMath.progress(daily, statBooks, statSessions, LocalDate.parse("2026-11-21"), zone).done)
+    }
+
+    // ---- the language of days and months ----
+
+    @Test fun daysAndMonthsAreNamedInTheLanguageOfTheTexts() {
+        val before = Locale.getDefault()
+        val third = day("2026-03-03")
+        fun on(phone: String): List<String> {
+            Locale.setDefault(Locale.forLanguageTag(phone))
+            return listOf(monthName(2), weekdayName(DayOfWeek.TUESDAY), Dates.format(third), LocalDate.ofEpochDay(third).format(dayAndMonth()))
+        }
+        try {
+            // French, Italian and the other languages the app does not have: its texts are English then, and so is the rest.
+            for (phone in listOf("fr-CH", "it", "ja-JP", "ar")) assertEquals(phone, listOf("March", "Tu", "3 Mar 2026", "3 Mar"), on(phone))
+            // Who speaks one of the two keeps the ways of their country.
+            assertEquals(listOf("März", "Di", "03.03.2026", "3. März"), on("de-CH"))
+            assertEquals(listOf("March", "Tu", "Mar 3, 2026", "Mar 3"), on("en-US"))
+            assertEquals(Locale.forLanguageTag("de-AT"), Dates.locale(Locale.forLanguageTag("de-AT")))
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 }

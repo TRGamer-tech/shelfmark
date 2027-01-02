@@ -56,9 +56,9 @@ import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.onLabel
 import ch.schmidtbit.shelfmark.ui.paper.woodRed
+import ch.schmidtbit.shelfmark.util.Dates
 import java.time.Month
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** A drawer of the case: what its label says, and what a tap on it does. */
 internal class CaseDrawer(val label: String, val tag: String, val onClick: () -> Unit)
@@ -85,7 +85,7 @@ private fun placeOf(case: Part, month: Int): Place {
 }
 
 internal fun monthName(month: Int, style: TextStyle = TextStyle.FULL_STANDALONE): String =
-    Month.of(month + 1).getDisplayName(style, Locale.getDefault()).removeSuffix(".").replaceFirstChar(Char::uppercase)
+    Month.of(month + 1).getDisplayName(style, Dates.locale()).removeSuffix(".").replaceFirstChar(Char::uppercase)
 
 /**
  * The case with the books of a [year]: every book lies on the board of the month it was finished in, and below are the [drawers]. All

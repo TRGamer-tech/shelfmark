@@ -58,6 +58,7 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.ledgerColumns
 import ch.schmidtbit.shelfmark.ui.paper.ledgerRow
 import ch.schmidtbit.shelfmark.ui.paper.saidAs
+import ch.schmidtbit.shelfmark.util.Dates
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,8 +134,8 @@ private fun Sitting(session: ReadingSession, audio: Boolean, onDelete: () -> Uni
     val inks = inks()
     val table = hasRoomForTheTable()
     val began = Date(session.startedAt)
-    val day: @Composable () -> Unit = { Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(began), color = inks.ink, style = Typed(11.5f, 15f, spacing = -0.7f)) }
-    val time: @Composable () -> Unit = { Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(began), color = inks.soft, style = Typed(11.5f, 15f, spacing = -0.7f)) }
+    val day: @Composable () -> Unit = { Text(DateFormat.getDateInstance(DateFormat.MEDIUM, Dates.locale()).format(began), color = inks.ink, style = Typed(11.5f, 15f, spacing = -0.7f)) }
+    val time: @Composable () -> Unit = { Text(DateFormat.getTimeInstance(DateFormat.SHORT, Dates.locale()).format(began), color = inks.soft, style = Typed(11.5f, 15f, spacing = -0.7f)) }
     val pages: @Composable () -> Unit = { Text(stringResource(R.string.goal_period, session.startPage.toString(), session.endPage.toString()), color = inks.ink, style = Print(16f, 18f, weight = 600)) }
     val count: @Composable () -> Unit = { Text(if (audio) formatDuration(session.pages) else pluralStringResource(R.plurals.pages_count, session.pages, session.pages), color = inks.soft, style = Print(13.5f, 16f)) }
     val spent: @Composable (Modifier) -> Unit = { if (session.minutes > 0f) Text(formatDuration(session.minutes.toInt()), it, color = inks.ink, style = Print(16f, 18f)) }

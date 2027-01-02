@@ -10,11 +10,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerFormatter
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -26,6 +32,7 @@ import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.byNight
 import ch.schmidtbit.shelfmark.util.Dates
+import java.util.Locale
 
 /**
  * Asks before something is deleted that one tap would otherwise take away for good. The
@@ -66,13 +73,33 @@ fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
 @Composable
 fun SectionCard(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = SlipSection(title, modifier, content = content)
 
+/** Says the days and months of Android's calendar in the language of the app's texts. By itself it takes that of the phone (see [Dates.locale]). */
+internal object DaysInOurWords : DatePickerFormatter {
+    private val usual = DatePickerDefaults.dateFormatter()
+    override fun formatMonthYear(monthMillis: Long?, locale: Locale): String? = usual.formatMonthYear(monthMillis, Dates.locale(locale))
+    override fun formatDate(dateMillis: Long?, locale: Locale, forContentDescription: Boolean): String? = usual.formatDate(dateMillis, Dates.locale(locale), forContentDescription)
+}
+
+/** What Android's calendar shows, beginning with [day], an epoch day. Like its own rememberDatePickerState, with the days of the week in the language of the app's texts as well. */
+@Composable
+internal fun rememberPickedDay(day: Long, selectable: SelectableDates = DatePickerDefaults.AllDates): DatePickerState {
+    val locale = Dates.locale(LocalConfiguration.current.locales[0])
+    val kept = listSaver<DatePickerState, Any?>(
+        save = { listOf(it.selectedDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input) },
+        restore = { (chosen, month, typing) ->
+            DatePickerState(locale, chosen as Long?, month as Long?, initialDisplayMode = if (typing == true) DisplayMode.Input else DisplayMode.Picker, selectableDates = selectable)
+        },
+    )
+    return rememberSaveable(locale, saver = kept) { DatePickerState(locale, Dates.toUtcMillis(day), selectableDates = selectable) }
+}
+
 /**
  * Date picker working in epoch days. [onPick] receives null when the date is cleared, which is only offered where a day may be missing ([clearable]). A date that is
  * typed can be half there or none at all, like the 31st of February: then there is nothing to take over, and the day stays as it is.
  */
 @Composable
 fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, clearable: Boolean = true, onPick: (Long?) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = Dates.toUtcMillis(initial ?: Dates.today()))
+    val state = rememberPickedDay(initial ?: Dates.today())
     // It is Android's calendar, in the inks of the page.
     PaperTheme(Paper.WHITE) {
         DatePickerDialog(
@@ -96,7 +123,7 @@ fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, clearable: Boolean = 
             colors = DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())),
         ) {
             // On a phone that lies on its side there is room for two weeks at the most: the others are scrolled to.
-            DatePicker(state = state, modifier = Modifier.verticalScroll(rememberScrollState()), colors = DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())))
+            DatePicker(state, Modifier.verticalScroll(rememberScrollState()), DaysInOurWords, DatePickerDefaults.colors(containerColor = Paper.WHITE.colour(byNight())))
         }
     }
 }

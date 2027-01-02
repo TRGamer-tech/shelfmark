@@ -53,6 +53,7 @@ import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.work.Notifier
 import java.text.DateFormat
 import java.util.Date
@@ -119,7 +120,7 @@ internal fun friendCodeIn(text: String): String = text.uppercase().let { words -
 @Composable
 internal fun syncState(running: Boolean, lastSyncAt: Long): String = when {
     running -> stringResource(R.string.server_syncing)
-    lastSyncAt > 0 -> stringResource(R.string.server_last_sync, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(lastSyncAt)))
+    lastSyncAt > 0 -> stringResource(R.string.server_last_sync, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Dates.locale()).format(Date(lastSyncAt)))
     else -> stringResource(R.string.server_never_synced)
 }
 

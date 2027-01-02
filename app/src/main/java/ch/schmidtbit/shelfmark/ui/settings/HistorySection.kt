@@ -30,6 +30,7 @@ import ch.schmidtbit.shelfmark.ui.components.SectionCard
 import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
 import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.util.Dates
 import java.text.DateFormat
 import java.util.Date
 
@@ -58,7 +59,7 @@ fun HistorySection() {
         history = container.server.history()
     }
 
-    fun moment(version: VaultVersion): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(version.at))
+    fun moment(version: VaultVersion): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Dates.locale()).format(Date(version.at))
 
     SectionCard(stringResource(R.string.history_title), Modifier.testTag("historySection")) {
         Text(stringResource(R.string.history_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
