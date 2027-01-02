@@ -8,9 +8,10 @@ import { daySummaries, milestones, recap } from "../src/lib/insights.ts";
 import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
 import { applyFilter, authorKey, formatPrice, formatRating, inOrder, inOrderOfTitles, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
 import type { Book, ReadingSession, SortOrder } from "../src/lib/model.ts";
+import { toGo } from "../src/lib/ledger.ts";
 import { minutesLeft, pace, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
 import { packRows } from "../src/lib/shelf.ts";
-import { computeStats, goalHint, goalProgress, streaks } from "../src/lib/stats.ts";
+import { computeStats, goalHint, goalProgress, openGoals, streaks } from "../src/lib/stats.ts";
 import { at, book, day, goal, session } from "./helpers.ts";
 
 // ---- library ----
@@ -280,6 +281,14 @@ test("a finished book counts with all its pages, however much of it was logged",
   assert.deepEqual(said({ ...emma, readCount: 2 }, log(["2025-03-01", 0, 150], ["2025-03-02", 150, 300])), [["2025-03-01", 150, 0], ["2025-03-02", 150, 0], ["2026-11-20", 300, 300]]);
   // Two hours of an audiobook in 80 minutes, and half an hour of which nobody knows where it was.
   assert.deepEqual(said(momo, log(["2026-11-02", 0, 120, 80], ["2026-11-03", 0, 0, 30]), "MINUTES"), [["2026-11-02", 80, 0], ["2026-11-03", 30, 0], ["2026-11-20", 450, 450]]);
+});
+
+test("goals stand with the newest first, and a goal that has not begun is not cheered on", () => {
+  const set = (id: number, createdAt: number, archived = false) => goal({ id, target: 2, createdAt, archived });
+  assert.deepEqual(openGoals([set(1, 100), set(2, 200), set(3, 300, true), set(4, 400), set(5, 400)]).map((each) => each.id), [5, 4, 2, 1]);
+  const january = goal({ target: 2, startDay: day("2027-01-01"), endDay: day("2027-01-31") });
+  assert.equal(toGo(goalProgress(january, [], [], day("2026-12-20"), utcZone)), null);
+  assert.equal(toGo(goalProgress(january, [], [], day("2027-01-01"), utcZone)), 2);
 });
 
 test("only days that are over put a goal behind", () => {

@@ -54,7 +54,7 @@ export function goalMark({ goal, done }: GoalProgress): "STROKES" | "NUMBER" | "
   return done >= 1 && done <= TALLY_MOST ? "STROKES" : "NUMBER";
 }
 
-/** So few books are left that the ledger says it ("One to go!"), or null. A goal whose time is over is not cheered on. */
-export function toGo({ goal, remaining, daysLeft }: GoalProgress): number | null {
-  return goal.kind === "BOOKS" && daysLeft > 0 && remaining >= 1 && remaining <= 3 ? remaining : null;
+/** So few books are left that the ledger says it ("One to go!"), or null. A goal whose time is over or still to come is not cheered on. */
+export function toGo({ goal, remaining, daysLeft, begun }: GoalProgress): number | null {
+  return goal.kind === "BOOKS" && begun && daysLeft > 0 && remaining >= 1 && remaining <= 3 ? remaining : null;
 }

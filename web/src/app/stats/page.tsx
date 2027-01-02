@@ -20,7 +20,7 @@ import { dayAndMonth, fromEpochDay, today } from "@/lib/dates";
 import { ledgerRows, spaced } from "@/lib/ledger";
 import { formatRating } from "@/lib/libraryLogic";
 import { PARTS } from "@/lib/parts";
-import { computeStats, goalProgress } from "@/lib/stats";
+import { computeStats, goalProgress, openGoals } from "@/lib/stats";
 import { booksOfYear } from "@/lib/yearcase";
 
 /** As many goals as this page has always shown. */
@@ -34,7 +34,7 @@ export default function StatsPage() {
   const { year, month } = fromEpochDay(day);
   const [chosen, setChosen] = useState<number | null>(null);
   const stats = useMemo(() => computeStats(vault.books, vault.sessions, vault.quotes.length, day), [vault.books, vault.sessions, vault.quotes.length, day]);
-  const goals = useMemo(() => vault.goals.filter((g) => !g.archived).slice(0, GOALS_SHOWN).map((g) => goalProgress(g, vault.books, vault.sessions, day)), [vault.goals, vault.books, vault.sessions, day]);
+  const goals = useMemo(() => openGoals(vault.goals).slice(0, GOALS_SHOWN).map((g) => goalProgress(g, vault.books, vault.sessions, day)), [vault.goals, vault.books, vault.sessions, day]);
   const rounded = (value: number) => (value > 0 ? formatRating(Math.round(value * 10) / 10, locale) : "-");
   const months = Array.from({ length: 12 }, (_, i) => nameOfMonth(locale, i + 1));
 

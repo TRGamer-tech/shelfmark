@@ -205,6 +205,11 @@ export function goalDone(goal: Goal, books: Book[], sessions: ReadingSession[], 
   }
 }
 
+/** The goals that were not put away, the newest first, as the app has them. In the document they stand in the order they were set. */
+export function openGoals(goals: Goal[]): Goal[] {
+  return goals.filter((goal) => !goal.archived).sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
+}
+
 export interface GoalProgress {
   goal: Goal;
   /** The period that counts right now, as epoch days. */
