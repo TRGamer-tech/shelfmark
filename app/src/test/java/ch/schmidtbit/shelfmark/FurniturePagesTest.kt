@@ -107,6 +107,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w360dp-h780dp-480dpi")
 class FurniturePagesTest {
+    @get:Rule val zurich = InZurich()
     @get:Rule val compose = createComposeRule()
     @get:Rule val folder = TemporaryFolder()
 

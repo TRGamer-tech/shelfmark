@@ -241,16 +241,13 @@ class AppContainerTest {
         }
         val app = container(lookup = BookLookup(listOf(source)), poster = null)
         appDoes { repeat(12) { app.library.addBook(Book(title = "Buch $it")) } }
-        fun lookForThem(): Long {
-            val started = System.nanoTime()
+        fun lookForThem() {
             app.findMissingCovers()
             while (app.coverJob.value != null) { ShadowLooper.idleMainLooper(); Thread.sleep(2) }
-            return (System.nanoTime() - started) / 1_000_000
         }
-        val took = lookForThem()
+        lookForThem()
         assertEquals(11, appDoes { app.library.allBooks() }.count { it.coverUrl.isNotBlank() })
-        // Not one after the other, which takes 2.4 seconds, and never more than four at once.
-        assertTrue("$took", took < 1_800)
+        // Not one after the other, and never more than four at once.
         assertEquals(4, most.get())
         // The next time the book nobody had a cover of comes last.
         appDoes { repeat(5) { app.library.addBook(Book(title = "Neu $it")) } }

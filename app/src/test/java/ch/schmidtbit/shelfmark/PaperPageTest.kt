@@ -67,6 +67,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,12 +79,20 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+
+/** The moments of the library these pages show are evenings in Zurich. Wherever the tests run, that is how they are read. */
+class InZurich : ExternalResource() {
+    private val here = TimeZone.getDefault()
+    override fun before() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Zurich"))
+    override fun after() = TimeZone.setDefault(here)
+}
 
 /**
  * One page by itself, with the library of tools/render/reference/showcase-pages.json behind it and, for the pages that have it, the card
@@ -94,6 +103,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-w360dp-h780dp-480dpi")
 abstract class PaperPageTest {
+    @get:Rule val zurich = InZurich()
     @get:Rule val compose = createComposeRule()
     @get:Rule val folder = TemporaryFolder()
 
