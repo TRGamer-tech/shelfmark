@@ -33,8 +33,10 @@ import type { Lit } from "./lighthouse";
 import { askForLight, lettersOf } from "./lighthouse";
 import { useReducedMotion } from "./motion";
 import { drawBurst } from "./sparks";
-import type { SceneBurst, SceneLight, SceneRoom, View } from "./scene";
-import { Scene } from "./scene";
+import type { Scene, SceneBurst, SceneLight, SceneRoom, View } from "./scene";
+
+/** What draws the scene. It is fetched for the first shelf that moves: the shelves on the front page stand still and do without. The library sends for it as soon as it is opened (Providers.tsx). */
+let Drawn: typeof Scene | null = null;
 
 /** What a shelf stands in: its wall, whether it is New Year's night, whether the bulbs hang, and whether anything moves. */
 export interface Setting {
@@ -417,6 +419,21 @@ export class Space {
     const { wall, setting } = this;
     if (!wall || !setting.moving || this.flat || !this.listening) return;
     if (!this.scene) {
+      if (!Drawn) {
+        void import("./scene").then(
+          (module) => {
+            Drawn = module.Scene;
+            this.dress();
+            this.changed();
+          },
+          // It was lost on the way. The stylesheet's bookcase stays.
+          () => {
+            this.flat = true;
+            this.changed();
+          },
+        );
+        return;
+      }
       const canvas = document.createElement("canvas");
       canvas.className = "scene";
       canvas.setAttribute("aria-hidden", "true");
@@ -436,7 +453,7 @@ export class Space {
         this.dress();
         this.changed();
       });
-      this.scene = Scene.make(canvas);
+      this.scene = Drawn.make(canvas);
       if (!this.scene) {
         this.flat = true;
         return;
@@ -1007,6 +1024,8 @@ export class Space {
       (await askForLight({
         order: () => this.order(entry, group, sharp),
         wall: this.setting.look.normal,
+        // The maps of the relief weigh more than all else on the front page together, for the glow of three candles that stand still.
+        relief: this.setting.height === undefined,
         rank: () => this.distance(entry) + (group.change === "burst" ? 400 : 0),
         wanted: () => laid.wanted && (entry.near || entry.ahead),
       }));
@@ -1251,14 +1270,18 @@ export function ShelfWall() {
   );
 }
 
-/** Tells the shelf area about a compartment: [ref] is its opening, [seed] the number its confetti is thrown by. */
-export function useRoom(ref: React.RefObject<HTMLElement | null>, room: Room, seed: number): void {
+/** Tells the shelf area about a compartment: [ref] is its opening, [seed] the number its confetti is thrown by. Without a [room] it is far from the screen, and nothing of it is drawn or lit. */
+export function useRoom(ref: React.RefObject<HTMLElement | null>, room: Room | null, seed: number): void {
   const space = useSpace();
-  const signature = JSON.stringify(room);
+  const signature = room ? JSON.stringify(room) : "";
   const remove = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (!space || !ref.current) return;
-    remove.current = space.add(ref.current, room, signature, seed);
+    if (room) remove.current = space.add(ref.current, room, signature, seed);
+    else {
+      remove.current?.();
+      remove.current = null;
+    }
     // The room is told apart by what it holds, not by the object it comes in.
   }, [space, signature]);
   useLayoutEffect(() => () => remove.current?.(), []);

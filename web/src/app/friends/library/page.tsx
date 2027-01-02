@@ -4,7 +4,7 @@
 // (ui/friends/FriendLibraryScreen.kt).
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/BookCover";
 import { ReportButton, useFriendDeeds } from "@/components/FriendMenu";
 import { useI18n } from "@/components/i18n";
@@ -23,6 +23,7 @@ import { CoverShelf } from "@/components/Shelves";
 import { ShelfSpace, ShelfWall } from "@/components/Space";
 import { useSystemDark } from "@/components/theme";
 import { IconButton } from "@/components/ui";
+import { sameBook } from "@/lib/csvImport";
 import { formatDay, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { myLoanOf } from "@/lib/loans";
@@ -37,6 +38,8 @@ import { reasonOf } from "@/lib/sync";
 import { wallLookFor } from "@/lib/theme";
 
 type FriendFilter = { kind: "all" } | { kind: "owned" } | { kind: "available" } | { kind: "status"; status: ReadingStatus } | { kind: "list"; name: string };
+
+const NO_BOOKS: SharedBook[] = [];
 
 const same = (a: FriendFilter, b: FriendFilter) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -61,9 +64,10 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [wished, setWished] = useState(false);
   const ownership = book.ownership === "BORROWED" ? "friend_borrowed" : book.ownership === "NOT_OWNED" ? "friend_not_owned" : "friend_owns";
   const opinion = library.includesRatings && (book.rating > 0 || book.spice > 0 || book.review.trim() !== "");
+  // A book they are reading again still has the day they finished it the last time. That is not the end of this reading.
+  const days = [book.startedOn, book.status === "READING" ? null : book.finishedOn].filter((day): day is number => day !== null);
   // Words of the friend's own: a review, or the names of the lists the book is on.
   const words = (library.includesRatings && book.review.trim() !== "") || (library.includesStatus && book.shelves.some((name) => name.trim() !== ""));
 
@@ -71,6 +75,8 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
   const { open, last } = myLoanOf(loans, friendId, book.id);
   // Once the book is with me, it stands on my own shelf as well.
   const copy = open ? vault.books.find((mine) => mine.loanId === open.id) : undefined;
+  // The same book may stand in my library already, bought or wished for. Then it says so, and no second one is added.
+  const own = useMemo(() => vault.books.find((mine) => sameBook(mine, book)), [vault.books, book]);
 
   const ask = async () => {
     if (busy) return;
@@ -88,9 +94,7 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
   };
 
   const wish = () => {
-    setWished(true);
-    // A book that is in my library already is not added a second time.
-    if (book.isbn.trim() !== "" && vault.books.some((b) => b.isbn === book.isbn)) return;
+    if (own) return;
     const now = Date.now();
     const wanted = withDefaultsFor(
       newBook({ id: newId(now), title: book.title, authors: book.authors, isbn: book.isbn, coverUrl: book.coverUrl, pageCount: book.pages, format: book.format, description: book.description }),
@@ -125,12 +129,9 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
             {book.rating > 0 ? <Stars rating={book.rating} size={23} /> : null}
             {book.spice > 0 ? <Chillies level={book.spice} size={18} /> : null}
           </div>
-          {book.startedOn !== null || book.finishedOn !== null ? (
+          {days.length > 0 ? (
             <Typed as="p" size={12.5} ink="soft">
-              {[book.startedOn, book.finishedOn]
-                .filter((day): day is number => day !== null)
-                .map((day) => formatDay(day, locale))
-                .join("  -  ")}
+              {days.map((day) => formatDay(day, locale)).join("  -  ")}
             </Typed>
           ) : null}
           {/* A review is written by hand, by whoever wrote it. */}
@@ -175,12 +176,26 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
           {problem}
         </p>
       ) : null}
-      <Word wide disabled={wished} onClick={wish} data-testid="add-to-wishlist">
-        {t(wished ? "friend_wishlisted" : "friend_add_to_wishlist")}
+      <Word wide disabled={own !== undefined} onClick={wish} data-testid="add-to-wishlist">
+        {t(own === undefined ? "friend_add_to_wishlist" : own.status === "WISHLIST" ? "friend_wishlisted" : "add_already_in_library")}
       </Word>
     </PaperDialog>
   );
 }
+
+/** The books of a friend in their bookcase. They are drawn again when others are to be shown, and not for the slip of a book that comes or goes, nor for a look at the server that found nothing new. */
+const TheirBooks = memo(function TheirBooks({ books, onOpen }: { books: SharedBook[]; onOpen: (id: number) => void }) {
+  const items: ShelfItem[] = books.map((book) => ({
+    key: book.id,
+    title: book.title,
+    authors: book.authors,
+    cover: coverAddressOf(book),
+    pageCount: book.pages,
+    format: book.format,
+    ribbon: book.available ? "var(--good)" : null,
+  }));
+  return <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => onOpen(item.key)} />;
+});
 
 /** What can be done about the friend, as lines on their card. */
 function Deeds({ friend, onGone }: { friend: ServerFriend; onGone: () => void }) {
@@ -224,8 +239,8 @@ export default function FriendLibraryPage() {
   const friend = friends.find((f) => f.id === friendId);
   const entry = libraries.get(friendId);
   const name = (friend?.name ?? entry?.library.ownerName ?? "").trim() || t("friends_someone");
-  const books = entry?.library.books ?? [];
-  const visible = books.filter((book) => matches(book, filter));
+  const books = entry?.library.books ?? NO_BOOKS;
+  const visible = useMemo(() => books.filter((book) => matches(book, filter)), [books, filter]);
   const open = books.find((book) => book.id === openId);
   const listNames = Array.from(new Set(books.flatMap((book) => book.shelves))).sort();
 
@@ -242,16 +257,6 @@ export default function FriendLibraryPage() {
 
   /** The shelf of somebody who is no friend any more is not there to be shown. */
   const leave = () => router.replace("/friends");
-
-  const items: ShelfItem[] = visible.map((book) => ({
-    key: book.id,
-    title: book.title,
-    authors: book.authors,
-    cover: coverAddressOf(book),
-    pageCount: book.pages,
-    format: book.format,
-    ribbon: book.available ? "var(--good)" : null,
-  }));
 
   return (
     <WallPage title={t("web_friend_shelf", name)} titled back="/friends" lamp={false} className="on-wall" testId="friend-library">
@@ -297,7 +302,7 @@ export default function FriendLibraryPage() {
             </div>
             {filter.kind === "all" ? null : <IconButton icon="close" size={24} label={t("library_show_all")} onClick={() => show({ kind: "all" })} data-testid="show-all" />}
           </WallNote>
-          {visible.length === 0 ? null : <CoverShelf sections={[{ key: "friend", items }]} onClick={(item) => setOpenId(item.key)} />}
+          {visible.length === 0 ? null : <TheirBooks books={visible} onOpen={setOpenId} />}
         </div>
       </ShelfSpace>
       <IndexCard label={name} icon="person" colour="rose" testId="friend-tab">

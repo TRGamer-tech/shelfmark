@@ -26,7 +26,8 @@ import { BookCover } from "./BookCover";
 import { ChosenMark, useChosen, useChosenAmong, useSelecting } from "./choosing";
 import { useI18n } from "./i18n";
 import { measureSpine, useFontsReady } from "./measure";
-import { Flame, OrnamentView } from "./Ornaments";
+import { NearbyArea, useNear } from "./nearby";
+import { Flame, OrnamentView, ornamentLabelKey } from "./Ornaments";
 import { Slip } from "./paper/papers";
 import { BrassLabel, Knob } from "./paper/press";
 import { follow, twinkleFrames, useRoom, useSpace } from "./Space";
@@ -204,8 +205,11 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    setWidth(element.offsetWidth);
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    // In whole pixels both times, rounded down. Many screens have fractions of them, and two numbers for one width would draw all
+    // compartments twice, with other shapes and other light each time.
+    const look = () => setWidth(Math.floor(parseFloat(getComputedStyle(element).width)) || 0);
+    look();
+    const observer = new ResizeObserver(look);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -354,10 +358,33 @@ function Depth({ room: still, books }: { room: Room; books: (number | null)[] })
  * with the wall at its back (globals.css, "the bookcase"; Space.tsx). [room] is its size and what
  * stands in it; it is as high as that says, so that everything about it is known before it is drawn.
  * [books] are the ids of the books in it by their places, null for an ornament.
+ *
+ * Of one that is [far] from the screen (nearby.tsx) there is only its height and what is in its row. What is in the row stays
+ * the same elements when it comes near: whoever is at a book with the keyboard is still there then.
  */
-function Compartment({ room, seed, books = NO_BOOKS, heading, rowClass, rowTestId, children }: { room: Room; seed: number; books?: (number | null)[]; heading?: ReactNode; rowClass: string; rowTestId?: string; children?: ReactNode }) {
+function Compartment({ room, seed, books = NO_BOOKS, heading, rowClass, rowTestId, far = false, children }: { room: Room; seed: number; books?: (number | null)[]; heading?: ReactNode; rowClass: string; rowTestId?: string; far?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useRoom(ref, room, seed);
+  useRoom(ref, far ? null : room, seed);
+  if (far) {
+    return (
+      <div className="compartment">
+        {heading}
+        <div ref={ref} className="room" style={{ height: room.high }}>
+          {null}
+          {null}
+          {null}
+          {null}
+          {null}
+          <div className="stand">
+            {null}
+            <div className={`shelf-row ${rowClass}`}>{children}</div>
+          </div>
+          {null}
+        </div>
+        <div className="board" aria-hidden="true" />
+      </div>
+    );
+  }
   return (
     <div className="compartment" style={woodOf(room.number)}>
       {/* Its frame reaches over the side panel of the bookcase, so it is not within the opening, which cuts off what does. */}
@@ -445,6 +472,22 @@ export function SmallCase({ kinds, lively, rowClass = "", rowTestId }: { kinds: 
   );
 }
 
+/** From so many compartments on a shelf is long: fewer are hardly more than what is drawn around the screen anyway. */
+const LONG = 36;
+
+/** Whether the compartment at a [place] is drawn, and whether its books come to their places before the eyes of the reader, as they do when the page is opened. One the reader comes to later has them already. The topmost is always drawn: the whole room is measured from it (Space.tsx). */
+function useDrawn(place: Omit<Place, "seed">): { near: boolean; settle: string } {
+  const near = useNear(place.below, place.high + CASE.boardFront) || place.number === 0;
+  const [first] = useState(near);
+  return { near, settle: first ? "settle" : "" };
+}
+
+/** An ornament far from the screen: its name. */
+function FarOrnament({ kind }: { kind: OrnamentKind | string }) {
+  const { t } = useI18n();
+  return ornamentSpec(kind) ? <span data-ornament={kind} role="img" aria-label={t(ornamentLabelKey(kind))} /> : <span data-ornament={kind} aria-hidden="true" />;
+}
+
 /** The compartment of the shelf [key] that holds the place behind so many [books], as far as it is on the page. An ornament that stands first in a compartment belongs behind the last book of the one before. */
 export function compartmentOf(key: string, books: number): HTMLElement | null {
   let before = 0;
@@ -452,7 +495,7 @@ export function compartmentOf(key: string, books: number): HTMLElement | null {
   for (const compartment of document.querySelectorAll<HTMLElement>(`[data-shelf="${CSS.escape(key)}"] .compartment`)) {
     const row = compartment.querySelector(".shelf-row");
     if (!found || before < books || (before === books && row?.firstElementChild?.matches("[data-ornament]"))) found = compartment;
-    before += row?.querySelectorAll(".spine, .face-out, .cover-slot").length ?? 0;
+    before += row?.querySelectorAll(":scope > a, :scope > button, :scope > .still, .cover-slot").length ?? 0;
   }
   return found;
 }
@@ -619,11 +662,18 @@ const creaseStyle = (crease: Crease | null): React.CSSProperties => (crease ? ({
  * A book of the spine view: its spine, or, turned face out, its cover. [at] is its place on the
  * board: the light that falls on it is painted onto it (Space.tsx). It is one link
  * either way, so that the focus stays on a book that is turned by keyboard. [thing] is how it
- * stands and what is written on it (standingOf).
+ * stands and what is written on it (standingOf). Far from the screen it has none, and is a link with its title.
  */
-function Spine({ item, thing, at, onClick, onTurn, order, offset, crease }: { item: ShelfItem; thing: Standing; at: number; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; offset: number; crease: Crease | null }) {
+function Spine({ item, thing, at, onClick, onTurn, order, offset, crease, settle }: { item: ShelfItem; thing: Standing | undefined; at: number; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; order: number; offset: number; crease: Crease | null; settle: string }) {
+  if (!thing) {
+    return (
+      <Clickable item={item} onClick={onClick} onTurn={onTurn} className="far-book" testId={item.faceOut ? "face-out" : "spine"}>
+        {item.title}
+      </Clickable>
+    );
+  }
   // Called, not drawn as a component of its own: the link has to stay the same element.
-  if (thing.kind === "cover") return faceOutOf(item, thing, at, order, onClick, onTurn, crease);
+  if (thing.kind === "cover") return faceOutOf(item, thing, at, order, settle, onClick, onTurn, crease);
   const material = thing.style!;
   const words = thing.words!;
   const look = spineLook(item.title, material);
@@ -638,7 +688,7 @@ function Spine({ item, thing, at, onClick, onTurn, order, offset, crease }: { it
     // The last book of a shelf that is not full leans on its neighbour. The mark it carries while it is chosen stays upright.
     ...(leaning ? { marginLeft: offset, rotate: `${(-thing.lean * 180) / Math.PI}deg`, "--upright": `${(thing.lean * 180) / Math.PI}deg` } : {}),
   } as React.CSSProperties;
-  const classes = ["spine", `spine-${material}`, look.foil ? "spine-foil" : "", "settle", item.pressed ? "spine-out" : "", item.label ? "spine-marked" : "", crease ? "creased" : ""];
+  const classes = ["spine", `spine-${material}`, look.foil ? "spine-foil" : "", settle, item.pressed ? "spine-out" : "", item.label ? "spine-marked" : "", crease ? "creased" : ""];
   return (
     <Clickable item={item} onClick={onClick} onTurn={onTurn} className={classes.filter((c) => c !== "").join(" ")} style={style} testId={leaning ? "leaning" : "spine"}>
       {/* The book itself, apart from the place it stands in: of a book that is away the place keeps its outline and the book is see-through. */}
@@ -671,10 +721,10 @@ function Spine({ item, thing, at, onClick, onTurn, order, offset, crease }: { it
  * A book of the spine view that shows its cover: as tall as its spine would be, upright,
  * with the ribbon of its list, and away when it is away.
  */
-function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, onClick?: (item: ShelfItem) => void, onTurn?: (item: ShelfItem) => void, crease: Crease | null = null) {
+function faceOutOf(item: ShelfItem, thing: Standing, at: number, order: number, settle: string, onClick?: (item: ShelfItem) => void, onTurn?: (item: ShelfItem) => void, crease: Crease | null = null) {
   const style = { width: thing.w, height: thing.h, "--i": Math.min(order, 14), ...creaseStyle(crease) } as React.CSSProperties;
   return (
-    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out settle ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
+    <Clickable item={item} onClick={onClick} onTurn={onTurn} className={`face-out ${settle} ${item.pressed ? "spine-out" : ""} ${crease ? "creased" : ""}`} style={style} testId="face-out">
       {/* On a see-through book the ribbon can still be seen: it hangs over it, not on it. */}
       <BookCover title={item.title} authors={item.authors} url={item.cover} width={thing.w} height={thing.h} at={at} ribbon={item.away ? null : item.ribbon} />
       {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
@@ -798,7 +848,9 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
   const wide = each - 2 * CASE.side;
   const totals = layout.columns.map((column, c) => column.reduce((sum, index) => sum + heightOf(laid[index]), layout.fillers[c] * fillerHeight));
   const tallest = Math.max(0, ...totals);
-  return (
+  // At New Year the rockets look for their places among all compartments (Fireworks.tsx).
+  const long = useContext(Festive) !== "newYear" && laid.reduce((sum, l) => sum + l.heights.length, 0) > LONG;
+  const cases = (
     <div ref={ref} className={count > 1 ? "bookcase bookcase-two" : "bookcase"} data-testid={testId} data-cases={width > 0 ? count : undefined}>
       {width > 0
         ? layout.columns.map((column, c) => {
@@ -823,8 +875,8 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
                     </section>
                   );
                 })}
-                {places.slice(next).map(({ seed, ...place }, f) => (
-                  <Compartment key={`filler${f}`} room={{ ...place, things: [] }} seed={seed} rowClass="shelf-row-filler" />
+                {places.slice(next).map((place, f) => (
+                  <Filler key={`filler${f}`} place={place} />
                 ))}
               </Case>
             );
@@ -832,6 +884,16 @@ function Bookcases({ sections, grouped, testId, lay, filler, draw }: { sections:
         : null}
     </div>
   );
+  return (
+    <NearbyArea whole={ref} long={long}>
+      {cases}
+    </NearbyArea>
+  );
+}
+
+/** An empty compartment that fills a bookcase up to the floor of the one beside it. */
+function Filler({ place: { seed, ...place } }: { place: Place }) {
+  return <Compartment room={{ ...place, things: [] }} seed={seed} far={!useDrawn(place).near} rowClass="shelf-row-filler" />;
 }
 
 /** The words of a shelf with nothing on it, on a slip of paper that lies in it. */
@@ -847,31 +909,62 @@ function EmptyCompartment({ section, place: { seed, ...place }, heading }: { sec
   );
 }
 
-function SpineCompartments({ laid, places, onClick, onTurn, lively }: { laid: Laid; places: Place[]; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; lively: boolean }) {
+interface RowProps {
+  laid: Laid;
+  /** Which of its rows. */
+  at: number;
+  place: Place;
+  heading: ReactNode;
+  onClick?: (item: ShelfItem) => void;
+}
+
+function SpineRow({ laid, at, place: { seed, ...place }, heading, onClick, onTurn, lively }: RowProps & { onTurn?: (item: ShelfItem) => void; lively: boolean }) {
   const { section, things, rows } = laid;
+  const { near, settle } = useDrawn(place);
+  const row = things.slice(rows[at][0], rows[at][1] + 1);
+  const lean = near ? leanOf(section.key, at, row, rowRoom(laid.width)) : null;
+  const room: Room = { ...place, things: near ? standing(section, row, lean) : [] };
+  return (
+    <Compartment room={room} seed={seed} far={!near} books={row.map((thing) => (thing.type === "deco" ? null : section.items[thing.index].key))} heading={heading} rowClass="shelf-row-spines">
+      {row.map((thing, position) => {
+        const order = at * 3 + position;
+        if (thing.type === "deco") {
+          return near ? <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} at={position} className={settle} style={{ "--i": Math.min(order, 14) } as React.CSSProperties} /> : <FarOrnament key={`o${thing.index}`} kind={thing.kind} />;
+        }
+        return <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} thing={room.things[position]} at={position} onClick={onClick} onTurn={onTurn} order={order} offset={lean?.offset ?? 0} crease={near ? creaseBefore(room, position) : null} settle={settle} />;
+      })}
+    </Compartment>
+  );
+}
+
+function SpineCompartments({ laid, places, onClick, onTurn, lively }: { laid: Laid; places: Place[]; onClick?: (item: ShelfItem) => void; onTurn?: (item: ShelfItem) => void; lively: boolean }) {
+  const { section, rows } = laid;
   const heading = <Heading section={section} decorate />;
   if (rows.length === 0) return <EmptyCompartment section={section} place={places[0]} heading={heading} />;
-  const available = rowRoom(laid.width);
+  return rows.map((_, at) => <SpineRow key={at} laid={laid} at={at} place={places[at]} heading={at === 0 ? heading : null} onClick={onClick} onTurn={onTurn} lively={lively} />);
+}
+
+function CoverRow({ laid, at, place: { seed, ...place }, heading, onClick }: RowProps) {
+  const { section, rows } = laid;
+  const { near, settle } = useDrawn(place);
+  const columns = coverColumns(laid.width);
+  const w = (rowRoom(laid.width, CASE.coverInset) - 12 * (columns - 1)) / columns;
+  const row = section.items.slice(rows[at][0], rows[at][1] + 1);
+  const room: Room = { ...place, things: near ? row.map((item, column) => bookAt(item, CASE.coverInset + column * (w + 12), { w, h: w * 1.5 }, 0)) : [] };
   return (
-    <>
-      {rows.map(([first, lastThing], rowIndex) => {
-        const row = things.slice(first, lastThing + 1);
-        const lean = leanOf(section.key, rowIndex, row, available);
-        const { seed, ...place } = places[rowIndex];
-        const room: Room = { ...place, things: standing(section, row, lean) };
-        return (
-          <Compartment key={rowIndex} room={room} seed={seed} books={row.map((thing) => (thing.type === "deco" ? null : section.items[thing.index].key))} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-spines">
-            {row.map((thing, position) => {
-              const order = rowIndex * 3 + position;
-              if (thing.type === "deco") {
-                return <OrnamentView key={`o${thing.index}`} kind={thing.kind} lively={lively} at={position} className="settle" style={{ "--i": Math.min(order, 14) } as React.CSSProperties} />;
-              }
-              return <Spine key={`b${section.items[thing.index].key}`} item={section.items[thing.index]} thing={room.things[position]} at={position} onClick={onClick} onTurn={onTurn} order={order} offset={lean?.offset ?? 0} crease={creaseBefore(room, position)} />;
-            })}
-          </Compartment>
-        );
-      })}
-    </>
+    <Compartment room={room} seed={seed} far={!near} books={row.map((item) => item.key)} heading={heading} rowClass="shelf-row-covers">
+      {row.map((item, column) => (
+        <div key={item.key} className={`cover-slot ${settle}`} style={{ "--i": Math.min(at * 2 + column, 14) } as React.CSSProperties}>
+          <Clickable item={item} onClick={onClick} className={near ? "cover-link" : "far-book"} testId="cover">
+            {near ? <BookCover title={item.title} authors={item.authors} url={item.cover} width={w} at={column} ribbon={item.away ? null : item.ribbon} /> : item.title}
+          </Clickable>
+          {near && item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
+        </div>
+      ))}
+      {Array.from({ length: near ? columns - row.length : 0 }, (_, i) => (
+        <div key={`gap${i}`} />
+      ))}
+    </Compartment>
   );
 }
 
@@ -879,32 +972,7 @@ function CoverCompartments({ laid, places, onClick }: { laid: Laid; places: Plac
   const { section, rows } = laid;
   const heading = <Heading section={section} decorate={false} />;
   if (rows.length === 0) return <EmptyCompartment section={section} place={places[0]} heading={heading} />;
-  const columns = coverColumns(laid.width);
-  const w = (rowRoom(laid.width, CASE.coverInset) - 12 * (columns - 1)) / columns;
-  return (
-    <>
-      {rows.map(([first, lastItem], rowIndex) => {
-        const row = section.items.slice(first, lastItem + 1);
-        const { seed, ...place } = places[rowIndex];
-        const room: Room = { ...place, things: row.map((item, column) => bookAt(item, CASE.coverInset + column * (w + 12), { w, h: w * 1.5 }, 0)) };
-        return (
-          <Compartment key={row[0].key} room={room} seed={seed} books={row.map((item) => item.key)} heading={rowIndex === 0 ? heading : null} rowClass="shelf-row-covers">
-            {row.map((item, column) => (
-              <div key={item.key} className="cover-slot settle" style={{ "--i": Math.min(rowIndex * 2 + column, 14) } as React.CSSProperties}>
-                <Clickable item={item} onClick={onClick} className="cover-link" testId="cover">
-                  <BookCover title={item.title} authors={item.authors} url={item.cover} width={w} at={column} ribbon={item.away ? null : item.ribbon} />
-                </Clickable>
-                {item.away && item.ribbon ? <span className="ribbon" style={{ background: item.ribbon }} /> : null}
-              </div>
-            ))}
-            {Array.from({ length: columns - row.length }, (_, i) => (
-              <div key={`gap${i}`} />
-            ))}
-          </Compartment>
-        );
-      })}
-    </>
-  );
+  return rows.map(([first], at) => <CoverRow key={section.items[first].key} laid={laid} at={at} place={places[at]} heading={at === 0 ? heading : null} onClick={onClick} />);
 }
 
 /** Books standing spine out, the way they do on a real shelf. Needs no cover pictures at all. */
