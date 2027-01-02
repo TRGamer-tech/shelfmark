@@ -506,6 +506,7 @@ internal fun Fireworks(show: FireworkShow, modifier: Modifier = Modifier) {
     val up = LocalLightUp.current
     show.perspective = perspective
     if (!show.still) {
+        Ticks(NO_REST)
         LaunchedEffect(show) { while (true) withFrameNanos { show.advance(density) } }
     }
     // A layer of its own, so that a burst repaints the fireworks and not the wall behind them.

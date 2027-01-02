@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * How much the phone can keep up with. When frames take too long, the shelf steps down: first two
  * bursts at a time with half their stars, then fireworks that stand still, then light without
  * glints. It never steps up again while the shelf is open, so that nothing goes back and forth.
+ * It only looks while there are fireworks: without them the clock of the shelf rests between its ticks.
  */
 @Stable
 internal class Pace {
@@ -26,6 +27,9 @@ internal class Pace {
     fun frame(nanos: Long, seconds: Float) {
         if (watch.frame(nanos) && seconds > WATCH_FROM_S && step < 3) step++
     }
+
+    /** There was no frame for a while because none was asked for. */
+    fun rested() = watch.forget()
 
     private companion object {
         const val WATCH_FROM_S = 2f
@@ -62,6 +66,13 @@ internal class FrameWatch {
         sum = 0L
         count = 0
         return slow
+    }
+
+    /** The next frame is the first again. */
+    fun forget() {
+        last = 0L
+        sum = 0L
+        count = 0
     }
 
     companion object {

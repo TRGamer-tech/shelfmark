@@ -1,5 +1,8 @@
 package ch.schmidtbit.shelfmark.ui.components
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,10 +17,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -26,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -46,11 +54,65 @@ val LocalShelfTime = staticCompositionLocalOf<() -> Float> { { 0f } }
 /** True for the first moments after a shelf appears, when the books are still finding their place. */
 val LocalSettling = staticCompositionLocalOf { false }
 
-/** True when the phone has animations switched off in its settings (or the developer options). */
+/** True when the phone has animations switched off in its settings (or the developer options). Whoever goes there and comes back finds the shelf standing still: an app stays in memory for days. */
 @Composable
 fun systemAnimationsOff(): Boolean {
     val resolver = LocalContext.current.contentResolver
-    return remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    fun ask() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var off by remember(resolver) { mutableStateOf(ask()) }
+    DisposableEffect(resolver) {
+        val watch = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { off = ask() }
+        }
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, watch)
+        onDispose { resolver.unregisterContentObserver(watch) }
+    }
+    // Android may keep the news from an app in the background, so it is looked at on the way back as well.
+    LifecycleResumeEffect(resolver) {
+        off = ask()
+        onPauseOrDispose { }
+    }
+    return off
+}
+
+/**
+ * The clock of the shelf. With each of its ticks everything that moves is drawn again, the dust all over the screen, and a screen that has nothing to draw
+ * costs next to nothing. So it does not tick with every frame, but as often as what moves there needs (see [Ticks]), and rests in between.
+ */
+@Stable
+internal class ShelfClock {
+    private val asked = ArrayList<Long>()
+
+    /** How long it rests after a tick, in milliseconds. 0: it goes with every frame. */
+    val rest: Long get() = asked.minOrNull() ?: CALM_REST_MS
+
+    fun hurry(rest: Long) { asked += rest }
+    fun calmDown(rest: Long) { asked -= rest }
+}
+
+/** The clock that runs here, or null where everything stands still. */
+internal val LocalShelfClock = staticCompositionLocalOf<ShelfClock?> { null }
+
+/**
+ * After a tick the clock waits for the next frame, so a rest is a little shorter than the time between two ticks: twelve a second, which is how many pictures
+ * a flame has. Dust, steam and the breath of the cat go less than two pixels in that time.
+ */
+private const val CALM_REST_MS = 72L
+
+/** About thirty ticks a second. Snow falls up to thirty dp in one. */
+internal const val SNOW_REST_MS = 25L
+
+/** A tick with every frame, for the stars of the fireworks. */
+internal const val NO_REST = 0L
+
+/** As long as this is there the clock of the shelf rests no longer than [rest] milliseconds. */
+@Composable
+internal fun Ticks(rest: Long) {
+    val clock = LocalShelfClock.current ?: return
+    DisposableEffect(clock, rest) {
+        clock.hurry(rest)
+        onDispose { clock.calmDown(rest) }
+    }
 }
 
 /** Everything inside can move: the clock for flames and dust runs here, and only while this is on screen. */
@@ -60,14 +122,21 @@ fun LivelyScope(content: @Composable () -> Unit) {
     val seconds = remember { mutableFloatStateOf(0f) }
     val settling = remember { mutableFloatStateOf(if (motion) 1f else 0f) }
     val pace = remember { Pace() }
+    val clock = remember { ShelfClock() }
     // The lights come up once the books are in place.
     val up = remember { Animatable(if (motion) 0f else 1f) }
     if (motion) {
         LaunchedEffect(Unit) {
             val start = withFrameNanos { it }
-            while (true) withFrameNanos {
-                seconds.floatValue = frozen ?: ((it - start) / 1_000_000_000f)
-                pace.frame(it, seconds.floatValue)
+            while (true) {
+                val rest = clock.rest
+                withFrameNanos {
+                    ShelfStats.ticks++
+                    seconds.floatValue = frozen ?: ((it - start) / 1_000_000_000f)
+                    // How long a frame takes is only to be seen when one follows right upon the other.
+                    if (rest == NO_REST) pace.frame(it, seconds.floatValue) else pace.rested()
+                }
+                if (rest > 0) delay(rest)
             }
         }
         LaunchedEffect(Unit) {
@@ -86,6 +155,7 @@ fun LivelyScope(content: @Composable () -> Unit) {
         LocalShelfTime provides time,
         LocalLightUp provides lightUp,
         LocalPace provides pace,
+        LocalShelfClock provides clock.takeIf { motion },
         LocalSettling provides (settling.floatValue > 0f),
         content = content,
     )

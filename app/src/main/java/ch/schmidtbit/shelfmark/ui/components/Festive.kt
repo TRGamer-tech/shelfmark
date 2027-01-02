@@ -88,9 +88,10 @@ internal fun twinkle(group: Int, t: Float): Float {
     return TWINKLE_LEAST + (1f - TWINKLE_LEAST) * (0.5f + 0.5f * sin(2f * PI.toFloat() * (t / period + 0.2f + 0.5f * group)))
 }
 
+/** How brightly the bulbs of a [group] glow. Where no clock runs, on the shelf of a friend say, they stand still as they do without movement: the clock stands at a moment when one group is almost out. */
 @Composable
 internal fun twinkleOf(group: Int): () -> Float {
-    val motion = LocalMotion.current
+    val motion = LocalMotion.current && LocalShelfClock.current != null
     val time = LocalShelfTime.current
     return remember(group, motion, time) { if (motion) ({ twinkle(group, time()) }) else ({ TWINKLE_STILL }) }
 }
@@ -187,6 +188,7 @@ fun FairyLights(top: Dp, modifier: Modifier = Modifier, number: Int = 0) {
 @Composable
 fun Snow(modifier: Modifier = Modifier) {
     if (!LocalMotion.current) return
+    Ticks(SNOW_REST_MS)
     val time = LocalShelfTime.current
     val perspective = LocalWallScroll.current?.perspective
     // White is lost on a light wall: there the flakes are a cool grey that still reads as snow. At night no wall is light.
