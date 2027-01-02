@@ -109,6 +109,7 @@
     <string name="calendar_next">Later</string>
     <string name="calendar_nothing">Nothing read on this day.</string>
     <string name="calendar_previous">Earlier</string>
+    <string name="calendar_rest">What nobody logged counts on the day a book was finished.</string>
     <string name="calendar_this_month">this month</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today">Today</string>

@@ -11,6 +11,7 @@ import ch.schmidtbit.shelfmark.data.model.withStatus
 import ch.schmidtbit.shelfmark.data.stats.Diary
 import ch.schmidtbit.shelfmark.data.stats.GoalMath
 import ch.schmidtbit.shelfmark.data.stats.Insights
+import ch.schmidtbit.shelfmark.data.stats.MilestoneCategory
 import ch.schmidtbit.shelfmark.data.stats.Milestones
 import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
 import ch.schmidtbit.shelfmark.data.stats.WallClock
@@ -49,7 +50,7 @@ class DiaryTest {
         assertEquals(1, sessions.passes)
         // And it is all there.
         assertEquals(40, page.stats.thisYear.booksFinished)
-        assertEquals(listOf(40, 2_000 + 20 * 300, 4_000), page.goals.map { it.done })
+        assertEquals(listOf(40, 40 * 300, 4_000), page.goals.map { it.done })
         assertEquals(40, page.piles.sumOf { it.books.size })
         assertEquals(200, page.stats.thisYear.sessions)
     }
@@ -119,6 +120,53 @@ class DiaryTest {
         assertTrue(first.begun)
         assertEquals(30 to 3, first.daysLeft to first.toGo)
         assertEquals(1, GoalMath.progress(june, NOTHING, LocalDate.parse("2027-06-30")).daysLeft)
+    }
+
+    /** The website is held against the same numbers (logic.test.ts, "a finished book counts with all its pages"). */
+    @Test fun aFinishedBookCountsWithAllItsPages() {
+        val emma = Book(id = 1, title = "Emma", pageCount = 300, status = ReadingStatus.READ, readCount = 1, startedOn = day("2026-11-01"), finishedOn = day("2026-11-20"))
+        val momo = emma.copy(format = BookFormat.AUDIOBOOK, pageCount = 600)
+        fun log(date: String, from: Int, to: Int, minutes: Float = 0f) = ReadingSession(id = day(date), bookId = 1, startedAt = at(date), startPage = from, endPage = to, minutes = minutes)
+        fun said(book: Book, sessions: List<ReadingSession>, kind: GoalKind = GoalKind.PAGES): List<Triple<String, Int, Int>> {
+            val diary = Diary(listOf(book), sessions, zone)
+            fun amount(pages: Int, minutes: Int) = if (kind == GoalKind.PAGES) pages else minutes
+            val today = LocalDate.parse("2026-12-26")
+            val done = GoalMath.progress(Goal(kind = kind, target = 1_000, startDay = 0, endDay = 0, repeat = GoalRepeat.YEARLY), diary, today).done
+            val recap = Insights.recap(diary, emptyList(), LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"))
+            // The ledger, a goal, the look back and the calendar all say the same.
+            assertEquals(listOf(done, done), listOf(diary.year(2026).let { amount(it.pagesRead, it.minutesRead) }, amount(recap.pages, recap.minutes)))
+            assertEquals(diary.days.values.sumOf { it.pages }, Milestones.compute(diary, 0, today).first { it.category == MilestoneCategory.PAGES }.value)
+            return diary.days.values.sortedBy { it.day }.map { Triple(LocalDate.ofEpochDay(it.day).toString(), amount(it.pages, it.minutes), amount(it.restPages, it.restMinutes)) }
+        }
+        // Nothing was logged, or the first evening only.
+        assertEquals(listOf(Triple("2026-11-20", 300, 300)), said(emma, emptyList()))
+        assertEquals(listOf(Triple("2026-11-02", 20, 0), Triple("2026-11-20", 280, 280)), said(emma, listOf(log("2026-11-02", 0, 20))))
+        // All of it, and a part of it twice: the last day is never less than nothing.
+        assertEquals(listOf(Triple("2026-11-02", 200, 0), Triple("2026-11-20", 100, 0)), said(emma, listOf(log("2026-11-02", 0, 200), log("2026-11-20", 200, 300))))
+        assertEquals(listOf(Triple("2026-11-02", 200, 0), Triple("2026-11-20", 200, 0)), said(emma, listOf(log("2026-11-02", 0, 200), log("2026-11-20", 100, 300))))
+        // Logged only after it was read, with and without a first day.
+        for (begun in listOf(emma.startedOn, null)) {
+            assertEquals(listOf(Triple("2026-11-20", 295, 295), Triple("2026-12-10", 5, 0)), said(emma.copy(startedOn = begun), listOf(log("2026-12-10", 100, 105))))
+        }
+        // A second reading that was only ticked off. What was logged of the first one are the pages of that one.
+        assertEquals(
+            listOf(Triple("2025-03-01", 150, 0), Triple("2025-03-02", 150, 0), Triple("2026-11-20", 300, 300)),
+            said(emma.copy(readCount = 2), listOf(log("2025-03-01", 0, 150), log("2025-03-02", 150, 300))),
+        )
+        // Two hours of an audiobook in 80 minutes, and half an hour of which nobody knows where it was.
+        assertEquals(
+            listOf(Triple("2026-11-02", 80, 0), Triple("2026-11-03", 30, 0), Triple("2026-11-20", 450, 450)),
+            said(momo, listOf(log("2026-11-02", 0, 120, 80f), log("2026-11-03", 0, 0, 30f)), GoalKind.MINUTES),
+        )
+    }
+
+    @Test fun theBestDayIsTheOneMostWasLoggedOn() {
+        val books = listOf(read(1, "2026-08-10", pages = 900), Book(id = 2, title = "Momo", pageCount = 400, status = ReadingStatus.READING))
+        fun best(vararg sessions: ReadingSession) = Insights.recap(Diary(books, sessions.toList(), zone), emptyList(), LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31")).bestDay
+        // Of two equally good days it is the earlier one, as on the website. Nobody read 900 pages on the 10th of August.
+        val november = ReadingSession(id = 2, bookId = 2, startedAt = at("2026-11-12"), startPage = 50, endPage = 100)
+        assertEquals(day("2026-03-03") to 50, best(november, november.copy(id = 1, startedAt = at("2026-03-03"), startPage = 0, endPage = 50))?.let { it.day to it.logged })
+        assertNull(best())
     }
 
     @Test fun aSessionWithoutItsBookIsOneAllTheSame() {

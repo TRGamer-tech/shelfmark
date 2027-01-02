@@ -19,7 +19,7 @@ import { Choice, Choices } from "@/components/paper/press";
 import { IconButton } from "@/components/ui";
 import { daysInMonth, formatDay, fromEpochDay, toEpochDay, today } from "@/lib/dates";
 import type { ReaderType, TimeOfDay } from "@/lib/insights";
-import { recap as makeRecap } from "@/lib/insights";
+import { loggedOn, recap as makeRecap } from "@/lib/insights";
 import { spaced } from "@/lib/ledger";
 import { formatPrice, formatRating } from "@/lib/libraryLogic";
 
@@ -75,6 +75,7 @@ export default function RecapPage() {
   const to = yearly ? toEpochDay(year, 12, 31) : toEpochDay(year, month, daysInMonth(year, month));
   const recap = useMemo(() => makeRecap(vault.books, vault.sessions, vault.purchases, from, to), [vault.books, vault.sessions, vault.purchases, from, to]);
   const ranked = (items: [string, number][]) => items.map(([name, count]) => `${name} (${count})`).join(", ");
+  const best = recap.bestDay && loggedOn(recap.bestDay);
   const highlights = recap.bestRated !== null || recap.longest !== null || recap.bestDay !== null || recap.favouriteWeekday !== null;
   const step = yearly ? 12 : 1;
 
@@ -139,7 +140,7 @@ export default function RecapPage() {
       <Slip key="highlights" kind="book" title={t("recap_highlights")} testId="recap-highlights">
         {recap.bestRated ? <Fact label={t("recap_best_rated")} value={recap.bestRated.title} href={`/book?id=${recap.bestRated.id}`} beside={<Stars rating={recap.bestRated.rating} size={16} />} /> : null}
         {recap.longest ? <Fact label={t("recap_longest")} value={`${recap.longest.title} (${plural("pages_count", recap.longest.pageCount)})`} href={`/book?id=${recap.longest.id}`} /> : null}
-        {recap.bestDay ? <Fact label={t("recap_best_day")} value={`${formatDay(recap.bestDay.day, locale)}: ${recap.bestDay.pages > 0 ? plural("pages_count", recap.bestDay.pages) : duration(recap.bestDay.minutes)}`} /> : null}
+        {recap.bestDay && best ? <Fact label={t("recap_best_day")} value={`${formatDay(recap.bestDay.day, locale)}: ${best.pages > 0 ? plural("pages_count", best.pages) : duration(best.minutes)}`} /> : null}
         {recap.averageRating > 0 ? <Fact label={t("stats_average_rating")} value={formatRating(Math.round(recap.averageRating * 10) / 10, locale)} /> : null}
         {recap.favouriteWeekday !== null ? <Fact label={t("recap_favourite_weekday")} value={weekdayNames(locale, "long")[recap.favouriteWeekday - 1]} /> : null}
         {recap.favouriteTime !== null ? <Fact label={t("recap_favourite_time")} value={t(TIME_KEYS[recap.favouriteTime])} /> : null}

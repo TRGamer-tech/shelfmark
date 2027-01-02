@@ -4,8 +4,8 @@
 import type { Book, Purchase, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
 import { dayOf, localZone } from "./dates.ts";
-import { authorList, finishedOnce, genreList, isAudio, readAgainOn } from "./rules.ts";
-import { sessionPages } from "./readingMath.ts";
+import { authorList, finishedOnce, genreList, isAudio, otherReadingOn } from "./rules.ts";
+import { covers, sessionPages } from "./readingMath.ts";
 import { ranking, streaks } from "./stats.ts";
 import type { Ranked } from "./stats.ts";
 
@@ -19,11 +19,19 @@ export interface DaySummary {
   bookIds: number[];
   /** Books finished on this day. */
   finishedIds: number[];
+  /** How many of the pages and of the minutes nobody logged: the rest of the books finished on this day. On which days it was read nobody knows. */
+  restPages: number;
+  restMinutes: number;
 }
 
 /** What the calendar colours by: pages, or minutes for a day of only listening. */
 export function dayAmount(summary: DaySummary): number {
   return summary.pages > 0 ? summary.pages : summary.minutes;
+}
+
+/** What was read on this very day, as far as it was logged: pages, or minutes for a day of only listening. */
+export function loggedOn({ pages, minutes, restPages, restMinutes }: DaySummary): { pages: number; minutes: number; amount: number } {
+  return { pages: pages - restPages, minutes: minutes - restMinutes, amount: pages > restPages ? pages - restPages : minutes - restMinutes };
 }
 
 export type TimeOfDay = "MORNING" | "AFTERNOON" | "EVENING" | "NIGHT";
@@ -41,6 +49,7 @@ export interface Recap {
   sessions: number;
   readingDays: number;
   bestStreak: number;
+  /** The day on which most was logged. */
   bestDay: DaySummary | null;
   averageRating: number;
   bestRated: Book | null;
@@ -65,19 +74,20 @@ export function timeOfDay(hour: number): TimeOfDay {
 const addOnce = (ids: number[], id: number) => (ids.includes(id) ? ids : [...ids, id]);
 
 /**
- * One entry per day on which something was read or finished. A finished book without
- * any session counts with all its pages on the day it was finished, also while it is being read again.
+ * One entry per day on which something was read or finished. A finished book counts with all its pages: what was
+ * logged of them on its own days, and the rest on the day it was finished, also while it is being read again.
  */
 export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zone = localZone): Map<number, DaySummary> {
   const byId = new Map(books.map((b) => [b.id, b]));
   const out = new Map<number, DaySummary>();
-  const withSessions = new Set<number>();
-  const at = (day: number): DaySummary => out.get(day) ?? { day, pages: 0, minutes: 0, sessions: 0, bookIds: [], finishedIds: [] };
+  /** How much was logged of the books that are finished. */
+  const logged = new Map<number, number>();
+  const at = (day: number): DaySummary => out.get(day) ?? { day, pages: 0, minutes: 0, sessions: 0, bookIds: [], finishedIds: [], restPages: 0, restMinutes: 0 };
   for (const session of sessions) {
     const book = byId.get(session.bookId);
     if (!book) continue;
     const day = dayOf(session.startedAt, zone);
-    if (!readAgainOn(book, day)) withSessions.add(book.id);
+    if (book.finishedOn !== null && !otherReadingOn(book, day)) logged.set(book.id, (logged.get(book.id) ?? 0) + covers(session, book));
     const audio = isAudio(book);
     const current = at(day);
     out.set(day, {
@@ -92,11 +102,14 @@ export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zo
     if (book.finishedOn === null) continue;
     if (!finishedOnce(book)) continue;
     const current = at(book.finishedOn);
-    const counted = !withSessions.has(book.id) && book.pageCount > 0;
+    const rest = Math.max(0, book.pageCount - (logged.get(book.id) ?? 0));
+    const [pages, minutes] = isAudio(book) ? [0, rest] : [rest, 0];
     out.set(book.finishedOn, {
       ...current,
-      pages: current.pages + (counted && !isAudio(book) ? book.pageCount : 0),
-      minutes: current.minutes + (counted && isAudio(book) ? book.pageCount : 0),
+      pages: current.pages + pages,
+      minutes: current.minutes + minutes,
+      restPages: current.restPages + pages,
+      restMinutes: current.restMinutes + minutes,
       bookIds: addOnce(current.bookIds, book.id),
       finishedIds: addOnce(current.finishedIds, book.id),
     });
@@ -173,9 +186,10 @@ export function recap(books: Book[], sessions: ReadingSession[], purchases: Purc
       days.map((d) => d.day),
       to,
     )[1],
+    // By what was logged: the rest of a book is counted on its last day, but nobody read all of it then.
     bestDay: maxBy(
-      days.filter((d) => dayAmount(d) > 0),
-      dayAmount,
+      days.filter((d) => loggedOn(d).amount > 0),
+      (d) => loggedOn(d).amount,
     ),
     averageRating: rated.length === 0 ? 0 : rated.reduce((sum, b) => sum + b.rating, 0) / rated.length,
     bestRated,

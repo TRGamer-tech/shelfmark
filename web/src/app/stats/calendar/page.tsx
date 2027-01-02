@@ -54,6 +54,12 @@ export default function CalendarPage() {
             <Typed as="p" size={14} weight={700}>
               {amount(summary)}
             </Typed>
+            {/* Not all of it was read on this day then. */}
+            {summary.restPages > 0 || summary.restMinutes > 0 ? (
+              <Print as="p" size={14} ink="soft" data-testid="day-rest">
+                {t("calendar_rest")}
+              </Print>
+            ) : null}
             {booksOfDay(summary, books).map((book) => (
               <SlipBook
                 key={book.id}

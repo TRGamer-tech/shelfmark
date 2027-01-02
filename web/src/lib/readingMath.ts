@@ -7,6 +7,15 @@ export function sessionPages(session: ReadingSession): number {
   return Math.max(0, session.endPage - session.startPage);
 }
 
+/**
+ * How much of its [book] somebody read while this was logged, in the pages the book is counted in: of an audiobook those
+ * are minutes, and where nobody noted a place in it the time will do.
+ */
+export function covers(session: ReadingSession, book: Book): number {
+  const pages = sessionPages(session);
+  return isAudio(book) && pages === 0 ? Math.round(session.minutes) : pages;
+}
+
 /** Minutes per page: measured from the timed sessions when there are any, else the reader's general speed. */
 export function pace(sessions: ReadingSession[], fallback: number): number {
   const timed = sessions.filter((s) => s.minutes > 0 && sessionPages(s) > 0);

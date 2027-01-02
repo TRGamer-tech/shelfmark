@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { utcZone } from "../src/lib/dates.ts";
-import { daySummaries } from "../src/lib/insights.ts";
+import { toIsoDate, utcZone } from "../src/lib/dates.ts";
+import { daySummaries, milestones, recap } from "../src/lib/insights.ts";
 import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
 import { applyFilter, authorKey, formatPrice, formatRating, inOrder, inOrderOfTitles, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
-import type { SortOrder } from "../src/lib/model.ts";
+import type { Book, ReadingSession, SortOrder } from "../src/lib/model.ts";
 import { minutesLeft, pace, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
 import { packRows } from "../src/lib/shelf.ts";
 import { computeStats, goalHint, goalProgress, streaks } from "../src/lib/stats.ts";
@@ -244,11 +244,42 @@ test("a book that is read a second time still counts for the year it was finishe
   const counted = computeStats([again], timed, 0, day("2027-01-06"), utcZone);
   assert.deepEqual([counted.lastYear.pagesRead, counted.thisYear.pagesRead], [620, 30]);
   assert.equal(daySummaries([again], timed, utcZone).get(day("2026-03-10"))?.pages, 600);
-  // Sessions of the reading that was finished are its pages, as ever.
+  // What was logged of the reading that was finished is a part of its pages.
   const first = [session({ id: 1, bookId: 1, startedAt: at("2026-03-09"), startPage: 0, endPage: 100 })];
-  assert.equal(computeStats([again], first, 0, today, utcZone).thisYear.pagesRead, 100);
+  assert.equal(computeStats([again], first, 0, today, utcZone).thisYear.pagesRead, 600);
   // Never finished is never counted, whatever day stands in it.
   assert.equal(computeStats([{ ...again, readCount: 0 }], [], 0, today, utcZone).thisYear.pagesRead, 0);
+});
+
+// The app is held against the same numbers (DiaryTest.aFinishedBookCountsWithAllItsPages).
+test("a finished book counts with all its pages, however much of it was logged", () => {
+  const emma = book({ id: 1, title: "Emma", pageCount: 300, status: "READ", readCount: 1, startedOn: day("2026-11-01"), finishedOn: day("2026-11-20") });
+  const momo = { ...emma, format: "AUDIOBOOK" as const, pageCount: 600 };
+  const log = (...all: [string, number, number, number?][]) => all.map(([date, startPage, endPage, minutes = 0], i) => session({ id: i + 1, bookId: 1, startedAt: at(date), startPage, endPage, minutes }));
+  const said = (read: Book, sessions: ReadingSession[], kind: "PAGES" | "MINUTES" = "PAGES") => {
+    const days = daySummaries([read], sessions, utcZone);
+    const amount = (each: { pages: number; minutes: number }) => (kind === "PAGES" ? each.pages : each.minutes);
+    const stats = computeStats([read], sessions, 0, day("2026-12-26"), utcZone);
+    const done = goalProgress(goal({ kind, target: 1000, repeat: "YEARLY" }), [read], sessions, day("2026-12-26"), utcZone).done;
+    const year = recap([read], sessions, [], day("2026-01-01"), day("2026-12-31"), utcZone);
+    // The ledger, a goal, the look back and the calendar all say the same.
+    assert.deepEqual([done, amount(year)], [kind === "PAGES" ? stats.thisYear.pagesRead : stats.thisYear.minutesRead, done]);
+    const all = Array.from(days.values()).sort((a, b) => a.day - b.day);
+    assert.equal(milestones([read], sessions, 0, day("2026-12-26"), utcZone).find((each) => each.category === "PAGES")?.value, all.reduce((sum, each) => sum + each.pages, 0));
+    return all.map((each) => [toIsoDate(each.day), amount(each), kind === "PAGES" ? each.restPages : each.restMinutes]);
+  };
+  // Nothing was logged, or the first evening only.
+  assert.deepEqual(said(emma, []), [["2026-11-20", 300, 300]]);
+  assert.deepEqual(said(emma, log(["2026-11-02", 0, 20])), [["2026-11-02", 20, 0], ["2026-11-20", 280, 280]]);
+  // All of it, and a part of it twice: the last day is never less than nothing.
+  assert.deepEqual(said(emma, log(["2026-11-02", 0, 200], ["2026-11-20", 200, 300])), [["2026-11-02", 200, 0], ["2026-11-20", 100, 0]]);
+  assert.deepEqual(said(emma, log(["2026-11-02", 0, 200], ["2026-11-20", 100, 300])), [["2026-11-02", 200, 0], ["2026-11-20", 200, 0]]);
+  // Logged only after it was read, with and without a first day.
+  for (const startedOn of [emma.startedOn, null]) assert.deepEqual(said({ ...emma, startedOn }, log(["2026-12-10", 100, 105])), [["2026-11-20", 295, 295], ["2026-12-10", 5, 0]]);
+  // A second reading that was only ticked off. What was logged of the first one are the pages of that one.
+  assert.deepEqual(said({ ...emma, readCount: 2 }, log(["2025-03-01", 0, 150], ["2025-03-02", 150, 300])), [["2025-03-01", 150, 0], ["2025-03-02", 150, 0], ["2026-11-20", 300, 300]]);
+  // Two hours of an audiobook in 80 minutes, and half an hour of which nobody knows where it was.
+  assert.deepEqual(said(momo, log(["2026-11-02", 0, 120, 80], ["2026-11-03", 0, 0, 30]), "MINUTES"), [["2026-11-02", 80, 0], ["2026-11-03", 30, 0], ["2026-11-20", 450, 450]]);
 });
 
 test("only days that are over put a goal behind", () => {

@@ -111,6 +111,7 @@ export const strings: Record<string, string> = {
   calendar_next: "Später",
   calendar_nothing: "An diesem Tag nichts gelesen.",
   calendar_previous: "Früher",
+  calendar_rest: "Was niemand erfasst hat, zählt am Tag, an dem ein Buch beendet wurde.",
   calendar_this_month: "dieser Monat",
   calendar_title: "Kalender",
   calendar_today: "Heute",

@@ -324,6 +324,8 @@ private fun OnDay(summary: DaySummary?, books: Map<Long, Book>, onOpenBook: (Lon
         return
     }
     Text(amountOf(summary), Modifier.padding(bottom = 4.dp), color = inks.ink, style = Typed(14f, 20f, bold = true))
+    // Not all of it was read on this day then.
+    if (summary.restPages > 0 || summary.restMinutes > 0) Text(stringResource(R.string.calendar_rest), Modifier.padding(bottom = 4.dp).testTag("dayRest"), color = inks.soft, style = Print(14f, 18f))
     val read = summary.standing(books)
     read.forEachIndexed { i, book ->
         SlipBook(book, onOpen = { onOpenBook(book.id) }, last = i == read.lastIndex, remark = if (book.id !in summary.finishedIds) null else ({ Text(stringResource(R.string.calendar_finished), color = inks.red, style = Hand(19f, 22f, weight = 600)) }))
