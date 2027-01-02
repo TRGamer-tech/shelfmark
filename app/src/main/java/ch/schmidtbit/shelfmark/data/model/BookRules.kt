@@ -54,7 +54,7 @@ val Book.finishedOnce: Boolean get() = status == ReadingStatus.READ || readCount
  * So it says nothing about how that one went.
  */
 fun Book.otherReadingOn(day: Long): Boolean = finishedOn != null && startedOn != null &&
-    (if (startedOn >= finishedOn && day > finishedOn) true else readCount > 1 && startedOn <= finishedOn && day < startedOn)
+    ((startedOn >= finishedOn && day > finishedOn) || (readCount > 1 && startedOn <= finishedOn && day < startedOn))
 
 /**
  * How much of its [book] somebody read while this was logged, in the pages the book is counted in: of an audiobook those

@@ -1508,8 +1508,8 @@ async function main() {
       const inLedger = async (row) => (await page.getByTestId(`ledger-${row}`).innerText()).replace(/\s+/g, " ").trim();
       assert(/Books finished 1$/.test(await inLedger("BOOKS")), `one book finished this year: ${await inLedger("BOOKS")}`);
       const pages = bookOf(vault, "Der Vorleser").pageCount;
-      // The first session read 100 pages, the second went from 120 to the end.
-      assert((await inLedger("PAGES")).endsWith(` ${100 + (pages - 120)}`), `pages read this year: ${await inLedger("PAGES")}`);
+      // The first session read 100 pages, the second went from 120 to the end. Nobody logged the 20 between them, and they count all the same.
+      assert((await inLedger("PAGES")).endsWith(` ${pages}`), `pages read this year: ${await inLedger("PAGES")}`);
       assert((await inLedger("TIME")).endsWith("2 h 25 min"), `reading time this year: ${await inLedger("TIME")}`);
       const goals = await page.getByTestId("goals-card").innerText();
       assert(goals.includes("Goal: 12 books") && goals.includes("1 of 12 books"), `the goal on the statistics page: ${goals}`);

@@ -446,6 +446,16 @@ class FurniturePagesTest {
         shot("stats_empty")
     }
 
+    /** All the pages of a book that was only ticked off count on its last day. The slip of that day does not claim that they were read on it. */
+    @Test fun aDaySaysThatNotAllOfItWasLogged() {
+        runBlocking { container.library.addBook(Book(title = "Emma", pageCount = 300, status = ReadingStatus.READ, readCount = 1, finishedOn = LocalDate.of(2026, 12, 14).toEpochDay())) }
+        calendar()
+        waitFor { tappable("day_14") }
+        tap("day_14")
+        waitFor { has("dayCard") }
+        assertTrue(shows("300 Seiten") && shows("Beendet") && shows("Was niemand erfasst hat, zählt am Tag, an dem ein Buch beendet wurde."))
+    }
+
     @Test fun aTapOnADayShowsWhatWasReadOnIt() {
         library()
         calendar()

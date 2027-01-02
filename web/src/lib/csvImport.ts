@@ -465,12 +465,14 @@ function readingOf(existing: Book, incoming: Book): Pick<Book, "status" | "start
   if (!finishedOnce(incoming)) return { status, startedOn: startedOn ?? incoming.startedOn, finishedOn, currentPage, readCount };
   const ended = finishedOn ?? incoming.finishedOn;
   if (status === "NONE" && startedOn === null && currentPage === 0 && readCount === 0) {
-    return { status: "READ", startedOn: incoming.startedOn, finishedOn: ended, currentPage: existing.pageCount > 0 ? existing.pageCount : incoming.pageCount, readCount: Math.max(1, incoming.readCount) };
+    const end = existing.pageCount > 0 ? existing.pageCount : incoming.pageCount;
+    return { status: "READ", startedOn: incoming.startedOn, finishedOn: ended, currentPage: end, readCount: Math.max(1, incoming.readCount) };
   }
   // An end after the beginning here is the end of this very reading, which was only not ticked off yet.
   const over = startedOn !== null && ended !== null && ended > startedOn;
   // The first day of a book that is being read is not that of the reading before.
-  return { status, startedOn: status === "READING" ? startedOn : (startedOn ?? incoming.startedOn), finishedOn: ended, currentPage, readCount: readCount > 0 || over ? readCount : Math.max(1, incoming.readCount) };
+  const begun = status === "READING" ? startedOn : (startedOn ?? incoming.startedOn);
+  return { status, startedOn: begun, finishedOn: ended, currentPage, readCount: readCount > 0 || over ? readCount : Math.max(1, incoming.readCount) };
 }
 
 /** Adds what [incoming] knows and [existing] lacks. Nothing the reader already entered is overwritten. */

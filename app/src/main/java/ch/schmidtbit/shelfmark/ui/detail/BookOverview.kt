@@ -265,7 +265,7 @@ internal fun BookProgress(book: Book, modifier: Modifier = Modifier) {
     PageBar(
         read, modifier.fillMaxWidth().padding(top = 9.dp), cover = remember(book.title) { spineLook(bookColor(book.title), spineStyleOf(book.title)).colour }, size = BarSize.LARGE,
         label = if (book.isAudio) stringResource(R.string.goal_done_of, book.currentPage, book.pageCount, unit) else stringResource(R.string.continue_page, book.currentPage, book.pageCount),
-        end = "${Numbers.percent(book.currentPage, book.pageCount)}\u00A0%",
+        end = "${Numbers.percent(book.currentPage, book.pageCount)} %",
     )
 }
 
