@@ -31,6 +31,7 @@ import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.ui.ImportController
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.work.Notifier
 import kotlinx.coroutines.CancellationException
@@ -88,6 +89,9 @@ class AppContainer(
     val library = LibraryRepository(database, covers)
     val social = SocialRepository(database, settings)
     val backup = BackupManager(database, covers)
+
+    /** Takes in the files and texts that come from outside. It is the app's and not the screen's: a phone that is turned makes a new one of those. */
+    val importer by lazy { ImportController(this, appContext) }
 
     /** Today, in the reader's own calendar. */
     fun calendarDay(): java.time.LocalDate = calendar()

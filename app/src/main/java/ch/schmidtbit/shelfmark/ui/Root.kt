@@ -190,8 +190,7 @@ private enum class Edge {
 fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val current = settings ?: return
-    val context = LocalContext.current
-    val importer = remember(container) { ImportController(container, context) }
+    val importer = container.importer
     // The festive season is decided from the calendar day, looked at again whenever the app
     // comes to the front: an app left open over 6 January packs the lights away by itself.
     var day by remember(container) { mutableStateOf(container.calendarDay()) }

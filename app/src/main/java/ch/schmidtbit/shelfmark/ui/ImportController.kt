@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.content.ContextCompat
 import ch.schmidtbit.shelfmark.AppContainer
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
@@ -36,7 +37,9 @@ sealed interface ImportOutcome {
 
 /**
  * Single entry point for every file or text that reaches the app from outside:
- * a friend's library, a backup, or a list of books from another app.
+ * a friend's library, a backup, or a list of books from another app. There is one of it
+ * ([AppContainer.importer]), with the [context] of the app: what it asks and what came of a
+ * file is still there when the phone was turned meanwhile.
  */
 class ImportController(private val container: AppContainer, private val context: Context) {
     var outcome by mutableStateOf<ImportOutcome?>(null)
@@ -74,7 +77,7 @@ class ImportController(private val container: AppContainer, private val context:
 
     /** Returns false when [text] is no Shelfmark data at all, so the caller can treat it as plain text. */
     suspend fun openText(text: String, reportUnknown: Boolean = true): Boolean {
-        val envelope = ShareCodec.decode(text)
+        val envelope = withContext(Dispatchers.Default) { ShareCodec.decode(text) }
         when {
             envelope?.backup != null -> outcome = ImportOutcome.ConfirmRestore(envelope.backup, null, envelope.backup.books.size)
             envelope != null -> outcome = ImportOutcome.Done(container.social.import(envelope))
@@ -135,7 +138,8 @@ class ImportController(private val container: AppContainer, private val context:
     /** Writes [envelope] to a file and opens the share sheet so it can be sent with any messenger. */
     fun share(envelope: Envelope, baseName: String, subject: String, message: String) {
         val uri = ShareFiles.write(context, envelope, baseName)
-        ShareFiles.send(context, uri, subject, message, context.getString(R.string.share_chooser))
+        // Up to Android 12 the app itself speaks the language of the phone, and only its pages the one that was chosen.
+        ShareFiles.send(context, uri, subject, message, ContextCompat.getContextForLanguage(context).getString(R.string.share_chooser))
     }
 }
 
