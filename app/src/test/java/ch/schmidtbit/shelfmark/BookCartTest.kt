@@ -206,6 +206,31 @@ class BookCartTest {
         assertEquals(0, CartStore(file).cart.value.count)
     }
 
+    @Test fun aCartWithAWholeBookcaseOnItIsThereAtOnce() = runBlocking {
+        val file = File(folder.root, "cart.json")
+        val books = (1..4000).map { Book(title = "Ein Buch mit einem langen Titel, Band $it", authors = "Autorin ${it % 90}, und noch jemand", isbn = if (it % 3 == 0) "" else "97835510${10000 + it}") }
+        // What is on the cart was put there one by one. Here it is written down in one go.
+        CartStore(file).change { cart -> cart.copy(items = books.map { ch.schmidtbit.shelfmark.data.cart.CartItem(Cart.keyOf(it), it) }) }
+        val started = System.nanoTime()
+        val cart = CartStore(file).cart.value
+        assertEquals(4000, cart.count)
+        // Every hit of a search asks for its book.
+        assertEquals(4000, books.count { cart.entryOf(it.copy(pageCount = 1)) != null })
+        assertNull(cart.entryOf(stone))
+        val seconds = (System.nanoTime() - started) / 1e9
+        // With each book held against every other it took five seconds here to read the cart, and as long again to ask for all of them. Now both take a tenth of one.
+        assertTrue("took $seconds s", seconds < 4)
+    }
+
+    @Test fun aCartNobodyAsksForIsNotRead() {
+        val file = File(folder.root, "cart.json")
+        val store = CartStore(file)
+        // Written after the app started, and read when somebody looks.
+        file.writeText("""{"items": [{"key": "", "book": {"title": "Momo"}}]}""")
+        assertEquals(listOf("Momo"), store.cart.value.items.map { it.book.title })
+        assertSame(store.cart, store.cart)
+    }
+
     @Test fun whatCannotBeReadIsLeftOutEntryByEntry() {
         val file = File(folder.root, "cart.json")
         file.writeText(
