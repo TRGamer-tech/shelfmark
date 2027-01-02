@@ -3,9 +3,10 @@ package ch.schmidtbit.shelfmark.data.stats
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
+import ch.schmidtbit.shelfmark.data.model.covers
 import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.isAudio
-import ch.schmidtbit.shelfmark.data.model.readAgainOn
+import ch.schmidtbit.shelfmark.data.model.otherReadingOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,9 +22,19 @@ data class DaySummary(
     val bookIds: Set<Long> = emptySet(),
     /** Books finished on this day. */
     val finishedIds: Set<Long> = emptySet(),
+    /** How many of the [pages] and of the [minutes] nobody logged: the rest of the books finished on this day. On which days it was read nobody knows. */
+    val restPages: Int = 0,
+    val restMinutes: Int = 0,
 ) {
     /** What the calendar colours by: pages, or minutes for a day of only listening. */
     val amount: Int get() = if (pages > 0) pages else minutes
+
+    /** What was read on this very day, as far as it was logged. */
+    val loggedPages: Int get() = pages - restPages
+    val loggedMinutes: Int get() = minutes - restMinutes
+
+    /** As [amount], of what was logged. */
+    val logged: Int get() = if (loggedPages > 0) loggedPages else loggedMinutes
 }
 
 /**
@@ -31,8 +42,9 @@ data class DaySummary(
  * the calendar, the look back and the milestones all read from it. So they say the same, and the day of a session is not
  * worked out again for each of them.
  *
- * Logged sessions count on their day. A finished book without any session counts with all its pages on the day it was
- * finished, so people who only tick books off still get page totals. The sessions of a later reading change nothing about that.
+ * A finished book counts with all its pages: what was logged of them on its own days, and the rest on the day the book was
+ * finished. So people who log some evenings, or only tick books off, still get page totals. What was logged of another
+ * reading of the book changes nothing about that.
  */
 class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId = ZoneId.systemDefault()) {
     val byId: Map<Long, Book>
@@ -55,6 +67,8 @@ class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId 
         var pages = 0
         var minutes = 0
         var sessions = 0
+        var restPages = 0
+        var restMinutes = 0
         val books = LinkedHashSet<Long>(4)
         val finished = LinkedHashSet<Long>(2)
     }
@@ -62,7 +76,8 @@ class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId 
     init {
         byId = books.associateBy { it.id }
         val open = HashMap<Long, Page>()
-        val logged = HashSet<Long>()
+        // How much was logged of the books that are finished.
+        val logged = HashMap<Long, Int>()
         val clock = WallClock(zone)
         sessions.forEachIndexed { i, session ->
             val second = clock.at(session.startedAt)
@@ -71,7 +86,7 @@ class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId 
             sessionHours[i] = (Math.floorMod(second, DAY) / HOUR).toInt()
             // Books and sessions come from the database one after the other, so a session can be here before its book.
             val book = byId[session.bookId] ?: return@forEachIndexed
-            if (!book.readAgainOn(day)) logged += book.id
+            if (book.finishedOn != null && !book.otherReadingOn(day)) logged.merge(book.id, session.covers(book), Int::plus)
             val page = open.getOrPut(day) { Page() }
             if (!book.isAudio) page.pages += session.pages
             // An audiobook's positions are minutes, so listening time is the distance covered.
@@ -81,13 +96,16 @@ class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId 
         }
         finished.forEach { book ->
             val page = open.getOrPut(book.finishedOn ?: return@forEach) { Page() }
-            if (book.pageCount > 0 && book.id !in logged) {
-                if (book.isAudio) page.minutes += book.pageCount else page.pages += book.pageCount
+            val rest = book.pageCount - (logged[book.id] ?: 0)
+            if (rest > 0) {
+                if (book.isAudio) page.restMinutes += rest else page.restPages += rest
             }
             page.books += book.id
             page.finished += book.id
         }
-        days = open.mapValues { (day, page) -> DaySummary(day, page.pages, page.minutes, page.sessions, page.books, page.finished) }
+        days = open.mapValues { (day, page) ->
+            DaySummary(day, page.pages + page.restPages, page.minutes + page.restMinutes, page.sessions, page.books, page.finished, page.restPages, page.restMinutes)
+        }
     }
 
     /** What came together between two days, both included: books finished, pages or minutes. */

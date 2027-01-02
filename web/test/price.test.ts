@@ -18,6 +18,14 @@ test("a price is read with a point or a comma, and with a mark between the thous
     ["1.234", 1234],
     ["1,234", 1234],
     ["1.234.567", 1_234_567],
+    ["1.200", 1200],
+    ["1,200", 1200],
+    ["1.20", 1.2],
+    ["1,2", 1.2],
+    ["12.500", 12_500],
+    // And these are no thousands.
+    ["0,999", 0.999],
+    ["1234.567", 1234.567],
   ] as const) assert.equal(readPrice(text), price, text);
 });
 

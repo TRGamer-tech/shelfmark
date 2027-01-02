@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { utcZone } from "../src/lib/dates.ts";
-import { MILESTONE_TIERS, dayAmount, daySummaries, milestone, milestoneTimeline, milestones, recap, timeOfDay } from "../src/lib/insights.ts";
+import { MILESTONE_TIERS, dayAmount, daySummaries, loggedOn, milestone, milestoneTimeline, milestones, recap, timeOfDay } from "../src/lib/insights.ts";
 import { at, book, day, purchase, session } from "./helpers.ts";
 
 const paper = book({ id: 1, title: "Paper", authors: "Ann Author", pageCount: 300, status: "READING", genres: "Novel" });
@@ -57,7 +57,13 @@ test("a recap tells the story of a month", () => {
   assert.equal(march.sessions, 5);
   assert.equal(march.readingDays, 3);
   assert.equal(march.bestStreak, 2);
-  assert.equal(march.bestDay!.day, day("2024-03-09"));
+  // By what was logged on it: of the 560 pages of the 9th nobody knows when 520 were read.
+  assert.equal(march.bestDay!.day, day("2024-03-10"));
+  assert.deepEqual(loggedOn(march.bestDay!), { pages: 150, minutes: 200, amount: 150 });
+  // Of two equally good days it is the earlier one, and of books that were only ticked off there is none.
+  const even = [session({ id: 1, bookId: 1, startedAt: at("2026-11-12"), startPage: 50, endPage: 100 }), session({ id: 2, bookId: 1, startedAt: at("2026-03-03"), startPage: 0, endPage: 50 })];
+  assert.equal(recap(books, even, [], day("2026-01-01"), day("2026-12-31"), utcZone).bestDay!.day, day("2026-03-03"));
+  assert.equal(recap(books, [], [], day("2024-03-01"), day("2024-03-31"), utcZone).bestDay, null);
   assert.equal(march.bestRated!.title, "Old");
   assert.equal(march.longest!.title, "Old");
   assert.equal(march.averageRating, 3.75);

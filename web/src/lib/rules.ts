@@ -7,9 +7,13 @@ export const finishedOnce = (book: Book) => book.status === "READ" || book.readC
 
 /**
  * Whether what was read of the book on [day] belongs to another reading than the one that ended on finishedOn: the
- * book was begun again since. So it says nothing about how that one went.
+ * book was begun again since, or it was read before, and on that day the reading that ended there had not begun yet.
+ * So it says nothing about how that one went.
  */
-export const readAgainOn = (book: Book, day: number) => book.finishedOn !== null && book.startedOn !== null && book.startedOn >= book.finishedOn && day > book.finishedOn;
+export function otherReadingOn({ startedOn, finishedOn, readCount }: Book, day: number): boolean {
+  if (finishedOn === null || startedOn === null) return false;
+  return (startedOn >= finishedOn && day > finishedOn) || (readCount > 1 && startedOn <= finishedOn && day < startedOn);
+}
 
 /**
  * Moves a book to another built-in list and keeps the reading dates in step: starting
@@ -31,8 +35,8 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
       return { ...moved, startedOn: today, currentPage: 0 };
     }
     case "READ": {
-      // An end that does not lie after the beginning is that of the reading before.
-      const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && book.startedOn !== null && book.finishedOn <= book.startedOn;
+      // An end that does not lie after the beginning is that of the reading before, and so is one where nobody knows when this reading began.
+      const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && (book.startedOn === null || book.finishedOn <= book.startedOn);
       return {
         ...moved,
         finishedOn: before ? today : (book.finishedOn ?? today),

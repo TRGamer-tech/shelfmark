@@ -23,6 +23,7 @@ data class Recap(
     val sessions: Int,
     val readingDays: Int,
     val bestStreak: Int,
+    /** The day on which most was logged. */
     val bestDay: DaySummary?,
     val averageRating: Float,
     val bestRated: Book?,
@@ -82,7 +83,8 @@ object Insights {
             sessions = sessions,
             readingDays = days.size,
             bestStreak = StatsCalculator.streaks(days.keys, end).second,
-            bestDay = days.values.filter { it.amount > 0 }.maxByOrNull { it.amount },
+            // By what was logged: the rest of a book is counted on its last day, but nobody read all of it then. Of two equally good days it is the earlier one.
+            bestDay = days.values.filter { it.logged > 0 }.sortedBy { it.day }.maxByOrNull { it.logged },
             averageRating = if (rated.isEmpty()) 0f else rated.map { it.rating }.average().toFloat(),
             bestRated = rated.maxWithOrNull(compareBy<Book> { it.rating }.thenBy { it.finishedOn }),
             longest = finished.filter { it.pageCount > 0 && !it.isAudio }.maxByOrNull { it.pageCount },

@@ -4,6 +4,7 @@ import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.linksToSettle
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.util.Ids
@@ -177,6 +178,10 @@ object LibraryJoin {
         val bare = kept.coverUrl.isBlank() && kept.coverPath.isBlank()
         val reading = if (!kept.wasRead && other.wasRead) other else kept
         val hands = if (!kept.changedHands && other.changedHands) other else kept
+        // The other copy can tell of the reading before the one this copy tells of. That one keeps its day.
+        val before = other.finishedOn?.takeIf {
+            reading === kept && other.finishedOnce && (if (kept.startedOn != null) it <= kept.startedOn else kept.status == ReadingStatus.READING)
+        }
         return CsvImporter.fillGaps(kept, other).copy(
             subtitle = kept.subtitle.ifBlank { other.subtitle },
             authors = kept.authors.ifBlank { other.authors },
@@ -185,7 +190,7 @@ object LibraryJoin {
             coverPath = if (bare) other.coverPath else kept.coverPath,
             status = reading.status,
             startedOn = reading.startedOn,
-            finishedOn = reading.finishedOn,
+            finishedOn = reading.finishedOn ?: before,
             currentPage = reading.currentPage,
             readCount = maxOf(kept.readCount, other.readCount),
             ownership = hands.ownership,

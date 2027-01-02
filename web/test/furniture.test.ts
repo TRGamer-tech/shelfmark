@@ -202,7 +202,7 @@ test("the weeks of a month begin on Monday, four to six of them", () => {
 });
 
 /** A day on which so many pages were read, and nothing else is known. */
-const pagesOn = (number: number, pages: number): DaySummary => ({ day: number, pages, minutes: 0, sessions: 1, bookIds: [1], finishedIds: [] });
+const pagesOn = (number: number, pages: number): DaySummary => ({ day: number, pages, minutes: 0, sessions: 1, bookIds: [1], finishedIds: [], restPages: 0, restMinutes: 0 });
 
 test("a compartment is as bright as the day was, and the holes of the year have four strengths", () => {
   for (const { amount, most, glow } of cases.glow) close(glowOf(pagesOn(0, amount), most), glow, `${amount} of ${most}`, 0.0002);

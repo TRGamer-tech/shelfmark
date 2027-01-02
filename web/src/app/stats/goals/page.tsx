@@ -22,8 +22,9 @@ import { goalMark, spaced } from "@/lib/ledger";
 import type { Goal, GoalKind, GoalRepeat } from "@/lib/model";
 import { GOAL_KINDS, GOAL_REPEATS, goalCodec } from "@/lib/model";
 import { deleteGoal, saveGoal } from "@/lib/mutations";
+import { percentOf } from "@/lib/readingMath";
 import type { GoalProgress } from "@/lib/stats";
-import { goalHint, goalProgress } from "@/lib/stats";
+import { goalHint, goalProgress, openGoals } from "@/lib/stats";
 
 /** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. None for a goal that has not begun: it says when it will. */
 function GoalStamp({ progress }: { progress: GoalProgress }) {
@@ -90,7 +91,7 @@ function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEd
       <div className="goal-stands">
         <Print size={17}>
           <span data-testid="goal-done">{t("goal_done_of", done, goal.target, unit(goal.target))}</span>
-          {`\u00a0· ${Math.floor(fraction * 100)}\u00a0%`}
+          {`\u00a0· ${percentOf(done, goal.target)}\u00a0%`}
         </Print>
         <GoalStamp progress={progress} />
       </div>
@@ -194,7 +195,7 @@ export default function GoalsPage() {
   const [editing, setEditing] = useState<{ goal: Goal; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
   const day = today();
-  const progress = vault.goals.filter((g) => !g.archived).map((g) => goalProgress(g, vault.books, vault.sessions, day));
+  const progress = openGoals(vault.goals).map((g) => goalProgress(g, vault.books, vault.sessions, day));
 
   const create = () => {
     const { year } = fromEpochDay(day);

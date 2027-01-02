@@ -4,6 +4,7 @@ import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.data.remote.extractYear
 import ch.schmidtbit.shelfmark.data.remote.parseFormat
@@ -417,11 +418,31 @@ object CsvImporter {
         coverUrl = existing.coverUrl.ifBlank { incoming.coverUrl },
         rating = if (existing.rating > 0f) existing.rating else incoming.rating,
         review = existing.review.ifBlank { incoming.review },
-        startedOn = existing.startedOn ?: incoming.startedOn,
-        finishedOn = existing.finishedOn ?: incoming.finishedOn,
         genres = existing.genres.ifBlank { incoming.genres },
         tags = existing.tags.ifBlank { incoming.tags },
         series = existing.series.ifBlank { incoming.series },
         seriesPosition = if (existing.seriesPosition > 0f) existing.seriesPosition else incoming.seriesPosition,
-    )
+    ).withReadingOf(incoming)
+
+    /**
+     * How far a book was read, once [incoming] has said what is not known here. The day it was finished on comes only together
+     * with the finishing: on its own it would stand in a book that nobody has read, and would still be its last day when it is
+     * finished some time. A book nobody has said anything about here becomes a read one. Any other stays on its list with its
+     * first day and its bookmark, and was read before.
+     */
+    private fun Book.withReadingOf(incoming: Book): Book {
+        if (!incoming.finishedOnce) return copy(startedOn = startedOn ?: incoming.startedOn)
+        val ended = finishedOn ?: incoming.finishedOn
+        if (status == ReadingStatus.NONE && startedOn == null && currentPage == 0 && readCount == 0) {
+            return copy(status = ReadingStatus.READ, startedOn = incoming.startedOn, finishedOn = ended, currentPage = pageCount, readCount = maxOf(1, incoming.readCount))
+        }
+        // An end after the beginning here is the end of this very reading, which was only not ticked off yet.
+        val over = startedOn != null && ended != null && ended > startedOn
+        return copy(
+            // The first day of a book that is being read is not that of the reading before.
+            startedOn = if (status == ReadingStatus.READING) startedOn else startedOn ?: incoming.startedOn,
+            finishedOn = ended,
+            readCount = if (readCount > 0 || over) readCount else maxOf(1, incoming.readCount),
+        )
+    }
 }

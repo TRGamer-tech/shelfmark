@@ -32,7 +32,7 @@ import type { Book, Note, Purchase, Quote, ReadingSession, ReadingStatus } from 
 import { OWNERSHIPS } from "@/lib/model";
 import { createShelf, deleteBook, deleteSession, modifyBook, setFaceOut, setFaceOutOnList, setOnShelf, setStatus } from "@/lib/mutations";
 import { highlighterOf, tiltOf } from "@/lib/paper";
-import { minutesLeft, pace, sessionPages, totalMinutes, totalPages } from "@/lib/readingMath";
+import { minutesLeft, pace, percentOf, sessionPages, totalMinutes, totalPages } from "@/lib/readingMath";
 import { isAudio, progressOf, withStatusOf } from "@/lib/rules";
 import { facesOut, facesOutOnList, forcedOut, spineLook } from "@/lib/shelf";
 import { nameOnStamp, stampDay } from "@/lib/stamps";
@@ -214,7 +214,7 @@ function Progress({ book }: { book: Book }) {
     );
   }
   return (
-    <PageBar value={progress ?? 0} high={25} cover={spineLook(book.title).color} label={t("book_section_progress")} end={`${Math.floor((progress ?? 0) * 100)}\u00a0%`}>
+    <PageBar value={progress ?? 0} high={25} cover={spineLook(book.title).color} label={t("book_section_progress")} end={`${percentOf(book.currentPage, book.pageCount)}\u00a0%`}>
       <span data-testid="current-page">{isAudio(book) ? t("goal_done_of", book.currentPage, book.pageCount, unit) : t("continue_page", book.currentPage, book.pageCount)}</span>
     </PageBar>
   );

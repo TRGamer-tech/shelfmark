@@ -3,8 +3,8 @@
 import type { Book, BookFormat, Goal, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
 import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, toEpochDay, weekdayOf } from "./dates.ts";
-import { authorList, finishedOnce, genreList, isAudio, readAgainOn } from "./rules.ts";
-import { sessionPages } from "./readingMath.ts";
+import { authorList, finishedOnce, genreList, isAudio, otherReadingOn } from "./rules.ts";
+import { covers, sessionPages } from "./readingMath.ts";
 
 export interface YearStats {
   year: number;
@@ -63,20 +63,21 @@ export function ranking(names: string[], take: number): Ranked[] {
 }
 
 /**
- * Pages and minutes per day. Logged sessions count on their day. A finished book without
- * any session counts with all its pages on the day it was finished, so people who only
- * tick books off still get page totals. The sessions of a later reading change nothing about that.
+ * Pages and minutes per day. A finished book counts with all its pages: what was logged of them
+ * on its own days, and the rest on the day the book was finished. So people who log some evenings,
+ * or only tick books off, still get page totals. What was logged of another reading changes nothing about that.
  */
 function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] {
   const byId = new Map(books.map((b) => [b.id, b]));
-  const withSessions = new Set<number>();
+  /** How much was logged of the books that are finished. */
+  const logged = new Map<number, number>();
   const out: DayAmount[] = [];
   for (const session of sessions) {
     const book = byId.get(session.bookId);
     if (!book) continue;
     const audio = isAudio(book);
     const day = dayOf(session.startedAt, zone);
-    if (!readAgainOn(book, day)) withSessions.add(book.id);
+    if (book.finishedOn !== null && !otherReadingOn(book, day)) logged.set(book.id, (logged.get(book.id) ?? 0) + covers(session, book));
     out.push({
       day,
       pages: audio ? 0 : sessionPages(session),
@@ -85,9 +86,9 @@ function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayA
     });
   }
   for (const book of books) {
-    if (book.finishedOn === null) continue;
-    if (withSessions.has(book.id) || book.pageCount <= 0 || !finishedOnce(book)) continue;
-    out.push(isAudio(book) ? { day: book.finishedOn, pages: 0, minutes: book.pageCount } : { day: book.finishedOn, pages: book.pageCount, minutes: 0 });
+    if (book.finishedOn === null || !finishedOnce(book)) continue;
+    const rest = book.pageCount - (logged.get(book.id) ?? 0);
+    if (rest > 0) out.push(isAudio(book) ? { day: book.finishedOn, pages: 0, minutes: rest } : { day: book.finishedOn, pages: rest, minutes: 0 });
   }
   return out;
 }
@@ -202,6 +203,11 @@ export function goalDone(goal: Goal, books: Book[], sessions: ReadingSession[], 
     default:
       return books.filter((b) => b.finishedOn !== null && inRange(b.finishedOn) && finishedOnce(b)).length;
   }
+}
+
+/** The goals that were not put away, the newest first, as the app has them. In the document they stand in the order they were set. */
+export function openGoals(goals: Goal[]): Goal[] {
+  return goals.filter((goal) => !goal.archived).sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
 }
 
 export interface GoalProgress {

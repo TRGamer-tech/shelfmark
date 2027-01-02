@@ -93,6 +93,7 @@ import ch.schmidtbit.shelfmark.ui.paper.onlySaidAs
 import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.util.Dates
+import ch.schmidtbit.shelfmark.util.Numbers
 import ch.schmidtbit.shelfmark.util.finite
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
@@ -264,8 +265,7 @@ internal fun BookProgress(book: Book, modifier: Modifier = Modifier) {
     PageBar(
         read, modifier.fillMaxWidth().padding(top = 9.dp), cover = remember(book.title) { spineLook(bookColor(book.title), spineStyleOf(book.title)).colour }, size = BarSize.LARGE,
         label = if (book.isAudio) stringResource(R.string.goal_done_of, book.currentPage, book.pageCount, unit) else stringResource(R.string.continue_page, book.currentPage, book.pageCount),
-        // In whole numbers: 53 of 100 pages as a fraction are a little less than 0.53.
-        end = "${(book.currentPage * 100L / book.pageCount).coerceAtMost(100)} %",
+        end = "${Numbers.percent(book.currentPage, book.pageCount)}\u00A0%",
     )
 }
 

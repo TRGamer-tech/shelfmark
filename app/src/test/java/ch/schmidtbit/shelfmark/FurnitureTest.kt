@@ -208,10 +208,11 @@ class FurnitureTest {
         )
         val days = Insights.days(listOf(dune, emma), sessions, ZoneOffset.UTC)
         val december = sumOf(YearMonth.of(2026, 12), days)
-        assertEquals(124, december.pages)
+        // Of Emma the last 74 pages were logged, and with the day it was finished on come the other 400.
+        assertEquals(524, december.pages)
         assertEquals(135, december.minutes)
         assertEquals(1, december.finished)
-        assertEquals(94, december.most)
+        assertEquals(494, december.most)
         // The book that was read last on a day stands in front, the other one looks out behind it.
         assertEquals(listOf("Dune", "Emma"), days.getValue(day("2026-12-05")).standing(mapOf(1L to dune, 2L to emma)).map { it.title })
         assertEquals(listOf("Emma"), days.getValue(day("2026-12-05")).standing(mapOf(2L to emma)).map { it.title })

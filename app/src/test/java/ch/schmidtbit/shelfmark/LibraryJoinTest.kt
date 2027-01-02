@@ -342,4 +342,17 @@ class LibraryJoinTest {
         assertFalse(LibraryJoin.join(library(), device, counter()).books.isEmpty())
         assertEquals(device.books, LibraryJoin.join(library(), device, counter()).books)
     }
+
+    @Test fun aReadingBeforeThisOneKeepsItsDay() {
+        fun library(book: Book) = BackupPayload(exportedAt = 1, books = listOf(book), shelves = emptyList(), links = emptyList(), quotes = emptyList())
+        val once = book(1, "Emma", "Jane Austen", updatedAt = 100).copy(status = ReadingStatus.READ, readCount = 1, startedOn = 19_700, finishedOn = 19_787)
+        fun joined(begun: Long?): Book {
+            val again = book(2, "Emma", "Jane Austen", updatedAt = 200).copy(status = ReadingStatus.READING, startedOn = begun, currentPage = 40)
+            return LibraryJoin.join(library(once), library(again), counter()).books.single()
+        }
+        // It is being read, and the year it was read in before still counts it.
+        for (begun in listOf(20_788L, null)) assertEquals(listOf(ReadingStatus.READING, begun, 19_787L, 1), joined(begun).let { listOf(it.status, it.startedOn, it.finishedOn, it.readCount) })
+        // Begun here before it was finished there, it is one reading, and the copy that was changed last says how far it got.
+        assertNull(joined(19_780).finishedOn)
+    }
 }

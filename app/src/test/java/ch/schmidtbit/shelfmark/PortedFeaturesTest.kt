@@ -269,7 +269,8 @@ class InsightsTest {
         assertEquals(5, recap.sessions)
         assertEquals(3, recap.readingDays)
         assertEquals(2, recap.bestStreak)
-        assertEquals(day("2024-03-09"), recap.bestDay!!.day)
+        // By what was logged on it: of the 560 pages of the 9th nobody knows when 520 were read.
+        assertEquals(day("2024-03-10") to 150, recap.bestDay!!.let { it.day to it.logged })
         assertEquals("Old", recap.bestRated!!.title)
         assertEquals("Old", recap.longest!!.title)
         assertEquals(3.75f, recap.averageRating)

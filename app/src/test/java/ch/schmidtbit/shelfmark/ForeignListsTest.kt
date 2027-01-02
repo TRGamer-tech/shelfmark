@@ -8,6 +8,7 @@ import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.withStatus
 import ch.schmidtbit.shelfmark.data.repo.LibraryJoin
 import ch.schmidtbit.shelfmark.data.repo.LoanBooks
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
@@ -167,5 +168,33 @@ class ForeignListsTest {
             val fresh = LoanBooks.follow(listOf(other, wish(2, second)), listOf(loan), emptyList(), now = 9).single()
             assertEquals(LoanBooks.loanBookId(loan.id), fresh.id)
         }
+    }
+
+    /** The website is held against the same days (csvImport.test.ts, "a last day comes only with the reading it ended"). */
+    @Test fun aLastDayComesOnlyWithTheReadingItEnded() {
+        val theirs = Book(title = "Emma", authors = "Jane Austen", pageCount = 300, status = ReadingStatus.READ, currentPage = 300, readCount = 2, startedOn = 19_700, finishedOn = 19_787)
+        val now = 20_807L
+        fun of(book: Book) = listOf(book.status, book.startedOn, book.finishedOn, book.currentPage, book.readCount)
+        val here = Book(title = "Emma", authors = "Jane Austen", pageCount = 320)
+        // Scanned, and nothing said about reading it. Also where an import of before left only the day.
+        val read = listOf(ReadingStatus.READ, 19_700L, 19_787L, 320, 2)
+        assertEquals(read, of(CsvImporter.fillGaps(here, theirs)))
+        assertEquals(read, of(CsvImporter.fillGaps(here.copy(finishedOn = 19_787), theirs)))
+        // Being read for another time, since a day that is known or not. Finished now, it is finished today.
+        for (begun in listOf(20_788L, null)) {
+            val again = CsvImporter.fillGaps(here.copy(status = ReadingStatus.READING, startedOn = begun, currentPage = 40), theirs)
+            assertEquals(listOf(ReadingStatus.READING, begun, 19_787L, 40, 2), of(again))
+            assertEquals(listOf(ReadingStatus.READ, begun, now, 320, 3), of(again.withStatus(ReadingStatus.READ, now)))
+        }
+        // The other app knew first that this reading is over: then that is its last day, and it was read once.
+        val over = CsvImporter.fillGaps(here.copy(status = ReadingStatus.READING, startedOn = 19_780), theirs)
+        assertEquals(listOf(ReadingStatus.READING, 19_780L, 19_787L, 0, 0), of(over))
+        assertEquals(listOf(ReadingStatus.READ, 19_780L, 19_787L, 320, 1), of(over.withStatus(ReadingStatus.READ, now)))
+        // A wish stays a wish, and what is known here stays as it is.
+        assertEquals(listOf(ReadingStatus.WISHLIST, 19_700L, 19_787L, 0, 2), of(CsvImporter.fillGaps(here.copy(status = ReadingStatus.WISHLIST), theirs)))
+        val known = here.copy(status = ReadingStatus.READ, readCount = 1, startedOn = 20_000, finishedOn = 20_010, currentPage = 320)
+        assertEquals(of(known), of(CsvImporter.fillGaps(known, theirs)))
+        // A day in a list that does not call the book read says nothing.
+        assertEquals(of(here), of(CsvImporter.fillGaps(here, theirs.copy(status = ReadingStatus.NONE, readCount = 0, startedOn = null))))
     }
 }

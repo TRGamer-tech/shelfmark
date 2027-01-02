@@ -1,5 +1,7 @@
 package ch.schmidtbit.shelfmark.data.model
 
+import kotlin.math.roundToInt
+
 /**
  * Moves a book to another built-in list and keeps the reading dates in step:
  * starting a book stamps the start date, finishing it stamps the end date.
@@ -22,8 +24,8 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
             }
         }
         ReadingStatus.READ -> {
-            // An end that does not lie after the beginning is that of the reading before.
-            val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && startedOn != null && finishedOn <= startedOn
+            // An end that does not lie after the beginning is that of the reading before, and so is one where nobody knows when this reading began.
+            val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && (startedOn == null || finishedOn <= startedOn)
             moved.copy(
                 finishedOn = if (before) today else finishedOn ?: today,
                 currentPage = if (pageCount > 0) pageCount else currentPage,
@@ -48,9 +50,17 @@ val Book.finishedOnce: Boolean get() = status == ReadingStatus.READ || readCount
 
 /**
  * Whether what was read of the book on [day] belongs to another reading than the one that ended on [Book.finishedOn]:
- * the book was begun again since. So it says nothing about how that one went.
+ * the book was begun again since, or it was read before, and on that day the reading that ended there had not begun yet.
+ * So it says nothing about how that one went.
  */
-fun Book.readAgainOn(day: Long): Boolean = finishedOn != null && startedOn != null && startedOn >= finishedOn && day > finishedOn
+fun Book.otherReadingOn(day: Long): Boolean = finishedOn != null && startedOn != null &&
+    (if (startedOn >= finishedOn && day > finishedOn) true else readCount > 1 && startedOn <= finishedOn && day < startedOn)
+
+/**
+ * How much of its [book] somebody read while this was logged, in the pages the book is counted in: of an audiobook those
+ * are minutes, and where nobody noted a place in it the time will do.
+ */
+fun ReadingSession.covers(book: Book): Int = if (book.isAudio && pages == 0) minutes.roundToInt() else pages
 
 /** On this day, 2 January 2027, the app and the website began to keep the last day of a reading while the book is read again. */
 private const val LAST_DAY_KEPT_SINCE = 20_820L
