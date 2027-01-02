@@ -132,6 +132,11 @@ function remember(key: string, value: string | null): void {
   }
 }
 
+/** Closing the tab loses what waits for its reader to sign in again (leaveBehind in lib/sync.ts). Nobody is asked once nothing waits any more. */
+function warnOfWhatIsLeft(event: BeforeUnloadEvent): void {
+  if (anythingLeft()) event.preventDefault();
+}
+
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const { client, config, user, leaving, sessionEnded, leftUnsaved } = useAuth();
   const { t } = useI18n();
@@ -443,11 +448,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const lookAtServer = useCallback(async () => {
     setFriendsBusy(true);
     try {
+      // Friends whose shelf did not come out of its changes as the server has it. It is asked for as a whole.
+      const unfit = new Set<string>();
       // An answer about the loans that came in late, after another window of this browser
       // saw more already, is not taken. The question is asked once more, so that this
       // window shows how things stand as well.
-      /** Friends whose shelf did not come out of its changes as the server has it. It is asked for as a whole. */
-      const unfit = new Set<string>();
       for (let [tries, rounds] = [0, 0]; tries < 2 && rounds < MOST_ROUNDS; rounds++) {
         const [stepsBefore, peopleBefore, asked] = [steps.current, people.current, Date.now()];
         const kept = new Map(((await keptShelves.current) ?? []).map((entry) => [entry.owner, entry]));
@@ -457,7 +462,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (!open.current) return;
         // Another look follows whenever somebody was blocked.
         if (people.current !== peopleBefore) return;
-        if (answer.same && lastAnswer.current) {
+        if (answer.same) {
+          tag.current = lastAnswer.current ? answer.tag : "";
+          if (!lastAnswer.current) continue;
           // Nothing is new there. Here it may be another day, on which a book is due.
           void store.hear(store.getState().revision, asked);
           if (steps.current === stepsBefore) takeNews({ ...lastAnswer.current, time: answer.time });
@@ -556,6 +563,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const waiting = store.close();
       if (waiting.length === 0 || leaving.current) return;
       leaveBehind(userId, waiting);
+      window.addEventListener("beforeunload", warnOfWhatIsLeft);
       leftUnsaved();
     };
   }, [store, keeper, userId, leaving, leftUnsaved]);
@@ -618,7 +626,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [store, syncFriends, mayLook]);
 
   // A save that failed is tried again by itself, the reader does not have to press anything. It
-  // is the whole library each time, so the tries become rarer.
+  // may be the whole library each time, so the tries become rarer.
   useEffect(() => {
     const wait = state.status === "error" ? retryAfter(state.problem, state.failures) : null;
     if (wait === null) return;
@@ -626,17 +634,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [state.status, state.problem, state.failures, store]);
 
-  // Closing the tab while something is not saved yet deserves a warning. What waits for its
-  // reader to sign in again is lost with the tab too (see leaving above).
+  // Closing the tab while something is not saved yet deserves a warning.
   useEffect(() => {
     if (state.pending === 0) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => {
-      if (!anythingLeft()) window.removeEventListener("beforeunload", warn);
-    };
+    return () => window.removeEventListener("beforeunload", warn);
   }, [state.pending]);
 
   // The session ran out and could not be renewed: back to the sign-in page, which says so.

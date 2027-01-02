@@ -9676,7 +9676,7 @@ async function main() {
   }
 
   await paperTests({ account, signUpByApi, signInOnPage, newContext, shot, audit, deepAudit, until, lookNow, act, cardUp });
-  await visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand });
+  await visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand, askToDelete });
 
   await benContext.close();
   await annaContext.close();
