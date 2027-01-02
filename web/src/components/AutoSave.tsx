@@ -31,7 +31,8 @@ export function AutoSaveField({ value, label, rows = 1, onSave, testId, ...rest 
 
   useEffect(() => {
     if (value === saved.current) return;
-    if (latest.current === saved.current) setText(value);
+    // The blank somebody has just typed before the next word is not taken from under their hands by what was saved without it.
+    if (latest.current === saved.current && value !== latest.current.trim()) setText(value);
     saved.current = value;
   }, [value]);
 

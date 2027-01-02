@@ -37,7 +37,9 @@ export const localZone: Zone = {
 };
 
 export function toEpochDay(year: number, month: number, day: number): number {
-  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
+  // Date.UTC takes the years 0 to 99 as 1900 to 1999, and a year that is being typed begins as one of them.
+  const millis = year >= 0 && year < 100 ? new Date(0).setUTCFullYear(year, month - 1, day) : Date.UTC(year, month - 1, day);
+  return Math.floor(millis / DAY_MS);
 }
 
 export function fromEpochDay(epochDay: number): Ymd {

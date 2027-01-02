@@ -5,12 +5,13 @@
 // the passages that were kept and to the notes stuck into it.
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AutoSaveField } from "@/components/AutoSave";
 import { LogSessionDialog, NoteDialog, PurchaseDialog, QuoteDialog } from "@/components/BookDialogs";
 import { useDuration, useI18n } from "@/components/i18n";
 import { STATUS_CHIPS, formatKey, ownershipKey, statusKey } from "@/components/labels";
+import { keepHere, keptHere } from "@/components/kept";
 import { useLibrary } from "@/components/library";
 import { LoanView } from "@/components/Loans";
 import { DeskPage } from "@/components/paper/frame";
@@ -23,7 +24,7 @@ import { PaperConfirm, PaperDialog, PaperMenu, PaperNameDialog } from "@/compone
 import { IconButton, IconLink, digits } from "@/components/ui";
 import { awayOf, awayWords } from "@/lib/away";
 import { cuttingHeight, languageOf } from "@/lib/cuttings";
-import { formatDay, formatMoment, fromIsoDate, toIsoDate, today } from "@/lib/dates";
+import { formatDay, formatMoment, fromEpochDay, fromIsoDate, toIsoDate, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { formatPrice, formatRating } from "@/lib/libraryLogic";
 import { backByHand, isOut, lentByHand, loanOf, loansAbout, ownedByHand, tyingLoan } from "@/lib/loans";
@@ -92,12 +93,57 @@ function TitleBlock({ book, onDelete }: { book: Book; onDelete: () => void }) {
   );
 }
 
-/** A day that was stamped into the book. A tap on it sets it anew: the field of the browser lies over the stamp, unseen until somebody writes in it. */
+/** A year before this one is the beginning of another one: 2 and 20 and 202 on the way to 2025. */
+const FIRST_YEAR = 1000;
+
+/** What a date field holds, as a day, null for an empty one. Undefined while somebody is still writing. */
+function dayIn(text: string): number | null | undefined {
+  if (text === "") return null;
+  const day = fromIsoDate(text);
+  return day === null || fromEpochDay(day).year < FIRST_YEAR ? undefined : day;
+}
+
+/**
+ * A day that was stamped into the book. A tap on it sets it anew: the field of the browser lies over the stamp, unseen until
+ * somebody writes in it. What is written belongs to the field until it is a whole day: given back after every digit, the
+ * browser would begin the year anew each time. It is saved as the other lines of a book are (AutoSave.tsx): shortly after
+ * the last digit, on leaving the field, and on leaving the page.
+ */
 function StampedDay({ label, value, tilt, onChange, testId }: { label: string; value: number | null; tilt: number; onChange: (day: number | null) => void; testId: string }) {
   const { t, lang } = useI18n();
   const id = useId();
   /** With the keyboard the day is written into the field. A finger or a mouse picks it in the calendar of the browser, and the stamp stays to be seen. */
   const [written, setWritten] = useState(true);
+  const held = toIsoDate(value);
+  /** What the field holds while somebody writes in it. Null when that is the day of the book. */
+  const [text, setText] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const typing = useRef(false);
+  const latest = useRef({ text, held, onChange });
+  latest.current = { text, held, onChange };
+
+  /** Hands on what was written. Half a date is none: with [done] the day of the book stands there again, otherwise it is waited for. */
+  const take = (wanted: string | null, done: boolean) => {
+    const day = wanted === null || field.current?.validity.badInput ? undefined : dayIn(wanted);
+    if (day === undefined && !done) return;
+    latest.current.text = null;
+    setText(null);
+    if (day !== undefined && toIsoDate(day) !== latest.current.held) latest.current.onChange(day);
+    else if (day === undefined && wanted !== null && field.current) field.current.value = latest.current.held;
+  };
+  useEffect(() => {
+    if (text === null) return;
+    const timer = window.setTimeout(() => take(text, false), 700);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  useEffect(
+    () => () => {
+      const { text: left, held: before, onChange: save } = latest.current;
+      const day = left === null ? null : dayIn(left);
+      if (typeof day === "number" && toIsoDate(day) !== before) save(day);
+    },
+    [],
+  );
   return (
     <div className="stamped-day">
       <label className="small-heading" htmlFor={id}>
@@ -106,12 +152,30 @@ function StampedDay({ label, value, tilt, onChange, testId }: { label: string; v
       <span className="stamped-day-place">
         <input
           id={id}
+          ref={field}
           type="date"
-          value={toIsoDate(value)}
-          onChange={(event) => onChange(fromIsoDate(event.target.value))}
-          onPointerDown={() => setWritten(false)}
-          onKeyDown={() => setWritten(true)}
-          onBlur={() => setWritten(true)}
+          // Without an end a year has room for six digits.
+          max="9999-12-31"
+          value={text ?? held}
+          onChange={(event) => {
+            setText(event.target.value);
+            // A day out of the calendar is a whole one.
+            if (!typing.current) take(event.target.value, false);
+          }}
+          onPointerDown={() => {
+            typing.current = false;
+            setWritten(false);
+          }}
+          onKeyDown={(event) => {
+            typing.current = event.key !== "Tab";
+            setWritten(true);
+            if (event.key === "Enter") take(text, false);
+          }}
+          onBlur={() => {
+            typing.current = false;
+            setWritten(true);
+            if (text !== null) take(text, true);
+          }}
           onClick={(event) => {
             try {
               event.currentTarget.showPicker();
@@ -439,11 +503,11 @@ function Overview({ book, purchases, onLog, onDelete }: { book: Book; purchases:
             <AutoSaveField key={book.id} rows={3} className="hand-lines" value={book.review} label={t("book_review_hint")} placeholder={t("book_review_hint")} onSave={(text) => change((b) => ({ ...b, review: text }))} testId="review" />
           </PageSection>
 
-          {/* While it is being read there is no end to speak of. */}
+          {/* While it is being read there is no end to speak of. One that is read again still knows the day it was finished the last time, and that is not the end of this reading. */}
           <div className="page-section book-days">
             <div>
               <StampedDay label={t("book_started")} tilt={-2} value={book.startedOn} onChange={(day) => change((b) => ({ ...b, startedOn: day }))} testId="started-on" />
-              {book.status !== "READING" || book.finishedOn !== null ? <StampedDay label={t("book_finished")} tilt={1.2} value={book.finishedOn} onChange={(day) => change((b) => ({ ...b, finishedOn: day }))} testId="finished-on" /> : null}
+              {book.status !== "READING" ? <StampedDay label={t("book_finished")} tilt={1.2} value={book.finishedOn} onChange={(day) => change((b) => ({ ...b, finishedOn: day }))} testId="finished-on" /> : null}
             </div>
             {prefs.profileName.trim() !== "" ? <ExLibris name={nameOnStamp(prefs.profileName)} data-testid="ex-libris" /> : null}
           </div>
@@ -670,18 +734,31 @@ function Notes({ book, notes }: { book: Book; notes: Note[] }) {
 
 // ---- the page ----
 
+/** The parts of a book, by the tabs at its edge. Which one is open is kept with the page (components/kept.ts), and for which book. */
+const PARTS = ["overview", "reading", "quotes", "notes"];
+const PART = "book.part";
+
 export default function BookPage() {
   const { t } = useI18n();
   const { vault, mutate, loans } = useLibrary();
   const router = useRouter();
   const params = useSearchParams();
   const id = Number(params.get("id"));
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(() => {
+    const [of, part] = String(keptHere(PART) ?? "").split(" ");
+    return Number(of) === id && PARTS.includes(part) ? part : PARTS[0];
+  });
+  const turnTo = (part: string) => {
+    setTab(part);
+    keepHere(PART, `${id} ${part}`);
+  };
   const [logging, setLogging] = useState(false);
   const [quoting, setQuoting] = useState<Quote | "new" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const book = vault.books.find((b) => b.id === id);
+  // A book that was just deleted stays to be seen until the shelf is there.
+  const deleted = useRef<Book | null>(null);
+  const book = vault.books.find((b) => b.id === id) ?? (deleted.current?.id === id ? deleted.current : undefined);
   if (!book) {
     return (
       <DeskPage title={t("web_book_missing")} titled back="/">
@@ -722,7 +799,7 @@ export default function BookPage() {
       <OpenBook
         label={book.title}
         current={tab}
-        onChange={setTab}
+        onChange={turnTo}
         tabs={[
           { key: "overview", label: t("book_tab_overview"), testId: "tab-overview" },
           { key: "reading", label: t("book_tab_reading"), testId: "tab-reading" },
@@ -766,8 +843,10 @@ export default function BookPage() {
           onClose={() => setConfirmDelete(false)}
           onConfirm={() => {
             setConfirmDelete(false);
+            deleted.current = book;
             void mutate(deleteBook(book.id));
-            router.push("/");
+            // In its place: Back is not to lead to a book that is gone.
+            router.replace("/");
           }}
         />
       ) : null}
