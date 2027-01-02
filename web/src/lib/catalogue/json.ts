@@ -19,12 +19,14 @@ export function str(object: Json | null | undefined, key: string): string | null
   return typeof value === "string" ? value : null;
 }
 
+/** The largest whole number the app knows. It reads everything beyond it as no number, and so does the website: a library that holds one cannot be opened on a phone. */
+const INT_MAX = 2_147_483_647;
+
 export function int(object: Json | null | undefined, key: string): number | null {
   const value = object?.[key];
-  if (typeof value === "number" && Number.isInteger(value)) return value;
   // Some catalogues send numbers as text.
-  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
-  return null;
+  const number = typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : value;
+  return typeof number === "number" && Number.isInteger(number) && Math.abs(number) <= INT_MAX ? number : null;
 }
 
 export function array(object: Json | null | undefined, key: string): unknown[] | null {

@@ -139,6 +139,8 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
   const { mutate, notify } = useLibrary();
   const { count, entryOf, put } = useCart();
   const [book, setBook] = useState<Book>(initial);
+  /** The book as the form found it. The library may change under an open form, and [initial] with it. */
+  const [opened] = useState<Book>(initial);
   const [seriesPosition, setSeriesPosition] = useState(initial.seriesPosition > 0 ? String(initial.seriesPosition) : "");
   const [status, setStatus] = useState<ReadingStatus>(isNew ? "NONE" : initial.status);
   const [listIds, setListIds] = useState<number[]>([]);
@@ -249,7 +251,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
     } else {
       // The picture the book showed before, if this account uploaded it, is taken off the
       // server once the save went through and no other book shows it (components/library.tsx).
-      void mutate(editBook(book.id, fields, coverTouched ? coverUrl : null, now));
+      void mutate(editBook(book.id, fields, coverTouched ? coverUrl : null, now, opened));
       onSaved(book.id);
     }
   };

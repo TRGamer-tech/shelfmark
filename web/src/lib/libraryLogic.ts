@@ -1,6 +1,8 @@
 // Which slice of the library is on screen, and in which order (ui/library/LibraryLogic.kt).
 
+import * as Isbn from "./isbn.ts";
 import type { Book, BookShelf, ReadingStatus, SortOrder, Vault } from "./model.ts";
+import { folded } from "./text.ts";
 
 export type LibraryFilter =
   | { kind: "all" }
@@ -29,14 +31,36 @@ export function matches(book: Book, filter: LibraryFilter, shelfMembers: Set<num
   }
 }
 
+// What a book can be found by is made once for each record. The library is searched anew for every letter that is typed.
+const searchable = new WeakMap<Book, string>();
+
+function searchableOf(book: Book): string {
+  let text = searchable.get(book);
+  if (text === undefined) {
+    // One below the other: no word of a search holds the end of a line, so none is found across two of them.
+    text = folded([book.title, book.subtitle, book.authors, book.isbn].join("\n"));
+    searchable.set(book, text);
+  }
+  return text;
+}
+
+/**
+ * Whether a book is meant by what was typed: every word of it is somewhere in its title, its authors or its
+ * number. A letter with a mark is found with and without it. A whole ISBN finds the book as it is printed on
+ * it, with its hyphens, and in the old form of ten digits.
+ */
 export function matchesQuery(book: Book, query: string): boolean {
   const q = query.trim();
   if (q === "") return true;
-  const has = (text: string, word: string) => text.toLowerCase().includes(word.toLowerCase());
-  return q
-    .split(" ")
-    .filter((word) => word.trim() !== "")
-    .every((word) => has(book.title, word) || has(book.subtitle, word) || has(book.authors, word) || book.isbn.includes(word));
+  const isbn = Isbn.to13(q);
+  if (isbn !== null) {
+    if (book.isbn === isbn) return true;
+    if (/^[\dXx\s-]+$/.test(q)) return false;
+  }
+  const text = searchableOf(book);
+  return folded(q)
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
 /** Leading articles are ignored when sorting, in English and German. */
@@ -54,23 +78,56 @@ export function authorKey(authors: string): string {
   return (surname + " " + first).toLowerCase();
 }
 
-// Plain comparison by code units, as String.compareTo in the app, so both sort alike.
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const collators = new Map<string, Intl.Collator>();
 
-export function sortBooks(books: Book[], order: SortOrder): Book[] {
-  const copy = books.slice();
+/** The language the site is shown in, as the document says. */
+const siteLanguage = () => (typeof document === "undefined" ? "" : document.documentElement.lang) || "en";
+
+/**
+ * Compares names as people do who look for one on a shelf: "Ähren" stands among the books with an A and not
+ * behind "Zorn". By the plain numbers of the letters every one with a mark would come after all the others. The app compares the same way.
+ */
+function comparing(language: string): (a: string, b: string) => number {
+  let collator = collators.get(language);
+  if (!collator) {
+    collator = new Intl.Collator(language);
+    collators.set(language, collator);
+  }
+  return collator.compare;
+}
+
+/** Sorts by the first key, and where that is the same by the next. The keys are made once for each book, not for each comparison. */
+function sortedBy(books: readonly Book[], keys: ((book: Book) => string)[], compare: (a: string, b: string) => number): Book[] {
+  return books
+    .map((book) => ({ book, keys: keys.map((key) => key(book)) }))
+    .sort((a, b) => {
+      for (let i = 0; i < a.keys.length; i++) {
+        const order = compare(a.keys[i], b.keys[i]);
+        if (order !== 0) return order;
+      }
+      return 0;
+    })
+    .map(({ book }) => book);
+}
+
+export function sortBooks(books: Book[], order: SortOrder, language: string = siteLanguage()): Book[] {
+  const byTitle = (book: Book) => sortKey(book.title);
+  const compare = comparing(language);
   switch (order) {
     case "ADDED":
-      return copy.sort((a, b) => b.addedAt - a.addedAt || b.id - a.id);
+      return books.slice().sort((a, b) => b.addedAt - a.addedAt || b.id - a.id);
     case "TITLE":
-      return copy.sort((a, b) => compareText(sortKey(a.title), sortKey(b.title)));
-    case "AUTHOR":
-      return copy.sort((a, b) => compareText(authorKey(a.authors), authorKey(b.authors)) || compareText(sortKey(a.title), sortKey(b.title)));
+      return sortedBy(books, [byTitle], compare);
+    case "AUTHOR": {
+      const nobody = (book: Book) => book.authors.split(",")[0].trim() === "";
+      // Books without an author stand at the end, in the order of their titles.
+      return [...sortedBy(books.filter((book) => !nobody(book)), [(book) => authorKey(book.authors), byTitle], compare), ...sortedBy(books.filter(nobody), [byTitle], compare)];
+    }
     case "RATING":
-      return copy.sort((a, b) => b.rating - a.rating || compareText(sortKey(a.title), sortKey(b.title)));
+      return sortedBy(books, [byTitle], compare).sort((a, b) => b.rating - a.rating);
     default:
       // An order a newer app knows and this website does not: leave the books as they are.
-      return copy;
+      return books.slice();
   }
 }
 

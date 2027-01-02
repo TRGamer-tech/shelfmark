@@ -2,13 +2,17 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CoverFinder } from "../src/lib/catalogue/coverFinder.ts";
 import { googleBooks } from "../src/lib/catalogue/googleBooks.ts";
 import type { HttpFetcher } from "../src/lib/catalogue/http.ts";
 import { enc } from "../src/lib/catalogue/http.ts";
+import { int } from "../src/lib/catalogue/json.ts";
 import { BookLookup, CataloguesFailed, merge } from "../src/lib/catalogue/lookup.ts";
 import { buildQuery, openLibrary } from "../src/lib/catalogue/openLibrary.ts";
-import { authorLine, parseFormat, remoteBook, stripHtml, toBook } from "../src/lib/catalogue/remoteBook.ts";
+import { authorLine, normalise, parseFormat, remoteBook, stripHtml, toBook } from "../src/lib/catalogue/remoteBook.ts";
 import type { BookSource } from "../src/lib/catalogue/source.ts";
+import { matchesQuery } from "../src/lib/libraryLogic.ts";
+import { sameBook } from "../src/lib/sameBook.ts";
 import { fixture } from "./helpers.ts";
 
 /** Serves fixtures by URL fragment, "not found" (null) for everything else. */
@@ -225,4 +229,51 @@ test("a catalogue record becomes a book of the library", () => {
   assert.equal(book.format, "HARDCOVER");
   assert.equal(book.status, "NONE");
   assert.equal(book.lendable, true);
+});
+
+test("an umlaut is one letter, whether a catalogue writes it as one sign or as two", () => {
+  // Open Library has the author of the recorded answer with the dots as a sign of their own.
+  const [one, two] = [remoteBook({ title: "Der \u00dcbergang", authors: ["Heinrich B\u00f6ll"] }), remoteBook({ title: "Der U\u0308bergang", authors: ["Heinrich Bo\u0308ll"], publisher: "Mu\u0308ller" })];
+  assert.deepEqual([two.title, two.authors, two.publisher], ["Der \u00dcbergang", ["Heinrich B\u00f6ll"], "M\u00fcller"]);
+  // Shown once, with what both know of it.
+  const shown = merge([[one], [two]]);
+  assert.deepEqual(shown.map((found) => [found.title, found.publisher]), [["Der \u00dcbergang", "M\u00fcller"]]);
+  // A library from before this may hold it in two signs. It is found, and it is the same book.
+  const shelved = { ...toBook(two), title: "Der U\u0308bergang", authors: "Heinrich Bo\u0308ll" };
+  for (const query of ["\u00dcbergang", "B\u00f6ll", "U\u0308bergang"]) assert.equal(matchesQuery(shelved, query), true, query);
+  assert.equal(sameBook(shelved, toBook(one)), true);
+  assert.equal(normalise("Der \u00dcbergang!"), "der\u00fcbergang");
+});
+
+test("a number no book has is no number", () => {
+  assert.equal(int({ pages: 320 }, "pages"), 320);
+  assert.equal(int({ pages: "320" }, "pages"), 320);
+  // The ISBN typed in as the number of pages. The app reads it as none, and could not open a library that holds it.
+  assert.equal(int({ pages: 9_780_140_449_136 }, "pages"), null);
+  assert.equal(int({ pages: "9780140449136" }, "pages"), null);
+  assert.equal(int({ pages: 1.5 }, "pages"), null);
+  const pages = (pageCount: number) => toBook(remoteBook({ title: "The Odyssey", pageCount })).pageCount;
+  assert.deepEqual([pages(541), pages(99_999), pages(100_000), pages(-3), pages(541.5)], [541, 99_999, 0, 0, 541]);
+});
+
+test("the cover that is taken without asking is one that does not vanish", async () => {
+  const isbn = "9780141439587";
+  const limited = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+  const library = `https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`;
+  let asked = 0;
+  const finder = (coverUrl: string, number: number | null = null) => {
+    const catalogue: BookSource = { name: "test", suggests: false, search: async () => [], byIsbn: async (wanted) => remoteBook({ title: "Emma", isbn: wanted, coverUrl }) };
+    return new CoverFinder(new BookLookup([catalogue]), async () => true, async () => (asked++, number));
+  };
+  // Open Library answers a hundred addresses by ISBN in five minutes. By the number of the picture it answers them all.
+  assert.deepEqual(await finder("https://covers.openlibrary.org/b/id/77-L.jpg").candidates("", "", isbn), ["https://covers.openlibrary.org/b/id/77-L.jpg", library, limited]);
+  assert.equal(asked, 0);
+  // The catalogue knows of no picture, or did not answer in time: the picture is asked for its number.
+  assert.deepEqual(await finder("https://books.google.com/emma", 88).candidates("", "", isbn), ["https://covers.openlibrary.org/b/id/88-L.jpg", library, "https://books.google.com/emma", limited]);
+  // It does not say. Then everything else comes first.
+  assert.deepEqual(await finder("https://books.google.com/emma").candidates("", "", isbn), [library, "https://books.google.com/emma", limited]);
+  assert.equal(asked, 2);
+  // Nothing but that one is still better than no cover.
+  const nobody: BookSource = { name: "test", suggests: false, search: async () => [], byIsbn: async () => null };
+  assert.equal(await new CoverFinder(new BookLookup([nobody]), async (url) => url === limited).best("", "", isbn), limited);
 });

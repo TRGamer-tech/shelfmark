@@ -5,7 +5,9 @@ import type { Book, ReadingStatus } from "./model.ts";
 /**
  * Moves a book to another built-in list and keeps the reading dates in step: starting
  * a book stamps the start date, finishing it stamps the end date. Dates the reader
- * already entered are never overwritten.
+ * already entered are never overwritten. A book that is read again keeps the day it was
+ * finished on until it is finished again: what was read in a year was read in it, whatever
+ * one does with the book afterwards.
  */
 export function withStatus(book: Book, newStatus: ReadingStatus, today: number): Book {
   if (newStatus === book.status) return book;
@@ -14,15 +16,23 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
     case "READING":
       // Picking up a finished book again is a re-read: it starts from the first page.
       return book.status === "READ"
-        ? { ...moved, startedOn: today, finishedOn: null, currentPage: 0 }
+        ? { ...moved, startedOn: today, currentPage: 0 }
         : { ...moved, startedOn: book.startedOn ?? today, finishedOn: null };
-    case "READ":
+    case "READ": {
+      // An end that does not lie after the beginning is that of the reading before.
+      const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && book.startedOn !== null && book.finishedOn <= book.startedOn;
       return {
         ...moved,
-        finishedOn: book.finishedOn ?? today,
+        finishedOn: before ? today : (book.finishedOn ?? today),
         currentPage: book.pageCount > 0 ? book.pageCount : book.currentPage,
         readCount: book.readCount + 1,
       };
+    }
+    case "NONE":
+    case "WISHLIST":
+      // "Read" that is taken back on the same day was a slip of the finger: the book was never
+      // finished. What was finished on another day stays in the year it was finished in.
+      return book.status === "READ" && book.finishedOn === today && book.readCount === 1 ? { ...moved, finishedOn: null, readCount: 0 } : moved;
     default:
       return moved;
   }

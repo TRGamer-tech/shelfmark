@@ -97,18 +97,22 @@ export function fromIsoDate(text: string): number | null {
   return toEpochDay(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
-/** The day as people write it, e.g. "23 Nov 2026" or "23.11.2026". */
+/** The days a calendar has a name for, here the years 53 to 9909. Asked for any other one the browser throws, and the whole page is gone. */
+const isDay = (epochDay: number | null | undefined): epochDay is number => typeof epochDay === "number" && epochDay > -700_000 && epochDay < 2_900_000;
+
+/** The day as people write it, e.g. "23 Nov 2026" or "23.11.2026". Empty for none, and for one that is none. */
 export function formatDay(epochDay: number | null | undefined, locale: string): string {
-  if (epochDay === null || epochDay === undefined) return "";
+  if (!isDay(epochDay)) return "";
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(epochDay * DAY_MS));
 }
 
 /** The day without its year, e.g. "20 Mar" or "20. März". */
 export function dayAndMonth(epochDay: number | null | undefined, locale: string): string {
-  if (epochDay === null || epochDay === undefined) return "";
+  if (!isDay(epochDay)) return "";
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(epochDay * DAY_MS));
 }
 
 export function formatMoment(millis: number, locale: string, withTime = false): string {
+  if (!isDay(millis / DAY_MS)) return "";
   return new Intl.DateTimeFormat(locale, withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(new Date(millis));
 }

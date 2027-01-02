@@ -6,11 +6,11 @@
 // came in stands on the borrower's own shelf. That part is kept in the library, and
 // the Android app does exactly the same, so that both arrive at the same library.
 
-import { normalise } from "./catalogue/remoteBook.ts";
 import type { Zone } from "./dates.ts";
 import { dayOf } from "./dates.ts";
 import type { Book, BookFormat, Ownership, SharedBook, Vault } from "./model.ts";
 import { newBook } from "./model.ts";
+import { sameBook } from "./sameBook.ts";
 
 /**
  * - asked: the borrower asked.
@@ -478,9 +478,7 @@ export function loanBookId(loanId: string): number {
 
 /** The same book: the same ISBN, or the same title and first author. The rule the import of lists uses as well. */
 export function sameAsLoaned(wanted: LoanBook, book: Book): boolean {
-  if (wanted.isbn.trim() !== "" && wanted.isbn === book.isbn) return true;
-  const first = (authors: string) => normalise(authors.split(",", 1)[0] ?? "");
-  return normalise(wanted.title) === normalise(book.title) && first(wanted.authors) === first(book.authors);
+  return sameBook(wanted, book);
 }
 
 /** The other person's name as a book carries it. Never empty: an empty name on a book means "at home". */

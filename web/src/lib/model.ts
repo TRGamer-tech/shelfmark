@@ -4,6 +4,8 @@
 // again. Fields this website does not know are carried along untouched, so that a
 // newer client does not lose what it added.
 
+import { writable, writableAll } from "./text.ts";
+
 export type ReadingStatus = "NONE" | "WISHLIST" | "READING" | "READ" | "ABANDONED";
 export type BookFormat = "UNKNOWN" | "HARDCOVER" | "PAPERBACK" | "EBOOK" | "AUDIOBOOK" | "OTHER";
 export type Ownership = "OWNED" | "BORROWED" | "NOT_OWNED";
@@ -324,6 +326,8 @@ interface Field {
   required?: boolean;
   /** May be absent altogether, which is read as null. */
   nullable?: boolean;
+  /** A whole number up to this size, which is what the app has room for. */
+  most?: number;
 }
 
 export interface Codec<T> {
@@ -403,13 +407,26 @@ function readValue(type: Field["type"], raw: unknown, field: Field): unknown {
 }
 
 function writeValue(type: Field["type"], value: unknown): unknown {
-  if (typeof type === "string") return value;
+  if (typeof type === "string") return typeof value === "string" ? writable(value) : value;
   if ("list" in type) {
     const inner = type.list;
     const items = Array.isArray(value) ? value : [];
-    return typeof inner === "string" ? items.slice() : items.map((item) => inner.write(item));
+    return typeof inner === "string" ? items.map((item) => (typeof item === "string" ? writable(item) : item)) : items.map((item) => inner.write(item));
   }
   return type.write(value);
+}
+
+/**
+ * The app has fixed sizes for its numbers, and a document in which one does not fit, or has a fraction where none
+ * belongs, cannot be read on any phone: not a part of it, all of it. So such a number is not written. Wherever one
+ * comes from, it is none that means anything.
+ */
+function writableNumber(value: unknown, field: Field): unknown {
+  if (typeof value !== "number") return value;
+  if (!Number.isFinite(value)) return null;
+  if (field.most === undefined) return value;
+  const whole = Math.trunc(value);
+  return Math.abs(whole) <= field.most ? whole : null;
 }
 
 /**
@@ -437,7 +454,7 @@ function codec<T>(fields: Field[], gone: string[] = []): Codec<T> {
       const source = value as Record<string, unknown>;
       const out: Record<string, unknown> = {};
       for (const field of fields) {
-        const current = source[field.key];
+        const current = writableNumber(source[field.key], field);
         if (current === undefined || current === null) {
           // A field without a default cannot be left out, the app would not read the document.
           if (field.required) out[field.key] = typeof field.type === "string" ? fallbackFor(field.type) : writeValue(field.type, current);
@@ -451,7 +468,30 @@ function codec<T>(fields: Field[], gone: string[] = []): Codec<T> {
       }
       const extra = source._extra;
       if (isObject(extra)) {
-        for (const key of Object.keys(extra)) if (!(key in out)) out[key] = extra[key];
+        for (const key of Object.keys(extra)) if (!(key in out)) out[key] = writableAll(extra[key]);
+      }
+      return out;
+    },
+  };
+}
+
+/**
+ * Entries of the library are never changed in place, so one is written once, and what was written is read back as
+ * the entry it was. Two versions of a library then share every entry that is the same in both: what was changed is
+ * found by looking at those that are not, without comparing thousands of books word by word for every star.
+ */
+function remembering<T extends object>(inner: Codec<T>): Codec<T> {
+  const written = new WeakMap<object, Record<string, unknown>>();
+  const entries = new WeakMap<object, T>();
+  return {
+    fields: inner.fields,
+    read: (raw) => (isObject(raw) ? entries.get(raw) : undefined) ?? inner.read(raw),
+    write(value) {
+      let out = written.get(value);
+      if (!out) {
+        out = inner.write(value);
+        written.set(value, out);
+        entries.set(out, value);
       }
       return out;
     },
@@ -461,13 +501,16 @@ function codec<T>(fields: Field[], gone: string[] = []): Codec<T> {
 const req = (key: string, type: Field["type"]): Field => ({ key, type, required: true });
 const opt = (key: string, type: Primitive, def: unknown): Field => ({ key, type, def });
 const maybe = (key: string, type: Field["type"]): Field => ({ key, type, nullable: true });
+/** A number without a fraction: an Int of the app, or a Long (ids, days and moments). */
+const int = (field: Field): Field => ({ ...field, most: 2_147_483_647 });
+const long = (field: Field): Field => ({ ...field, most: Number.MAX_SAFE_INTEGER });
 const list = (key: string, of: Codec<any> | Primitive, required = false): Field => ({ key, type: { list: of as Codec<unknown> | Primitive }, required });
 
 // The order of the fields is the order the app writes them in, so that a document
 // written here looks like one written there.
 
 export const bookCodec = codec<Book>([
-  opt("id", "number", 0),
+  long(opt("id", "number", 0)),
   req("title", "string"),
   opt("subtitle", "string", ""),
   opt("authors", "string", ""),
@@ -475,7 +518,7 @@ export const bookCodec = codec<Book>([
   opt("publisher", "string", ""),
   opt("publishedYear", "string", ""),
   opt("language", "string", ""),
-  opt("pageCount", "number", 0),
+  int(opt("pageCount", "number", 0)),
   opt("format", "string", "UNKNOWN"),
   opt("description", "string", ""),
   opt("coverUrl", "string", ""),
@@ -485,15 +528,15 @@ export const bookCodec = codec<Book>([
   opt("borrowedFrom", "string", ""),
   opt("lendable", "boolean", true),
   opt("lentTo", "string", ""),
-  maybe("lentSince", "number"),
+  long(maybe("lentSince", "number")),
   opt("loanId", "string", ""),
   opt("rating", "number", 0),
-  opt("spice", "number", 0),
+  int(opt("spice", "number", 0)),
   opt("review", "string", ""),
-  maybe("startedOn", "number"),
-  maybe("finishedOn", "number"),
-  opt("currentPage", "number", 0),
-  opt("readCount", "number", 0),
+  long(maybe("startedOn", "number")),
+  long(maybe("finishedOn", "number")),
+  int(opt("currentPage", "number", 0)),
+  int(opt("readCount", "number", 0)),
   opt("favorite", "boolean", false),
   opt("faceOut", "boolean", false),
   opt("genres", "string", ""),
@@ -501,67 +544,67 @@ export const bookCodec = codec<Book>([
   opt("series", "string", ""),
   opt("seriesPosition", "number", 0),
   // In the app a missing moment means "now". Zero stands for missing here and is not written.
-  opt("addedAt", "number", 0),
-  opt("updatedAt", "number", 0),
+  long(opt("addedAt", "number", 0)),
+  long(opt("updatedAt", "number", 0)),
 ]);
 
-export const shelfCodec = codec<Shelf>([opt("id", "number", 0), req("name", "string"), opt("position", "number", 0), opt("createdAt", "number", 0)]);
+export const shelfCodec = codec<Shelf>([long(opt("id", "number", 0)), req("name", "string"), int(opt("position", "number", 0)), long(opt("createdAt", "number", 0))]);
 
 // Both answers of a link are written out: only one that has none leaves the field out.
-export const linkCodec = codec<BookShelf>([req("bookId", "number"), req("shelfId", "number"), maybe("faceOut", "boolean")]);
+export const linkCodec = codec<BookShelf>([long(req("bookId", "number")), long(req("shelfId", "number")), maybe("faceOut", "boolean")]);
 
 export const quoteCodec = codec<Quote>([
-  opt("id", "number", 0),
-  req("bookId", "number"),
+  long(opt("id", "number", 0)),
+  long(req("bookId", "number")),
   req("text", "string"),
-  opt("page", "number", 0),
+  int(opt("page", "number", 0)),
   opt("note", "string", ""),
   opt("fromOcr", "boolean", false),
-  opt("createdAt", "number", 0),
+  long(opt("createdAt", "number", 0)),
 ]);
 
 export const sessionCodec = codec<ReadingSession>([
-  opt("id", "number", 0),
-  req("bookId", "number"),
-  opt("startedAt", "number", 0),
-  opt("startPage", "number", 0),
-  opt("endPage", "number", 0),
+  long(opt("id", "number", 0)),
+  long(req("bookId", "number")),
+  long(opt("startedAt", "number", 0)),
+  int(opt("startPage", "number", 0)),
+  int(opt("endPage", "number", 0)),
   opt("minutes", "number", 0),
   opt("note", "string", ""),
 ]);
 
 export const noteCodec = codec<Note>([
-  opt("id", "number", 0),
-  req("bookId", "number"),
+  long(opt("id", "number", 0)),
+  long(req("bookId", "number")),
   opt("title", "string", ""),
   req("text", "string"),
-  opt("page", "number", 0),
-  opt("createdAt", "number", 0),
+  int(opt("page", "number", 0)),
+  long(opt("createdAt", "number", 0)),
 ]);
 
 export const goalCodec = codec<Goal>([
-  opt("id", "number", 0),
+  long(opt("id", "number", 0)),
   opt("name", "string", ""),
   opt("kind", "string", "BOOKS"),
-  req("target", "number"),
-  req("startDay", "number"),
-  req("endDay", "number"),
+  int(req("target", "number")),
+  long(req("startDay", "number")),
+  long(req("endDay", "number")),
   opt("repeat", "string", "ONCE"),
   opt("archived", "boolean", false),
-  opt("createdAt", "number", 0),
+  long(opt("createdAt", "number", 0)),
 ]);
 
 export const purchaseCodec = codec<Purchase>([
-  opt("id", "number", 0),
-  req("bookId", "number"),
-  req("day", "number"),
+  long(opt("id", "number", 0)),
+  long(req("bookId", "number")),
+  long(req("day", "number")),
   opt("price", "number", 0),
   opt("currency", "string", ""),
   opt("store", "string", ""),
   opt("note", "string", ""),
 ]);
 
-export const ornamentCodec = codec<Ornament>([opt("id", "number", 0), req("shelfKey", "string"), req("kind", "string"), opt("position", "number", 0)]);
+export const ornamentCodec = codec<Ornament>([long(opt("id", "number", 0)), req("shelfKey", "string"), req("kind", "string"), int(opt("position", "number", 0))]);
 
 export const customThemeCodec = codec<CustomTheme>([
   req("id", "string"),
@@ -591,16 +634,16 @@ export const prefsCodec = codec<VaultPrefs>([
 
 export const vaultCodec = codec<Vault>(
   [
-    req("exportedAt", "number"),
-    list("books", bookCodec, true),
-    list("shelves", shelfCodec, true),
-    list("links", linkCodec, true),
-    list("quotes", quoteCodec, true),
-    list("sessions", sessionCodec),
-    list("notes", noteCodec),
-    list("goals", goalCodec),
-    list("purchases", purchaseCodec),
-    list("ornaments", ornamentCodec),
+    long(req("exportedAt", "number")),
+    list("books", remembering(bookCodec), true),
+    list("shelves", remembering(shelfCodec), true),
+    list("links", remembering(linkCodec), true),
+    list("quotes", remembering(quoteCodec), true),
+    list("sessions", remembering(sessionCodec)),
+    list("notes", remembering(noteCodec)),
+    list("goals", remembering(goalCodec)),
+    list("purchases", remembering(purchaseCodec)),
+    list("ornaments", remembering(ornamentCodec)),
     maybe("prefs", prefsCodec as Codec<unknown>),
   ],
   // Borrow requests lived here before loans were kept on the server.
@@ -608,12 +651,12 @@ export const vaultCodec = codec<Vault>(
 );
 
 export const sharedBookCodec = codec<SharedBook>([
-  req("id", "number"),
+  long(req("id", "number")),
   req("title", "string"),
   opt("authors", "string", ""),
   opt("isbn", "string", ""),
   opt("coverUrl", "string", ""),
-  opt("pages", "number", 0),
+  int(opt("pages", "number", 0)),
   opt("format", "string", "UNKNOWN"),
   opt("description", "string", ""),
   opt("ownership", "string", "OWNED"),
@@ -621,19 +664,19 @@ export const sharedBookCodec = codec<SharedBook>([
   maybe("status", "string"),
   list("shelves", "string"),
   opt("rating", "number", 0),
-  opt("spice", "number", 0),
+  int(opt("spice", "number", 0)),
   opt("review", "string", ""),
-  maybe("startedOn", "number"),
-  maybe("finishedOn", "number"),
+  long(maybe("startedOn", "number")),
+  long(maybe("finishedOn", "number")),
 ]);
 
 export const sharedLibraryCodec = codec<SharedLibrary>([
   req("ownerId", "string"),
   req("ownerName", "string"),
-  req("createdAt", "number"),
+  long(req("createdAt", "number")),
   req("includesStatus", "boolean"),
   req("includesRatings", "boolean"),
-  list("books", sharedBookCodec, true),
+  list("books", remembering(sharedBookCodec), true),
 ]);
 
 export const envelopeCodec = codec<Envelope>(
@@ -688,7 +731,19 @@ export const VAULT_FORMAT = 1;
  */
 export type Unread = "newer" | "unreadable";
 
-export type VaultCheck = { ok: true; vault: Vault } | { ok: false; why: Unread; where: string };
+export type VaultCheck =
+  /** [mended]: a number in it was none any phone can read, and is not written back. Until all of it is saved anew no phone opens this library. */
+  { ok: true; vault: Vault; mended: boolean } | { ok: false; why: Unread; where: string };
+
+/** Whether a number of the library is one that is not written (writableNumber). */
+function holdsUnwritable(vault: Record<string, unknown>): boolean {
+  return vaultCodec.fields.some(({ key, type }) => {
+    const entries = vault[key];
+    if (typeof type !== "object" || !("list" in type) || typeof type.list === "string" || !Array.isArray(entries)) return false;
+    const sized = type.list.fields.filter((field) => field.most !== undefined);
+    return entries.some((entry: Record<string, unknown>) => sized.some((field) => typeof entry[field.key] === "number" && writableNumber(entry[field.key], field) !== entry[field.key]));
+  });
+}
 
 /**
  * Reads the library of an account, or says why it cannot be read. A library that cannot
@@ -704,7 +759,7 @@ export function inspectVault(raw: unknown): VaultCheck {
   }
   const fault = faultIn(vaultCodec.fields, raw, "");
   if (fault) return { ok: false, why: "unreadable", where: fault };
-  return { ok: true, vault: vaultCodec.read(raw) };
+  return { ok: true, vault: vaultCodec.read(raw), mended: holdsUnwritable(raw) };
 }
 
 export function writeVault(vault: Vault): Record<string, unknown> {

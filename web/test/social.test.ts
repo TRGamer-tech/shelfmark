@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dayAndMonth, formatDay, formatMoment } from "../src/lib/dates.ts";
 import { emptyVault, makeEnvelope, prefsOf, readVault, writeEnvelope, writeVault } from "../src/lib/model.ts";
 import type { Vault } from "../src/lib/model.ts";
 import {
@@ -21,7 +22,8 @@ import {
   setStatus,
 } from "../src/lib/mutations.ts";
 import { buildLibrary } from "../src/lib/share.ts";
-import { acceptLibraries, displayCode, readSyncAnswer } from "../src/lib/social.ts";
+import type { ServerLibrary } from "../src/lib/social.ts";
+import { acceptLibraries, displayCode, keptForm, readSyncAnswer, withChanges } from "../src/lib/social.ts";
 import { book, sample } from "./helpers.ts";
 
 const ANNA = "11111111-1111-4111-8111-111111111111";
@@ -177,4 +179,47 @@ test("restoring a backup replaces the library and keeps what a backup does not h
   // A backup from before the loans carried borrow requests. They do not come back.
   assert.equal("requests" in full, false);
   assert.equal("requests" in writeVault(full), false);
+});
+
+test("a day no calendar knows does not close the page of a friend", () => {
+  const friend = "22222222-2222-4222-8222-222222222222";
+  const library = buildLibrary(friend, "Ben", [book({ id: 1, title: "Dune", status: "READ", startedOn: 1e15, finishedOn: 20_000 }), book({ id: 2, title: "Emma", status: "READ", startedOn: 19_990, finishedOn: -1e12 })], [], [], true, true, 1);
+  const [accepted] = acceptLibraries([{ owner: friend, at: 1, payload: writeEnvelope(makeEnvelope("library", { library })) }], "me");
+  assert.deepEqual(accepted.library.books.map((b) => [b.startedOn, b.finishedOn]), [[null, 20_000], [19_990, null]]);
+  // Should one come to be shown all the same, nothing is written there.
+  for (const locale of ["en", "de-CH"]) {
+    for (const nonsense of [1e15, -1e15, Number.NaN, Infinity]) {
+      assert.equal(formatDay(nonsense, locale), "");
+      assert.equal(dayAndMonth(nonsense, locale), "");
+      assert.equal(formatMoment(nonsense, locale), "");
+    }
+    assert.notEqual(formatDay(20_000, locale), "");
+    assert.notEqual(formatMoment(1.7e12, locale, true), "");
+  }
+});
+
+test("a friend's star is one book as well", () => {
+  const friend = "22222222-2222-4222-8222-222222222222";
+  const books = Array.from({ length: 200 }, (_, i) => book({ id: i + 1, title: `Book ${i}`, status: "READ", description: "word ".repeat(100) }));
+  const shared = (list: typeof books) => buildLibrary(friend, "Ben", list, [], [], true, true, 1);
+  const payload = JSON.parse(JSON.stringify(keptForm(shared(books))));
+  const [here] = acceptLibraries([{ owner: friend, at: 1, payload }], "me");
+  // As the server hands it on: what Ben's phone said it changed, and how many books there are then.
+  const star = { set: { books: [{ id: 7, title: "Book 6", status: "READ", rating: 5 }] }, gone: {}, rest: { createdAt: 9 } };
+  const away = { set: {}, gone: { books: [200] }, rest: { createdAt: 10 } };
+  const read = (raw: Record<string, unknown>): ServerLibrary => readSyncAnswer({ libraries: [{ owner: friend, at: 12, ...raw }] }).libraries[0];
+  const next = withChanges(here, read({ patches: [star, away], holds: { books: 199 } }))!;
+  assert.deepEqual([next.owner, next.at, next.library.books.length, next.library.books[6].rating, next.library.ownerName], [friend, 12, 199, 5, "Ben"]);
+  // Every other book is the very same as before.
+  assert.equal(next.library.books.filter((each, i) => each !== here.library.books[i]).length, 1);
+  // The next change is put onto that, also after it was kept in the browser as a text.
+  const [kept] = acceptLibraries([{ owner: friend, at: 12, payload: JSON.parse(JSON.stringify(keptForm(next.library))) }], "me");
+  assert.deepEqual(kept.library, next.library);
+  assert.equal(withChanges(kept, read({ patches: [star], holds: { books: 199 } }))!.library.books.length, 199);
+  // It does not come out as the server has it, something in it is not known, or the shelf is not here at all.
+  assert.equal(withChanges(here, read({ patches: [star], holds: { books: 199 } })), null);
+  assert.equal(withChanges(here, read({ patches: [star, "later"], holds: { books: 200 } })), null);
+  assert.equal(withChanges(undefined, read({ patches: [star], holds: { books: 200 } })), null);
+  // Changes that make it the shelf of somebody else are not taken.
+  assert.equal(withChanges(here, read({ patches: [{ set: {}, gone: {}, rest: { ownerId: "me" } }], holds: { books: 200 } })), null);
 });

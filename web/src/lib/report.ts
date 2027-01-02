@@ -4,6 +4,7 @@
 
 import type { Loan } from "./loans.ts";
 import { givenReason, holdsBook } from "./loans.ts";
+import { cut } from "./text.ts";
 
 export const REPORT_REASONS = ["abuse", "hate", "sexual", "spam", "impostor", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
@@ -23,7 +24,7 @@ export interface Report {
 }
 
 export function reportOf(about: Reported, reason: ReportReason, words: string): Report {
-  return { person: about.person, reason, words: words.trim().slice(0, REPORT_WORDS), ...(about.kind === "book" ? { bookId: about.bookId } : about.kind === "loan" ? { loanId: about.loan.id } : {}) };
+  return { person: about.person, reason, words: cut(words.trim(), REPORT_WORDS), ...(about.kind === "book" ? { bookId: about.bookId } : about.kind === "loan" ? { loanId: about.loan.id } : {}) };
 }
 
 /** Whether the other side wrote something in a loan that is there to be read: the borrower a note with the question, the lender a reason with the no. */

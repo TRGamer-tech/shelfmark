@@ -54,14 +54,22 @@ export type BookFields = Pick<
   "title" | "subtitle" | "authors" | "isbn" | "publisher" | "publishedYear" | "language" | "pageCount" | "format" | "description" | "genres" | "tags" | "series" | "seriesPosition"
 >;
 
+/** Of what the form shows, only what is not as it was in [opened]. */
+function changedFields(fields: BookFields, opened: BookFields): Partial<BookFields> {
+  return Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== opened[key as keyof BookFields]));
+}
+
 /**
- * Saves the edit form. Only what the form shows is written, so stars or a status given
- * meanwhile elsewhere are kept. The cover is only touched when the reader chose another
- * one ([cover] is its address, "" for none, null for "left as it was"): a photo a phone
- * took in the meantime must survive somebody correcting the title here.
+ * Saves the edit form. [opened] is the book as the form found it. Only what the reader
+ * changed in the form is written, as in the app (withFormOf in BookRules.kt): stars or a
+ * status given meanwhile elsewhere are kept, and so are the genres somebody set on the
+ * phone while the title was corrected here. The cover is only touched when the reader
+ * chose another one ([cover] is its address, "" for none, null for "left as it was"): a
+ * photo a phone took in the meantime must survive as well.
  */
-export function editBook(bookId: number, fields: BookFields, cover: string | null, now: number): Change {
-  return modifyBook(bookId, (stored) => (cover === null ? { ...stored, ...fields } : withCover({ ...stored, ...fields }, cover)), now);
+export function editBook(bookId: number, fields: BookFields, cover: string | null, now: number, opened?: BookFields): Change {
+  const written = opened ? changedFields(fields, opened) : fields;
+  return modifyBook(bookId, (stored) => (cover === null ? { ...stored, ...written } : withCover({ ...stored, ...written }, cover)), now);
 }
 
 /** Gives a book the cover that was looked up for it, unless it got one in the meantime. */
@@ -81,6 +89,14 @@ export function fillCovers(found: { bookId: number; url: string }[], now: number
       return { ...withCover(book, url), updatedAt: now };
     });
     return changed ? { ...vault, books } : vault;
+  };
+}
+
+/** Puts another address in the place of one, for the same picture. A book that shows another cover by now is left alone. */
+export function moveCovers(moved: ReadonlyMap<string, string>, now: number): Change {
+  return (vault) => {
+    if (!vault.books.some((book) => moved.has(book.coverUrl))) return vault;
+    return { ...vault, books: vault.books.map((book) => (moved.has(book.coverUrl) ? { ...book, coverUrl: moved.get(book.coverUrl)!, updatedAt: now } : book)) };
   };
 }
 

@@ -16,6 +16,8 @@ import { FrontDesk } from "./FrontDesk";
 import { I18nProvider, useI18n } from "./i18n";
 import { LibraryProvider } from "./library";
 import { LostOnTheWay, WithoutScripts } from "./Lost";
+import { Slip } from "./paper/papers";
+import { Word } from "./paper/press";
 import { Waiting } from "./paper/Waiting";
 import { ShelfPage } from "./ShelfPage";
 import { TimerProvider } from "./timer";
@@ -107,6 +109,23 @@ const LIBRARY_PATHS = new Set([
   "/stats/recap",
 ]);
 
+/** This browser remembers a sign-in, and the server that has to renew it cannot be reached. That is said, and nobody is sent to the sign-in page, where they could not sign in either. */
+function Unreachable() {
+  const { t } = useI18n();
+  const { askAgain } = useAuth();
+  return (
+    <div className="splash" data-working="">
+      <p className="splash-name">Shelfmark</p>
+      <Slip className="lost" read tack role="alert" testId="unreachable">
+        <p>{t("server_error_network")}</p>
+        <Word onClick={askAgain} data-testid="ask-again">
+          {t("action_retry")}
+        </Word>
+      </Slip>
+    </div>
+  );
+}
+
 function Gate({ home, children }: { home: boolean; children: ReactNode }) {
   const { status, user, recovering, turnedAway, arrivedAtDesk, dueAtConfirmation, arrivedAtConfirmation } = useAuth();
   const pathname = usePathname().replace(/(.)\/+$/, "$1");
@@ -155,7 +174,7 @@ function Gate({ home, children }: { home: boolean; children: ReactNode }) {
   // page and is taken to their shelf must not see the front page on arriving. Somebody
   // on their way to another page is not shown it either.
   useEffect(() => {
-    if (status !== "loading") setVisitor(status === "in" || heading ? "in" : "out");
+    if (status !== "loading") setVisitor(status === "in" || status === "unreachable" || heading ? "in" : "out");
   }, [status, heading]);
 
   const front = heading ? heading !== "/" : open || (home && status === "out");
@@ -174,6 +193,7 @@ function Gate({ home, children }: { home: boolean; children: ReactNode }) {
   // blink it takes. Neither the library nor the sign-in page is opened on the way.
   if (status === "loading" || heading) return <Splash home={home} />;
   if (open) return <>{children}</>;
+  if (status === "unreachable") return <Unreachable />;
   // A visitor at the address of the site: the front page is theirs, the server drew it.
   if (home && status === "out") return null;
   if (!signedIn) return <Splash home={home} />;

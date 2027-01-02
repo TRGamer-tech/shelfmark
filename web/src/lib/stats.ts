@@ -51,7 +51,7 @@ interface DayAmount {
   minutes: number;
 }
 
-/** Whether a book counts as finished: read once, even if it is being read again. */
+/** Whether a book counts as finished: read once, even if it is being read again. Every count of books and of pages goes by this, with finishedOn for the day. */
 export const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
 
 const average = (values: number[]) => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length);
@@ -87,7 +87,7 @@ function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayA
   }
   for (const book of books) {
     if (book.finishedOn === null) continue;
-    if (withSessions.has(book.id) || book.pageCount <= 0 || book.status !== "READ") continue;
+    if (withSessions.has(book.id) || book.pageCount <= 0 || !finishedOnce(book)) continue;
     out.push(isAudio(book) ? { day: book.finishedOn, pages: 0, minutes: book.pageCount } : { day: book.finishedOn, pages: book.pageCount, minutes: 0 });
   }
   return out;
@@ -149,7 +149,7 @@ export function streaks(days: Iterable<number>, today: number): [number, number]
 
 export function computeStats(books: Book[], sessions: ReadingSession[], quoteCount: number, today: number, zone: Zone = localZone): LibraryStats {
   const amounts = dayAmounts(books, sessions, zone);
-  const finished = books.filter((b) => b.readCount > 0 || b.status === "READ");
+  const finished = books.filter(finishedOnce);
   const rated = books.filter((b) => b.rating > 0);
   const spiced = books.filter((b) => b.spice > 0);
   const days = new Set<number>(amounts.map((a) => a.day));
@@ -211,8 +211,11 @@ export interface GoalProgress {
   start: number;
   end: number;
   done: number;
+  /** False for a goal whose first day is still to come. Nobody can be behind with it. */
+  begun: boolean;
+  /** The days there are still to read on, today among them, and none before the goal begins. */
   daysLeft: number;
-  /** Share of the period that has passed, 0 to 1. */
+  /** Share of the period that is over, 0 to 1. Today is not over yet. */
   timeFraction: number;
   fraction: number;
   reached: boolean;
@@ -244,10 +247,10 @@ export function goalWindow(goal: Goal, today: number): [number, number] {
 export function goalProgress(goal: Goal, books: Book[], sessions: ReadingSession[], today: number, zone: Zone = localZone): GoalProgress {
   const [start, end] = goalWindow(goal, today);
   const total = Math.max(1, end - start + 1);
-  const elapsed = Math.min(total, Math.max(0, today - start + 1));
+  // Only days that are over count against the reader: today there is still time to read.
+  const elapsed = Math.min(total, Math.max(0, today - start));
   const done = goalDone(goal, books, sessions, start, end, zone);
-  // Today still counts as a day to read on.
-  const daysLeft = Math.max(0, end - today + 1);
+  const daysLeft = Math.max(0, end - Math.max(today, start) + 1);
   const timeFraction = elapsed / total;
   const fraction = goal.target <= 0 ? 0 : Math.min(1, Math.max(0, done / goal.target));
   const reached = done >= goal.target;
@@ -257,6 +260,7 @@ export function goalProgress(goal: Goal, books: Book[], sessions: ReadingSession
     start,
     end,
     done,
+    begun: today >= start,
     daysLeft,
     timeFraction,
     fraction,
@@ -265,6 +269,19 @@ export function goalProgress(goal: Goal, books: Book[], sessions: ReadingSession
     remaining,
     perDay: reached || daysLeft <= 0 ? null : remaining / daysLeft,
   };
+}
+
+/** What it takes from now on to reach a goal: a book every so many days, one a day, or so many books, pages or minutes a day. */
+export type GoalHint = { kind: "book_every"; days: number } | { kind: "book_daily" } | { kind: "per_day"; amount: number };
+
+/** Null when there is nothing to say: the goal is reached, or its time is over. */
+export function goalHint({ goal, perDay, daysLeft, remaining }: GoalProgress): GoalHint | null {
+  if (perDay === null) return null;
+  if (goal.kind !== "BOOKS") return { kind: "per_day", amount: Math.ceil(perDay) };
+  // "A book every 7 days" reads better than "0.14 books a day", and "a book a day" better than "every 1 days".
+  const days = Math.floor(daysLeft / Math.max(1, remaining));
+  if (perDay < 1 && days > 1) return { kind: "book_every", days };
+  return Math.ceil(perDay) === 1 ? { kind: "book_daily" } : { kind: "per_day", amount: Math.ceil(perDay) };
 }
 
 export function daysInYear(year: number): number {

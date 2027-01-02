@@ -6,7 +6,8 @@ import { afterEach, test } from "node:test";
 import type { Vault } from "../src/lib/model.ts";
 import { emptyVault, readVault, writeVault } from "../src/lib/model.ts";
 import type { BookFields } from "../src/lib/mutations.ts";
-import { editBook, fillCover, modifyBook, withCover } from "../src/lib/mutations.ts";
+import { isbnOfCover, lastingCovers } from "../src/lib/catalogue/lasting.ts";
+import { editBook, fillCover, modifyBook, moveCovers, withCover } from "../src/lib/mutations.ts";
 import { coverAddress, droppedCoverFiles, listCoverFiles, ownCoverFile, ownCoverFiles, removeAllCovers, removeCoverFiles, uploadCover } from "../src/lib/supabase/covers.ts";
 import { ServerError } from "../src/lib/sync.ts";
 import { book as makeBook } from "./helpers.ts";
@@ -337,4 +338,40 @@ test("a refused upload, or no connection, is an error and gives no address", asy
     throw new TypeError("fetch failed");
   });
   await assert.rejects(uploadCover(config, "token-1", ME, picture), (error: unknown) => error instanceof ServerError && error.reason === "network");
+});
+
+test("the form writes what the reader changed in it, and not what somebody else did in the meantime", () => {
+  const opened = makeBook({ id: 7, title: "Ema", authors: "Jane Austen", genres: "Fiction", pageCount: 120, seriesPosition: 1.5 });
+  // While the form was open the phone set the genres and the pages, and gave it stars.
+  const onServer = { ...opened, genres: "Classics", pageCount: 474, rating: 5 };
+  const after = editBook(7, fieldsOf(opened, { title: "Emma" }), null, 500, opened)(vaultWith(onServer)).books[0];
+  assert.deepEqual(after, { ...onServer, title: "Emma", updatedAt: 500 });
+  // What was changed in both places is as the form says. Something can be emptied as well.
+  const both = editBook(7, fieldsOf(opened, { genres: "", pageCount: 500 }), "https://covers.example.org/emma.jpg", 500, opened)(vaultWith(onServer)).books[0];
+  assert.deepEqual([both.title, both.genres, both.pageCount, both.coverUrl], ["Ema", "", 500, "https://covers.example.org/emma.jpg"]);
+});
+
+test("covers that were kept by ISBN are moved to the address that is always answered", async () => {
+  const limited = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+  assert.equal(isbnOfCover(limited("9783257229530")), "9783257229530");
+  assert.equal(isbnOfCover(limited("3257229534")), "9783257229530");
+  for (const other of ["", "https://covers.openlibrary.org/b/id/77-L.jpg", "https://portal.dnb.de/opac/mvb/cover?isbn=9783257229530", mine("a1b2.jpg")]) assert.equal(isbnOfCover(other), null);
+  // One question for many books. Of one it knows no picture, of another none with a number, and one was not asked for.
+  const seen: string[] = [];
+  const answer = {
+    "ISBN:9783257229530": { title: "Der Vorleser", cover: { large: "https://covers.openlibrary.org/b/id/77-L.jpg" } },
+    "ISBN:9780141439587": { title: "Emma" },
+    "ISBN:9780141439686": { title: "Persuasion", cover: { large: "https://example.org/other.jpg" } },
+    "ISBN:9780140449136": { title: "Not asked for", cover: { large: "https://covers.openlibrary.org/b/id/99-L.jpg" } },
+  };
+  const found = await lastingCovers(async (url) => (seen.push(url), JSON.stringify(answer)), ["9783257229530", "9780141439587", "9780141439686"]);
+  assert.deepEqual(found, { "9783257229530": "https://covers.openlibrary.org/b/id/77-L.jpg" });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(await lastingCovers(async () => null, ["9783257229530"]), {});
+
+  const vault = vaultWith(makeBook({ id: 1, title: "Der Vorleser", coverUrl: limited("9783257229530") }), makeBook({ id: 2, title: "Emma", coverUrl: limited("9780141439587") }), photographed);
+  const moved = moveCovers(new Map([[limited("9783257229530"), found["9783257229530"]]]), 500)(vault);
+  assert.deepEqual(moved.books.map((b) => [b.coverUrl, b.updatedAt]), [["https://covers.openlibrary.org/b/id/77-L.jpg", 500], [limited("9780141439587"), vault.books[1].updatedAt], [photographed.coverUrl, 10]]);
+  // Done already, by the phone for instance: nothing is saved.
+  assert.equal(moveCovers(new Map([[limited("9783257229530"), "https://covers.openlibrary.org/b/id/77-L.jpg"]]), 600)(moved), moved);
 });

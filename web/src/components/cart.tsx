@@ -80,6 +80,15 @@ export function CartProvider({ userId, children }: { userId: string; children: R
   const latest = useRef({ vault, mutate, lang, plural, adults });
   latest.current = { vault, mutate, lang, plural, adults };
 
+  // What is still looked for in the background ends with the account it is for.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
   // Another window of this browser changed the cart: this one follows.
   useEffect(() => {
     const follow = (event: StorageEvent) => {
@@ -159,14 +168,14 @@ export function CartProvider({ userId, children }: { userId: string; children: R
         const found: { bookId: number; url: string }[] = [];
         const queue = bare.slice();
         const worker = async () => {
-          for (let book = queue.shift(); book; book = queue.shift()) {
+          for (let book = queue.shift(); book && open.current; book = queue.shift()) {
             const [url] = await findCovers(book.title, book.authors, book.isbn, latest.current.lang, latest.current.adults);
             if (url) found.push({ bookId: book.id, url });
           }
         };
         await Promise.all(Array.from({ length: Math.min(COVER_SEARCHES, bare.length) }, worker));
         // A book that got a cover in the meantime keeps it: the change looks again.
-        if (found.length > 0) void latest.current.mutate(fillCovers(found, Date.now()));
+        if (found.length > 0 && open.current) void latest.current.mutate(fillCovers(found, Date.now()));
       })();
     }
     return books.length;

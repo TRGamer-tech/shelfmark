@@ -23,6 +23,20 @@ export function rpcReason(error: RpcFailure, status: number): string {
   return error.code ? String(error.code) : `http_${status}`;
 }
 
+/**
+ * The server says that the sign-in is over, and not that it never was one. A computer whose clock is
+ * slow learns it this way: the client renews a sign-in in good time by the clock of the computer, and the
+ * server ends it by its own.
+ */
+export function signInExpired(error: RpcFailure, status: number): boolean {
+  return error.code === "PGRST301" || error.code === "PGRST303" || (status === 401 && /jwt expired/i.test(error.message ?? ""));
+}
+
+/** Whether a sign-in could not be renewed because the server said no, and not because it was not reached or had enough to do. */
+export function renewalRefused(error: AuthFailure): boolean {
+  return error.name !== "AuthRetryableFetchError" && !(error.status === 0 || error.status === 429 || (error.status ?? 0) >= 500);
+}
+
 export function rpcError(error: RpcFailure, status: number): ServerError {
   return new ServerError(rpcReason(error, status), error.message ?? undefined);
 }
@@ -106,6 +120,9 @@ export function serverProblemKey(reason: string): string {
       return "server_error_outdated";
     case "signed_out":
       return "account_error_signed_out";
+    // Not even without its blurbs (lib/share.ts, publishable).
+    case "share_too_large":
+      return "web_share_too_large";
     // The library is there, but this website cannot read it (lib/model.ts, inspectVault).
     case "newer":
       return "web_library_newer";

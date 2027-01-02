@@ -5,12 +5,13 @@
 // makes of it. The cart is kept in the browser and does not go to the account.
 
 import { normalise } from "./catalogue/remoteBook.ts";
-import { sameBook } from "./csvImport.ts";
 import type { Book, Ownership, ReadingStatus } from "./model.ts";
 import { OWNERSHIPS, READING_STATUSES, bookCodec } from "./model.ts";
 import type { Change } from "./mutations.ts";
 import { addBook } from "./mutations.ts";
 import { withStatus } from "./rules.ts";
+import type { Named } from "./sameBook.ts";
+import { indexOf, sameBook } from "./sameBook.ts";
 
 /** How a book is shelved: on which of the built-in lists, whose it is, and on which of the reader's own lists. */
 export interface CartSettings {
@@ -71,12 +72,10 @@ export function chosenWhereFound(status: ReadingStatus, listIds: readonly number
   return Object.keys(chosen).length > 0 ? chosen : null;
 }
 
-type Named = Pick<Book, "title" | "authors" | "isbn">;
-
 const firstAuthor = (authors: string) => normalise(authors.split(",", 1)[0] ?? "");
 
 // The same book is the same ISBN, or the same title and first author: what the import of
-// lists from other apps decides (csvImport.ts), so that the cart and the import never
+// lists from other apps decides (sameBook.ts), so that the cart and the import never
 // disagree about what stands on the shelf already.
 export { sameBook };
 
@@ -87,7 +86,8 @@ export function cartKeyOf(book: Named): string {
 
 /** The entry of a book on the cart, if it is there. */
 export function onCart(cart: Cart, book: Named): CartItem | undefined {
-  return cart.items.find((item) => item.key === cartKeyOf(book) || sameBook(item.book, book));
+  const key = cartKeyOf(book);
+  return cart.items.find((item) => item.key === key || sameBook(item.book, book));
 }
 
 /**
@@ -152,7 +152,7 @@ export function followForAll(cart: Cart, key: string): Cart {
 
 /** Whether the same book stands on the shelf already. */
 export function alreadyHere(item: CartItem, library: readonly Named[]): boolean {
-  return library.some((book) => sameBook(book, item.book));
+  return indexOf(library).at(item.book) >= 0;
 }
 
 /** Says whether a book that is on the shelf already is shelved a second time all the same. */

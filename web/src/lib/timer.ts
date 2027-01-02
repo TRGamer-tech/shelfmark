@@ -33,6 +33,20 @@ export function toggled(timer: TimerState | null, bookId: number, currentPage: n
   return { ...timer, runningSince: now };
 }
 
+/** So long after a timer was started its book may still be on the way to the server, from the tab it was added in. */
+const BOOK_ON_ITS_WAY_MS = 60_000;
+
+/**
+ * Whether a timer has nothing left to count for, asked when its book is not in the library of a tab. All
+ * tabs of a browser share the timer, and one that stayed in the background may simply not know of a book that
+ * was added in another one. Its own library was wrong then, not the timer. So the timer goes only when the
+ * tab saw the book and sees it no more, or when it is in front and asked the server what there is well after
+ * the timer was started ([seenAt]).
+ */
+export function timerIsLost(timer: TimerState, { wasHere, inFront, seenAt }: { wasHere: boolean; inFront: boolean; seenAt: number }): boolean {
+  return wasHere || (inFront && seenAt > timer.startedAt + BOOK_ON_ITS_WAY_MS);
+}
+
 /** The minutes the session form starts with: what the clock shows, rounded, and never less than one. */
 export function minutesOf(seconds: number): number {
   return Math.max(1, Math.round(seconds / 60));

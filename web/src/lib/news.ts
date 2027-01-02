@@ -44,6 +44,16 @@ export function readNewsMemory(remembered: string | null): NewsMemory | null {
   return { ...loans, friends, due, ...reports };
 }
 
+/**
+ * What was seen of the news, by the browser ([kept] in its storage, shared by all its windows) and by this page
+ * ([held]). A browser that keeps nothing, or whose storage is full, still has a page that remembers: without it
+ * a book that is due would be told every minute. The one that saw more counts.
+ */
+export function laterMemory(kept: NewsMemory | null, held: NewsMemory | null): NewsMemory | null {
+  if (kept === null || held === null) return kept ?? held;
+  return held.time > kept.time ? held : kept;
+}
+
 /** What a look at the server brings: how things stand there, and when the server said so. */
 export interface Answer {
   loans: Loan[];

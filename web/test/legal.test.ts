@@ -147,7 +147,7 @@ test("the privacy notice keeps to what was asked of it", () => {
     assert.ok(text.includes(lang === "de" ? "DSGVO" : "GDPR"));
   }
   assert.ok(textOf(LEGAL.en.privacy).includes("According to Google, ML Kit sends usage and diagnostic figures about itself to Google."));
-  assert.equal(PRIVACY_AS_OF, "2026-12-27");
+  assert.equal(PRIVACY_AS_OF, "2027-01-02");
 });
 
 test("the page about deleting an account names the buttons as the app and the website do, and all that goes", () => {
@@ -287,7 +287,7 @@ test("the notice says what the server keeps of earlier versions and of who joine
   }
   // No company is named for notifications: there is none between the browser and the reader.
   assert.ok(!/Firebase|FCM|APNs|Web Push|OneSignal/i.test(textOf(LEGAL.en.privacy) + textOf(LEGAL.de.privacy)));
-  assert.equal(PRIVACY_AS_OF, "2026-12-27");
+  assert.equal(PRIVACY_AS_OF, "2027-01-02");
 });
 
 test("what the notice says about the browser is what the code keeps there", () => {
@@ -300,16 +300,17 @@ test("what the notice says about the browser is what the code keeps there", () =
   const section = LEGAL.en.privacy.sections.find((s) => s.id === "browser");
   const list = section?.blocks.find((block): block is { list: string[] } => "list" in block);
   // Language, daily check, sign-in, theme (two keys), timer, book cart, books for adults, news told (loans, friends, due
-  // books), shared copy, name, the card about notifications: eleven entries, and the note for the next page as a sentence.
-  assert.equal(list?.list.length, 11);
+  // books), fingerprint of what was shared, name, the card about notifications: eleven entries, and the note for the next
+  // page as a sentence. The twelfth is the library itself, which lies in the database of the browser (lib/kept.ts).
+  assert.equal(list?.list.length, 12);
   // What is remembered of the news is one entry of the browser (lib/news.ts, NewsMemory), and the notice names its three
   // parts. The fourth, how many reports wait, is only ever there for whoever runs the site, who wrote the notice.
   const told = list?.list.find((entry) => entry.includes("loans stood")) ?? "";
   for (const part of ["which friends it has seen", "that they are due"]) assert.ok(told.includes(part), part);
   // What goes with the sign-in when the reader signs out is what the notice says goes.
   const signOut = /const signOut = [\s\S]*?\}, \[client\]\);/.exec(read("../src/components/auth.tsx"))?.[0] ?? "";
-  for (const key of ["shelfmark.published", "shelfmark.timer", "shelfmark.loans", "shelfmark.cart", "adultsKey(id)"]) assert.ok(signOut.includes(key), `signing out removes ${key}`);
-  assert.equal(list?.list.filter((entry) => entry.includes("Signing out removes")).length, 6);
+  for (const key of ["shelfmark.published", "shelfmark.timer", "shelfmark.loans", "shelfmark.cart", "adultsKey(id)", "forgetKept()"]) assert.ok(signOut.includes(key), `signing out removes ${key}`);
+  assert.equal(list?.list.filter((entry) => entry.includes("Signing out removes")).length, 7);
   // Deleting the account takes the same with it, also when the sign-in can no longer be asked whose it is.
   const deleting = /const deleteAccount = [\s\S]*?\n {2}\};/.exec(read("../src/app/settings/page.tsx"))?.[0] ?? "";
   for (const key of ["shelfmark.published", "shelfmark.loans", "adultsKey(user.id)"]) assert.ok(deleting.includes(key), `deleting the account removes ${key}`);

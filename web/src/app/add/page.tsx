@@ -22,8 +22,9 @@ import { BrassPlate, LeatherButton, RuledField, Word } from "@/components/paper/
 import { PulledCard } from "@/components/paper/slips";
 import { Waiting } from "@/components/paper/Waiting";
 import { chosenWhereFound } from "@/lib/cart";
+import { countryOf } from "@/lib/catalogue/asked";
 import type { RemoteBook } from "@/lib/catalogue/remoteBook";
-import { authorLine, fillFrom, normalise, remoteBook, toBook } from "@/lib/catalogue/remoteBook";
+import { authorLine, fillFrom, remoteBook, toBook } from "@/lib/catalogue/remoteBook";
 import { today } from "@/lib/dates";
 import { setDraft } from "@/lib/draft";
 import { findCovers } from "@/lib/findCovers";
@@ -33,6 +34,7 @@ import type { Book, ReadingStatus } from "@/lib/model";
 import { newBook } from "@/lib/model";
 import { addBook, fillCover } from "@/lib/mutations";
 import { withDefaultsFor } from "@/lib/rules";
+import { indexOf } from "@/lib/sameBook";
 
 const MIN_CHARS = 3;
 const TYPING_PAUSE_MS = 450;
@@ -65,7 +67,7 @@ const countOf = (value: unknown) => (typeof value === "number" && value > 0 ? va
 
 /** One book by its ISBN. [hidden] is 1 when there is one that is meant for adults, and they are not wanted. */
 async function byIsbn(isbn: string, lang: string, adults: boolean, signal: AbortSignal): Promise<{ book: RemoteBook | null; hidden: number }> {
-  const response = await fetch(`/api/books/isbn/${isbn}?lang=${lang}${adults ? "&adults=1" : ""}`, { signal });
+  const response = await fetch(`/api/books/isbn/${isbn}?lang=${lang}&country=${countryOf(navigator.language)}${adults ? "&adults=1" : ""}`, { signal });
   if (response.status === 404) return { book: null, hidden: 0 };
   if (!response.ok) throw new Error("lookup failed");
   const answer = (await response.json()) as { book?: unknown; hidden?: unknown };
@@ -74,12 +76,7 @@ async function byIsbn(isbn: string, lang: string, adults: boolean, signal: Abort
 
 /** The id of the book in the library that a catalogue record means, if it is there already. */
 function existingId(record: RemoteBook, library: Book[]): number | null {
-  const owned = library.find(
-    (book) =>
-      (record.isbn.trim() !== "" && book.isbn === record.isbn) ||
-      (normalise(book.title) === normalise(record.title) && normalise(book.authors.split(",")[0]) === normalise(record.authors[0] ?? "")),
-  );
-  return owned ? owned.id : null;
+  return indexOf(library).find({ title: record.title, authors: authorLine(record), isbn: record.isbn })?.id ?? null;
 }
 
 /**
@@ -158,7 +155,7 @@ export default function AddPage() {
         found = answer.book ? [answer.book] : [];
         left = answer.hidden;
       } else {
-        const params = new URLSearchParams({ q: text, lang, limit: String(limit) });
+        const params = new URLSearchParams({ q: text, lang, limit: String(limit), country: countryOf(navigator.language) });
         if (partial) params.set("partial", "1");
         if (withAdults) params.set("adults", "1");
         const response = await fetch(`/api/books/search?${params}`, { signal: controller.signal });
