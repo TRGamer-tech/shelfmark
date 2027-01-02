@@ -523,7 +523,9 @@ in line with the loans. Both clients do exactly this, and doing it twice changes
   `ownership = BORROWED`, `borrowedFrom = peerName`, `loanId = loan.id`. My copy is, in
   this order: the book whose `loanId` is this loan; the book with the id `loanBookId(loan.id)`;
   a book of mine that is the same book (same ISBN, or same title and first author) and
-  `NOT_OWNED`, a wish for instance. If there is none, the client adds one with the id
+  `NOT_OWNED`, a wish for instance. Where several books of my library share title and first
+  author but have different ISBNs, these are the volumes of a series, and only the same
+  ISBN counts. If there is none, the client adds one with the id
   `loanBookId(loan.id)`, the fields of `loan.book` (and whatever more the friend's shared
   library says about `bookId`), `status = NONE`, `addedAt = receivedAt`.
 - *I am the borrower* and the loan is `returned`: the book whose `loanId` is this loan and

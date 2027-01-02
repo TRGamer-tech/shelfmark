@@ -1,9 +1,11 @@
 package ch.schmidtbit.shelfmark.data.repo
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -169,6 +171,12 @@ data class SyncMarks(
     /** The account and this device both hold books, and nobody has said yet which count. */
     val undecided: Boolean = false,
 )
+
+/**
+ * What becomes of a settings file that cannot be read: it begins anew. Without this every look at the settings
+ * fails, and the app closes at every start, with a library in it that nothing is wrong with. The reader signs in again.
+ */
+val unreadableSettings = ReplaceFileCorruptionHandler { emptyPreferences() }
 
 class SettingsRepository(private val store: DataStore<Preferences>) {
     val settings: Flow<Settings> = store.data.map(::read).distinctUntilChanged()

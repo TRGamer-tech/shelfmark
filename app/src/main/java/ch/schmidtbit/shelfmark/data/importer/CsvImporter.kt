@@ -10,14 +10,42 @@ import ch.schmidtbit.shelfmark.data.remote.parseFormat
 import ch.schmidtbit.shelfmark.data.remote.stripHtml
 import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.Numbers
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-/** Plain CSV reading: quoted fields, doubled quotes, line breaks inside quotes, any common separator. */
+/**
+ * The text of a file. Lists that come out of a spreadsheet on Windows are often not UTF-8: read as
+ * such every umlaut would be lost, so what is no UTF-8 is read as Windows-1252. A file that begins with
+ * the mark of UTF-16 (spreadsheets call it "Unicode text") is that. The website reads files the same way.
+ */
+fun decodeText(bytes: ByteArray): String {
+    fun begins(vararg mark: Int) = bytes.size >= mark.size && mark.indices.all { bytes[it] == mark[it].toByte() }
+    return when {
+        begins(0xEF, 0xBB, 0xBF) -> String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        begins(0xFF, 0xFE) -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        begins(0xFE, 0xFF) -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        else -> try {
+            // A new decoder is a strict one: it says so when something is no UTF-8.
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (e: CharacterCodingException) {
+            String(bytes, Charset.forName("windows-1252"))
+        }
+    }
+}
+
+/**
+ * Plain CSV reading: quoted fields, doubled quotes, line breaks inside quotes, any common separator.
+ * A quotation mark only opens a field at its beginning. Anywhere else it is a letter like any other:
+ * the inches of a 12" record must not swallow all the rows that follow.
+ */
 object Csv {
     fun parse(text: String): List<List<String>> {
-        val content = text.removePrefix("﻿")
+        // A sign that is none, which some programs leave in a file, could not be kept on the server.
+        val content = text.removePrefix("﻿").replace("\u0000", "")
         val separator = separatorOf(content.lineSequence().firstOrNull().orEmpty())
         val rows = ArrayList<List<String>>()
         var row = ArrayList<String>()
@@ -28,7 +56,8 @@ object Csv {
             val c = content[i]
             when {
                 quoted && c == '"' && content.getOrNull(i + 1) == '"' -> { field.append('"'); i++ }
-                c == '"' -> quoted = !quoted
+                quoted && c == '"' -> quoted = false
+                c == '"' && field.isBlank() && !quoted -> { field.setLength(0); quoted = true }
                 !quoted && c == separator -> { row.add(field.toString()); field.setLength(0) }
                 !quoted && (c == '\n' || c == '\r') -> {
                     if (c == '\r' && content.getOrNull(i + 1) == '\n') i++
@@ -64,12 +93,19 @@ class CsvTable(rows: List<List<String>>) {
         }
         return ""
     }
+
+    /** Everything that stands in the columns called [names]. */
+    fun all(names: Set<String>): Sequence<String> {
+        val columns = header.indices.filter { header[it] in names }
+        return rows.asSequence().flatMap { row -> columns.mapNotNull(row::getOrNull) }
+    }
 }
 
 /** A book read from a foreign file, with the names of the custom lists it should go on. */
 data class PlannedBook(val book: Book, val lists: List<String> = emptyList())
 
-data class ImportPlan(val source: String, val books: List<PlannedBook>)
+/** What a file holds. [unreadDates] is how many of its dates say something that is no day this app can read. */
+data class ImportPlan(val source: String, val books: List<PlannedBook>, val unreadDates: Int = 0)
 
 /**
  * Reads book lists exported by other apps. Goodreads and StoryGraph are recognised by
@@ -83,21 +119,23 @@ object CsvImporter {
     /** Returns null when the text is not a table of books (no title column). */
     fun parse(text: String, zone: ZoneId = ZoneId.systemDefault()): ImportPlan? {
         val table = CsvTable(Csv.parse(text))
-        return when {
-            table.has("exclusive shelf") && table.has("title") -> ImportPlan(GOODREADS, table.rows.mapNotNull { goodreads(table, it, zone) })
-            table.has("read status") && table.has("title") -> ImportPlan(STORYGRAPH, table.rows.mapNotNull { storygraph(table, it, zone) })
-            table.has("title", "book_title", "name", "titel", "buchtitel") -> ImportPlan(GENERIC, table.rows.mapNotNull { generic(table, it, zone) })
-            else -> null
-        }?.takeIf { it.books.isNotEmpty() }
+        val days = Days(dayFirst = table.all(DATE_COLUMNS).any(::beginsWithTheDay), zone)
+        val (source, books) = when {
+            table.has("exclusive shelf") && table.has("title") -> GOODREADS to table.rows.mapNotNull { goodreads(table, it, days) }
+            table.has("read status") && table.has("title") -> STORYGRAPH to table.rows.mapNotNull { storygraph(table, it, days) }
+            table.has("title", "book_title", "name", "titel", "buchtitel") -> GENERIC to table.rows.mapNotNull { generic(table, it, days) }
+            else -> return null
+        }
+        return if (books.isEmpty()) null else ImportPlan(source, books, days.unread)
     }
 
-    private fun goodreads(t: CsvTable, row: List<String>, zone: ZoneId): PlannedBook? {
+    private fun goodreads(t: CsvTable, row: List<String>, days: Days): PlannedBook? {
         val (title, series, position) = splitSeries(t.get(row, "title"))
         if (title.isBlank()) return null
         val shelf = t.get(row, "exclusive shelf")
         val owned = (t.get(row, "owned copies").toIntOrNull() ?: 0) > 0
         val status = status(shelf, owned)
-        val finished = day(t.get(row, "date read"))
+        val finished = days.read(t.get(row, "date read"))
         return PlannedBook(
             book = Book(
                 title = title,
@@ -113,21 +151,21 @@ object CsvImporter {
                 readCount = if (status == ReadingStatus.READ) (t.get(row, "read count").toIntOrNull() ?: 1).coerceAtLeast(1) else 0,
                 series = series,
                 seriesPosition = position,
-                addedAt = millis(t.get(row, "date added"), zone),
+                addedAt = days.moment(t.get(row, "date added")),
             ).finish(status, owned),
             lists = t.get(row, "bookshelves").split(',').map { it.trim() }
                 .filter { it.isNotEmpty() && it !in setOf("read", "currently-reading", "to-read") },
         )
     }
 
-    private fun storygraph(t: CsvTable, row: List<String>, zone: ZoneId): PlannedBook? {
+    private fun storygraph(t: CsvTable, row: List<String>, days: Days): PlannedBook? {
         val title = t.get(row, "title")
         if (title.isBlank()) return null
         val owned = t.get(row, "owned?", "owned").lowercase() in setOf("yes", "true", "1")
         val status = status(t.get(row, "read status"), owned)
         // "Dates Read" holds ranges like 2024/01/03-2024/01/20, several of them for re-reads.
         val lastRange = t.get(row, "dates read").split(',').lastOrNull().orEmpty().trim()
-        val finished = day(t.get(row, "last date read")) ?: day(lastRange.substringAfterLast('-'))
+        val finished = days.read(t.get(row, "last date read"), lastRange.substringAfterLast('-'))
         return PlannedBook(
             book = Book(
                 title = title,
@@ -140,16 +178,16 @@ object CsvImporter {
                 },
                 rating = rating(t.get(row, "star rating")),
                 review = stripHtml(t.get(row, "review")),
-                startedOn = day(lastRange.substringBefore('-')).takeIf { '-' in lastRange },
+                startedOn = if ('-' in lastRange) days.read(lastRange.substringBefore('-')) else null,
                 finishedOn = finished.takeIf { status == ReadingStatus.READ },
                 readCount = if (status == ReadingStatus.READ) (t.get(row, "read count").toIntOrNull() ?: 1).coerceAtLeast(1) else 0,
                 tags = t.get(row, "tags"),
-                addedAt = millis(t.get(row, "date added"), zone),
+                addedAt = days.moment(t.get(row, "date added")),
             ).finish(status, owned),
         )
     }
 
-    private fun generic(t: CsvTable, row: List<String>, zone: ZoneId): PlannedBook? {
+    private fun generic(t: CsvTable, row: List<String>, days: Days): PlannedBook? {
         val title = t.get(row, "title", "book_title", "name", "titel", "buchtitel")
         if (title.isBlank()) return null
         val status = status(t.get(row, "status", "read status", "exclusive shelf", "shelf", "state", "lesestatus", "regal"), owned = true)
@@ -175,10 +213,10 @@ object CsvImporter {
                 tags = t.get(row, "tags"),
                 favorite = t.get(row, "favorite", "favourite", "is_favorite").lowercase() in setOf("true", "yes", "1", "y"),
                 coverUrl = cover.takeIf { it.startsWith("http") }.orEmpty(),
-                startedOn = day(t.get(row, "start_date", "started", "date started")),
-                finishedOn = day(t.get(row, "end_date", "finished", "date read", "date finished")),
+                startedOn = days.read(t.get(row, "start_date", "started", "date started")),
+                finishedOn = days.read(t.get(row, "end_date", "finished", "date read", "date finished")),
                 readCount = t.get(row, "read_count", "read count").toIntOrNull() ?: 0,
-                addedAt = millis(t.get(row, "date_added", "added", "created_at", "dateadded", "date added"), zone),
+                addedAt = days.moment(t.get(row, "date_added", "added", "created_at", "dateadded", "date added")),
             ).finish(status, owned = true),
         )
     }
@@ -219,46 +257,125 @@ object CsvImporter {
 
     private fun rating(text: String): Float = (Numbers.decimal(text)?.toFloat() ?: 0f).coerceIn(0f, 5f)
 
-    private val dateFormats = listOf("yyyy/MM/dd", "yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "MM/dd/yyyy", "yyyy/M/d").map(DateTimeFormatter::ofPattern)
+    /** Every column a date is read from. */
+    private val DATE_COLUMNS = setOf(
+        "date read", "date added", "last date read", "dates read", "start_date", "started", "date started",
+        "end_date", "finished", "date finished", "date_added", "added", "created_at", "dateadded",
+    )
 
-    internal fun day(text: String): Long? {
-        val value = text.trim().take(10).trim()
-        if (value.isEmpty()) return null
-        return dateFormats.firstNotNullOfOrNull { runCatching { LocalDate.parse(value, it).toEpochDay() }.getOrNull() }
+    // A date with the year at one end, and one digit or two for day and month. A time of day or anything else may follow.
+    private val YEAR_FIRST = Regex("""(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?!\d)""")
+    private val YEAR_LAST = Regex("""(\d{1,2})([/.])(\d{1,2})\2(\d{4})(?!\d)""")
+    private val SLASHES = Regex("""(?<!\d)(\d{1,2})/\d{1,2}/\d{4}(?!\d)""")
+
+    /** Whether there is a date with slashes in [text] that can only begin with its day, such as 25/12/2023. */
+    private fun beginsWithTheDay(text: String): Boolean = SLASHES.findAll(text).any { it.groupValues[1].toInt() > 12 }
+
+    /**
+     * Reads the days in one file, all of them the same way. 1/5/2024 is the fifth of January where
+     * spreadsheets are American, and the first of May elsewhere: one date in the file that can only
+     * begin with its day decides it for all ([dayFirst]).
+     */
+    private class Days(private val dayFirst: Boolean, private val zone: ZoneId) {
+        /** How many places hold something that is no day. They are empty in the book, so the reader has to hear of it. */
+        var unread = 0
+            private set
+
+        /** The day the first of [texts] gives that gives one. Null when none does. */
+        fun read(vararg texts: String): Long? {
+            val day = texts.firstNotNullOfOrNull { day(it, dayFirst) }
+            if (day == null && texts.any { it.isNotBlank() }) unread++
+            return day
+        }
+
+        /** Noon of the day in [text], or this moment when it gives none. */
+        fun moment(text: String): Long =
+            read(text)?.let { LocalDate.ofEpochDay(it).atTime(12, 0).atZone(zone).toInstant().toEpochMilli() } ?: System.currentTimeMillis()
     }
 
-    private fun millis(text: String, zone: ZoneId): Long =
-        day(text)?.let { LocalDate.ofEpochDay(it).atTime(12, 0).atZone(zone).toInstant().toEpochMilli() } ?: System.currentTimeMillis()
+    /** The day a [text] from another app gives, with or without a time of day behind it. */
+    internal fun day(text: String, dayFirst: Boolean = false): Long? {
+        val value = text.trim()
+        YEAR_FIRST.matchAt(value, 0)?.destructured?.let { (year, _, month, day) -> return dayOf(year, month, day) }
+        val (first, sign, second, year) = YEAR_LAST.matchAt(value, 0)?.destructured ?: return null
+        // With points the day always comes first.
+        if (sign == ".") return dayOf(year, second, first)
+        return if (dayFirst) dayOf(year, second, first) ?: dayOf(year, first, second) else dayOf(year, first, second) ?: dayOf(year, second, first)
+    }
 
-    /** Two records describe the same book when the ISBN matches, or title and first author do. */
-    fun sameBook(a: Book, b: Book): Boolean =
-        (a.isbn.isNotBlank() && a.isbn == b.isbn) ||
-            (RemoteBook.normalise(a.title) == RemoteBook.normalise(b.title) &&
-                RemoteBook.normalise(a.authors.substringBefore(',')) == RemoteBook.normalise(b.authors.substringBefore(',')))
+    /** The 31st of a short month is its last day. */
+    private fun dayOf(year: String, month: String, day: String): Long? {
+        if (year.toInt() < 1 || month.toInt() !in 1..12 || day.toInt() !in 1..31) return null
+        val of = YearMonth.of(year.toInt(), month.toInt())
+        return of.atDay(minOf(day.toInt(), of.lengthOfMonth())).toEpochDay()
+    }
+
+    /**
+     * Two records describe the same book when the ISBN matches, or title and first author do: another
+     * edition of a book is that book. The volumes of a series may all be called like the series, so
+     * with two places in it that differ they are two books.
+     */
+    fun sameBook(a: Book, b: Book): Boolean = (a.isbn.isNotBlank() && a.isbn == b.isbn) || (nameOf(a) == nameOf(b) && !otherVolume(a, b))
+
+    /** What a book is called: its title and its first author, however they are written. */
+    private fun nameOf(book: Book): String = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(','))
+
+    private fun otherVolume(a: Book, b: Book): Boolean = a.seriesPosition > 0f && b.seriesPosition > 0f && a.seriesPosition != b.seriesPosition
+
+    private fun otherIsbn(a: Book, b: Book): Boolean = a.isbn.isNotBlank() && b.isbn.isNotBlank() && a.isbn != b.isbn
 
     /**
      * A list of books in which the first one that is the same as a given book ([sameBook]) is
      * found at once, by its ISBN and by its title with the first author. A file with a few
      * thousand rows, held against a library of a few thousand books row by row, is millions
      * of comparisons, and the phone stands still for them.
+     *
+     * A list knows more than two books do. Where several of its books have one name and different
+     * ISBNs, that is the name of a series, and a book with yet another ISBN is a volume that is
+     * not there. [alongside] are books that are not in the list and say as much: the rows of a file.
      */
-    class Index(books: List<Book>) {
+    class Index(books: List<Book>, alongside: List<Book> = emptyList()) {
+        /** Whether books of one name have been met with more than one ISBN. */
+        private class Numbers {
+            private var isbn = ""
+            var several = false
+                private set
+
+            fun hear(book: Book) {
+                if (book.isbn.isBlank()) return
+                if (isbn.isEmpty()) isbn = book.isbn else if (isbn != book.isbn) several = true
+            }
+        }
+
+        /**
+         * The books of one name, and where they stand, in that order. The list and the books alongside each speak for
+         * themselves: one book here and one there with another ISBN are two editions, and no series.
+         */
+        private class Namesakes {
+            val at = ArrayList<Int>(1)
+            val here = Numbers()
+            val alongside = Numbers()
+            val series: Boolean get() = here.several || alongside.several
+        }
+
         private val all = books.toMutableList()
         private val byIsbn = HashMap<String, Int>()
-        private val byName = HashMap<String, Int>()
+        private val byName = HashMap<String, Namesakes>()
 
         init {
             all.forEachIndexed { at, book -> note(book, at) }
+            alongside.forEach { namesakes(it).alongside.hear(it) }
         }
 
         val size: Int get() = all.size
 
         operator fun get(at: Int): Book = all[at]
 
-        /** Where the first book stands that is the same as [book], or -1. */
-        fun find(book: Book): Int {
-            val isbnAt = if (book.isbn.isBlank()) null else byIsbn[book.isbn]
-            val nameAt = byName[nameOf(book)]
+        /** Where the first book stands that is the same as [book] and is none of those at [but], or -1. */
+        fun find(book: Book, but: Set<Int> = emptySet()): Int {
+            val isbnAt = if (book.isbn.isBlank()) null else byIsbn[book.isbn]?.let { at -> if (at !in but) at else all.indices.firstOrNull { it !in but && all[it].isbn == book.isbn } }
+            val named = byName[nameOf(book)]
+            val nameAt = named?.at?.firstOrNull { at -> at !in but && all[at].let { !otherVolume(it, book) && !(named.series && otherIsbn(it, book)) } }
             return when {
                 isbnAt == null -> nameAt ?: -1
                 nameAt == null -> isbnAt
@@ -277,13 +394,15 @@ object CsvImporter {
             note(book, at)
         }
 
-        private fun nameOf(book: Book): String = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(','))
+        private fun namesakes(book: Book): Namesakes = byName.getOrPut(nameOf(book), ::Namesakes)
 
-        // Each key keeps the earliest book it was given: that is the one "the first that matches" means.
+        // An ISBN keeps the earliest book it was given: that is the one "the first that matches" means.
         private fun note(book: Book, at: Int) {
             if (book.isbn.isNotBlank()) byIsbn[book.isbn] = minOf(byIsbn[book.isbn] ?: at, at)
-            val name = nameOf(book)
-            byName[name] = minOf(byName[name] ?: at, at)
+            val named = namesakes(book)
+            named.here.hear(book)
+            val spot = named.at.binarySearch(at)
+            if (spot < 0) named.at.add(-spot - 1, at)
         }
     }
 
@@ -303,5 +422,6 @@ object CsvImporter {
         genres = existing.genres.ifBlank { incoming.genres },
         tags = existing.tags.ifBlank { incoming.tags },
         series = existing.series.ifBlank { incoming.series },
+        seriesPosition = if (existing.seriesPosition > 0f) existing.seriesPosition else incoming.seriesPosition,
     )
 }

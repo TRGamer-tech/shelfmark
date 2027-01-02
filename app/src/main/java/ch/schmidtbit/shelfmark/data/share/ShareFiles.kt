@@ -6,13 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /** Writes Shelfmark files for the share sheet and reads the ones that come in. */
 object ShareFiles {
     const val MIME = "application/json"
-    private const val MAX_BYTES = 16 * 1024 * 1024
+
+    /** How much a text from outside may hold. Ten thousand books are less, and all of it is in memory several times over. */
+    const val MAX_TEXT = 16 * 1024 * 1024
     private const val KEEP_MS = 24 * 60 * 60 * 1000L
 
     fun write(context: Context, envelope: Envelope, baseName: String): Uri {
@@ -52,22 +57,29 @@ object ShareFiles {
         context.startActivity(chooser)
     }
 
-    /** Reads an incoming file. Returns null if it cannot be read or is unreasonably large. */
-    fun readBytes(context: Context, uri: Uri): ByteArray? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                out.write(buffer, 0, n)
-                if (out.size() > MAX_BYTES) return null
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
+    /** A text that holds more than any library or list of books would. */
+    class TooLarge : IOException("The text is too large")
 
-    fun isZip(bytes: ByteArray): Boolean = bytes.size > 3 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+    /** Reads a text from outside to its end. Throws [TooLarge] as soon as it holds more than [most] bytes. */
+    fun readText(input: InputStream, most: Int = MAX_TEXT): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return out.toByteArray()
+            out.write(buffer, 0, read)
+            if (out.size() > most) throw TooLarge()
+        }
+    }
+
+    /** Whether [file] is a zip, by its first four bytes. It stands at its beginning again afterwards. */
+    fun isZip(file: BufferedInputStream): Boolean {
+        file.mark(4)
+        val (p, k, a, b) = List(4) { file.read() }
+        file.reset()
+        // A zip with something in it, or one that is empty.
+        return p == 'P'.code && k == 'K'.code && ((a == 3 && b == 4) || (a == 5 && b == 6))
+    }
 
     /** "Anna's library" becomes "Anna-s-library.shelfmark.json". */
     fun fileName(baseName: String): String {

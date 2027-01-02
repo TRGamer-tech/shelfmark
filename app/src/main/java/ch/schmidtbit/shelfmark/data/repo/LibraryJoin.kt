@@ -35,15 +35,15 @@ object LibraryJoin {
     fun join(account: BackupPayload, device: BackupPayload, newId: () -> Long = Ids::next): BackupPayload {
         // ---- books ----
         val books = account.books.toMutableList()
-        val known = CsvImporter.Index(account.books)
+        // Two volumes of a series on the device say that it is one, also when the account has but one of it.
+        val known = CsvImporter.Index(account.books, alongside = device.books)
         val paired = HashSet<Int>()
         val bookIds = account.books.mapTo(HashSet()) { it.id }
         /** The number a book of the device goes by in the result. */
         val bookOf = HashMap<Long, Long>()
         for (copy in device.books) {
-            var at = known.find(copy)
-            // That copy of the account already has its partner. Another one that is the same book may still be free.
-            if (at in paired) at = account.books.indices.firstOrNull { it !in paired && CsvImporter.sameBook(account.books[it], copy) } ?: -1
+            // A copy of the account that has its partner already is taken. Another one that is the same book may still be free.
+            val at = known.find(copy, but = paired)
             if (at < 0) {
                 val id = free(copy.id, bookIds, newId)
                 books += copy.copy(id = id)

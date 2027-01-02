@@ -190,8 +190,7 @@ private enum class Edge {
 fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val current = settings ?: return
-    val context = LocalContext.current
-    val importer = remember(container) { ImportController(container, context) }
+    val importer = container.importer
     // The festive season is decided from the calendar day, looked at again whenever the app
     // comes to the front: an app left open over 6 January packs the lights away by itself.
     var day by remember(container) { mutableStateOf(container.calendarDay()) }
@@ -625,7 +624,8 @@ private fun ImportDialogs(nav: NavHostController) {
             text = {
                 Text(
                     pluralStringResource(R.plurals.import_new_books, outcome.newBooks, outcome.newBooks) + "\n" +
-                        pluralStringResource(R.plurals.import_known_books, outcome.known, outcome.known),
+                        pluralStringResource(R.plurals.import_known_books, outcome.known, outcome.known) +
+                        (outcome.plan.unreadDates.takeIf { it > 0 }?.let { "\n" + pluralStringResource(R.plurals.import_unread_dates, it, it) } ?: ""),
                 )
             },
             confirmButton = { Word(onClick = { importer.confirmImport(outcome) }, modifier = Modifier.testTag("importConfirm")) { Text(stringResource(R.string.import_books_confirm)) } },
@@ -642,6 +642,6 @@ private fun ImportDialogs(nav: NavHostController) {
             stringResource(R.string.restore_done_title),
             pluralStringResource(R.plurals.book_count, outcome.books, outcome.books),
         )
-        ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(R.string.import_unreadable))
+        is ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(outcome.text))
     }
 }

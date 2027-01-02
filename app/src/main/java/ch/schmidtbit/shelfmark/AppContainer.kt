@@ -30,7 +30,9 @@ import ch.schmidtbit.shelfmark.data.server.OkHttpPoster
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
+import ch.schmidtbit.shelfmark.data.repo.unreadableSettings
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.ui.ImportController
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.work.Notifier
 import kotlinx.coroutines.CancellationException
@@ -52,11 +54,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = unreadableSettings)
 
 /** Hand-rolled dependency container. One instance lives in [ShelfmarkApp]. */
 @OptIn(FlowPreview::class)
@@ -88,6 +91,9 @@ class AppContainer(
     val library = LibraryRepository(database, covers)
     val social = SocialRepository(database, settings)
     val backup = BackupManager(database, covers)
+
+    /** Takes in the files and texts that come from outside. It is the app's and not the screen's: a phone that is turned makes a new one of those. */
+    val importer by lazy { ImportController(this, appContext) }
 
     /** Today, in the reader's own calendar. */
     fun calendarDay(): java.time.LocalDate = calendar()
@@ -218,6 +224,14 @@ class AppContainer(
      * themselves, sign in again or start the app anew: the same question once a minute is no "later".
      */
     private var later = false
+
+    init {
+        // Once the app is up and nobody waits for it any more, and only where somebody uses it.
+        if (showsAround) scope.launch {
+            delay(CLEAR_MS)
+            withContext(Dispatchers.IO) { library.clearCovers(cart.cart.value.items.map { it.book.coverPath }) }
+        }
+    }
 
     /** Keeps a question the sync could not answer by itself, for the screen to ask. */
     fun remember(result: SyncResult): SyncResult {
@@ -386,6 +400,9 @@ class AppContainer(
 
         /** So many covers are looked for before what was found is written down. */
         private const val COVERS_AT_ONCE = 10
+
+        /** How long after the start pictures that nothing shows are cleared away. */
+        private const val CLEAR_MS = 30_000L
 
         /** How long after the last change the library goes to the account. */
         const val AUTO_SYNC_MS = 4_000L

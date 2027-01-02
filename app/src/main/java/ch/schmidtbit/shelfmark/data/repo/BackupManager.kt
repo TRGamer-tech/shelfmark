@@ -5,19 +5,28 @@ import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.importer.ImportPlan
 import ch.schmidtbit.shelfmark.data.importer.LegacyImporter
+import ch.schmidtbit.shelfmark.data.importer.decodeText
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.data.share.ShareFiles
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+
+/** A zip with a name in it that leads out of the folder it is unpacked to. Shelfmark writes no such file, so nothing in it is trusted. */
+class OddNames : IOException("A name in the zip leads out of its folder")
 
 /**
  * Full backup of the user's own library as a zip: one JSON file with all books,
@@ -62,6 +71,8 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
             zip.putNextEntry(ZipEntry(JSON_NAME))
             zip.write(ShareCodec.encode(Envelope(type = Envelope.TYPE_BACKUP, backup = payload)).toByteArray())
             zip.closeEntry()
+            // A photo does not get smaller a second time. Trying takes longer than all the rest.
+            zip.setLevel(Deflater.NO_COMPRESSION)
             payload.books.map { it.coverPath }.filter { it.isNotBlank() }.distinct().forEach { name ->
                 val file = covers.file(name)
                 if (file.exists()) {
@@ -74,31 +85,70 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
     }
 
     /**
-     * Replaces the current library with the backup. Returns the number of restored books,
-     * or null if the stream is not a Shelfmark backup (in which case nothing is changed).
+     * Replaces the current library with the backup. Returns the number of restored books, or
+     * null if the stream is not a Shelfmark backup. A backup holds every photo and can be larger
+     * than the memory of the phone, so each goes straight to a file, and becomes a cover when
+     * the whole zip was read. What is wrong with the zip, or that the phone has no room
+     * for it ([NoRoom]), is thrown. As long as this does not return a number, the library and
+     * the covers are what they were.
      */
     suspend fun restore(input: InputStream): Int? = withContext(Dispatchers.IO) {
-        var payload: BackupPayload? = null
-        val coverFiles = HashMap<String, ByteArray>()
-        runCatching {
-            ZipInputStream(input).use { zip ->
+        val photos = HashMap<String, File>()
+        try {
+            var backup: BackupPayload? = null
+            var shown: Set<String>? = null
+            ZipInputStream(input.buffered(BUFFER)).use { zip ->
                 while (true) {
-                    val entry = zip.nextEntry ?: break
-                    val name = entry.name
+                    val name = zip.nextName() ?: break
+                    val photo = name.removePrefix(COVER_PREFIX)
                     when {
                         // The desktop app's export zip uses the same file name for its own format.
-                        name.substringAfterLast('/') == JSON_NAME -> payload = parseBackup(zip.readBytes().decodeToString())
-                        // Only plain file names are accepted, so an archive cannot write outside the cover folder.
-                        name.startsWith(COVER_PREFIX) && isSafeName(name.removePrefix(COVER_PREFIX)) ->
-                            coverFiles[name.removePrefix(COVER_PREFIX)] = zip.readBytes()
+                        backup == null && name.substringAfterLast('/') == JSON_NAME -> {
+                            backup = parseBackup(ShareFiles.readText(zip, MAX_TEXT).decodeToString())
+                            shown = backup?.books?.mapTo(HashSet()) { it.coverPath }
+                        }
+                        // Only photos that a book shows. Whoever packed the zip anew may have put them before the books.
+                        name.startsWith(COVER_PREFIX) && CoverStore.isPlain(photo) && shown?.contains(photo) != false ->
+                            photos.put(photo, covers.take(zip))?.delete()
                     }
                 }
             }
+            val library = backup ?: return@withContext null
+            takeOver(library, photos.filterKeys { it in shown.orEmpty() })
+            library.books.size
+        } finally {
+            // A photo that became a cover is not here under its first name any more.
+            photos.values.forEach { it.delete() }
         }
-        val backup = payload ?: return@withContext null
-        restore(backup)
-        coverFiles.forEach { (name, bytes) -> covers.file(name).writeBytes(bytes) }
-        backup.books.size
+    }
+
+    /** Puts [library] in the place of the one that is here, together with its [photos]: those are written already, and only lack their names. */
+    private suspend fun takeOver(library: BackupPayload, photos: Map<String, File>) {
+        val (here, new) = photos.toList().partition { (name, _) -> covers.file(name).exists() }
+        try {
+            // The photos go first: the shelf looks for one when its book arrives, and not again later.
+            new.forEach { (name, photo) -> covers.keep(photo, name) }
+            restore(library)
+        } catch (e: Throwable) {
+            new.forEach { (name, _) -> covers.delete(name) }
+            throw e
+        }
+        // A photo of the same name belonged to the library that was here, so it was left alone as long as that could stay.
+        here.forEach { (name, photo) -> if (photo.length() != covers.file(name).length()) runCatching { covers.keep(photo, name) } }
+    }
+
+    /**
+     * The name of the next thing in the zip, or null after the last one. Throws [OddNames] for one
+     * that leads out of the folder. From Android 14 on the system itself refuses to go on there, and only its words say why.
+     */
+    private fun ZipInputStream.nextName(): String? {
+        val name = try {
+            nextEntry?.name ?: return null
+        } catch (e: ZipException) {
+            throw if (e.message.orEmpty().startsWith("Invalid zip entry path")) OddNames() else e
+        }
+        if (name.startsWith('/') || name.startsWith('\\') || name.split('/', '\\').any { it == ".." }) throw OddNames()
+        return name
     }
 
     /**
@@ -122,15 +172,24 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
     /**
      * Puts [library] aside in [dir] before it is replaced as a whole, as a backup file that
      * the backup import reads. Only the newest [KEPT] are kept. Returns the file, or null
-     * when it could not be written: the library on its way out is then lost as it would
-     * have been before, which is no reason to stop the reader from going on.
+     * when it could not be written. Then nothing of it is left, and those that were put aside
+     * before are all still there. What null means for the library that was to go is for the caller to say.
      */
     suspend fun keepReplaced(library: BackupPayload, dir: File, at: Long = System.currentTimeMillis(), whose: String = ""): File? = withContext(Dispatchers.IO) {
         runCatching {
             dir.mkdirs()
             // Two libraries can be put aside in the same moment, the account's and the device's. The name tells them apart.
             val file = File(dir, REPLACED_PREFIX + at + (if (whose.isEmpty()) "" else "-$whose") + ".zip")
-            file.outputStream().use { export(it, library.copy(exportedAt = at)) }
+            // It gets that name when it is complete. Half a backup is none, and must not push a good one out.
+            val unfinished = File(dir, file.name + UNFINISHED)
+            // One that is still there is from an app that was closed in the middle of it.
+            dir.listFiles { other -> other.name.endsWith(UNFINISHED) }?.forEach { it.delete() }
+            try {
+                unfinished.outputStream().use { export(it, library.copy(exportedAt = at)) }
+                Files.move(unfinished.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                unfinished.delete()
+            }
             replaced(dir).drop(KEPT).forEach { it.delete() }
             file
         }.getOrNull()
@@ -226,37 +285,34 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
 
     /**
      * Looks into a zip without changing anything. Returns the backup it holds, or failing
-     * that the first table of books found among its CSV files, or null for neither.
+     * that the first table of books found among its CSV files, or null for neither. Once the
+     * library is found nothing else is looked at: what follows are the photos, and those can be many.
+     * Throws what is wrong with a zip in which nothing was found before that.
      */
     suspend fun inspect(input: InputStream): Pair<BackupPayload?, ImportPlan?> = withContext(Dispatchers.IO) {
-        var backup: BackupPayload? = null
         val plans = ArrayList<Pair<String, ImportPlan>>()
-        runCatching {
-            ZipInputStream(input).use { zip ->
+        try {
+            ZipInputStream(input.buffered(BUFFER)).use { zip ->
                 while (true) {
-                    val entry = zip.nextEntry ?: break
-                    val name = entry.name.substringAfterLast('/')
+                    val name = zip.nextName()?.substringAfterLast('/') ?: break
                     when {
-                        name == JSON_NAME -> backup = parseBackup(zip.readBytes().decodeToString())
-                        name.endsWith(".csv", ignoreCase = true) -> CsvImporter.parse(zip.readBytes().decodeToString())?.let { plans += name.lowercase() to it }
+                        name == JSON_NAME -> parseBackup(ShareFiles.readText(zip, MAX_TEXT).decodeToString())?.let { return@withContext it to null }
+                        name.endsWith(".csv", ignoreCase = true) -> CsvImporter.parse(decodeText(ShareFiles.readText(zip)))?.let { plans += name.lowercase() to it }
                     }
                 }
             }
+        } catch (e: IOException) {
+            if (plans.isEmpty()) throw e
         }
         // An export often holds several tables (books, sessions, quotes). The one with the
         // books is the file named after them, or else simply the longest list.
         val plan = plans.firstOrNull { (name, _) -> name.startsWith("book") || name.startsWith("librar") || name.startsWith("buch") || name.startsWith("bücher") }?.second
             ?: plans.maxByOrNull { it.second.books.size }?.second
-        backup to plan
+        null to plan
     }
 
     /** Accepts this app's backup and the desktop Shelfmark's library file. */
     fun parseBackup(text: String): BackupPayload? = ShareCodec.decode(text)?.backup ?: LegacyImporter.parse(text)
-
-    private fun isSafeName(name: String): Boolean =
-        name.isNotBlank() && name.none { it == '/' || it == '\\' } && name != "." && name != ".."
-
-    private fun ZipInputStream.readBytes(): ByteArray = ByteArrayOutputStream().also { copyTo(it) }.toByteArray()
 
     companion object {
         /** When the library in [file] was put aside: its name says so, and failing that the file itself. */
@@ -270,6 +326,11 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
 
         const val JSON_NAME = "shelfmark-backup.json"
         const val COVER_PREFIX = "covers/"
+
+        /** What the library in a zip may hold. It is more than for a file by itself: what this app has written it has to read. */
+        private const val MAX_TEXT = 64 * 1024 * 1024
+        private const val BUFFER = 64 * 1024
+        private const val UNFINISHED = ".part"
 
         /** How the files of libraries that were replaced as a whole begin. The moment follows, so that names sort by age. */
         const val REPLACED_PREFIX = "shelfmark-replaced-"

@@ -53,8 +53,14 @@ object Notifier {
      */
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.notify_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, speaking(context).getString(R.string.notify_channel), NotificationManager.IMPORTANCE_DEFAULT))
     }
+
+    /**
+     * [context] in the language that was chosen in the app. Up to Android 12 that choice only reaches the
+     * pages that are open. The app itself, which is who speaks here, would go on in the language of the phone.
+     */
+    private fun speaking(context: Context): Context = ContextCompat.getContextForLanguage(context)
 
     /** The permission that Android 13 and newer ask for. Older versions have none. */
     fun allowed(context: Context): Boolean =
@@ -120,7 +126,8 @@ object Notifier {
             // The permission can be taken away between the look at it and this line. That is no reason to stop a sync.
             if (runCatching { manager.notify(id, notification) }.isSuccess) shown++
         }
-        val resources = context.resources
+        val words = speaking(context)
+        val resources = words.resources
         val loans = opens(ACTION_OPEN_LOANS)
         news.news.forEach { item ->
             // One notification per loan: the latest step takes the place of the one before.
@@ -131,25 +138,25 @@ object Notifier {
                 // A tap was taken back. What the notification said is no longer so.
                 manager.cancel(id)
             } else {
-                val confirm = if (kind.asksForATap) context.getString(R.string.notify_loan_confirm) else null
-                show(id, context.getString(kind.textRes(), loanPeer(resources, item.loan), item.loan.title), confirm, loans)
+                val confirm = if (kind.asksForATap) words.getString(R.string.notify_loan_confirm) else null
+                show(id, words.getString(kind.textRes(), loanPeer(resources, item.loan), item.loan.title), confirm, loans)
             }
         }
         news.due.forEach { loan ->
-            val title = context.getString(if (loan.lender) R.string.notify_due_lender else R.string.notify_due_borrower, loanPeer(resources, loan), loan.title)
+            val title = words.getString(if (loan.lender) R.string.notify_due_lender else R.string.notify_due_borrower, loanPeer(resources, loan), loan.title)
             // Not the notification of the loan's last step: a reminder stands next to it.
             show(("due:" + loan.id).hashCode(), title, loanDue(resources, loan, Dates.today())?.text, loans)
         }
         val friends = opens(ACTION_OPEN_FRIENDS)
         news.joined.forEach { friend ->
             // One per friend. The reader was not asked, so the text says where to undo it.
-            val name = friend.name.ifBlank { context.getString(R.string.friends_someone) }
-            show(("friend:" + friend.id).hashCode(), context.getString(R.string.notify_friend_joined, name), context.getString(R.string.notify_friend_joined_text), friends)
+            val name = friend.name.ifBlank { words.getString(R.string.friends_someone) }
+            show(("friend:" + friend.id).hashCode(), words.getString(R.string.notify_friend_joined, name), words.getString(R.string.notify_friend_joined_text), friends)
         }
         news.reports?.let { waiting ->
             // For whoever runs the server. One notification, however many are waiting, and none once some of them were dealt with.
             if (waiting == 0) manager.cancel(REPORTS)
-            else show(REPORTS, resources.getQuantityString(R.plurals.reports_waiting, waiting, waiting), context.getString(R.string.reports_waiting_text), friends)
+            else show(REPORTS, resources.getQuantityString(R.plurals.reports_waiting, waiting, waiting), words.getString(R.string.reports_waiting_text), friends)
         }
         return shown
     }

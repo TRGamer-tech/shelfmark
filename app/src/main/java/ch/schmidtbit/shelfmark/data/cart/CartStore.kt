@@ -27,20 +27,16 @@ import java.nio.file.StandardCopyOption
  * A change is seen at once, and written to the file right after.
  */
 class CartStore(private val file: File) {
-    private val cartState: MutableStateFlow<Cart>
-    private val straightState: MutableStateFlow<Boolean>
+    // Read when somebody first asks for the cart, and not already when the app starts: most of the times it only does so to look at the server.
+    private val kept by lazy { read() }
+    private val cartState by lazy { MutableStateFlow(kept.first) }
+    private val straightState by lazy { MutableStateFlow(kept.second) }
     private val writing = Mutex()
 
-    init {
-        val (cart, straight) = read()
-        cartState = MutableStateFlow(cart)
-        straightState = MutableStateFlow(straight)
-    }
-
-    val cart: StateFlow<Cart> = cartState.asStateFlow()
+    val cart: StateFlow<Cart> by lazy { cartState.asStateFlow() }
 
     /** Whether the scanner puts every book it finds straight onto the cart. The reader's choice on this phone, kept with the cart. */
-    val straight: StateFlow<Boolean> = straightState.asStateFlow()
+    val straight: StateFlow<Boolean> by lazy { straightState.asStateFlow() }
 
     /** Changes the cart and writes it down. Returns the cart as it is afterwards. */
     suspend fun change(edit: (Cart) -> Cart): Cart {
@@ -84,20 +80,22 @@ class CartStore(private val file: File) {
      * Reads the cart from its file. Whatever cannot be read is left out, entry by entry: a
      * damaged entry must not cost the reader the rest of the cart, and nothing that is no
      * book is ever shelved. A word this version does not know (a list from a newer one, say)
-     * falls back to the usual one.
+     * falls back to the usual one. Whether a book is on the cart already was asked when it was put
+     * there. Here only the keys are looked at: each book against every other takes seconds for a
+     * whole bookcase, and the app waits for it.
      */
     private fun read(): Pair<Cart, Boolean> {
         val root = runCatching { json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull() ?: return Cart() to false
         val forAll = runCatching { json.decodeFromJsonElement(CartSettings.serializer(), root.getValue("forAll")) }.getOrNull() ?: CartSettings()
-        var cart = Cart(forAll = forAll.copy(listIds = forAll.listIds.distinct()))
+        val items = LinkedHashMap<String, CartItem>()
         (root["items"] as? JsonArray)?.forEach { entry ->
             val item = runCatching { json.decodeFromJsonElement(CartItem.serializer(), entry) }.getOrNull() ?: return@forEach
-            val before = cart.count
-            cart = cart.put(item.book, item.own)
-            if (cart.count > before && item.anyway) cart = cart.anyway(Cart.keyOf(item.book), true)
+            if (item.book.title.isBlank()) return@forEach
+            val key = Cart.keyOf(item.book)
+            items.putIfAbsent(key, item.copy(key = key, book = item.book.copy(id = 0), own = item.own?.let { it.copy(listIds = it.listIds.distinct()) }))
         }
         val straight = (root["straight"] as? JsonPrimitive)?.booleanOrNull ?: false
-        return cart to straight
+        return Cart(forAll.copy(listIds = forAll.listIds.distinct()), items.values.toList()) to straight
     }
 
     private companion object {
