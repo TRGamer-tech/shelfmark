@@ -7,6 +7,7 @@ import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.util.Dates
 import java.time.ZoneId
 import java.util.TreeMap
@@ -85,7 +86,7 @@ object LoanBooks {
                                 format = loan.format,
                                 // The loan carries what it takes to name the book. The blurb is only on the friend's shelf.
                                 description = theirs?.description.orEmpty(),
-                                coverUrl = loan.coverUrl,
+                                coverUrl = loan.picture.orEmpty(),
                                 status = ReadingStatus.NONE,
                                 ownership = Ownership.BORROWED,
                                 borrowedFrom = who,
