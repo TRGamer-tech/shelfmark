@@ -414,6 +414,8 @@ removing them is enough.
 - A loan that is `agreed`, `handed`, `on_loan` or `given_back` goes on, because a book is in
   somebody's hands. In what the caller gets of it (`shelfmark_sync`, `shelfmark_loan_act`) the
   words of the blocked person are empty, and their name is the one from before the block.
+- Every loan between the two that is over is put away for the caller, the questions among them
+  that end with the friendship: nothing of the person is left on the page of the loans.
 - The client removes their shelf from the device, like after removing a friend.
 - `blocked` in the answer of `shelfmark_sync` lists them. The friends page shows that list, and
   offers to take a block back (`shelfmark_unblock`). After that it takes a code to be friends again.

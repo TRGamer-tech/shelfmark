@@ -6,7 +6,8 @@
 #   Shelfmark-x.y.z-google-play.aab  to upload in the Play Console (docs/google-play.md),
 #                                    no phone can install it
 #
-# It runs by itself whenever something is merged into main. The version is read from
+# It runs by itself whenever something is merged into main, and publishes only what has passed
+# the tests of the app, the website and the server (tests.yml). The version is read from
 # app/build.gradle.kts, and the tag v<versionName> is created together with the release.
 # A version is published once: a merge that does not raise versionName (a change to the
 # documentation, say) builds nothing and says so.
@@ -29,8 +30,9 @@
 #   SHELFMARK_SUPABASE_URL  the project address, https://xxxxxxxx.supabase.co
 #   SHELFMARK_SUPABASE_KEY  the publishable key of the project (the public one)
 #
-# They are optional. Without them the app is built without a server: no accounts, and
-# friends exchange files.
+# In a fork they are optional. Without them the app is built without a server: no accounts, and
+# friends exchange files. Here their absence stops the release: an app without accounts would take
+# the place of the one people have.
 #
 #   SHELFMARK_WEBSITE_URL   where the website (web/) is published, for the link in the app. Optional.
 name: Release
@@ -49,7 +51,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   apk:
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -58,6 +66,10 @@ jobs:
       - name: Version
         id: version
         run: |
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "::error::Releases are made from main, and this is $GITHUB_REF_NAME."
+            exit 1
+          fi
           NAME="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
           if [ -z "$NAME" ]; then
             echo "::error::No versionName found in app/build.gradle.kts."
@@ -82,6 +94,17 @@ jobs:
             fi
             echo "::error::$TAG exists already and points to another commit. Raise versionName and versionCode in app/build.gradle.kts first."
             exit 1
+          fi
+          # Android installs a version only over a lower versionCode, and the Play Console takes none twice.
+          CODE="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          LAST="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | grep -vx "$TAG" | sort -V | tail -n 1)"
+          if [ -n "$LAST" ]; then
+            git fetch --quiet --depth 1 origin "refs/tags/$LAST:refs/tags/$LAST"
+            BEFORE="$(git show "$LAST:app/build.gradle.kts" | sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' | head -n 1)"
+            if [ -n "$BEFORE" ] && [ "${CODE:-0}" -le "$BEFORE" ]; then
+              echo "::error::$LAST has versionCode $BEFORE and this one $CODE. Raise versionCode in app/build.gradle.kts as well."
+              exit 1
+            fi
           fi
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
@@ -133,9 +156,15 @@ jobs:
           SHELFMARK_WEBSITE_URL: ${{ secrets.SHELFMARK_WEBSITE_URL }}
         run: |
           if [ -z "$SHELFMARK_SUPABASE_URL" ] || [ -z "$SHELFMARK_SUPABASE_KEY" ]; then
+            if [ "${{ github.event.repository.fork }}" = "false" ]; then
+              echo "::error::The secrets SHELFMARK_SUPABASE_URL and SHELFMARK_SUPABASE_KEY are missing. Without them the app would be published without accounts."
+              exit 1
+            fi
             echo "::notice::No server for friends is set (SHELFMARK_SUPABASE_URL, SHELFMARK_SUPABASE_KEY). The app is built without one."
           fi
-          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+          ./gradlew --no-daemon :app:bundleRelease
+          # The file for phones without the part for emulators, which is a quarter of it. Out of the bundle Google Play gives every device its own part.
+          ./gradlew --no-daemon :app:assembleRelease -Pshelfmark.abis=arm64-v8a,armeabi-v7a
 
       - name: Publish
         if: steps.version.outputs.release == 'true'

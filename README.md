@@ -197,7 +197,9 @@ moves in steps, and each step changes something real:
 
 ## The server
 
-The server is a [Supabase](https://supabase.com) project. The free plan is enough. Whoever
+The server is a [Supabase](https://supabase.com) project. The free plan is enough for a few hundred
+readers: a library of 300 books takes one to two megabytes there with its earlier versions, and the
+plan has 500. Whoever
 builds the app and hosts the website decides which project they talk to. The contract between
 the three parts is written down in [`supabase/README.md`](supabase/README.md).
 
@@ -206,15 +208,17 @@ the three parts is written down in [`supabase/README.md`](supabase/README.md).
 1. Create a project at supabase.com.
 2. Open the **SQL editor**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and
    run it. Run it again whenever that file changed, it keeps all data.
-3. **Authentication > Sign In / Providers**: switch off **Confirm email**. It is one of the
+3. **Authentication > Sign In / Providers**: switch off **Confirm email** as long as there is no
+   mail service of your own (see below). It is one of the
    switches for signing up at the top of that page (older dashboards have it inside the panel
    of the Email provider). With it on, a new account has to open a link in a mail first, and
    the mail service that comes with Supabase sends very few mails, and only to members of
    your own Supabase organisation: after about two sign-ups in an hour nobody can create an
-   account any more, and is told that the server may send no more mails. The apps cope with
+   account any more, and is told that the server may send no more mails. With a mail service
+   of your own switch it on again: then nobody can sign up with an address that is not theirs,
+   and nobody finds out which addresses have an account here. The apps cope with
    either setting: with it on, the link in the mail leads to the page `/confirmed` of the
-   website, and the Android app signs in by itself when its owner comes back to it. To keep
-   confirmation on for real use, set up a mail service of your own (see below).
+   website, and the Android app signs in by itself when its owner comes back to it.
 4. **Authentication > URL Configuration**: set **Site URL** to the address of the website,
    and add `https://<your site>/**` under **Redirect URLs**, once for every address the site
    is reached at (Vercel gives a project more than one). The links in the mails lead there:
@@ -367,7 +371,8 @@ either, both builds are signed with the debug key of your machine: they work, bu
 each other. Keep the keystore and the properties file private. They are listed in `.gitignore`.
 
 **Releases.** Merging into `main` publishes a release by itself: the release workflow builds
-the optimised app, creates the tag `v<versionName>` and attaches two files to a GitHub release:
+the optimised app, creates the tag `v<versionName>` and attaches two files to a GitHub release, once
+the tests of the app, the website and the server have passed (`.github/workflows/tests.yml`):
 the APK for phones and the bundle for [Google Play](docs/google-play.md). A
 version is published once, so raise `versionName` and `versionCode` in `app/build.gradle.kts`
 with every change to the app. A merge that leaves the version alone (documentation, say)
@@ -379,8 +384,8 @@ Release > Run workflow** on `main`) or by pushing such a tag. It reads these rep
 | --- | --- |
 | `SHELFMARK_KEYSTORE_BASE64` | The keystore file, base64 encoded. Without it nothing is built |
 | `SHELFMARK_KEYSTORE_PASSWORD` | Its password |
-| `SHELFMARK_SUPABASE_URL` | The address of the server. Optional |
-| `SHELFMARK_SUPABASE_KEY` | The publishable key of the server. Optional |
+| `SHELFMARK_SUPABASE_URL` | The address of the server. Optional in a fork |
+| `SHELFMARK_SUPABASE_KEY` | The publishable key of the server. Optional in a fork |
 | `SHELFMARK_WEBSITE_URL` | The address of the website, for the link in the app. Optional |
 
 Notes for a release go into `docs/releases/<tag>.md`.
@@ -463,6 +468,6 @@ website ([`adult.ts`](web/src/lib/catalogue/adult.ts)), and both are tested agai
 
 ## Licences
 
-Code: MIT, see [LICENSE](LICENSE). Fonts: Playfair Display and Lato under the SIL Open Font
-License, see [licenses](licenses). Text recognition uses Google ML Kit, which is free to use but
+Code: MIT, see [LICENSE](LICENSE). Fonts: Playfair Display, Lato, EB Garamond, Caveat, Courier
+Prime and Reenie Beanie under the SIL Open Font License, see [licenses](licenses). Text recognition uses Google ML Kit, which is free to use but
 not open source.
