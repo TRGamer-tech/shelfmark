@@ -78,12 +78,16 @@ fun DayPickerDialog(initial: Long?, onDismiss: () -> Unit, clearable: Boolean = 
         DatePickerDialog(
             onDismissRequest = onDismiss,
             confirmButton = {
-                Word(onClick = { state.selectedDateMillis?.let { onPick(Dates.fromUtcMillis(it)) } }, modifier = Modifier.testTag("dayOk"), enabled = state.selectedDateMillis != null) { Text(stringResource(R.string.action_ok)) }
+                Word(onClick = { state.selectedDateMillis?.let { onPick(Dates.fromUtcMillis(it)) } }, modifier = Modifier.testTag("dayOk"), enabled = state.selectedDateMillis != null) {
+                    Text(stringResource(R.string.action_ok))
+                }
             },
             dismissButton = {
                 // The dialog has room for one thing here.
                 Row {
-                    if (initial != null && clearable) Word(onClick = { onPick(null) }, modifier = Modifier.testTag("dayClear"), quiet = true) { Text(stringResource(R.string.action_clear)) }
+                    if (initial != null && clearable) {
+                        Word(onClick = { onPick(null) }, modifier = Modifier.testTag("dayClear"), quiet = true) { Text(stringResource(R.string.action_clear)) }
+                    }
                     Word(onClick = onDismiss, quiet = true) { Text(stringResource(R.string.action_cancel)) }
                 }
             },

@@ -563,7 +563,10 @@ fun PlainWall(modifier: Modifier = Modifier, wall: WallFace = LocalWall.current,
     Scene(modifier, wall.tile * density, scrolled) { drawWithCache { onDrawBehind { drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) } } } }
 }
 
-/** The picture of a wall is read away from the main thread, unless it is there already, as it is for who comes from another page. Until then it is the wall before it, or its plain colour. */
+/**
+ * The picture of a wall is read away from the main thread, unless it is there already, as it is for who comes from another
+ * page. Until then it is the wall before it, or its plain colour.
+ */
 @Composable
 private fun rememberWallPaint(wall: WallFace, density: Float): Paint {
     val resources = LocalContext.current.resources

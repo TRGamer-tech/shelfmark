@@ -464,7 +464,8 @@ private fun <R> Bookcase(
         snapshotFlow { list.firstVisibleItemIndex to list.layoutInfo.viewportSize.width }.distinctUntilChanged().collectLatest { (at, width) ->
             if (width <= 0) return@collectLatest
             // What is near has its shades before it comes into sight.
-            val near = planned.subList((at - first - SHADED_ABOVE).coerceIn(0, planned.size), (at - first + SHADED_BELOW).coerceIn(0, planned.size)).map { it.lit to stack.high(it.number) }
+            val inSight = at - first
+            val near = planned.subList((inSight - SHADED_ABOVE).coerceIn(0, planned.size), (inSight + SHADED_BELOW).coerceIn(0, planned.size)).map { it.lit to stack.high(it.number) }
             withContext(Dispatchers.Default) {
                 near.forEach { (row, high) ->
                     ensureActive()
@@ -533,7 +534,8 @@ fun CoverShelf(
         val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
         val width = maxWidth.value
         val planned = remember(sections, columns, width) {
-            plan(sections.map { section -> section to section.items.chunked(columns).map { row -> Standings(row, coverWidth(columns, width) * 1.5f) { litCovers(row, columns, width) } } })
+            val high = coverWidth(columns, width) * 1.5f
+            plan(sections.map { section -> section to section.items.chunked(columns).map { row -> Standings(row, high) { litCovers(row, columns, width) } } })
         }
         Bookcase(
             planned, "coverShelf", contentPadding, header, decorate = false, lookAt, planned.at(lookAt, { it.size }),
@@ -1065,7 +1067,7 @@ internal object SetWords {
 /** The title down the spine, and the surname at its foot where it has room. Neither is heard: the book has said its name, and a screen reader would read it a second time. */
 @Composable
 private fun BoxScope.SpineText(words: SpineWords) {
-    Words(words.title, words.titleMiddle, Modifier.testTag("title"))
+    Words(words.title, words.titleMiddle, Modifier)
     if (words.name != null) Words(words.name, words.nameMiddle, Modifier.testTag("surname"))
 }
 

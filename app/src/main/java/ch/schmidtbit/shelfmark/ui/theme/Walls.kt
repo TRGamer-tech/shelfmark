@@ -13,10 +13,13 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
  * Everything about a wall that matters to what is drawn: its [picture] and the relief of it, its
  * normal map ([normal]), how many dp wide a tile of both is, whether it counts as a [dark] wall, and
  * whether it is no wall at all but [open], as the night sky is: it has no relief, nothing shades it
- * and no light falls on it.
+ * and no light falls on it. [plain] is its colour where the picture is not there yet, and [shine] how
+ * much more it shines than its relief says.
  */
 @Immutable
-data class WallFace(@param:DrawableRes val picture: Int, @param:DrawableRes val normal: Int?, val tile: Float, val dark: Boolean, val open: Boolean, val plain: Color = Color.Unspecified, val shine: Float = 0f)
+data class WallFace(
+    @param:DrawableRes val picture: Int, @param:DrawableRes val normal: Int?, val tile: Float, val dark: Boolean, val open: Boolean, val plain: Color, val shine: Float = 0f,
+)
 
 /**
  * The colours a wallpaper comes in (see "The wall" in supabase/README.md), five light and five

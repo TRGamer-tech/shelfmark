@@ -125,7 +125,10 @@ fun BookCover(
 /** The outline of a cover: nearly square at the spine, rounder at the fore-edge. */
 fun coverShape(cornerRadius: Dp = 4.dp): Shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = cornerRadius, bottomEnd = cornerRadius)
 
-/** A cover of cloth with its title printed on it. It is a picture and says nothing: whoever shows one prints the title beside it or gives the picture its name, and a screen reader would read it twice. */
+/**
+ * A cover of cloth with its title printed on it. It is a picture and says nothing: whoever shows one prints the title
+ * beside it or gives the picture its name, and a screen reader would read it twice.
+ */
 @Composable
 fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier, tiny: Boolean = false, ribbon: Boolean = false) {
     val base = remember(title) { bookColor(title) }
@@ -151,7 +154,10 @@ fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier
     )
 }
 
-/** What a cover the size of a thumbnail shows of its [title]: the first letter or figure, not the mark before it. Where there is none it is the first sign, and all of that: a heart can be made of two. */
+/**
+ * What a cover the size of a thumbnail shows of its [title]: the first letter or figure, not the mark before it. Where
+ * there is none it is the first sign, and all of that: a heart can be made of two.
+ */
 internal fun initialOf(title: String): String {
     val first = title.codePoints().filter { Character.isLetterOrDigit(it) }.findFirst()
     if (first.isPresent) return String(Character.toChars(first.asInt)).uppercase()
@@ -230,13 +236,15 @@ private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasur
 
 /** Whether [text] is in the middle of a word at [at]. Between the signs of a script that has no spaces a line may end anywhere. */
 internal fun partsAWord(text: CharSequence, at: Int): Boolean =
-    at in 1 until text.length && text[at - 1].isLetterOrDigit() && text[at].isLetterOrDigit() && !Character.codePointBefore(text, at).standsAlone() && !Character.codePointAt(text, at).standsAlone()
+    at in 1 until text.length && text[at - 1].isLetterOrDigit() && text[at].isLetterOrDigit() &&
+        !Character.codePointBefore(text, at).standsAlone() && !Character.codePointAt(text, at).standsAlone()
 
 /** Whether this is a sign of Chinese, Japanese, Thai or one of its neighbours, who write no spaces between their words. */
 private fun Int.standsAlone(): Boolean = Character.isIdeographic(this) || Character.UnicodeScript.of(this) in Spaceless
 
 private val Spaceless = setOf(
-    Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR,
+    Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.THAI,
+    Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR,
 )
 
 /** A [word] in the pieces it has already: a line may also end after a hyphen that is there, and around each sign of a script without spaces. */

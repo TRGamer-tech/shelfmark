@@ -69,7 +69,8 @@ class LibraryViewModel(private val container: AppContainer, private val saved: S
 
     private val settings = container.settings.settings.distinctUntilChanged { old, new -> old.withoutTheServer() == new.withoutTheServer() }
 
-    // To sort is the dearest thing here. It is done away from the main thread, and only when a book or the order has changed: a list and a letter of the search only pick from what is sorted.
+    // To sort is the dearest thing here. It is done away from the main thread, and only when a book or the order has
+    // changed: a list and a letter of the search only pick from what is sorted.
     private val order = BookOrder()
     private val sorted = combine(container.library.books, settings.map { it.sort }.distinctUntilChanged()) { books, by -> order.sort(books, by) }.flowOn(Dispatchers.Default)
 

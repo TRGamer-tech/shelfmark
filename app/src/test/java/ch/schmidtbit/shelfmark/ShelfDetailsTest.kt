@@ -197,7 +197,9 @@ class ShelfDetailsTest : PageScreenTest() {
 
     @Test fun theLinesOfTheListDoNotGlideWithoutMovement() {
         start(night = false) { container.settings.setMotion(false) }
-        fun lines() = listOf("Stiller", "Dune", "Momo", "Emma", "Babel", "Faust", "Middlemarch").map { title -> compose.onAllNodesWithText(title).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y }
+        fun lines() = listOf("Stiller", "Dune", "Momo", "Emma", "Babel", "Faust", "Middlemarch").map { title ->
+            compose.onAllNodesWithText(title).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
+        }
         fun sorted(order: SortOrder) {
             val before = lines()
             appDoes { container.settings.setSort(order) }
@@ -315,7 +317,8 @@ class ShelfDetailsTest : PageScreenTest() {
         val last = compose.onNode(hasText("28. Juni 2026", substring = true))
         // There is room for the first two weeks.
         assertEquals(0f, last.fetchSemanticsNode().boundsInRoot.height)
-        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasScrollAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2_000f) }
+        val month = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasScrollAction()
+        compose.onAllNodes(month).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2_000f) }
         repeat(6) {
             turn(6)
             compose.layOutDialog()

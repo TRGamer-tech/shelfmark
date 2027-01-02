@@ -313,7 +313,10 @@ private fun ColumnScope.ShowOnTheShelf(state: LibraryState, viewModel: LibraryVi
     CardHeading(stringResource(R.string.library_show))
     Choices {
         shown(state).forEach { each ->
-            Choice(state.filter == each.filter, { viewModel.setFilter(each.filter, search = true); onChosen?.invoke() }, label = { Text(each.name) }, modifier = Modifier.testTag("filter_${each.filter.key}"), count = each.count)
+            Choice(
+                state.filter == each.filter, { viewModel.setFilter(each.filter, search = true); onChosen?.invoke() },
+                label = { Text(each.name) }, modifier = Modifier.testTag("filter_${each.filter.key}"), count = each.count,
+            )
         }
     }
     CardHeading(stringResource(R.string.library_view))
@@ -361,7 +364,9 @@ private fun Shelves(
             else -> null
         },
         // On the shelf of its status the heading has said it, and a lent book says so itself.
-        says = readingSays.takeIf { book.status == ReadingStatus.READING && book.lentTo.isBlank() && (link != null || !grouped) && state.filter != LibraryFilter.Status(ReadingStatus.READING) },
+        says = readingSays.takeIf {
+            book.status == ReadingStatus.READING && book.lentTo.isBlank() && (link != null || !grouped) && state.filter != LibraryFilter.Status(ReadingStatus.READING)
+        },
         // A book that is lent, or was given back unfinished, stands on its shelf as an outline of itself.
         away = awayWords(resources, book),
         faceOut = if (link == null) book.standsFaceOut(faceOutReading) else book.standsFaceOut(link, faceOutReading),
@@ -480,7 +485,8 @@ private fun BookList(
                     }
                 }
                 itemsIndexed(books, key = { _, book -> book.id }) { i, book ->
-                    BookLine(book, cover(book), (if (glides) Modifier.animateItem() else Modifier).then(sheet).onSheet(HEAD_DP + i * LINE_DP), picked, onHold = { onHold(book.id) }, holdLabel = holdLabel) { onClick(book.id) }
+                    val line = (if (glides) Modifier.animateItem() else Modifier).then(sheet).onSheet(HEAD_DP + i * LINE_DP)
+                    BookLine(book, cover(book), line, picked, onHold = { onHold(book.id) }, holdLabel = holdLabel) { onClick(book.id) }
                 }
                 if (books.isNotEmpty()) item(key = "foot") { Spacer(sheet.onSheet(HEAD_DP + books.size * LINE_DP, last = true).height(FOOT_DP.dp)) }
             }
@@ -684,7 +690,8 @@ private fun EmptyLibrary(onAdd: () -> Unit, above: Dp, covered: Dp, notice: (@Co
     // The fireworks of the New Year burn in this bookcase too, so they have to know where it is and from where it is seen.
     val perspective = LocalWallScroll.current?.perspective.takeIf { LocalFireworks.current != null }
     val stack = if (perspective == null) null else remember(perspective) { Stack(listOf(0)) }
-    Column(Modifier.fillMaxSize().then(if (perspective == null) Modifier else Modifier.eyeOf(perspective)).verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
+    val eye = if (perspective == null) Modifier else Modifier.eyeOf(perspective)
+    Column(Modifier.fillMaxSize().then(eye).verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
         Notes(notice) {
             WallNote {
                 val inks = inks()

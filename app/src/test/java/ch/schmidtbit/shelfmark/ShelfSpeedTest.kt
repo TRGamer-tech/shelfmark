@@ -538,7 +538,10 @@ class ShelfSpeedTest {
         assertEquals("back from a book", 0, book.layouts)
     }
 
-    /** The words of a spine as they used to be searched for, which decides what they look like: from the largest size down in steps of half a dp, first above the surname, then without it. */
+    /**
+     * The words of a spine as they used to be searched for, which decides what they look like: from the largest size down in
+     * steps of half a dp, first above the surname, then without it.
+     */
     private fun stepByStep(measurer: TextMeasurer, density: Density, face: SpineFace, width: Float, height: Float): SpineWords = with(density) {
         fun titleOf(size: Float) = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, fontSize = size.dp.toSp(), lineHeight = (size * 1.2f).dp.toSp())
         fun long(laid: TextLayoutResult?) = laid?.size?.width?.toDp()?.value ?: 0f
@@ -603,13 +606,13 @@ class ShelfSpeedTest {
             }
             println("SPEED words at $density, letters $letters: $spines spines, ${ShelfStats.wordsLaid.get() - layouts} layouts")
         }
-        // What that takes: the middle of nine rounds over the titles that everybody has.
+        // What that takes: the quickest of twenty rounds over the titles that everybody has, as other work on the machine only ever makes one slower.
         val here = Density(2.625f)
         val measurer = TextMeasurer(createFontFamilyResolver(app), here, LayoutDirection.Ltr, cacheSize = 0)
         fun time(set: (SpineFace, Float, Float) -> Unit): Float {
             fun round() = known.forEachIndexed { i, (title, author) -> set(SpineFace(title, author, spineStyleOf(title)), spineWidth(PAGES[i % PAGES.size]), spineHeight(title, BookFormat.PAPERBACK)) }
             repeat(6) { round() }
-            return List(9) { val start = System.nanoTime(); round(); (System.nanoTime() - start) / 1_000_000f }.sorted()[4]
+            return List(20) { val start = System.nanoTime(); round(); (System.nanoTime() - start) / 1_000_000f }.min()
         }
         val before = time { face, width, height -> stepByStep(measurer, here, face, width, height) }
         val after = time { face, width, height -> setWords(measurer, here, face, spineLook(bookColor(face.title), face.style), width, height) }

@@ -54,7 +54,10 @@ val LocalShelfTime = staticCompositionLocalOf<() -> Float> { { 0f } }
 /** True for the first moments after a shelf appears, when the books are still finding their place. */
 val LocalSettling = staticCompositionLocalOf { false }
 
-/** True when the phone has animations switched off in its settings (or the developer options). Whoever goes there and comes back finds the shelf standing still: an app stays in memory for days. */
+/**
+ * True when the phone has animations switched off in its settings (or the developer options). Whoever goes there and comes
+ * back finds the shelf standing still: an app stays in memory for days.
+ */
 @Composable
 fun systemAnimationsOff(): Boolean {
     val resolver = LocalContext.current.contentResolver
