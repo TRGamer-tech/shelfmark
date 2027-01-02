@@ -25,13 +25,13 @@ export function LinkQuestion({ stranger, onAnswer }: { stranger: Stranger; onAns
           <Naming text={t("web_link_other_text", "\n")} who={stranger.email} />
         </Print>
         <Print size={17}>{stranger.here !== "" ? <Naming text={t("web_confirmed_signed_in", "\n")} who={stranger.here} /> : t("web_link_other_before")}</Print>
-        <div className="receipt-action">
-          <LeatherButton onClick={() => onAnswer(true)} data-testid="link-yes">
-            {t("account_sign_in")}
-          </LeatherButton>
+        <div className="deeds">
           <Word onClick={() => onAnswer(false)} data-testid="link-no">
             {t("action_cancel")}
           </Word>
+          <LeatherButton onClick={() => onAnswer(true)} data-testid="link-yes">
+            {t("account_sign_in")}
+          </LeatherButton>
         </div>
       </Slip>
     </FrontDesk>

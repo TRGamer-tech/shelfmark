@@ -923,6 +923,9 @@ export async function pageTests(tools) {
       await page.getByTestId("import-problem").waitFor();
       const why = await page.getByTestId("import-problem").innerText();
       assert(why.includes("File > Save as > CSV"), `what is said of a workbook: ${why}`);
+      await context.close();
+    },
+    () => open,
   );
 
   await test(
@@ -988,7 +991,11 @@ export async function pageTests(tools) {
       await page.goto(`${WEB}/`);
       await shelfThere(page);
       equal(await page.evaluate(() => [typeof AbortSignal.timeout, typeof window.OffscreenCanvas, typeof window.navigation].join()), "undefined,undefined,undefined", "what this browser does not have");
+<<<<<<< HEAD
       await page.getByText("Dracula").first().waitFor();
+=======
+      await page.locator('.bookcase a[href="/book?id=2"]').first().waitFor();
+>>>>>>> work/web3
       for (const path of ["/book?id=1", "/book/edit?id=1", "/add", "/add/manual", "/add/cart", "/lists", "/quotes", "/stats", "/stats/calendar", "/stats/goals", "/stats/recap", "/friends", "/friends/loans", "/settings"]) {
         await page.goto(`${WEB}${path}`);
         await page.locator("#content h1").first().waitFor({ state: "attached" });
@@ -1017,7 +1024,11 @@ export async function pageTests(tools) {
 
       await follow(zeno, "");
       await shelfThere(page);
+<<<<<<< HEAD
       await page.getByText("Dracula").first().waitFor();
+=======
+      await page.locator('.bookcase a[href="/book?id=2"]').first().waitFor();
+>>>>>>> work/web3
       wiped();
       equal(await asks.count(), 0, "questions about a link that is not taken");
 
@@ -1029,7 +1040,11 @@ export async function pageTests(tools) {
       await shot(page, "link-question");
       await page.getByTestId("link-no").click();
       await shelfThere(page);
+<<<<<<< HEAD
       await page.getByText("Dracula").first().waitFor();
+=======
+      await page.locator('.bookcase a[href="/book?id=2"]').first().waitFor();
+>>>>>>> work/web3
 
       await follow(zeno, "&type=magiclink");
       await page.getByTestId("link-yes").click();

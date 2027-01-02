@@ -280,6 +280,8 @@ def make_handler(dsn, key, token_seconds, confirm_email):
                             (str(uuid.uuid4()), email, hash_password(password), not confirm_email),
                         )
                         row = cursor.fetchone()
+                        # Written down before it is answered: the next call may come over another connection, and sooner than this one is closed.
+                        connection.commit()
                         # With confirmation switched on, Supabase sends a mail and signs nobody in yet.
                         return self.reply(200, user_json(row) if confirm_email else session_json(row))
                     if path == "/auth/v1/token" and query.get("grant_type") == ["password"]:
