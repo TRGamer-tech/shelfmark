@@ -236,5 +236,5 @@ Android's and Google's own libraries, and the note does not hold anything up.
 
 ## Every version after that
 
-Merging a higher `versionCode` into `main` publishes a release on GitHub with both files. Upload its
+Merging a higher `versionName` and `versionCode` into `main` publishes a release on GitHub with both files, once all tests have passed. Upload its
 `.aab` under **Production > Create new release**.

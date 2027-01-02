@@ -93,7 +93,7 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
 - `src/i18n/app-en.ts` and `app-de.ts` are the texts of the Android app, converted once
   with `node scripts/convert-strings.mjs`. `web-en.ts` and `web-de.ts` add what only the
   website needs. Run the script again when the app's `strings.xml` changed.
-- Fonts (Playfair Display, Lato) are in `public/fonts` with their licence texts.
+- Fonts (Playfair Display, Lato, EB Garamond, Caveat, Courier Prime, Reenie Beanie) are in `public/fonts` with their licence texts.
 
 ## Environment variables
 

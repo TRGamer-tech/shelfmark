@@ -573,7 +573,7 @@
     <string name="session_time">Zeit</string>
     <string name="session_to">Bis (%1$s)</string>
     <string name="settings_about">Über</string>
-    <string name="settings_about_text">Buchdaten stammen von Open Library, Google Books, Apple Books, lobid, der Deutschen Nationalbibliothek, K10plus und swisscovery. Die Texterkennung läuft auf deinem Gerät. Schriften: Playfair Display und Lato (SIL Open Font License).</string>
+    <string name="settings_about_text">Buchdaten stammen von Open Library, Google Books, Apple Books, lobid, der Deutschen Nationalbibliothek, K10plus und swisscovery. Die Texterkennung läuft auf deinem Gerät. Schriften: Playfair Display, Lato, EB Garamond, Caveat, Courier Prime und Reenie Beanie (SIL Open Font License).</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_backup_done">Backup gespeichert.</string>
     <string name="settings_backup_export">Backup speichern</string>

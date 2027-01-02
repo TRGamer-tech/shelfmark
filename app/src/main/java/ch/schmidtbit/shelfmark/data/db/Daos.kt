@@ -308,6 +308,9 @@ interface OrnamentDao {
     suspend fun deleteAll(ornaments: List<Ornament>)
 }
 
+/** Where a book of a friend stands: its row here, and the number it has in the friend's own library. */
+data class FriendBookRow(val localId: Long, val remoteId: Long)
+
 @Dao
 interface SocialDao {
     @Query(
@@ -340,6 +343,22 @@ interface SocialDao {
 
     @Query("DELETE FROM friend_books WHERE friendId = :friendId")
     suspend fun clearFriendBooks(friendId: String)
+
+    @Query("DELETE FROM friend_books WHERE friendId = :friendId AND remoteId IN (:ids)")
+    suspend fun deleteFriendBooks(friendId: String, ids: List<Long>)
+
+    /** In which rows the books with these ids stand, by the numbers they have in the friend's own library. */
+    @Query("SELECT localId, remoteId FROM friend_books WHERE friendId = :friendId AND remoteId IN (:ids)")
+    suspend fun rowsOf(friendId: String, ids: List<Long>): List<FriendBookRow>
+
+    @Update
+    suspend fun updateFriendBooks(books: List<FriendBook>)
+
+    @Query("SELECT COUNT(*) FROM friend_books WHERE friendId = :friendId")
+    suspend fun countFriendBooks(friendId: String): Int
+
+    @Update
+    suspend fun updateFriend(friend: Friend)
 
     @Query("DELETE FROM friends WHERE id = :id")
     suspend fun deleteFriend(id: String)

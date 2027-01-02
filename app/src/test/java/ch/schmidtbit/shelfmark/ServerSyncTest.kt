@@ -180,6 +180,8 @@ class FakeServer : HttpPoster {
     var received = 0L
     /** Saves of the whole library in between end the row of these. */
     private val patches = HashMap<String, MutableMap<Long, JsonObject>>()
+    /** What changed on the shelves for friends: when it was published, when the one before was, and the change. */
+    private val shelfPatches = HashMap<String, MutableList<Triple<Long, Long, JsonObject>>>()
     private val inParts: Boolean get() = !beforePatches && !beforeLoans && !beforeHistory && !beforeBlocking
     /** What the server would not take for its size. */
     var mostBytes = 12_000_000
@@ -430,7 +432,7 @@ class FakeServer : HttpPoster {
         }
         if (beforeLoans && function.startsWith("shelfmark_loan_")) refuse("missing")
         if ((beforeLoans || beforeHistory) && (function == "shelfmark_vault_history" || function == "shelfmark_vault_restore")) refuse("missing")
-        if (!inParts && (function in setOf("shelfmark_vault_patch", "shelfmark_publish_patch", "shelfmark_covers_shown") || "p_tag" in args || "p_patches" in args)) refuse("missing")
+        if (!inParts && (function in setOf("shelfmark_vault_patch", "shelfmark_publish_patch", "shelfmark_covers_shown") || "p_tag" in args || "p_patches" in args || "p_parts" in args)) refuse("missing")
         val canBlock = !beforeLoans && !beforeHistory && !beforeBlocking
         if (!canBlock && function in setOf("shelfmark_block", "shelfmark_unblock", "shelfmark_report")) refuse("missing")
         // Everything else is for somebody who is signed in.
@@ -467,6 +469,8 @@ class FakeServer : HttpPoster {
                 if ((me to person) !in blocks) {
                     blocks[me to person] = profiles.getValue(person).name to moment
                     endFriendship(me, person, moment)
+                    // What is over between the two goes from the caller's list in one go.
+                    if (inParts) loans.filter { it.state in OVER && setOf(it.lender, it.borrower) == setOf(me, person) }.forEach { if (it.lender == me) it.hiddenByLender = true else it.hiddenByBorrower = true }
                     profile.code = newCode()
                 }
                 buildJsonObject { put("ok", true); put("code", profile.code) }
@@ -491,14 +495,19 @@ class FakeServer : HttpPoster {
                 fun said(tree: JsonElement?) = (tree as? JsonObject)?.let { JsonObject(it + ("library" to JsonObject((it["library"] as? JsonObject).orEmpty() - "createdAt"))) }
                 // Another device of the account hands out the same shelf: that is no news for friends.
                 val before = libraries[me]
-                if (!inParts || before == null || said(before.second) != said(library)) libraries[me] = moment to library
+                if (!inParts || before == null || said(before.second) != said(library)) {
+                    libraries[me] = moment to library
+                    shelfPatches.remove(me)
+                }
                 buildJsonObject { put("at", libraries.getValue(me).first) }
             }
             "shelfmark_publish_patch" -> {
                 val (at, library) = libraries[me] ?: refuse("conflict")
                 if (at != args["p_at"]?.jsonPrimitive?.longOrNull) refuse("conflict")
-                val fields = patchOf(args).on(library.jsonObject.getValue("library").jsonObject)
+                val patch = patchOf(args)
+                val fields = patch.on(library.jsonObject.getValue("library").jsonObject)
                 libraries[me] = moment to JsonObject(library.jsonObject + ("library" to fields))
+                shelfPatches.getOrPut(me) { ArrayList() } += Triple(moment, at, buildJsonObject { put("set", patch.set); put("gone", patch.gone); put("rest", patch.rest) })
                 buildJsonObject { put("at", moment); put("holds", holds(fields)) }
             }
             // The mailbox of the borrow requests is closed. A version of the app from before is told that it is too old.
@@ -517,6 +526,8 @@ class FakeServer : HttpPoster {
                 // Reserved for somebody, or in somebody's hands.
                 if (loans.any { it.lender == friend && it.bookId == bookId && it.state in HOLDING }) refuse("taken")
                 if (loans.count { it.borrower == me && it.state == "asked" } >= 50) refuse("full")
+                // Questions that were taken back count as well: each of them stays in the lender's list.
+                if (inParts && loans.count { it.borrower == me && it.lender == friend && it.askedAt > moment - 30 * DAY } >= 100) refuse("full")
                 val loan = LoanRow(
                     id = UUID.randomUUID().toString(),
                     lender = friend,
@@ -559,9 +570,19 @@ class FakeServer : HttpPoster {
                         }
                     })
                     put("libraries", buildJsonArray {
-                        friends.forEach { f ->
-                            val (at, payload) = libraries[f] ?: return@forEach
-                            if (at > (known[f]?.jsonPrimitive?.long ?: 0)) add(buildJsonObject { put("owner", f); put("at", at); put("payload", payload) })
+                        val fresh = friends.mapNotNull { f -> libraries[f]?.takeIf { it.first > (known[f]?.jsonPrimitive?.long ?: 0) }?.let { f to it } }
+                        // Twenty at a time, the oldest first.
+                        (if (inParts) fresh.sortedBy { it.second.first }.take(20).sortedBy { it.first } else fresh).forEach { (f, library) ->
+                            val has = known[f]?.jsonPrimitive?.long ?: 0
+                            val since = if (text("p_parts") == "true") shelfPatches[f].orEmpty().filter { it.first > has } else emptyList()
+                            add(buildJsonObject {
+                                put("owner", f)
+                                put("at", library.first)
+                                if (since.any { it.second == has } && since.sumOf { it.third.toString().length } < library.second.toString().length) {
+                                    put("patches", JsonArray(since.map { it.third }))
+                                    put("holds", holds(library.second.jsonObject.getValue("library").jsonObject))
+                                } else put("payload", library.second)
+                            })
                         }
                     })
                     // The newest question first, and nothing the caller has put away.
@@ -808,8 +829,8 @@ abstract class ServerStory {
     protected val context: Context get() = ApplicationProvider.getApplicationContext()
     protected abstract val poster: HttpPoster
     protected abstract val config: ServerConfig
-    /** Whether the server can say which pictures its earlier versions show. Where it cannot, all of them stay. */
-    protected open val knowsItsPictures: Boolean get() = true
+    /** Whether the server has the newest schema.sql. One from before keeps every picture and every loan that is over. */
+    protected open val newest: Boolean get() = true
     private val phones = ArrayList<Phone>()
 
     protected fun phone(name: String, day: () -> Long = { 20_000 }, clock: () -> Long = System::currentTimeMillis) =
@@ -957,10 +978,11 @@ abstract class ServerStory {
         val newCode = anna.settings.current().friendCode
         assertNotEquals(oldCode, newCode)
 
-        // After it: the question is answered with a no, and nothing of what he wrote is left. The book that is out stays a loan.
+        // After it: the question is answered with a no and is off her list, and nothing of what he wrote is left. The book that is out stays a loan.
         assertTrue(anna.server.sync() is SyncResult.Done)
-        assertEquals(LoanState.DECLINED, anna.loans().first { it.title == "Persuasion" }.state)
-        assertEquals("", anna.loans().first { it.title == "Persuasion" }.note)
+        val question = anna.loans().firstOrNull { it.title == "Persuasion" }
+        assertEquals(newest, question == null)
+        if (question != null) assertEquals(LoanState.DECLINED to "", question.state to question.note)
         assertEquals(LoanState.ON_LOAN, anna.loan(out).state)
         assertEquals("Ben", anna.library.allBooks().first { it.title == "Emma" }.lentTo)
         assertEquals(listOf(ben.id to "Ben"), anna.social.blocked.first().map { it.id to it.name })
@@ -970,6 +992,7 @@ abstract class ServerStory {
         assertTrue(ben.server.sync() is SyncResult.Done)
         assertTrue(ben.social.friends.first().isEmpty())
         assertTrue(ben.social.blocked.first().isEmpty())
+        assertEquals(LoanState.DECLINED, ben.loans().first { it.title == "Persuasion" }.state)
         for (code in listOf(oldCode, newCode)) assertEquals("unknown_code", (ben.server.addFriend(code).exceptionOrNull() as ServerException).reason)
         // Anna is reminded why his does not work.
         assertEquals("blocked", (anna.server.addFriend(ben.settings.current().friendCode).exceptionOrNull() as ServerException).reason)
@@ -2137,7 +2160,7 @@ abstract class ServerStory {
         assertTrue(isThere("$me/dune2.jpg"))
         anna.library.modify(dune) { it.copy(coverPath = "", coverUrl = "https://catalogue.example/dune.jpg") }
         assertTrue(anna.server.sync() is SyncResult.Done)
-        assertEquals(!knowsItsPictures, isThere("$me/dune2.jpg"))
+        assertEquals(!newest, isThere("$me/dune2.jpg"))
         // One that an earlier version shows stays: that version can be brought back. So does one that another book shows.
         anna.library.deleteBook(emma)
         val twin = anna.library.addBook(Book(title = "Momo, das zweite Exemplar", coverUrl = config.coverAddress("$me/momo.jpg")))
@@ -2248,6 +2271,10 @@ class ServerSyncTest : ServerStory() {
         val tablet = secondDevice(anna, "Tablet")
         tablet.server.sync()
         val book = anna.library.allBooks()[150].id
+        val ben = phone("Ben")
+        befriend(anna, ben)
+        repeat(2) { anna.server.sync(); ben.server.sync() }
+        assertEquals(300, ben.social.friendBooks(anna.id).first().size)
 
         suspend fun costs(device: Phone): Pair<Long, Long> {
             server.sent = 0
@@ -2265,6 +2292,11 @@ class ServerSyncTest : ServerStory() {
         assertTrue("$answer", answer < 600)
         assertEquals(5f, tablet.library.getBook(book)!!.rating)
         assertEquals(anna.backup.snapshot(at = 0), tablet.backup.snapshot(at = 0))
+        // And to a friend, for whom the book keeps its place.
+        val row = ben.social.friendBooks(anna.id).first().first { it.remoteId == book }.localId
+        val (_, toFriend) = costs(ben)
+        assertTrue("a star of a friend: $toFriend bytes", toFriend < 5_000)
+        assertEquals(5f, ben.social.getFriendBook(row)!!.rating)
         // And back: a book that goes, a new one, a quote, a list with a book on it, a setting.
         tablet.library.deleteBook(anna.library.allBooks()[3].id)
         tablet.library.addBook(Book(title = "Ronja"))
@@ -2275,12 +2307,22 @@ class ServerSyncTest : ServerStory() {
         assertTrue(costs(anna).second < 6_000)
         assertEquals(tablet.backup.snapshot(at = 0), anna.backup.snapshot(at = 0))
         assertEquals("midnight", anna.settings.current().theme)
+        // The friend has the same shelf as somebody who is a friend only now and gets all of it.
+        anna.settings.setShareOptions(status = true, ratings = false)
+        anna.server.sync()
+        ben.server.sync()
+        val cleo = phone("Cleo")
+        befriend(anna, cleo)
+        repeat(2) { cleo.server.sync() }
+        suspend fun Phone.sees() = social.friendBooks(anna.id).first().map { it.copy(localId = 0) }.sortedBy { it.remoteId } to social.getFriend(anna.id)!!.let { Triple(it.name, it.includesRatings, it.sharedAt) }
+        assertEquals(cleo.sees(), ben.sees())
+        assertEquals(300, ben.sees().first.size)
         // What the server holds is what both have: somebody who starts anew gets the same library.
         val fresh = secondDevice(anna, "Neu")
         assertEquals(anna.backup.snapshot(at = 0), fresh.backup.snapshot(at = 0))
-        // Everything of a star went in parts, the whole library only once for each device that had none.
-        assertEquals(1, server.calls["shelfmark_vault_push"])
-        assertEquals(1, server.calls["shelfmark_publish"])
+        // Everything else went in parts: three people saved a library and handed out a shelf for the first time, and that was it.
+        assertEquals(3, server.calls["shelfmark_vault_push"])
+        assertEquals(3, server.calls["shelfmark_publish"])
     }
 
     @Test fun aLookThatFindsNothingNewIsOneShortQuestion() = runBlocking {
@@ -2296,6 +2338,20 @@ class ServerSyncTest : ServerStory() {
         assertEquals(mapOf("shelfmark_sync" to 5), server.calls.toMap())
         assertTrue("${server.sent} up, ${server.received} down", server.sent < 5 * 250 && server.received < 5 * 120)
         // A reminder that is due since midnight is said all the same. That is a matter of the day and not of the server.
+    }
+
+    @Test fun somebodyWithManyFriendsGetsAllTheirShelvesWithOneLook() = runBlocking {
+        val anna = phone("Anna")
+        anna.join()
+        anna.server.sync()
+        repeat(45) { n ->
+            val friend = phone("Freund$n")
+            friend.library.addBook(Book(title = "Band $n"))
+            friend.join()
+            friend.server.addFriend(anna.settings.current().friendCode).getOrThrow()
+        }
+        assertEquals(45, (anna.server.sync() as SyncResult.Done).libraries)
+        assertEquals(45, anna.social.friends.first().count { it.bookCount == 1 })
     }
 
     @Test fun twoDevicesThatSaveAtTheSameTimeLoseNothingInParts() = runBlocking {
@@ -3248,7 +3304,7 @@ class ServerSyncTest : ServerStory() {
 class OlderServerTest : ServerStory() {
     private val server = FakeServer().apply { beforePatches = true }
     override val poster: HttpPoster get() = server
-    override val knowsItsPictures get() = false
+    override val newest get() = false
     override val config = ServerConfig("https://example.supabase.co", "sb_publishable_test")
 }
 

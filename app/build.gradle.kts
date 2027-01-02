@@ -24,7 +24,7 @@ fun signing(property: String, variable: String): String? =
 // meant to be in every copy of the app, so they are no secrets, but they are not in the
 // repository either. They come from local.properties (shelfmark.serverUrl, shelfmark.serverKey),
 // from -P properties of the same names, or from the environment. Without them the app is
-// built without a server and friends exchange files, or enter a server in the settings.
+// built without a server and friends exchange files.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -59,9 +59,10 @@ android {
         buildConfigField("String", "WEBSITE_URL", "\"" + websiteUrl.replace("\"", "") + "\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The text recognition library is about 10 MB per processor type. 32 bit Intel
-        // phones no longer exist, x86_64 stays for emulators.
+        // phones no longer exist, x86_64 stays for emulators. The release workflow leaves it out of
+        // the APK for phones (-Pshelfmark.abis=arm64-v8a,armeabi-v7a).
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += providers.gradleProperty("shelfmark.abis").orNull?.split(',') ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -97,6 +98,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    androidResources {
+        // The libraries bring their few words in 72 languages more than the app has. On a phone in French
+        // one page would speak two languages then.
+        localeFilters += listOf("en", "de")
     }
 
     packaging {

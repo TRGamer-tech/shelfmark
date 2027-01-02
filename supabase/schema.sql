@@ -204,6 +204,17 @@ create table if not exists shelfmark.vault_patches (
     primary key (owner_id, revision)
 );
 
+-- The same for the part of it that friends see: what changed from one time it was published to the
+-- next. They form one row without a gap that ends with what is there now, because publishing the
+-- whole of it throws them away.
+create table if not exists shelfmark.library_patches (
+    owner_id uuid not null references shelfmark.profiles (id) on delete cascade,
+    published_at timestamptz not null,
+    before_at timestamptz not null,
+    patch jsonb not null,
+    primary key (owner_id, published_at)
+);
+
 -- The accounts of the people who run the server. Their apps say when a report is waiting.
 create table if not exists shelfmark.operators (
     user_id uuid primary key references auth.users (id) on delete cascade
@@ -226,6 +237,7 @@ alter table shelfmark.loans enable row level security;
 alter table shelfmark.vaults enable row level security;
 alter table shelfmark.vault_history enable row level security;
 alter table shelfmark.vault_patches enable row level security;
+alter table shelfmark.library_patches enable row level security;
 alter table shelfmark.heartbeat enable row level security;
 alter table shelfmark.blocks enable row level security;
 alter table shelfmark.reports enable row level security;
@@ -606,6 +618,9 @@ begin
     insert into shelfmark.libraries as l (owner_id, payload, updated_at) values (me, p_library, stamp)
     on conflict (owner_id) do update set payload = excluded.payload, updated_at = excluded.updated_at
         where l.payload #- '{library,createdAt}' is distinct from excluded.payload #- '{library,createdAt}';
+    if found then
+        delete from shelfmark.library_patches where owner_id = me;
+    end if;
     return jsonb_build_object('at', (select shelfmark.millis(updated_at) from shelfmark.libraries where owner_id = me));
 end
 $$;
@@ -641,6 +656,12 @@ begin
     -- Two in the same millisecond would look like one to a friend who has the first.
     stamp := greatest(stamp, mine.updated_at + interval '1 millisecond');
     update shelfmark.libraries set payload = document, updated_at = stamp where owner_id = me;
+    insert into shelfmark.library_patches (owner_id, published_at, before_at, patch)
+    values (me, stamp, mine.updated_at, jsonb_build_object('set', p_set, 'gone', p_gone, 'rest', p_rest));
+    -- A friend who is further behind than that gets the whole shelf.
+    delete from shelfmark.library_patches where owner_id = me and published_at <= (
+        select published_at from shelfmark.library_patches where owner_id = me order by published_at desc offset 50 limit 1
+    );
     return jsonb_build_object('at', shelfmark.millis(stamp), 'holds', shelfmark.holds(document -> 'library'));
 end
 $$;
@@ -875,7 +896,8 @@ $$;
 -- the server also gets the number of reports that are waiting. p_ack and "messages" are
 -- leftovers of the mailbox: the first is ignored, the second is always empty.
 drop function if exists public.shelfmark_sync(jsonb, uuid[]);
-create or replace function public.shelfmark_sync(p_known jsonb default '{}'::jsonb, p_ack uuid[] default '{}'::uuid[], p_tag text default '')
+drop function if exists public.shelfmark_sync(jsonb, uuid[], text);
+create or replace function public.shelfmark_sync(p_known jsonb default '{}'::jsonb, p_ack uuid[] default '{}'::uuid[], p_tag text default '', p_parts boolean default false)
 returns jsonb
 language plpgsql
 security definer
@@ -901,9 +923,14 @@ begin
         ), '[]'::jsonb),
         -- Twenty at a time, the oldest first. Whoever gets twenty asks again for the rest.
         'libraries', coalesce((
-            select jsonb_agg(jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'payload', x.payload) order by x.owner_id)
+            select jsonb_agg(
+                case when parts.patches is null
+                then jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'payload', x.payload)
+                else jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'patches', parts.patches, 'holds', shelfmark.holds(x.payload -> 'library'))
+                end order by x.owner_id
+            )
             from (
-                select l.owner_id, l.updated_at, l.payload
+                select l.owner_id, l.updated_at, l.payload, coalesce((known ->> l.owner_id::text)::bigint, 0) as known_at
                 from shelfmark.friendships f
                 join shelfmark.libraries l on l.owner_id = f.friend_id
                 where f.user_id = me
@@ -911,6 +938,13 @@ begin
                 order by l.updated_at, l.owner_id
                 limit 20
             ) x
+            -- Only what changed, for a caller who can take it (p_parts), has the shelf from before those changes, and when they weigh less than the shelf.
+            left join lateral (
+                select jsonb_agg(p.patch order by p.published_at) as patches
+                from shelfmark.library_patches p
+                where p_parts and p.owner_id = x.owner_id and shelfmark.millis(p.published_at) > x.known_at
+                having bool_or(shelfmark.millis(p.before_at) = x.known_at) and sum(pg_column_size(p.patch)) < pg_column_size(x.payload)
+            ) parts on true
         ), '[]'::jsonb),
         'loans', coalesce((
             select jsonb_agg(shelfmark.loan_json(l, me) order by l.asked_at desc, l.id)

@@ -31,7 +31,7 @@ caller only. A refusal is HTTP 400 with `{"code": "P0001", "message": "shelfmark
 | `shelfmark_loan_ask` | `p_friend`, `p_book`, `p_info?`, `p_note?` | a loan | `not_friends`, `invalid`, `taken`, `full` |
 | `shelfmark_loan_act` | `p_loan`, `p_action`, `p_due?`, `p_reason?` | a loan | `unknown_loan`, `not_allowed`, `taken`, `invalid` |
 | `shelfmark_publish_patch` | `p_at`, `p_set?`, `p_gone?`, `p_rest?` | `{at, holds}` | `conflict`, `bad_request`, `too_large` |
-| `shelfmark_sync` | `p_known?`, `p_tag?` | `{id, code, name, time, friends, libraries, loans, blocked, messages, vault, shared, schema, tag, reports?}` or `{same, tag, time}` | |
+| `shelfmark_sync` | `p_known?`, `p_tag?`, `p_parts?` | `{id, code, name, time, friends, libraries, loans, blocked, messages, vault, shared, schema, tag, reports?}` or `{same, tag, time}` | |
 | `shelfmark_send` | | | always `outdated` |
 | `shelfmark_vault_pull` | `p_known?`, `p_patches?` | `{revision, at, payload}`, or with `payload: null` and `{patches, holds}` | |
 | `shelfmark_vault_push` | `p_payload`, `p_expected?` | `{revision, at}` | `conflict`, `bad_request`, `too_large` |
@@ -160,7 +160,7 @@ Saving works by revision:
 
 Most saves change one book, and a library has hundreds. A server that says `schema: 6` or more
 takes and gives the change alone. An older one refuses what it does not know with `PGRST202`
-("could not find the function"), so a client sends `p_tag`, `p_patches` and patches only
+("could not find the function"), so a client sends `p_tag`, `p_parts`, `p_patches` and patches only
 after an answer that had that number, and goes back to whole saves when it is refused all the
 same.
 
@@ -183,7 +183,11 @@ together weigh less than the library. They are put one after the other onto the 
 was at revision `p_known`. Otherwise `payload` is the whole library as always.
 
 `shelfmark_publish_patch(p_at, ...)` does the same for what friends see. The lists and fields
-are those of `library` in the document, and `p_at` is what the last publish answered.
+are those of `library` in the document, and `p_at` is what the last publish answered. It reaches
+the friends the same way: with `p_parts: true`, `shelfmark_sync` names a library the caller has
+from before those changes as `{owner, at, patches, holds}`, without a `payload`. They are put onto
+the books of that friend that are there, and when those are not as many afterwards as `holds`
+says, the caller names `0` for this friend the next time and gets the whole library.
 
 A client sends a change when it is much lighter than the whole, half of it at most, and the
 whole library otherwise. A star is about one kilobyte this way, in a library of 300 books in
@@ -414,6 +418,8 @@ removing them is enough.
 - A loan that is `agreed`, `handed`, `on_loan` or `given_back` goes on, because a book is in
   somebody's hands. In what the caller gets of it (`shelfmark_sync`, `shelfmark_loan_act`) the
   words of the blocked person are empty, and their name is the one from before the block.
+- Every loan between the two that is over is put away for the caller, the questions among them
+  that end with the friendship: nothing of the person is left on the page of the loans.
 - The client removes their shelf from the device, like after removing a friend.
 - `blocked` in the answer of `shelfmark_sync` lists them. The friends page shows that list, and
   offers to take a block back (`shelfmark_unblock`). After that it takes a code to be friends again.
