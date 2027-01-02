@@ -78,17 +78,26 @@ internal object AdultBooks {
     /** "Nicht nur für Erwachsene", "no explicit scenes": then it is the other way round. */
     private const val UNLESS = "(?<!no |not |not for |without |any |nicht |ohne |keine |keinen )"
 
-    /** A blurb that says who the book is for, or what is in it. "Over 18" alone may be million copies, "at age 18" is the life of anybody. */
+    /**
+     * A blurb that says who the book is for, or what is in it. "Over 18" alone may be million copies, "at age 18" is the life of anybody, whoever may vote or drive "ab 18
+     * Jahren" is no reader, and "mature content" may be a strategy.
+     */
     val BLURB = words(
         "$UNLESS(?:$CALLED_EROTIC|bdsm|explizite[rnsm]? (?:szenen|sexszenen|sex|erotik|erotische|sexuelle|inhalte?|darstellungen?)|" +
-            "sexually explicit|explicit (?:sex|sexual|scenes?|love scenes?|content)|graphic sexual content|mature (?:audiences?|content|readers? only)|" +
-            "adults only|only for adults|nur für erwachsene|ausschlie\\S{1,2}lich für erwachsene|ab 18 jahren?|älter als 18|" +
+            "sexually explicit|explicit (?:sex|sexual|scenes?|love scenes?)|graphic sexual content|mature (?:audiences?|readers? only)|" +
+            "(?:contains?|includes?|including|warning|due to|for)[ :]+(?:(?:some|its|the|very|strong|graphic|sexual|and) )*(?:mature|explicit) content|" +
+            "adults only|only for adults|nur für erwachsene|ausschlie\\S{1,2}lich für erwachsene|älter als 18|" +
+            "(?:buch|roman|geschichte|lektüre)(?: (?:ist|wird|erst|nur))* ab 18(?! ?monat)|(?:leser|leserinnen|lesende)(?: (?:erst|nur))? ab 18(?! ?monat)|ab 18(?: jahren?)? (?:empfohlen|geeignet|freigegeben|zu empfehlen)|" +
             "(?:empfohlen|geeignet|lesealter|leseempfehlung|altersempfehlung|freigegeben)[^\\p{L}\\d]+(?:erst )?ab 18(?! ?monat)|" +
-            "(?:readers?|suitable for anyone) (?:over |under |aged )?(?:the age of )?18|(?:readers?|ages?) 18 (?:years )?(?:and|or) (?:over|older|up))",
+            "(?:readers?|suitable for anyone) (?:over |under |aged )?(?:the age of )?18(?! months?)|(?:readers?|ages?) 18 (?:years )?(?:and|or) (?:over|older|up))",
     )
 
-    /** "18+", but not "2.18+", not "18 + 3", and not the months of a child. */
-    val EIGHTEEN_PLUS = Regex("(?<![\\d.,])18 ?\\+(?! ?(?:\\d|mo))")
+    /** "18+" on its own, in brackets or after a word that speaks of an age or of readers. Not "React 18+", not "2.18+", not "18 + 3", and not the months of a child. */
+    val EIGHTEEN_PLUS = Regex(
+        "(?:^|[.!?:;] |[(\\[*|/] ?)18 ?\\+(?= ?(?:$|[)\\].,!?;:*|/]|only|readers?|adults?|content|romance|audiences?|due|dark|mature))|" +
+            "(?<![a-z])(?:ages?|aged|fsk|usk|ab|readers?|adults?|only|rated|recommended|empfohlen|freigegeben|warning|warnung|mature|strictly)[ :(]{1,3}18 ?\\+(?! ?(?:\\d|mo))|" +
+            "(?<![a-z])for 18 ?\\+(?= ?(?:readers?|audiences?|only|adults?|$|[.,;:!?)]))",
+    )
 
     /** The catalogues write an umlaut as one sign or as two. */
     private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
