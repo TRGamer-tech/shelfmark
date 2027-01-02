@@ -142,6 +142,7 @@ import ch.schmidtbit.shelfmark.ui.paper.STRIP_ABOVE
 import ch.schmidtbit.shelfmark.ui.paper.STRIP_ALONE
 import ch.schmidtbit.shelfmark.ui.paper.TabColour
 import ch.schmidtbit.shelfmark.ui.paper.TimerStrip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.quotes.QuoteEditScreen
@@ -198,6 +199,9 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val current = settings ?: return
     val importer = container.importer
+    // What could not be saved is said, whatever page is open: whoever typed it takes it for done otherwise.
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { container.problems.collect { Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show() } }
     // The festive season is decided from the calendar day: an app left open over 6 January packs the lights away by itself.
     val day = rememberToday(container::calendarDay)
     val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
@@ -292,14 +296,14 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
         delay(PEEK_AFTER_MS)
         val waiting = nav.currentDestination?.hasRoute(LibraryRoute::class) == true && libraryViewModel.decorating.value == null && libraryViewModel.chosen.value == null
         if (!waiting || card.up || adding) return@LaunchedEffect
-        container.settings.countCardPeek()
+        container.launch { container.settings.countCardPeek() }
         card.peek(peek)
     }
     // A book that is gone, here or on another device, takes its timer along: there is nothing left to write the time down for.
     LaunchedEffect(timer?.bookId) {
         val timed = timer?.bookId ?: return@LaunchedEffect
         container.library.book(timed).first { it == null }
-        container.settings.stopTimerOf(timed)
+        container.launch { container.settings.stopTimerOf(timed) }
     }
     // While a book is being timed a strip of paper says so: behind the tabs of the index, or at the lower edge of a page without one.
     val strip: (@Composable () -> Unit)? = timer?.let { timed -> { TimedBook(timed) { open(TimerRoute(timed.bookId)) } } }
@@ -509,9 +513,6 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
         }
     }
 
-    // What could not be saved is said: whoever typed it takes it for done otherwise.
-    LaunchedEffect(Unit) { container.problems.collect { Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show() } }
-
     // In front, the app looks at the server right away and then once a minute: the other
     // side of a loan may tap at any time. Out of sight it asks nothing.
     LifecycleResumeEffect(Unit) {
@@ -529,6 +530,9 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             container.pendingQuoteText = text
             nav.navigate(QuoteRoute())
         }
+        // Up to Android 12 the first look at what was sent along unpacks all of it, and fails at a thing only the other app knows. What lay before that is there at the second look.
+        var odd = false
+        fun <T> sent(look: () -> T?): T? = try { look() } catch (e: RuntimeException) { odd = true; runCatching(look).getOrNull() }
         when (received.action) {
             Notifier.ACTION_OPEN_LOANS -> open(LoansRoute)
             // Somebody joined: the list of friends is where they stand, and where they can be removed. In front of a page that is no tab, which may be a form half filled in, it is
@@ -536,16 +540,20 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             Notifier.ACTION_OPEN_FRIENDS -> if (rightOnTheShelf() && TopTabs.any { nav.currentDestination?.hasRoute(it.type) == true }) openTab(FriendsRoute) else open(FriendsRoute)
             Intent.ACTION_VIEW -> received.data?.let(importer::open)
             Intent.ACTION_SEND -> {
-                val stream = IntentCompat.getParcelableExtra(received, Intent.EXTRA_STREAM, Uri::class.java)
+                val stream = sent { IntentCompat.getParcelableExtra(received, Intent.EXTRA_STREAM, Uri::class.java) }
                 // It may be styled, and then it is no String.
-                val text = received.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val text = sent { received.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }
                 when {
                     stream != null -> importer.open(stream)
                     // Plain text that is not Shelfmark data is meant as a quote.
                     !text.isNullOrBlank() -> container.launch { if (!importer.openText(text, reportUnknown = false)) asQuote(text) }
+                    odd -> importer.outcome = ImportOutcome.Unreadable()
                 }
             }
-            Intent.ACTION_PROCESS_TEXT -> received.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let(::asQuote)
+            Intent.ACTION_PROCESS_TEXT -> {
+                val text = sent { received.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() }
+                if (!text.isNullOrBlank()) asQuote(text) else if (odd) importer.outcome = ImportOutcome.Unreadable()
+            }
         }
     }
 }
@@ -610,6 +618,32 @@ private fun AddSheet(cartCount: Int, onDismiss: () -> Unit, onScan: () -> Unit, 
             if (cartCount > 0) CardLine(CartIcon, stringResource(R.string.cart_open), onCart, Modifier.testTag("addCart"), pluralStringResource(R.plurals.cart_count, cartCount, cartCount))
         }
     }
+}
+
+/** So long something may take before it is said that it is being worked on. Most files are through by then. */
+private const val AT_WORK_MS = 400L
+
+/** Says that [what] is going on. It can be put away: the work goes on, and what came of it is said all the same. */
+@Composable
+private fun AtWork(what: String, onHide: () -> Unit) {
+    var late by remember(what) { mutableStateOf(false) }
+    LaunchedEffect(what) {
+        delay(AT_WORK_MS)
+        late = true
+    }
+    if (late) PaperDialog(
+        onDismissRequest = onHide,
+        title = { Text(what) },
+        text = {
+            Column {
+                Text(stringResource(R.string.import_working_text))
+                TurningPages(Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally))
+            }
+        },
+        confirmButton = {},
+        dismissButton = { Word(onClick = onHide) { Text(stringResource(R.string.action_close)) } },
+        modifier = Modifier.testTag("atWork"),
+    )
 }
 
 /** Tells the user what an opened file was, and asks where an answer is needed. */
@@ -693,5 +727,6 @@ private fun ImportDialogs(nav: NavHostController) {
             pluralStringResource(R.plurals.book_count, outcome.books, outcome.books),
         )
         is ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(outcome.text))
+        is ImportOutcome.Working -> AtWork(stringResource(outcome.text), onHide = close)
     }
 }

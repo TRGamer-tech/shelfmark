@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.LocalImporter
+import ch.schmidtbit.shelfmark.ui.Saving
 import ch.schmidtbit.shelfmark.ui.WebsitePage
 import ch.schmidtbit.shelfmark.ui.add.AgeQuestion
 import ch.schmidtbit.shelfmark.ui.components.SectionCard
@@ -81,6 +83,7 @@ import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
 import ch.schmidtbit.shelfmark.ui.paper.SmallHeading
 import ch.schmidtbit.shelfmark.ui.paper.TickLine
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.circled
 import ch.schmidtbit.shelfmark.ui.paper.fitted
@@ -89,6 +92,7 @@ import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.presetFor
 import ch.schmidtbit.shelfmark.ui.theme.toPreset
+import ch.schmidtbit.shelfmark.util.Dates
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
@@ -105,8 +109,6 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     val importer = LocalImporter.current
     val context = LocalContext.current
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
-    // Null until a backup was tried, then whether it was written.
-    var exported by remember { mutableStateOf<Boolean?>(null) }
     var themeEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingTheme by rememberSaveable(stateSaver = kept(CustomTheme.serializer())) { mutableStateOf(null) }
     var askingAge by rememberSaveable { mutableStateOf(false) }
@@ -115,8 +117,9 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         // The place the reader picked may be a drive that is gone or an app that gives no way in:
         // "saved" is only said when the backup was written to the end.
-        if (uri != null) container.launch { exported = container.backup.exportTo { context.contentResolver.openOutputStream(uri) } }
+        if (uri != null) importer.saveBackup(uri)
     }
+    DisposableEffect(Unit) { onDispose { importer.heardOfBackup() } }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) importer.open(uri) }
 
     val title = stringResource(R.string.settings_title)
@@ -175,12 +178,19 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     modifier = Modifier.testTag("backupText"),
                 )
                 Spacer(Modifier.height(12.dp))
-                Word(onClick = { exported = null; saveBackup.launchOrSay(context, "shelfmark-backup-${LocalDate.now()}.zip") }, modifier = Modifier.offset(x = (-8).dp).testTag("exportBackup")) {
+                Word(
+                    onClick = { importer.heardOfBackup(); saveBackup.launchOrSay(context, "shelfmark-backup-${LocalDate.now()}.zip") },
+                    enabled = importer.saving != Saving.RUNNING, modifier = Modifier.offset(x = (-8).dp).testTag("exportBackup"),
+                ) {
                     Text(stringResource(R.string.settings_backup_export))
                 }
-                when (exported) {
-                    true -> Text(stringResource(R.string.settings_backup_done), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
-                    false -> Text(stringResource(R.string.settings_backup_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("backupFailed"))
+                when (importer.saving) {
+                    Saving.RUNNING -> Row(Modifier.padding(top = 4.dp).testTag("backupSaving"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TurningPages(wide = 34.dp)
+                        Text(stringResource(R.string.settings_backup_saving))
+                    }
+                    Saving.DONE -> Text(stringResource(R.string.settings_backup_done), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    Saving.FAILED -> Text(stringResource(R.string.settings_backup_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("backupFailed"))
                     null -> Unit
                 }
                 Word(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.offset(x = (-8).dp).testTag("importBackup")) {
@@ -193,7 +203,7 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(R.string.settings_replaced_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     replaced.forEach { file ->
-                        val day = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(BackupManager.replacedAt(file)))
+                        val day = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Dates.locale()).format(Date(BackupManager.replacedAt(file)))
                         // When both were put together, two stand here from the same minute: the name says whose each one was.
                         val label = when (BackupManager.replacedOf(file)) {
                             BackupManager.OF_ACCOUNT -> R.string.settings_replaced_item_account
@@ -386,7 +396,8 @@ private fun SavedField(value: String, label: String, hint: String, tag: String, 
     LaunchedEffect(text) {
         if (touched && text != value) {
             delay(500)
-            onSave(text)
+            // By the app, which stays open when the phone has no room for it, and says so.
+            container.launch { onSave(text) }
         }
     }
     // Whoever types and leaves within that half second has typed all the same.

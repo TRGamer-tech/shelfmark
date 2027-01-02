@@ -5,7 +5,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
@@ -55,13 +57,16 @@ abstract class ShelfScreenTest {
     /** Whether the app shows around the first times it comes up, as it does on a phone. */
     protected open val showsAround: Boolean = false
 
+    /** Where the settings are kept: in [file], unless a test stands in the way. */
+    protected open fun settingsKept(file: DataStore<Preferences>): DataStore<Preferences> = file
+
     @Before fun setUp() {
         val app = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
         container = AppContainer(
             context = app,
             database = AppDatabase.inMemory(app),
             lookupOverride = BookLookup(catalogues),
-            settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "showcase.preferences_pb") },
+            settingsStore = settingsKept(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "showcase.preferences_pb") }),
             coverProbeOverride = ImageProbe { false },
             serverConfig = server,
             serverPoster = FakeServer(),

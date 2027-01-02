@@ -220,7 +220,7 @@ private fun Highlights(recap: Recap, onOpenBook: (Long) -> Unit) {
         lines += { last -> Fact(stringResource(R.string.recap_best_day), Dates.format(day.day) + ": " + if (day.pages > 0) pluralStringResource(R.plurals.pages_count, day.pages, day.pages) else formatDuration(day.minutes), last) }
     }
     if (recap.averageRating > 0f) lines += { last -> Fact(stringResource(R.string.stats_average_rating), formatRating(Math.round(recap.averageRating * 10) / 10f), last) }
-    recap.favouriteWeekday?.let { day -> lines += { last -> Fact(stringResource(R.string.recap_favourite_weekday), DayOfWeek.of(day).getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar(Char::uppercase), last) } }
+    recap.favouriteWeekday?.let { day -> lines += { last -> Fact(stringResource(R.string.recap_favourite_weekday), DayOfWeek.of(day).getDisplayName(TextStyle.FULL_STANDALONE, Dates.locale()).replaceFirstChar(Char::uppercase), last) } }
     recap.favouriteTime?.let { time -> lines += { last -> Fact(stringResource(R.string.recap_favourite_time), stringResource(time.labelRes()), last) } }
     SlipSection(stringResource(R.string.recap_highlights), kind = Paper.BOOK) { lines.forEachIndexed { i, line -> line(i == lines.lastIndex) } }
 }

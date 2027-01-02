@@ -636,7 +636,10 @@
     <string name="import_no_access">Shelfmark may not read this file any more. Open it again from where it is kept.</string>
     <string name="import_no_room">There is not enough room for this on your phone. Nothing was changed. Make some room and try again.</string>
     <string name="import_odd_names">This file holds names that lead out of its folder. Shelfmark never writes a file like that, so nothing of it was taken over.</string>
+    <string name="import_opening">Opening the file...</string>
+    <string name="import_running">Importing your list...</string>
     <string name="import_too_large">This is too large to be a library or a list of books. Nothing was changed.</string>
+    <string name="import_working_text">This can take a while. It goes on when you close this.</string>
     <string name="isbn_invalid">This is not a valid ISBN.</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
@@ -665,6 +668,7 @@
     <string name="report_title_person">Report %1$s</string>
     <string name="report_words">What happened? (optional)</string>
     <string name="reports_waiting_text">You find it in Supabase, table shelfmark.reports.</string>
+    <string name="restore_running">Restoring your library...</string>
     <string name="rules_account">With an account you accept the house rules. They say what has no place among friends.</string>
     <string name="rules_friends">Among friends the house rules apply.</string>
     <string name="rules_read">Read the house rules</string>
@@ -681,6 +685,7 @@
     <string name="server_error_not_put_aside">The library on this device could not be put aside first. Is the storage full? Nothing was changed.</string>
     <string name="server_error_too_large">Your library is larger than the server takes. It is safe on this device.</string>
     <string name="server_error_unknown_person">You have nothing to do with this person any more. They cannot reach you.</string>
+    <string name="settings_backup_saving">Saving your backup...</string>
     <string name="wall_papers">Wallpaper</string>
     <string name="wall_others">Other walls</string>
     <string name="wall_colour">Colour</string>

@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class LibraryState(
     val loading: Boolean = true,
@@ -106,8 +105,9 @@ class LibraryViewModel(private val container: AppContainer, private val saved: S
         asked.value = value
     }
 
-    fun setViewMode(value: ViewMode) { viewModelScope.launch { container.settings.setViewMode(value) } }
-    fun setSort(value: SortOrder) { viewModelScope.launch { container.settings.setSort(value) } }
+    // By the app and not in the scope of this: a phone without room for it is told about there (AppContainer.problems), and here it would close the app.
+    fun setViewMode(value: ViewMode) { container.launch { container.settings.setViewMode(value) } }
+    fun setSort(value: SortOrder) { container.launch { container.settings.setSort(value) } }
 
     // ---- several books at once ----
 

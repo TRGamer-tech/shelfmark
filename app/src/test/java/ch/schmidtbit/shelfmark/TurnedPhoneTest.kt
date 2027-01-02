@@ -1,6 +1,8 @@
 package ch.schmidtbit.shelfmark
 
+import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,17 +15,26 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /**
  * The phone is turned, or it gets dark and the colours change: Android makes the page anew. What was typed and what was open is still there.
@@ -202,5 +213,86 @@ class TurnedPhoneTest : PageScreenTest() {
         waitFor { has("bookQuote") }
         assertEquals(there, bounds("bookQuote"))
         assertEquals(words.substringAfter("Satz").take(6), compose.onAllNodesWithTag("bookQuote").onFirst().fetchSemanticsNode().config.toString().substringAfter("Satz").take(6))
+    }
+
+    // ---- a backup on its way ----
+
+    private val drive = Uri.parse("content://drive/shelfmark-backup.zip")
+    private val app get() = ApplicationProvider.getApplicationContext<ShelfmarkApp>()
+
+    private fun saysInADialog(text: String): Boolean {
+        compose.layOutDialog()
+        return compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Asks for a backup on a drive that takes it slowly, and [ends] as it likes once it may go on. */
+    private fun backupOnto(goOn: CountDownLatch, ends: () -> Unit) {
+        shadowOf(app.contentResolver).registerOutputStream(drive, object : OutputStream() {
+            override fun write(b: Int) = Unit
+            override fun write(b: ByteArray, off: Int, len: Int) { goOn.await(60, TimeUnit.SECONDS); ends() }
+        })
+        pullCard()
+        press("openSettings")
+        waitFor { has("exportBackup") }
+        ShadowToast.reset()
+        press("exportBackup")
+        scenario!!.onActivity { shadowOf(it).receiveResult(shadowOf(it).nextStartedActivityForResult.intent, Activity.RESULT_OK, Intent().setData(drive)) }
+        waitFor { has("backupSaving") }
+        // One at a time.
+        assertTrue(SemanticsProperties.Disabled in node("exportBackup").config)
+    }
+
+    @Test fun aBackupThatBreaksOffIsSaidOnWhateverPage() {
+        begin()
+        val goOn = CountDownLatch(1)
+        backupOnto(goOn) { throw IOException("the drive is gone") }
+        turnThePhone()
+        waitFor { has("backupSaving") }
+        back()
+        waitFor { has("addBook") }
+        goOn.countDown()
+        waitFor { ShadowToast.getTextOfLatestToast()?.startsWith("Das Backup konnte dort nicht gespeichert werden") == true }
+        // That is gone soon. The settings say it as well when they are opened the next time, and then no more.
+        for (said in listOf(true, false)) {
+            pullCard()
+            press("openSettings")
+            waitFor { has("exportBackup") }
+            assertEquals(said, has("backupFailed"))
+            back()
+            waitFor { has("addBook") }
+        }
+    }
+
+    @Test fun aBackupThatIsWholeIsSaidOnThePageAsWell() {
+        begin()
+        val goOn = CountDownLatch(1)
+        backupOnto(goOn) { }
+        turnThePhone()
+        goOn.countDown()
+        waitFor { compose.onAllNodesWithText("Backup gespeichert.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("Backup gespeichert.", ShadowToast.getTextOfLatestToast())
+        assertFalse(SemanticsProperties.Disabled in node("exportBackup").config)
+    }
+
+    @Test fun aBackupThatIsBeingReadSaysSoUntilItIsThrough() {
+        begin()
+        val zip = appDoes { ByteArrayOutputStream().also { container.backup.export(it) }.toByteArray() }
+        val goOn = CountDownLatch(1)
+        var looks = 0
+        // The first look only says what it is. The second one takes it in, and the drive is slow.
+        shadowOf(app.contentResolver).registerInputStreamSupplier(drive) {
+            if (looks++ == 0) ByteArrayInputStream(zip) else object : ByteArrayInputStream(zip) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int { goOn.await(60, TimeUnit.SECONDS); return super.read(b, off, len) }
+            }
+        }
+        scenario!!.onActivity { it.deliver(Intent(Intent.ACTION_VIEW).setData(drive)) }
+        waitFor { compose.layOutDialog(); has("restoreConfirm") }
+        press("restoreConfirm")
+        waitFor { saysInADialog("Bibliothek wird wiederhergestellt...") }
+        turnThePhone()
+        waitFor { compose.layOutDialog(); has("atWork") }
+        goOn.countDown()
+        waitFor { saysInADialog("Bibliothek wiederhergestellt") }
+        assertFalse(has("atWork"))
     }
 }

@@ -54,6 +54,7 @@ import ch.schmidtbit.shelfmark.ui.paper.furnitureScale
 import ch.schmidtbit.shelfmark.ui.paper.goingOn
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.rememberToday
+import ch.schmidtbit.shelfmark.util.Dates
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -152,10 +153,10 @@ private fun Slips(stats: LibraryStats, ledger: List<LedgerEntry>, goals: List<Go
 }
 
 /** Monday as "Mo". */
-internal fun weekdayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2)
+internal fun weekdayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.SHORT, Dates.locale()).take(2)
 
 /** A day without its year, the way the reader's language writes it: "20. März", "Mar 20". */
-internal fun dayAndMonth(): DateTimeFormatter = Locale.getDefault().let { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(it, "dMMM"), it) }
+internal fun dayAndMonth(): DateTimeFormatter = Dates.locale().let { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(it, "dMMM"), it) }
 
 /** The books of a month, each with the day it was finished on. */
 @Composable

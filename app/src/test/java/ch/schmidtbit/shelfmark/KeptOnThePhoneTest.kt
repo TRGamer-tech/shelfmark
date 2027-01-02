@@ -5,10 +5,13 @@ import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.app.AppLocalesStorageHelper
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.Loan
+import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.data.model.Quote
@@ -22,6 +25,7 @@ import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.data.repo.unreadableSettings
 import ch.schmidtbit.shelfmark.data.server.RemoteFriend
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
+import ch.schmidtbit.shelfmark.ui.friends.loanDue
 import ch.schmidtbit.shelfmark.work.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +50,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.time.LocalDate
 import kotlin.random.Random
 
 /** What the phone keeps for the reader: photos, lists, settings, and what was just typed. */
@@ -204,5 +209,9 @@ class KeptOnThePhoneTest {
         assertEquals(1, Notifier.announce(context, ben))
         assertEquals(listOf("Ben ist jetzt mit dir befreundet"), told())
         assertEquals("Freunde", manager.getNotificationChannel(Notifier.CHANNEL).name.toString())
+        // So is the day a book is wanted back by. The phone itself would write "Jan 12, 2027".
+        val momo = Loan(id = "l1", lender = false, peerId = "id-ben", peerName = "Ben", bookId = 1, title = "Momo", state = LoanState.ON_LOAN, dueOn = LocalDate.of(2027, 1, 12).toEpochDay())
+        val due = loanDue(ContextCompat.getContextForLanguage(context).resources, momo, LocalDate.of(2027, 1, 2).toEpochDay())
+        assertTrue(due?.text, due!!.text.contains("12.01.2027"))
     }
 }

@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +46,14 @@ sealed interface ImportOutcome {
     /** A list of books from another app was opened. Importing adds to the library. */
     class ConfirmImport(val plan: ImportPlan, val newBooks: Int, val known: Int) : ImportOutcome
     data class Imported(val added: Int, val completed: Int) : ImportOutcome
+    /** Nothing yet: the file is being worked on, and with many photos that takes its time. [text] says what is done. */
+    data class Working(@StringRes val text: Int) : ImportOutcome
     /** Nothing came of it, and everything is as it was. [text] says what was wrong. */
     data class Unreadable(@StringRes val text: Int = R.string.import_unreadable) : ImportOutcome
 }
+
+/** How it stands with a backup that was to be saved. */
+enum class Saving { RUNNING, DONE, FAILED }
 
 /**
  * Single entry point for every file or text that reaches the app from outside:
@@ -58,6 +64,30 @@ sealed interface ImportOutcome {
 class ImportController(private val container: AppContainer, private val context: Context) {
     var outcome by mutableStateOf<ImportOutcome?>(null)
 
+    /** How it stands with the backup that was asked for last, or null. */
+    var saving by mutableStateOf<Saving?>(null)
+        private set
+
+    /**
+     * Writes a backup to the place the reader chose: a drive in the cloud, say, or a stick. That takes its time, and the page it was asked for on may be gone by the end of it. So how it ended is said
+     * wherever the reader is by then, above all when it broke off: nobody should rely on half a backup.
+     */
+    fun saveBackup(uri: Uri) {
+        if (saving == Saving.RUNNING) return
+        saving = Saving.RUNNING
+        container.launch {
+            val whole = runCatching { container.backup.exportTo { context.contentResolver.openOutputStream(uri) } }.getOrDefault(false)
+            saving = if (whole) Saving.DONE else Saving.FAILED
+            val said = ContextCompat.getContextForLanguage(context).getString(if (whole) R.string.settings_backup_done else R.string.settings_backup_failed)
+            Toast.makeText(context, said, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** The page that says how the last backup ended is left: the next time it has nothing to say about it. */
+    fun heardOfBackup() {
+        if (saving != Saving.RUNNING) saving = null
+    }
+
     fun open(uri: Uri) = look { context.contentResolver.openInputStream(uri) }
 
     /** A file of the app's own, such as a library that was put aside when another one took its place. */
@@ -65,6 +95,7 @@ class ImportController(private val container: AppContainer, private val context:
 
     /** Says what the file is that [stream] leads to. It leads there from the beginning every time it is asked. */
     private fun look(stream: () -> InputStream?) {
+        outcome = ImportOutcome.Working(R.string.import_opening)
         container.launch {
             try {
                 val (text, zip) = withContext(Dispatchers.IO) {
@@ -134,7 +165,7 @@ class ImportController(private val container: AppContainer, private val context:
     }
 
     fun confirmRestore(pending: ImportOutcome.ConfirmRestore) {
-        outcome = null
+        outcome = ImportOutcome.Working(R.string.restore_running)
         container.launch {
             outcome = try {
                 val count = when {
@@ -155,7 +186,7 @@ class ImportController(private val container: AppContainer, private val context:
     }
 
     fun confirmImport(pending: ImportOutcome.ConfirmImport) {
-        outcome = null
+        outcome = ImportOutcome.Working(R.string.import_running)
         container.launch {
             outcome = try {
                 // One sync when all the books are in, not one for every few of them.

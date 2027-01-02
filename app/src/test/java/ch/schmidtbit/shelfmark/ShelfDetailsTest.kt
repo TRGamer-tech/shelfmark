@@ -328,4 +328,13 @@ class ShelfDetailsTest : PageScreenTest() {
         compose.onNodeWithTag("dayOk").performClick()
         assertEquals(listOf<Long?>(third + 25), picked)
     }
+
+    /** The app has English and German. On a phone in French its texts are English, and the calendar beside them was French. */
+    @Test @Config(qualifiers = "fr-w360dp-h780dp-480dpi") fun onAPhoneInFrenchTheCalendarIsEnglishLikeTheTexts() {
+        alone { ShelfmarkTheme { DayPickerDialog(third, { }) { } } }
+        compose.layOutDialog()
+        fun says(text: String) = compose.onAllNodes(hasText(text, substring = true, ignoreCase = true)).fetchSemanticsNodes().size
+        assertTrue(says("June") > 0)
+        assertEquals(0, says("juin"))
+    }
 }

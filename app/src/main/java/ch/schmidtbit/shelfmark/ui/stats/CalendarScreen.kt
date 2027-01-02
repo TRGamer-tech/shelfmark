@@ -99,12 +99,12 @@ import ch.schmidtbit.shelfmark.ui.paper.pressedIn
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.ui.paper.uprights
 import ch.schmidtbit.shelfmark.ui.rememberToday
+import ch.schmidtbit.shelfmark.util.Dates
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 /** The case stands this far below the status bar, and so much of the wall is left below it. */
 private val CASE_BELOW = 6.dp
@@ -274,7 +274,7 @@ private fun BoxScope.Day(number: Int, day: Long, row: Part, column: Int, summary
     val says = listOfNotNull(
         // The brass plate is for the eye.
         if (now) stringResource(R.string.calendar_today) else null,
-        LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.getDefault())),
+        LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Dates.locale())),
         summary?.let { amountOf(it) },
         standing.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.title },
     ).joinToString(", ")

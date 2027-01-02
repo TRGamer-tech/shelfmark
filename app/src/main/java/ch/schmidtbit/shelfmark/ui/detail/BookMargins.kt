@@ -61,6 +61,7 @@ import ch.schmidtbit.shelfmark.ui.quotes.PencilNote
 import ch.schmidtbit.shelfmark.ui.quotes.languageOf
 import ch.schmidtbit.shelfmark.ui.quotes.passageStyle
 import ch.schmidtbit.shelfmark.ui.quotes.seedOf
+import ch.schmidtbit.shelfmark.util.Dates
 import java.text.DateFormat
 import java.util.Date
 
@@ -147,7 +148,7 @@ private fun StuckIn(note: Note, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             if (note.title.isNotBlank()) Text(note.title, color = inks.hand, style = Hand(24f, 28f))
             Text(note.text, color = inks.hand, style = HandLines)
-            Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.createdAt)), Modifier.align(Alignment.End).padding(top = 4.dp), color = inks.faint, style = Typed(11.5f, 14f))
+            Text(DateFormat.getDateInstance(DateFormat.MEDIUM, Dates.locale()).format(Date(note.createdAt)), Modifier.align(Alignment.End).padding(top = 4.dp), color = inks.faint, style = Typed(11.5f, 14f))
         }
         Tape(Modifier.align(Alignment.TopCenter).offset(y = (-23).dp))
     }

@@ -73,6 +73,7 @@ import ch.schmidtbit.shelfmark.ui.paper.onlySaidAs
 import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampMonth
 import ch.schmidtbit.shelfmark.ui.paper.tiltOf
+import ch.schmidtbit.shelfmark.util.Dates
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.absoluteValue
@@ -191,7 +192,7 @@ internal fun FriendCard(item: FriendWithCount, modifier: Modifier = Modifier, on
                         }
                         // For the others it counts from when their shelf is.
                         if (!friend.online && friend.sharedAt > 0) Text(
-                            stringResource(R.string.friends_shared_on, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(friend.sharedAt))), color = inks.soft, style = Print(13f, 16f), maxLines = 1,
+                            stringResource(R.string.friends_shared_on, DateFormat.getDateInstance(DateFormat.MEDIUM, Dates.locale()).format(Date(friend.sharedAt))), color = inks.soft, style = Print(13f, 16f), maxLines = 1,
                         )
                     }
                 },

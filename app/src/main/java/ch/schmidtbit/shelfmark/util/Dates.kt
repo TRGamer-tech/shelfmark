@@ -16,7 +16,13 @@ object Dates {
     /** The day a moment (milliseconds since 1970) falls on where the reader is. */
     fun dayOf(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Long = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
 
-    fun format(epochDay: Long?, locale: Locale = Locale.getDefault()): String =
+    /**
+     * The language of the app's own texts, for the names of days and months and for the order a date is written in. On a [phone] in French the texts are English, and "12 janv. 2027" would stand in
+     * the middle of them. Where the phone speaks German or English it keeps its own way, the Swiss or the American one, say. The website does the same.
+     */
+    fun locale(phone: Locale = Locale.getDefault()): Locale = if (phone.language == "de" || phone.language == "en") phone else Locale.UK
+
+    fun format(epochDay: Long?, locale: Locale = locale()): String =
         epochDay?.let {
             LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
         } ?: ""

@@ -15,9 +15,12 @@ import ch.schmidtbit.shelfmark.util.Dates
 /** The other person of a loan, by the name they gave themselves. */
 fun loanPeer(resources: Resources, loan: Loan): String = loan.peerName.ifBlank { resources.getString(R.string.friends_someone) }
 
+/** A [day] in the language these texts are in. Up to Android 12 a notification speaks the one that was chosen in the app, and all the rest of the phone another one. */
+private fun Resources.dated(day: Long): String = Dates.format(day, Dates.locale(configuration.locales[0]))
+
 /** How a loan stands, in a sentence for the side the reader is on. */
 fun loanLine(resources: Resources, loan: Loan): String {
-    fun day(moment: Long?): String = Dates.format(Dates.dayOf(moment ?: loan.updatedAt))
+    fun day(moment: Long?): String = resources.dated(Dates.dayOf(moment ?: loan.updatedAt))
     val text = if (loan.lender) {
         when (loan.state) {
             LoanState.ASKED -> R.string.loan_l_asked
@@ -68,9 +71,9 @@ fun loanDue(resources: Resources, loan: Loan, today: Long): LoanDue? {
     val day = loan.dueOn ?: return LoanDue(resources.getString(R.string.loan_due_open), late = false)
     return when {
         // A book that was not handed over yet is not late, whatever the day.
-        !loan.state.out || day > today -> LoanDue(resources.getString(R.string.loan_due_by, Dates.format(day)), late = false)
+        !loan.state.out || day > today -> LoanDue(resources.getString(R.string.loan_due_by, resources.dated(day)), late = false)
         day == today -> LoanDue(resources.getString(R.string.loan_due_today), late = false)
-        else -> LoanDue(resources.getString(R.string.loan_due_over, Dates.format(day)), late = true)
+        else -> LoanDue(resources.getString(R.string.loan_due_over, resources.dated(day)), late = true)
     }
 }
 

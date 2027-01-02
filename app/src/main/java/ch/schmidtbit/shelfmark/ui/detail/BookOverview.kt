@@ -460,7 +460,8 @@ private fun Blurb(text: String) {
 
 /**
  * What a field that saves itself needs: it does so shortly after the reader stops typing and once more
- * when the page is left, so nothing typed into a review gets lost.
+ * when the page is left, so nothing typed into a review gets lost. What the phone has no room for stays in the
+ * field, and is tried again with the next letter and when the page is left.
  *
  * The [field] shows what is stored until the reader types, also when that changes while the page
  * is open (a sync brought a review written on another device). Only what the reader typed
@@ -481,7 +482,8 @@ private fun AutoSaved(key: Long, value: String, onSave: suspend (String) -> Unit
             return@LaunchedEffect
         }
         delay(700)
-        onSave(mine)
+        // It is the app that saves and not the page, which would be closed with the whole app by a save that fails. The app says so, and goes on.
+        container.launch { onSave(mine) }
     }
     DisposableEffect(key) {
         onDispose {
