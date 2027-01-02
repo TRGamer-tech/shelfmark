@@ -137,7 +137,7 @@ class YearPagesTest : PaperPageTest() {
         ShadowToast.reset()
         tap("newGoal")
         tap("goalSave")
-        waitFor { ShadowToast.getTextOfLatestToast() == "Das konnte nicht gespeichert werden. Ist auf diesem Gerät noch Platz?" }
+        waitFor { ShadowToast.getTextOfLatestToast() == "Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?" }
         assertEquals(1, kept().size)
     }
 

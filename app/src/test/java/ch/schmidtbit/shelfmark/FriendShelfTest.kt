@@ -395,7 +395,7 @@ class FriendShelfTest : PaperPageTest() {
             // Out from behind the card index.
             scrollBy("friends", 2_000f)
             tap("shareLibrary")
-            waitFor { toast() == "Das konnte nicht gespeichert werden. Ist auf diesem Gerät noch Platz?" }
+            waitFor { toast() == "Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?" }
         } finally {
             folder.delete()
         }

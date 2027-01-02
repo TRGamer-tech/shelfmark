@@ -79,13 +79,15 @@ class BookRulesTest {
         // First back to what is still to be read, and started from there weeks later.
         for (status in listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST, ReadingStatus.ABANDONED)) {
             val again = book.copy(startedOn = 5).withStatus(ReadingStatus.READ, 9).withStatus(status, 150).withStatus(ReadingStatus.READING, 200)
-            assertEquals(status.name, listOf(200L, 9L, 0, 1), listOf(again.startedOn, again.finishedOn, again.currentPage, again.readCount))
+            assertEquals(status.name, 200L to 9L, again.startedOn to again.finishedOn)
+            assertEquals(status.name, 0 to 1, again.currentPage to again.readCount)
             assertEquals(status.name, 230L, again.withStatus(ReadingStatus.READ, 230).finishedOn)
         }
         // A second reading that was put away for a while goes on where it was.
         val away = book.copy(startedOn = 5).withStatus(ReadingStatus.READ, 9).withStatus(ReadingStatus.READING, 100).copy(currentPage = 250).withStatus(ReadingStatus.ABANDONED, 120)
         val on = away.withStatus(ReadingStatus.READING, 200)
-        assertEquals(listOf(100L, 9L, 250), listOf(on.startedOn, on.finishedOn, on.currentPage))
+        assertEquals(100L to 9L, on.startedOn to on.finishedOn)
+        assertEquals(250, on.currentPage)
     }
 
     @Test fun readTakenBackOnTheSameDayWasNeverRead() {
