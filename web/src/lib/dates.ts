@@ -1,7 +1,7 @@
 // Reading dates are days since 1970-01-01 in local time (LocalDate.toEpochDay in the
 // app), which keeps them free of time zone surprises. Moments are milliseconds.
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 export interface Ymd {
   year: number;
@@ -67,6 +67,19 @@ export function utcNoon(epochDay: number): number {
 export function dayOf(millis: number, zone: Zone): number {
   const p = zone.parts(millis);
   return toEpochDay(p.year, p.month, p.day);
+}
+
+/**
+ * Remembers what was counted last over the days of a library. The figures, every goal and every drawing of a page ask the same
+ * of the same books and sessions, which stay the same objects until something changes. Somebody who travels is counted anew.
+ */
+export function onceForALibrary<B, S, T>(count: (books: B, sessions: S, zone: Zone) => T): (books: B, sessions: S, zone: Zone) => T {
+  let last: { books: B; sessions: S; zone: Zone; place: string; counted: T } | null = null;
+  return (books, sessions, zone) => {
+    const place = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (last?.books !== books || last.sessions !== sessions || last.zone !== zone || last.place !== place) last = { books, sessions, zone, place, counted: count(books, sessions, zone) };
+    return last.counted;
+  };
 }
 
 export function todayIn(zone: Zone, now: number = Date.now()): number {

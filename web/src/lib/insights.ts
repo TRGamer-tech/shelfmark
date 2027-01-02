@@ -3,7 +3,7 @@
 
 import type { Book, Purchase, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
-import { dayOf, localZone } from "./dates.ts";
+import { DAY_MS, dayOf, localZone, onceForALibrary } from "./dates.ts";
 import { authorList, finishedOnce, genreList, isAudio, otherReadingOn } from "./rules.ts";
 import { covers, sessionPages } from "./readingMath.ts";
 import { ranking, streaks } from "./stats.ts";
@@ -77,7 +77,9 @@ const addOnce = (ids: number[], id: number) => (ids.includes(id) ? ids : [...ids
  * One entry per day on which something was read or finished. A finished book counts with all its pages: what was
  * logged of them on its own days, and the rest on the day it was finished, also while it is being read again.
  */
-export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zone = localZone): Map<number, DaySummary> {
+export const daySummaries = (books: Book[], sessions: ReadingSession[], zone: Zone = localZone): Map<number, DaySummary> => summed(books, sessions, zone);
+
+const summed = onceForALibrary((books: Book[], sessions: ReadingSession[], zone: Zone): Map<number, DaySummary> => {
   const byId = new Map(books.map((b) => [b.id, b]));
   const out = new Map<number, DaySummary>();
   /** How much was logged of the books that are finished. */
@@ -115,7 +117,7 @@ export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zo
     });
   }
   return out;
-}
+});
 
 /** The first entry with the largest value, as maxByOrNull in the app. */
 function maxBy<T>(items: T[], value: (item: T) => number): T | null {
@@ -141,7 +143,9 @@ export function recap(books: Book[], sessions: ReadingSession[], purchases: Purc
     .filter((b) => b.finishedOn !== null && inRangeDay(b.finishedOn) && finishedOnce(b))
     .sort((a, b) => (a.finishedOn ?? 0) - (b.finishedOn ?? 0));
   // The latest first, as the app reads them: of two weekdays with as many sessions it is the one that was read on last.
-  const inRange = sessions.filter((s) => inRangeDay(dayOf(s.startedAt, zone))).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id);
+  // No clock is more than a day away from the one of the world, so most of them need not be asked for their day.
+  const near = (moment: number) => moment >= (from - 1) * DAY_MS && moment < (to + 2) * DAY_MS;
+  const inRange = sessions.filter((s) => near(s.startedAt) && inRangeDay(dayOf(s.startedAt, zone))).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id);
   const byTime = new Map<TimeOfDay, number>();
   const byWeekday = new Map<number, number>();
   for (const session of inRange) {

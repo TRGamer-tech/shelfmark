@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import type { Offer, Permission } from "@/lib/browserNotices";
 import { localZone, today } from "@/lib/dates";
+import { Handouts } from "@/lib/handout";
 import type { Loan, LoanAction } from "@/lib/loans";
 import { Keeper } from "@/lib/kept";
 import { followLoans, heldBookIds } from "@/lib/loans";
@@ -20,7 +21,7 @@ import type { Report } from "@/lib/report";
 import type { Tree } from "@/lib/patches";
 import { SAVES_IN_PARTS, SHELF_LISTS, between, holdsAsSaid, isLight } from "@/lib/patches";
 import type { Handout, Told } from "@/lib/share";
-import { fingerprintOf, libraryEnvelope, publishable, readTold, shelfOf, toldBefore, whatToTell, wholeOf, writeTold } from "@/lib/share";
+import { fingerprintOf, readTold, shelfOf, toldBefore, whatToTell, wholeOf, writeTold } from "@/lib/share";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
 import { SHELVES_AT_ONCE, acceptLibraries, keptForm, readSyncAnswer, withChanges } from "@/lib/social";
@@ -192,6 +193,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   // So it is when a loan changes which books can be asked for.
   const publishKey = `shelfmark.published.${userId}`;
   const wanted = useRef<{ vault: Vault; adoptedAt: number } | null>(null);
+  /** Makes the shelf for friends after every save, and knows what each book was made into (lib/handout.ts). */
+  const handouts = useMemo(() => new Handouts(), [userId]);
   /** What friends were told last. The storage of the browser has it for all its windows, and this is for one that keeps nothing. */
   const told = useRef<Told | null>(null);
   /** The shelf friends have, as far as this page knows, and since when. What is told next is what differs from it. */
@@ -245,7 +248,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           wanted.current = null;
           const known = loansRef.current ?? [];
           if (settledWith.current?.vault === next.vault && settledWith.current.loans === known) continue;
-          const handout = publishable(libraryEnvelope(next.vault, userId, 0, heldBookIds(known)));
+          const handout = handouts.of(next.vault, userId, heldBookIds(known));
           const print = await fingerprintOf(handout.text);
           const kept = remembered(publishKey);
           const last = readTold(kept) ?? told.current ?? toldBefore(kept, handout.text, print);
@@ -277,7 +280,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         publishing.current = false;
       }
     },
-    [userId, publishKey, handOut, noteTold],
+    [userId, publishKey, handouts, handOut, noteTold],
   );
 
   // Friends see the name of the profile, so it follows the name in the library.

@@ -2,7 +2,7 @@
 
 import type { Book, BookFormat, Goal, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
-import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, toEpochDay, weekdayOf } from "./dates.ts";
+import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, onceForALibrary, toEpochDay, weekdayOf } from "./dates.ts";
 import { authorList, finishedOnce, genreList, isAudio, otherReadingOn } from "./rules.ts";
 import { covers, sessionPages } from "./readingMath.ts";
 
@@ -67,7 +67,7 @@ export function ranking(names: string[], take: number): Ranked[] {
  * on its own days, and the rest on the day the book was finished. So people who log some evenings,
  * or only tick books off, still get page totals. What was logged of another reading changes nothing about that.
  */
-function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] {
+const dayAmounts = onceForALibrary((books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] => {
   const byId = new Map(books.map((b) => [b.id, b]));
   /** How much was logged of the books that are finished. */
   const logged = new Map<number, number>();
@@ -91,7 +91,7 @@ function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayA
     if (rest > 0) out.push(isAudio(book) ? { day: book.finishedOn, pages: 0, minutes: rest } : { day: book.finishedOn, pages: rest, minutes: 0 });
   }
   return out;
-}
+});
 
 function yearStats(year: number, books: Book[], sessions: ReadingSession[], amounts: DayAmount[], days: Set<number>, zone: Zone): YearStats {
   const booksPerMonth = new Array<number>(12).fill(0);

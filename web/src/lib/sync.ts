@@ -116,6 +116,46 @@ export function retryAfter(problem: string | null, failures: number): number | n
   return Math.min(RETRY_MOST_MS, RETRY_FIRST_MS * 2 ** Math.max(0, failures - 1));
 }
 
+type Entries = readonly { id?: number }[];
+const listOf = (vault: Vault, name: string): Entries => (vault as unknown as Record<string, Entries>)[name];
+
+/** The entries of a list by their ids. Null where those do not tell them apart: such a list goes as a whole (lib/patches.ts). */
+function byId(list: Entries): Map<number, object> | null {
+  const all = new Map<number, object>();
+  for (const entry of list) {
+    if (!entry.id || !Number.isSafeInteger(entry.id) || all.has(entry.id)) return null;
+    all.set(entry.id, entry);
+  }
+  return all;
+}
+
+/**
+ * What changed from one version of the library to the next, as `between` finds it in the two documents. Entries are never
+ * changed in place. So one that is the same object in both versions is neither written nor looked into, and after a star
+ * that leaves one book of thousands.
+ */
+export function changesBetween(before: Vault, after: Vault): Patch | null {
+  const [old, now]: [Record<string, Entries>, Record<string, Entries>] = [{}, {}];
+  for (const name of VAULT_LISTS) {
+    const [was, is] = [listOf(before, name), listOf(after, name)];
+    if (was === is) {
+      old[name] = now[name] = [];
+      continue;
+    }
+    const [theirs, mine] = [byId(was), byId(is)];
+    if (!theirs || !mine) continue;
+    old[name] = was.filter((entry) => mine.get(entry.id!) !== entry);
+    now[name] = is.filter((entry) => theirs.get(entry.id!) !== entry);
+  }
+  return between(writeVault({ ...before, ...old } as Vault), writeVault({ ...after, ...now } as Vault), VAULT_LISTS);
+}
+
+/** Whether a patch is light beside the whole library (isLight). The first entries of each list nearly always say so, and then the others need not be written for it. */
+export function isLightBeside(patch: Patch, vault: Vault): boolean {
+  const first = Object.fromEntries(Array.from(VAULT_LISTS, (name) => [name, listOf(vault, name).slice(0, 50)]));
+  return isLight(patch, writeVault({ ...vault, ...first } as Vault)) || isLight(patch, writeVault(vault));
+}
+
 export class VaultStore {
   private api: VaultApi;
   private options: Options;
@@ -473,15 +513,15 @@ export class VaultStore {
 
   /** Saves a library on top of the one this tab stands on: what changed where that is enough, else all of it. */
   private async save(document: Vault): Promise<Saved> {
-    const after = writeVault(document);
     if (this.inParts() && this.revision > 0 && !this.mending) {
-      const patch = between(writeVault(this.base), after, VAULT_LISTS);
-      if (patch && isLight(patch, after)) {
+      const patch = changesBetween(this.base, document);
+      if (patch && isLightBeside(patch, document)) {
         try {
           const saved = await this.api.patch!(patch, this.revision);
-          if (holdsAsSaid(after, saved.holds, VAULT_LISTS)) return saved;
+          // The entries are only counted, for which they need not be written.
+          if (holdsAsSaid(document as unknown as Tree, saved.holds, VAULT_LISTS)) return saved;
           // Something differed that neither side knew of. All of it, once, and both have the same again.
-          return await this.api.push(after, saved.revision);
+          return await this.api.push(writeVault(document), saved.revision);
         } catch (error) {
           // An older server is there again, which does not know this. Or this one can make nothing of these parts, and would
           // say so to every save from now on: it gets all of it, and the next change is tried in parts again.
@@ -491,7 +531,7 @@ export class VaultStore {
         }
       }
     }
-    const saved = await this.api.push(after, this.revision);
+    const saved = await this.api.push(writeVault(document), this.revision);
     this.mending = false;
     return saved;
   }

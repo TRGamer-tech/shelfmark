@@ -115,23 +115,40 @@ export function holdsAsSaid(document: Tree, said: unknown, lists: ReadonlySet<st
   return Array.from(lists).every((name) => (mine[name] ?? 0) === (theirs[name] ?? 0));
 }
 
-// How long something is as a text. An entry that stays the same object is counted once, so that the size of a
-// library is known without writing all of it out for every star.
-const sizes = new WeakMap<object, number>();
+// An entry as a text. One that stays the same object is written out once: a star changes one book of a library, and the size
+// of the others is no reason to write them out again.
+const texts = new WeakMap<object, string>();
 
-function sizeOf(value: unknown): number {
-  if (typeof value !== "object" || value === null) return JSON.stringify(value)?.length ?? 0;
-  let size = sizes.get(value);
-  if (size === undefined) {
-    size = JSON.stringify(value).length;
-    sizes.set(value, size);
+/** The same as JSON.stringify. */
+export function textOfEntry(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  let text = texts.get(value);
+  if (text === undefined) {
+    text = JSON.stringify(value);
+    texts.set(value, text);
+  }
+  return text;
+}
+
+/** How long a document is as a text. Once that is [enough], the rest of it is not looked at. */
+function sizeOfTree(tree: Tree, enough = Infinity): number {
+  let size = 2;
+  for (const [name, value] of Object.entries(tree)) {
+    size += name.length + 4;
+    if (Array.isArray(value)) {
+      size += 2;
+      for (const item of value) {
+        size += (textOfEntry(item)?.length ?? 0) + 1;
+        if (size >= enough) return size;
+      }
+    } else size += textOfEntry(value)?.length ?? 0;
+    if (size >= enough) return size;
   }
   return size;
 }
 
-const sizeOfTree = (tree: Tree) => Object.entries(tree).reduce((sum, [name, value]) => sum + name.length + 4 + (Array.isArray(value) ? value.reduce<number>((all, item) => all + sizeOf(item) + 1, 2) : sizeOf(value)), 2);
-
 /** Whether a patch is much lighter than the whole document, half of it at most. Otherwise all of it is sent. */
 export function isLight(patch: Patch, whole: Tree): boolean {
-  return sizeOfTree(patch.set) + sizeOfTree(patch.gone) + sizeOfTree(patch.rest) <= sizeOfTree(whole) / 2;
+  const twice = 2 * (sizeOfTree(patch.set) + sizeOfTree(patch.gone) + sizeOfTree(patch.rest));
+  return sizeOfTree(whole, twice) >= twice;
 }

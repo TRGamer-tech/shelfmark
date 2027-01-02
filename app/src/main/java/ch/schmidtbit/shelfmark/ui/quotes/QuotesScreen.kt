@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,10 @@ import ch.schmidtbit.shelfmark.ui.paper.Slip
 import ch.schmidtbit.shelfmark.ui.paper.Tacked
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** From the status bar to the first cutting, and between two of them. */
 private val ABOVE = 8.dp
@@ -70,6 +75,28 @@ private val BETWEEN = 17.dp
 private val WIDEST = 460.dp
 
 /**
+ * A quote, and what it is found by: the passage, the note beside it, and what the book is called, with a sign between them that nobody types, so that
+ * nothing is found from the end of one into the next. With a few thousand quotes this is the dear part of a search, so it is done once for each of them, not again for every letter.
+ */
+internal class Sought(val item: QuoteWithBook) {
+    private val said by lazy(LazyThreadSafetyMode.PUBLICATION) { alike(listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).joinToString("\u0000")) }
+
+    /** Does it now, so that nobody has to wait for it later. */
+    fun makeReady() {
+        said
+    }
+
+    /** Whether every one of the [words] is somewhere in it ([wordsOf]). */
+    fun has(words: List<String>): Boolean = words.all { it in said }
+}
+
+/** The words of what is looked for, as [Sought] compares them. */
+internal fun wordsOf(wanted: String): List<String> = wanted.split(' ').filter { it.isNotBlank() }.map(::alike)
+
+/** Letters as they are told apart without regard to case, by the rule of `equals(ignoreCase = true)`. A text made small as a whole would follow another one: a sigma at the end of a word is another sign there. */
+private fun alike(text: String): String = oneSign(text).let { one -> String(CharArray(one.length) { one[it].uppercaseChar().lowercaseChar() }) }
+
+/**
  * Every saved quote, across all books: cuttings from their pages on the desk, one below the other. Searching is on the card of the index.
  * A quote belongs to a book. Before there is one the page says so and leads to adding it, before anybody has photographed or typed something.
  */
@@ -77,16 +104,17 @@ private val WIDEST = 460.dp
 fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Unit = {}, onAddBook: () -> Unit = {}, onOpenBook: ((Long) -> Unit)? = null) {
     val container = LocalContainer.current
     val context = LocalContext.current
-    val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = null)
+    val quotes by remember(container) { container.library.quotes.map { all -> all.map(::Sought) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(initialValue = null)
+    // The quotes are there at once. What a search asks for is made ready behind them, away from the thread that draws.
+    LaunchedEffect(quotes) { withContext(Dispatchers.Default) { quotes?.forEach { it.makeReady() } } }
     val anyBook by container.library.anyBook.collectAsStateWithLifecycle(initialValue = true)
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = quotes ?: emptyList()
     val wanted = query.trim()
     val visible = remember(all, wanted) {
-        // Every word has to be somewhere: in the passage, in the note beside it, or in what the book is called.
-        val words = wanted.split(' ').filter { it.isNotBlank() }
-        all.filter { item -> words.all { word -> listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).any { oneSign(it).contains(oneSign(word), ignoreCase = true) } } }
+        val words = wordsOf(wanted)
+        all.filter { it.has(words) }.map { it.item }
     }
 
     DeskPage(
