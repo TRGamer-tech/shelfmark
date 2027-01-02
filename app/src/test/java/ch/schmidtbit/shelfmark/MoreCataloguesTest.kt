@@ -1,5 +1,8 @@
 package ch.schmidtbit.shelfmark
 
+import java.text.Normalizer
+import ch.schmidtbit.shelfmark.data.remote.stripHtml
+import ch.schmidtbit.shelfmark.data.cart.Cart
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.BookSource
@@ -162,5 +165,127 @@ class MoreCataloguesTest {
         )
         // Without an ISBN and without a matching title there is nothing to offer.
         assertNull(CoverFinder(BookLookup(listOf(catalogue)), probe).best("Etwas ganz anderes", "", "", "de"))
+    }
+
+    // ---- the book in the hand ----
+
+    private fun dnb(number: Int) = SruCatalogue.dnb(serving("dnb_panem_$number.xml"))
+
+    @Test fun theVolumesOfAWorkHaveTitlesOfTheirOwn() = runBlocking {
+        val scanned = listOf("9783789132186", "9783789132193", "9783789132209").mapIndexed { i, isbn -> BookLookup(listOf(dnb(i + 1))).byIsbn(isbn, "de")!! }
+        assertEquals(
+            listOf("Die Tribute von Panem 1. Tödliche Spiele", "Die Tribute von Panem 2. Gefährliche Liebe", "Die Tribute von Panem 3. Flammender Zorn"),
+            scanned.map { it.title },
+        )
+        // So each of them finds a place on the cart.
+        assertEquals(3, scanned.fold(Cart()) { cart, book -> cart.put(book.toBook()) }.items.size)
+        // A catalogue that only knows the name of the work gets the volume from one that knows it, and a subtitle is no volume.
+        val brief = Canned("brief", true, RemoteBook("Die Tribute von Panem", isbn = "9783789132193", pageCount = 430))
+        assertEquals("Die Tribute von Panem 2. Gefährliche Liebe", BookLookup(listOf(brief, dnb(2))).byIsbn("9783789132193")!!.title)
+        val long = Canned("long", true, RemoteBook("Die Tribute von Panem: Roman", isbn = "9783789132193"))
+        assertEquals("Die Tribute von Panem", BookLookup(listOf(brief, long)).byIsbn("9783789132193")!!.title)
+        assertEquals("Faust", MarcXml.volumeTitle("Faust", "", emptyList()))
+        assertEquals("Faust 2", MarcXml.volumeTitle("Faust", "Teil 2.", emptyList()))
+        assertEquals("Werke. Der Sturm", MarcXml.volumeTitle("Werke", "", listOf("Der Sturm.")))
+    }
+
+    @Test fun umlautsInTwoPiecesBecomeOneSign() = runBlocking {
+        val title = BookLookup(listOf(dnb(1))).byIsbn("9783789132186")!!.title
+        assertEquals(Normalizer.normalize(title, Normalizer.Form.NFC), title)
+        assertEquals(RemoteBook.normalise("Su\u0308skind"), RemoteBook.normalise("Süskind"))
+    }
+
+    @Test fun theNumberAndTheBindingAreThoseOfTheBookThatWasScanned() = runBlocking {
+        // The record of this hardcover names the number of the e-book as well, and that one first.
+        val educated = BookLookup(listOf(SruCatalogue.swisscovery(serving("swisscovery_educated.xml")))).byIsbn("9780399590504")!!
+        assertEquals("9780399590504", educated.isbn)
+        assertEquals(BookFormat.HARDCOVER, educated.format)
+        // Here it is the record of the e-book that is found, for it mentions the printed one.
+        val online = SruCatalogue.swisscovery(serving("swisscovery_habits_online.xml"))
+        assertNull(online.byIsbn("9781982137274", "en"))
+        val printed = Canned("printed", true, RemoteBook("The 7 Habits of Highly Effective People", isbn = "9781982137274", pageCount = 464))
+        val habits = BookLookup(listOf(online, printed)).byIsbn("9781982137274")!!
+        assertEquals("9781982137274", habits.isbn)
+        assertEquals(BookFormat.UNKNOWN, habits.format)
+        // Whoever knows only another edition says what the book is called, and not how it is bound.
+        val other = Canned("other", true, RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522177504", publisher = "Thienemann", pageCount = 304, format = BookFormat.EBOOK))
+        val momo = BookLookup(listOf(other)).byIsbn("9783522202558")!!
+        assertEquals(RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522202558"), momo)
+    }
+
+    @Test fun initialsKeepTheirPoint() {
+        assertEquals("J. K. Rowling", MarcXml.personName("Rowling, J. K."))
+        assertEquals("E. T. A. Hoffmann", MarcXml.personName("Hoffmann, E. T. A.,"))
+        assertEquals("King Jr.", MarcXml.personName("King Jr."))
+        assertEquals("Bernhard Schlink", MarcXml.personName("Schlink, Bernhard."))
+    }
+
+    @Test fun anAudiobookLendsNobodyItsFormat() {
+        val printed = RemoteBook("Der Vorleser", authors = listOf("Bernhard Schlink"), isbn = "9783257229530", pageCount = 206)
+        val spoken = RemoteBook("Der Vorleser", authors = listOf("Bernhard Schlink"), isbn = "9783257801234", pageCount = 265, format = BookFormat.AUDIOBOOK, publisher = "Diogenes")
+        val bound = spoken.copy(isbn = "9783257065510", pageCount = 210, format = BookFormat.HARDCOVER)
+        assertEquals(printed.copy(publisher = "Diogenes"), BookLookup.merge(listOf(listOf(printed), listOf(spoken))).single())
+        assertEquals(265, BookLookup.merge(listOf(listOf(spoken), listOf(printed))).single().pageCount)
+        assertEquals(BookFormat.HARDCOVER, BookLookup.merge(listOf(listOf(printed), listOf(bound))).single().format)
+        // The same number is the same edition.
+        assertEquals(BookFormat.AUDIOBOOK, BookLookup.merge(listOf(listOf(printed.copy(isbn = spoken.isbn)), listOf(spoken))).single().format)
+    }
+
+    @Test fun aReviewKeepsWhatOnlyLooksLikeATag() {
+        assertEquals("I <3 this book and its world", stripHtml("I <3 this book and its <i>world</i>"))
+        assertEquals("a < b and c > d", stripHtml("a < b and c > d"))
+        assertEquals("It’s über “good” & cheap…\n\nReally.", stripHtml("<p>It&#8217;s &uuml;ber &ldquo;good&rdquo; &amp; cheap&hellip;</p><p class=\"x\">Really&#x2e;</p>"))
+        assertEquals("&lt;b> and &unknown;", stripHtml("&amp;lt;b&gt; and &unknown;"))
+    }
+
+    // ---- without waiting for the last one ----
+
+    @Test fun theFirstHitsAreThereBeforeTheSlowestCatalogueHasAnswered() = runBlocking {
+        val quick = Canned("quick", true, RemoteBook("Momo", authors = listOf("Michael Ende")))
+        val slow = Canned("slow", true, RemoteBook("Momo", authors = listOf("Michael Ende"), pageCount = 304), delayMs = 700)
+        val never = Canned("never", true, RemoteBook("Momo", publisher = "late"), delayMs = 60_000)
+        val started = System.nanoTime()
+        fun passed() = (System.nanoTime() - started) / 1_000_000
+        val sofar = mutableListOf<Pair<Long, Int>>()
+        val found = BookLookup(listOf(never, slow, quick), graceMs = 600).find("momo", 20, "de", partial = false, adults = true) { sofar += passed() to it.books.single().pageCount }
+        assertEquals(listOf(0, 304), sofar.map { it.second })
+        assertTrue("$sofar", sofar.first().first < 600)
+        assertEquals(304, found.books.single().pageCount)
+        assertTrue("${passed()}", passed() in 1_150..20_000)
+    }
+
+    @Test fun theAnswersAreTakenApartAwayFromTheCaller() = runBlocking {
+        val threads = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
+        val source = object : BookSource {
+            override val name = "c"
+            override suspend fun search(query: String, limit: Int, lang: String, partial: Boolean): List<RemoteBook> { threads += Thread.currentThread(); return listOf(RemoteBook("Momo")) }
+            override suspend fun byIsbn(isbn: String, lang: String): RemoteBook { threads += Thread.currentThread(); return RemoteBook("Momo") }
+        }
+        BookLookup(listOf(source)).search("momo")
+        BookLookup(listOf(source)).byIsbn("9783522202558")
+        assertTrue(Thread.currentThread() !in threads)
+    }
+
+    @Test fun aCoverThatIsKnownByItsNumberNeedsNoSearchForTheTitle() = runBlocking {
+        val catalogue = Canned("c", true, RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522202558", coverUrl = "https://example.org/momo.jpg"))
+        val finder = CoverFinder(BookLookup(listOf(catalogue))) { false }
+        assertEquals("https://example.org/momo.jpg", finder.best("Momo", "Michael Ende", "9783522202558"))
+        assertEquals(0, catalogue.searches)
+        // Without a number the title is all there is.
+        assertEquals("https://example.org/momo.jpg", finder.best("Momo", "Michael Ende", ""))
+        assertEquals(1, catalogue.searches)
+        // Who looks at the covers sees the first of them while the search for the title goes on.
+        val slow = object : BookSource by catalogue {
+            override suspend fun search(query: String, limit: Int, lang: String, partial: Boolean): List<RemoteBook> { delay(400); return listOf(RemoteBook("Momo", coverUrl = "https://example.org/other.jpg")) }
+        }
+        val sofar = mutableListOf<List<String>>()
+        val all = CoverFinder(BookLookup(listOf(slow))) { false }.candidates("Momo", "Michael Ende", "9783522202558") { sofar += it }
+        assertEquals(listOf(listOf("https://example.org/momo.jpg")), sofar)
+        assertEquals(listOf("https://example.org/momo.jpg", "https://example.org/other.jpg"), all)
+        // A book for adults shows nothing of the kind, not even for a moment.
+        val adult = Canned("a", true, RemoteBook("Nächte", isbn = "9783522202558", coverUrl = "https://example.org/n.jpg", adult = true))
+        assertEquals(emptyList<String>(), CoverFinder(BookLookup(listOf(adult))) { true }.candidates("Nächte", "", "9783522202558") { sofar += it })
+        assertNull(CoverFinder(BookLookup(listOf(adult))) { true }.best("Nächte", "", "9783522202558"))
+        assertEquals(1, sofar.size)
     }
 }

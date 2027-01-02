@@ -79,10 +79,10 @@ class LobidApi(private val http: HttpFetcher) : BookSource {
     }
 
     override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? =
-        fetch("q=${enc("isbn:$isbn")}&size=3").let { found -> found.firstOrNull { it.isbn == isbn } ?: found.firstOrNull() }
+        fetch("q=${enc("isbn:$isbn")}&size=3", isbn).let { found -> found.firstOrNull { it.isbn == isbn } ?: found.firstOrNull() }
 
-    private suspend fun fetch(params: String): List<RemoteBook> =
-        parse(http.get("https://lobid.org/resources/search?$params&format=json") ?: return emptyList())
+    private suspend fun fetch(params: String, wantedIsbn: String? = null): List<RemoteBook> =
+        parse(http.get("https://lobid.org/resources/search?$params&format=json") ?: return emptyList(), wantedIsbn)
 
     internal fun parse(body: String, wantedIsbn: String? = null): List<RemoteBook> {
         val members = parseObject(body)?.array("member") ?: return emptyList()

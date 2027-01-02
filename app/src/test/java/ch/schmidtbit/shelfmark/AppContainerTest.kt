@@ -98,13 +98,16 @@ class AppContainerTest {
         // A catalogue that takes its time: longer for one book than the app waits after a change before it syncs.
         val slow = object : BookSource {
             override val name = "slow"
+            private var asked = 0
             override suspend fun search(query: String, limit: Int, lang: String, partial: Boolean): List<RemoteBook> {
-                delay(AppContainer.AUTO_SYNC_MS + 2_000)
+                // The books are looked for side by side, and their covers arrive one after the other all the same.
+                delay(1_000 + asked++ * (AppContainer.AUTO_SYNC_MS + 1_000))
                 return listOf(RemoteBook(title = query, coverUrl = "https://covers.example/" + query.lowercase() + ".jpg"))
             }
             override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? = null
         }
-        val app = container(lookup = BookLookup(listOf(slow)))
+        // On the main thread, whose clock this test turns.
+        val app = container(lookup = BookLookup(listOf(slow), work = Dispatchers.Main))
         appDoes {
             listOf("Emma", "Dune", "Momo").forEach { app.library.addBook(Book(title = it)) }
             assertTrue(app.server.signUp("anna@shelfmark.test", "geheim-anna") is SyncResult.Done)
@@ -219,5 +222,41 @@ class AppContainerTest {
         // only knows questions answers a picture with "not implemented" without sending anything.
         val outcome = appDoes { runCatching { app.poster.send("DELETE", "http://127.0.0.1:9/storage/v1/object/shelfmark-covers/me/photo.jpg", emptyMap(), null) } }
         assertTrue(outcome.toString(), outcome.exceptionOrNull() is IOException || outcome.getOrNull()?.let { it.code != 501 } == true)
+    }
+
+    @Test fun theCoversThatAreMissingAreLookedForSeveralAtATime() {
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val source = object : BookSource {
+            override val name = "c"
+            override suspend fun search(query: String, limit: Int, lang: String, partial: Boolean): List<RemoteBook> {
+                most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                order += query
+                delay(200)
+                running.decrementAndGet()
+                return if (query == "Buch 1") emptyList() else listOf(RemoteBook(title = query, coverUrl = "https://covers.example/$query.jpg"))
+            }
+            override suspend fun byIsbn(isbn: String, lang: String): RemoteBook? = null
+        }
+        val app = container(lookup = BookLookup(listOf(source)), poster = null)
+        appDoes { repeat(12) { app.library.addBook(Book(title = "Buch $it")) } }
+        fun lookForThem(): Long {
+            val started = System.nanoTime()
+            app.findMissingCovers()
+            while (app.coverJob.value != null) { ShadowLooper.idleMainLooper(); Thread.sleep(2) }
+            return (System.nanoTime() - started) / 1_000_000
+        }
+        val took = lookForThem()
+        assertEquals(11, appDoes { app.library.allBooks() }.count { it.coverUrl.isNotBlank() })
+        // Not one after the other, which takes 2.4 seconds, and never more than four at once.
+        assertTrue("$took", took < 1_800)
+        assertEquals(4, most.get())
+        // The next time the book nobody had a cover of comes last.
+        appDoes { repeat(5) { app.library.addBook(Book(title = "Neu $it")) } }
+        order.clear()
+        lookForThem()
+        assertEquals(6, order.size)
+        assertTrue("$order", "Buch 1" !in order.take(4))
     }
 }
