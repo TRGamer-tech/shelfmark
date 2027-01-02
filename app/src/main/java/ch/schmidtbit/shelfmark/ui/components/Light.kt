@@ -374,6 +374,10 @@ internal object ShelfStats {
     /** How often a compartment, a spine, a cover or an ornament was composed. */
     @Volatile var composed = 0
 
+    /** How many spines had their words set, on the screen and for their relief, and how often text was laid out for that. */
+    val wordsSet = AtomicInteger()
+    val wordsLaid = AtomicInteger()
+
     /** How many line calls the fireworks took in one frame, at the most. */
     @Volatile var lineCalls = 0
 }

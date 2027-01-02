@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.ui.components
 
 import android.graphics.Matrix
+import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -848,8 +851,10 @@ private fun Spine(item: ShelfItem, standing: Standing, at: Int, reliefs: Map<Spi
     val room = roomLight()
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val words = remember(item.title, item.authors, style, paint, width, height, density) {
-        setWords(measurer, density, SpineFace(item.title, item.authors, style), paint, width, height)
+    val fonts = LocalFontFamilyResolver.current
+    val words = remember(item.title, item.authors, style, paint, width, height, density, fonts) {
+        val face = SpineFace(item.title, item.authors, style)
+        SetWords.of(face, width, height, density, fonts) { setWords(measurer, density, face, paint, width, height) }
     }
     Box(
         modifier
@@ -936,30 +941,47 @@ internal class SpineWords(val title: TextLayoutResult, val titleMiddle: Float, v
  * Sets the words of a spine [width] by [height] dp: the title as large as it fits in one line
  * above the surname. Where it does not fit even small, the surname goes if that is enough; else a
  * wide spine gives it two lines and a narrow one cuts it short.
+ *
+ * Laying out text is the dearest thing a spine does, and a title may have ten sizes. So nobody goes
+ * through them one by one: the largest says how wide the others will be, and the one that should fit is looked at.
  */
 internal fun setWords(measurer: TextMeasurer, density: Density, face: SpineFace, paint: SpineLook, width: Float, height: Float): SpineWords = with(density) {
+    ShelfStats.wordsSet.incrementAndGet()
+    fun lay(text: String, style: TextStyle, lines: Int = 1, overflow: TextOverflow = TextOverflow.Clip, constraints: Constraints = Constraints()): TextLayoutResult {
+        ShelfStats.wordsLaid.incrementAndGet()
+        return measurer.measure(text, style, overflow, softWrap = lines > 1, maxLines = lines, constraints = constraints)
+    }
     val gold = paint.ink == LeatherGold
     // The edge of a letter that is pressed in throws its shadow into it, from above as the title reads.
     val shadow = if (gold) Shadow(Color.Black.copy(alpha = 0.6f), Offset(0.6.dp.toPx(), -0.8.dp.toPx()), 0f) else null
     val base = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, shadow = shadow)
     fun titleOf(size: Float) = base.copy(fontSize = size.dp.toSp(), lineHeight = (size * 1.2f).dp.toSp()).let { if (gold) it.merge(TextStyle(brush = Foil)) else it.copy(color = paint.ink) }
-    fun line(size: Float) = measurer.measure(face.title, titleOf(size), maxLines = 1, softWrap = false)
 
     val surname = surnameOf(face.authors)?.takeIf { width >= NAME_MIN_WIDTH_DP }
     val name = surname?.let {
         val ink = if (gold) Color(226, 186, 110).copy(alpha = 0.92f) else paint.ink.copy(alpha = 0.88f)
-        measurer.measure(it, TextStyle(color = ink, fontFamily = Sans, fontSize = minOf(NAME_MOST_DP, width * NAME_OF_WIDTH).dp.toSp(), letterSpacing = 0.sp), maxLines = 1, softWrap = false)
+        lay(it, TextStyle(color = ink, fontFamily = Sans, fontSize = minOf(NAME_MOST_DP, width * NAME_OF_WIDTH).dp.toSp(), letterSpacing = 0.sp))
     }
-    val most = minOf(TITLE_MOST_DP, width * TITLE_OF_WIDTH)
     fun roomFor(name: TextLayoutResult?) = height - FREE_DP - (name?.size?.width?.toDp()?.value ?: 0f)
+
+    // The sizes a title can have, the largest first, and its line in those it was laid out in: above the surname and without it the same ones are asked for.
+    val sizes = generateSequence(minOf(TITLE_MOST_DP, width * TITLE_OF_WIDTH)) { if (it <= TITLE_LEAST_DP) null else maxOf(TITLE_LEAST_DP, it - TITLE_STEP_DP) }.toList()
+    val laid = arrayOfNulls<TextLayoutResult>(sizes.size)
+    fun line(i: Int) = laid[i] ?: lay(face.title, titleOf(sizes[i])).also { laid[i] = it }
+    fun long(i: Int) = line(i).size.width.toDp().value
+    /** The largest line that is no longer than [room], or null. */
     fun fitting(room: Float): TextLayoutResult? {
-        var size = most
-        while (true) {
-            val laid = line(size)
-            if (laid.size.width.toDp().value <= room) return laid
-            if (size <= TITLE_LEAST_DP) return null
-            size = maxOf(TITLE_LEAST_DP, size - TITLE_STEP_DP)
+        if (long(0) <= room) return line(0)
+        if (sizes.size == 1) return null
+        // Type is nearly as wide as it is large, but each letter is rounded to whole pixels. So the size that should fit is only where to begin: it is the
+        // right one when it fits and the next larger one does not.
+        var i = sizes.indexOfFirst { long(0) * it / sizes[0] <= room }.let { if (it < 0) sizes.lastIndex else it.coerceAtLeast(1) }
+        if (long(i) <= room) {
+            while (i > 1 && long(i - 1) <= room) i--
+            return line(i)
         }
+        while (i < sizes.lastIndex) if (long(++i) <= room) return line(i)
+        return null
     }
     fun put(title: TextLayoutResult, name: TextLayoutResult?) = SpineWords(
         title, TITLE_HEAD_DP + roomFor(name) / 2f, name, height - NAME_FOOT_DP - (name?.size?.width?.toDp()?.value ?: 0f) / 2f, gold,
@@ -967,13 +989,33 @@ internal fun setWords(measurer: TextMeasurer, density: Density, face: SpineFace,
     name?.let { n -> fitting(roomFor(n))?.let { return put(it, n) } }
     fitting(roomFor(null))?.let { return put(it, null) }
     // Too long for one line: with the surname it is as small as it gets anyway.
-    val lines = if (width >= TWO_LINES_DP) 2 else 1
-    fun cut(room: Float) = measurer.measure(
-        face.title, titleOf(TITLE_LEAST_DP), overflow = TextOverflow.Ellipsis, maxLines = lines, softWrap = lines > 1,
-        constraints = Constraints(maxWidth = room.coerceAtLeast(0f).dp.roundToPx(), maxHeight = width.dp.roundToPx()),
+    fun cut(room: Float) = lay(
+        face.title, titleOf(TITLE_LEAST_DP), lines = if (width >= TWO_LINES_DP) 2 else 1, TextOverflow.Ellipsis,
+        Constraints(maxWidth = room.coerceAtLeast(0f).dp.roundToPx(), maxHeight = width.dp.roundToPx()),
     )
     val kept = name?.takeIf { roomFor(it) > TITLE_LEAST_DP * 3 }
     put(cut(roomFor(kept)), kept)
+}
+
+/**
+ * The words of the spines that were set last, for the screen alone: a book that comes back into sight, and one that stands on a second shelf, has its words
+ * already. The workshop of the light sets its own, as drawing writes the colour into what was laid out, and it does so on other threads.
+ */
+internal object SetWords {
+    /** As many spines as stand on a dozen screens. */
+    private const val KEEP = 600
+
+    private data class Key(val face: SpineFace, val width: Float, val height: Float, val density: Density, val fonts: FontFamily.Resolver)
+
+    private val kept = LruCache<Key, SpineWords>(KEEP)
+
+    /** The words of [face] on a spine of this size, from the last time or as [set] sets them now. */
+    fun of(face: SpineFace, width: Float, height: Float, density: Density, fonts: FontFamily.Resolver, set: () -> SpineWords): SpineWords {
+        val key = Key(face, width, height, density, fonts)
+        return kept[key] ?: set().also { kept.put(key, it) }
+    }
+
+    fun clear() = kept.evictAll()
 }
 
 /** The title down the spine, and the surname at its foot where it has room. Only the title is heard: it is the book's name. */
