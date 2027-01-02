@@ -54,6 +54,22 @@ class BookCartTest {
         assertSame(three, three.put(Book(title = "  ", isbn = "9780000000002")))
     }
 
+    @Test fun volumesThatShareTheirTitleStandOnTheCartSideBySide() {
+        val volumes = (1..3).map { Book(title = "One Piece", authors = "Eiichiro Oda", isbn = "978355175611$it", seriesPosition = it.toFloat()) }
+        val cart = volumes.fold(Cart()) { cart, book -> cart.put(book) }
+        assertEquals(volumes.map { it.isbn }, cart.items.map { it.book.isbn })
+        // Without a number the place in the series tells them apart, and the cart never has two with one key.
+        val old = volumes.map { it.copy(isbn = "") }
+        val cartOfOld = old.fold(Cart()) { cart, book -> cart.put(book) }
+        assertEquals(3, cartOfOld.items.map { it.key }.distinct().size)
+        assertEquals(listOf(1f, 3f), cartOfOld.takeOff(Cart.keyOf(old[1])).items.map { it.book.seriesPosition })
+        // Two of them on the cart say that this is a series: a third that nobody knows the place of is a third.
+        assertEquals(4, cart.put(Book(title = "one piece", authors = "Eiichiro Oda", isbn = "9783551756145")).count)
+        assertSame(cart, cart.put(volumes[1].copy(seriesPosition = 0f)))
+        // On a shelf with the first two only the third is missing.
+        assertEquals(listOf(volumes[2].isbn), ShelfCheck(volumes.take(2).map { it.copy(id = 1) }).toShelve(cart).map { it.book.isbn })
+    }
+
     @Test fun aBookIsTakenOffAgain() {
         val two = three.takeOff(Cart.keyOf(chamber))
         assertEquals(listOf(stone.title, prisoner.title), two.items.map { it.book.title })

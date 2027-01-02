@@ -70,8 +70,8 @@ object LoanBooks {
                     val asked = Book(title = loan.title, authors = loan.authors, isbn = loan.isbn)
                     val copy = books.values.firstOrNull { it.loanId == loan.id }
                         ?: books[loanBookId(loan.id)]
-                        // A wish for this very book, or the copy left from borrowing it before.
-                        ?: books.values.firstOrNull { it.ownership == Ownership.NOT_OWNED && CsvImporter.sameBook(it, asked) }
+                        // A wish for this very book, or the copy left from borrowing it before. The whole library says whether its name is that of a series.
+                        ?: books.values.filter { it.ownership == Ownership.NOT_OWNED }.let { wishes -> wishes.getOrNull(CsvImporter.Index(wishes, alongside = books.values.toList()).find(asked)) }
                     if (copy == null) {
                         val received = loan.receivedAt ?: now
                         val theirs = shared.firstOrNull { it.friendId == loan.peerId && it.remoteId == loan.bookId }

@@ -7,6 +7,7 @@ import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 // The book cart: the trolley where books wait to be shelved. A reader who looks for the
 // seven volumes of a series puts each one on the cart as they find it, says once how they
@@ -38,7 +39,7 @@ data class CartSettings(
 
 @Serializable
 data class CartItem(
-    /** What tells this book from the others on the cart: its ISBN, or its title and first author. */
+    /** What tells this book from the others on the cart: its ISBN, or its title and first author and its place in a series. */
     val key: String,
     /** The book as it will be shelved, still without an id. */
     val book: Book,
@@ -59,8 +60,16 @@ data class Cart(
 ) {
     val count: Int get() = items.size
 
-    /** The entry of a book on the cart, if it is there: the same ISBN, or the same title and first author. */
-    fun entryOf(book: Book): CartItem? = items.firstOrNull { it.key == keyOf(book) || CsvImporter.sameBook(it.book, book) }
+    // Every hit of a search asks whether it is on the cart, so the books on it are only gone through once.
+    @Transient private var index: CsvImporter.Index? = null
+
+    /** The entry of a book on the cart, if it is there: the same ISBN, or the same title and first author ([CsvImporter.sameBook]). */
+    fun entryOf(book: Book): CartItem? {
+        val key = keyOf(book)
+        items.firstOrNull { it.key == key }?.let { return it }
+        val known = index ?: CsvImporter.Index(items.map { it.book }).also { index = it }
+        return items.getOrNull(known.find(book))
+    }
 
     /**
      * Puts a book on the cart, at the end. A book that is on it already is not put there a
@@ -105,10 +114,11 @@ data class Cart(
     fun emptied(): Cart = copy(items = emptyList())
 
     companion object {
-        /** What a book goes by on the cart. Two records of the same edition have the same key. */
+        /** What a book goes by on the cart. Two records of the same edition have the same key, two volumes of a series never do. */
         fun keyOf(book: Book): String =
             if (book.isbn.isNotBlank()) "isbn:" + book.isbn.trim()
-            else "name:" + RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(','))
+            else "name:" + RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(',')) +
+                (if (book.seriesPosition > 0f) "|" + book.seriesPosition else "")
     }
 }
 

@@ -3,8 +3,18 @@ package ch.schmidtbit.shelfmark
 import ch.schmidtbit.shelfmark.data.importer.Csv
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.importer.decodeText
+import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.Loan
+import ch.schmidtbit.shelfmark.data.model.LoanState
+import ch.schmidtbit.shelfmark.data.model.Ownership
+import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.repo.LibraryJoin
+import ch.schmidtbit.shelfmark.data.repo.LoanBooks
+import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.charset.Charset
 import java.time.LocalDate
@@ -75,5 +85,74 @@ class ForeignListsTest {
         assertEquals(3, plan.unreadDates)
         assertEquals(listOf(null, day("2024-02-01"), null), plan.books.map { it.book.finishedOn })
         assertEquals(0, parse("title,finished\nDune,2024-01-05\nMomo,").unreadDates)
+    }
+
+    // ---- the same book ----
+
+    private val first = Book(title = "One piece", authors = "Eiichiro Oda", isbn = "9783551756114", series = "One Piece", seriesPosition = 1f)
+    private val second = first.copy(isbn = "9783551756121", seriesPosition = 2f)
+    private val third = first.copy(isbn = "9783551756138", seriesPosition = 3f)
+
+    /** As the catalogues of the libraries know them: no word about a series. */
+    private fun Book.bare() = copy(series = "", seriesPosition = 0f)
+
+    @Test fun volumesThatShareTheirTitleAreDifferentBooks() {
+        assertFalse(CsvImporter.sameBook(first, second))
+        // The place alone says it, whatever is known about the numbers.
+        assertFalse(CsvImporter.sameBook(first.copy(isbn = ""), second))
+        assertFalse(CsvImporter.sameBook(first.copy(isbn = "", series = ""), second.copy(isbn = "", series = "")))
+        // The same place in another edition is the same volume, and the same number the same book, whatever else is written.
+        assertTrue(CsvImporter.sameBook(first, first.copy(isbn = "9783551799999")))
+        assertTrue(CsvImporter.sameBook(first, first.copy(title = "One Piece 1", seriesPosition = 0f)))
+        // A novel in two editions is one book, also where only one of the two lists knows the series.
+        val stone = Book(title = "Der Stein der Weisen", authors = "J. K. Rowling", isbn = "9783551551672", series = "Harry Potter", seriesPosition = 1f)
+        val scanned = stone.bare().copy(isbn = "9783551354013")
+        assertTrue(CsvImporter.sameBook(stone, scanned))
+        // It learns its place from the list, and the same list finds it again the next time.
+        val filled = CsvImporter.fillGaps(scanned, stone)
+        assertEquals("Harry Potter" to 1f, filled.series to filled.seriesPosition)
+        assertTrue(CsvImporter.sameBook(stone, filled))
+        assertTrue(CsvImporter.sameBook(stone, filled.copy(seriesPosition = 0f)))
+    }
+
+    @Test fun severalBooksOfOneNameSayThatItIsTheNameOfASeries() {
+        // One of them could be another edition. Of two that are on the shelf with different numbers, a third is a third.
+        assertEquals(0, CsvImporter.Index(listOf(first.bare())).find(second.bare()))
+        val two = CsvImporter.Index(listOf(first.bare(), second.bare()))
+        assertEquals(-1, two.find(third.bare()))
+        assertEquals(1, two.find(second.bare()))
+        // A book without a number may be any of them.
+        assertEquals(0, two.find(third.bare().copy(isbn = "")))
+        // The rows of a file say as much before any of them is on the shelf.
+        assertEquals(-1, CsvImporter.Index(listOf(first.bare()), alongside = listOf(second.bare(), third.bare())).find(second.bare()))
+        // A book that gains a number speaks up as well.
+        val grown = CsvImporter.Index(listOf(first.bare(), second.bare().copy(isbn = "", authors = "Oda")))
+        grown.replace(1, second.bare())
+        assertEquals(-1, grown.find(third.bare()))
+        assertEquals(1, grown.find(second.bare()))
+    }
+
+    @Test fun twoLibrariesWithVolumesOfOneSeriesKeepThemAll() {
+        fun library(from: Int, bare: Boolean) = BackupPayload(
+            exportedAt = 0, shelves = emptyList(), links = emptyList(), quotes = emptyList(),
+            books = (from..from + 2).map { first.copy(id = it.toLong(), isbn = "978355175${6000 + it}", seriesPosition = it.toFloat(), addedAt = 1, updatedAt = 1).let { b -> if (bare) b.bare() else b } },
+        )
+        for (bare in listOf(false, true)) {
+            val joined = LibraryJoin.join(account = library(1, bare), device = library(4, bare))
+            assertEquals((1..6).map { "978355175${6000 + it}" }, joined.books.map { it.isbn }.sorted())
+        }
+    }
+
+    @Test fun borrowingOneVolumeLeavesTheWishForAnotherAlone() {
+        fun wish(id: Long, book: Book) = book.bare().copy(id = id, status = ReadingStatus.WISHLIST, ownership = Ownership.NOT_OWNED, addedAt = 1, updatedAt = 1)
+        val loan = Loan(id = "0a1b2c3d-4e5f-4000-8000-000000000001", lender = false, peerId = "anna", peerName = "Anna", bookId = 7, title = third.title, authors = third.authors, isbn = third.isbn, state = LoanState.ON_LOAN)
+        // The wish for this very volume becomes the copy, although one for another volume stands before it.
+        val changed = LoanBooks.follow(listOf(wish(1, first), wish(2, second), wish(3, third)), listOf(loan), emptyList(), now = 9).single()
+        assertEquals(3L, changed.id)
+        // Nobody wished for this one. That there are several says the whole library, not only the wishes.
+        for (other in listOf(wish(1, first), wish(1, first).copy(ownership = Ownership.OWNED))) {
+            val fresh = LoanBooks.follow(listOf(other, wish(2, second)), listOf(loan), emptyList(), now = 9).single()
+            assertEquals(LoanBooks.loanBookId(loan.id), fresh.id)
+        }
     }
 }

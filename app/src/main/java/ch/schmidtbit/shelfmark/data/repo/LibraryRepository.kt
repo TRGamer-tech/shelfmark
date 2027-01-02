@@ -282,7 +282,7 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
         // Not on the thread that draws: a long list takes a moment even when each book is found at once.
         return withContext(Dispatchers.Default) {
             // A book the file lists twice is new once, and known the second time.
-            val seen = CsvImporter.Index(library)
+            val seen = CsvImporter.Index(library, alongside = plan.books.map { it.book })
             var fresh = 0
             plan.books.forEach { planned ->
                 if (seen.find(planned.book) < 0) {
@@ -299,7 +299,7 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
      * it only gains what the file knows and the library does not. Returns (added, completed).
      */
     suspend fun importBooks(plan: ImportPlan): Pair<Int, Int> = db.withTransaction {
-        val library = CsvImporter.Index(db.books().all())
+        val library = CsvImporter.Index(db.books().all(), alongside = plan.books.map { it.book })
         val lists = db.shelves().all().associate { it.name.lowercase() to it.id }.toMutableMap()
         val added = HashSet<Long>()
         val completed = HashSet<Long>()

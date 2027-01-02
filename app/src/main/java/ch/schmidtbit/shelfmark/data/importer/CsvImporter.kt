@@ -309,25 +309,51 @@ object CsvImporter {
         return of.atDay(minOf(day.toInt(), of.lengthOfMonth())).toEpochDay()
     }
 
-    /** Two records describe the same book when the ISBN matches, or title and first author do. */
-    fun sameBook(a: Book, b: Book): Boolean =
-        (a.isbn.isNotBlank() && a.isbn == b.isbn) ||
-            (RemoteBook.normalise(a.title) == RemoteBook.normalise(b.title) &&
-                RemoteBook.normalise(a.authors.substringBefore(',')) == RemoteBook.normalise(b.authors.substringBefore(',')))
+    /**
+     * Two records describe the same book when the ISBN matches, or title and first author do: another
+     * edition of a book is that book. The volumes of a series may all be called like the series, so
+     * with two places in it that differ they are two books.
+     */
+    fun sameBook(a: Book, b: Book): Boolean = (a.isbn.isNotBlank() && a.isbn == b.isbn) || (nameOf(a) == nameOf(b) && !otherVolume(a, b))
+
+    /** What a book is called: its title and its first author, however they are written. */
+    private fun nameOf(book: Book): String = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(','))
+
+    private fun otherVolume(a: Book, b: Book): Boolean = a.seriesPosition > 0f && b.seriesPosition > 0f && a.seriesPosition != b.seriesPosition
+
+    private fun otherIsbn(a: Book, b: Book): Boolean = a.isbn.isNotBlank() && b.isbn.isNotBlank() && a.isbn != b.isbn
 
     /**
      * A list of books in which the first one that is the same as a given book ([sameBook]) is
      * found at once, by its ISBN and by its title with the first author. A file with a few
      * thousand rows, held against a library of a few thousand books row by row, is millions
      * of comparisons, and the phone stands still for them.
+     *
+     * A list knows more than two books do. Where several of its books have one name and different
+     * ISBNs, that is the name of a series, and a book with yet another ISBN is a volume that is
+     * not there. [alongside] are books that are not in the list and say as much: the rows of a file.
      */
-    class Index(books: List<Book>) {
+    class Index(books: List<Book>, alongside: List<Book> = emptyList()) {
+        /** The books of one name: where they stand, in that order, and whether their ISBNs say that the name is that of a series. */
+        private class Namesakes {
+            val at = ArrayList<Int>(1)
+            private var isbn = ""
+            var series = false
+                private set
+
+            fun hear(book: Book) {
+                if (book.isbn.isBlank()) return
+                if (isbn.isEmpty()) isbn = book.isbn else if (isbn != book.isbn) series = true
+            }
+        }
+
         private val all = books.toMutableList()
         private val byIsbn = HashMap<String, Int>()
-        private val byName = HashMap<String, Int>()
+        private val byName = HashMap<String, Namesakes>()
 
         init {
             all.forEachIndexed { at, book -> note(book, at) }
+            alongside.forEach { namesakes(it).hear(it) }
         }
 
         val size: Int get() = all.size
@@ -337,7 +363,8 @@ object CsvImporter {
         /** Where the first book stands that is the same as [book], or -1. */
         fun find(book: Book): Int {
             val isbnAt = if (book.isbn.isBlank()) null else byIsbn[book.isbn]
-            val nameAt = byName[nameOf(book)]
+            val named = byName[nameOf(book)]
+            val nameAt = named?.at?.firstOrNull { at -> all[at].let { !otherVolume(it, book) && !(named.series && otherIsbn(it, book)) } }
             return when {
                 isbnAt == null -> nameAt ?: -1
                 nameAt == null -> isbnAt
@@ -356,13 +383,15 @@ object CsvImporter {
             note(book, at)
         }
 
-        private fun nameOf(book: Book): String = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.substringBefore(','))
+        private fun namesakes(book: Book): Namesakes = byName.getOrPut(nameOf(book), ::Namesakes)
 
-        // Each key keeps the earliest book it was given: that is the one "the first that matches" means.
+        // An ISBN keeps the earliest book it was given: that is the one "the first that matches" means.
         private fun note(book: Book, at: Int) {
             if (book.isbn.isNotBlank()) byIsbn[book.isbn] = minOf(byIsbn[book.isbn] ?: at, at)
-            val name = nameOf(book)
-            byName[name] = minOf(byName[name] ?: at, at)
+            val named = namesakes(book)
+            named.hear(book)
+            val spot = named.at.binarySearch(at)
+            if (spot < 0) named.at.add(-spot - 1, at)
         }
     }
 
@@ -382,5 +411,6 @@ object CsvImporter {
         genres = existing.genres.ifBlank { incoming.genres },
         tags = existing.tags.ifBlank { incoming.tags },
         series = existing.series.ifBlank { incoming.series },
+        seriesPosition = if (existing.seriesPosition > 0f) existing.seriesPosition else incoming.seriesPosition,
     )
 }
