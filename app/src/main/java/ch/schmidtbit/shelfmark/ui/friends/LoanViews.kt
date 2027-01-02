@@ -43,6 +43,7 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanRules
+import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.DaysInOurWords
@@ -279,14 +280,14 @@ private val COVER_HIGH = 78.dp
  * is the lent book for the lender and the borrowed copy for the borrower.
  */
 @Composable
-fun LoanCard(loan: Loan, onOpenBook: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun LoanCard(loan: Loan, onOpenBook: (() -> Unit)?, modifier: Modifier = Modifier, cover: Any? = loan.picture) {
     val resources = LocalResources.current
     val open by rememberUpdatedState(onOpenBook)
     SlipSection(null, modifier.testTag("loanCard")) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // A tap on the cover opens the book as well. To a screen reader the line beside it is enough.
             Box(if (onOpenBook != null) Modifier.pointerInput(Unit) { detectTapGestures { open?.invoke() } } else Modifier) {
-                BookCover(loan.title, loan.authors, loan.coverUrl.ifBlank { null }, Modifier.size(COVER_WIDE, COVER_HIGH), cornerRadius = 2.dp, elevation = 2.dp, tiny = true, ratio = null)
+                BookCover(loan.title, loan.authors, cover, Modifier.size(COVER_WIDE, COVER_HIGH), cornerRadius = 2.dp, elevation = 2.dp, tiny = true, ratio = null)
             }
             Column(Modifier.weight(1f)) {
                 Text(

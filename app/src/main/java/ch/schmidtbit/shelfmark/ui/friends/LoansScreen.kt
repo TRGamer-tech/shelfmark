@@ -34,7 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Loan
+import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.ui.LocalContainer
+import ch.schmidtbit.shelfmark.ui.coverModel
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
 import ch.schmidtbit.shelfmark.ui.paper.FollowsList
 import ch.schmidtbit.shelfmark.ui.paper.OnFurniture
@@ -106,7 +108,8 @@ fun LoansScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit) {
                 if (section.isNotEmpty()) item(key = "title$title") { Divider(stringResource(title), Modifier.widthIn(max = CARDS_WIDEST)) }
                 items(section, key = { it.id }) { loan ->
                     val book = bookOfLoan(loan, library)
-                    LoanCard(loan, onOpenBook = book?.let { { onOpenBook(it.id) } }, Modifier.widthIn(max = CARDS_WIDEST))
+                    // A book of one's own has the cover it has on the shelf, whatever whoever asks for it says.
+                    LoanCard(loan, onOpenBook = book?.let { { onOpenBook(it.id) } }, Modifier.widthIn(max = CARDS_WIDEST), cover = book?.takeIf { loan.lender }?.coverModel() ?: loan.picture)
                 }
             }
         }

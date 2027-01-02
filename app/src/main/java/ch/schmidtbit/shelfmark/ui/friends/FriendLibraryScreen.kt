@@ -60,6 +60,7 @@ import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.CoverShelf
@@ -236,7 +237,7 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
         listOf(
             ShelfSection(
                 key = "friend",
-                items = visible.map { ShelfItem(it.localId, it.title, it.authors, it.coverUrl.ifBlank { null }, it.pageCount, it.format, ribbon = if (it.available) available else null, says = if (it.available) borrowable else null) },
+                items = visible.map { ShelfItem(it.localId, it.title, it.authors, it.picture, it.pageCount, it.format, ribbon = if (it.available) available else null, says = if (it.available) borrowable else null) },
             ),
         )
     }
@@ -362,7 +363,7 @@ private fun Wish(book: FriendBook, modifier: Modifier) {
     val context = LocalContext.current
     val wish = remember(book) {
         Book(
-            title = book.title, authors = book.authors, isbn = book.isbn, coverUrl = book.coverUrl,
+            title = book.title, authors = book.authors, isbn = book.isbn, coverUrl = book.picture.orEmpty(),
             pageCount = book.pageCount, format = book.format, description = book.description,
         ).withDefaultsFor(ReadingStatus.WISHLIST, Dates.today())
     }
@@ -407,7 +408,7 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
     PulledCard(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("friendBookSheet")) {
             Row {
-                BookCover(book.title, book.authors, book.coverUrl.ifBlank { null }, Modifier.width(96.dp))
+                BookCover(book.title, book.authors, book.picture, Modifier.width(96.dp))
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(book.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)

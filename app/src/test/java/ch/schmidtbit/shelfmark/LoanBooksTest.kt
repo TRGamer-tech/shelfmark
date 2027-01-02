@@ -35,7 +35,7 @@ class LoanBooksTest {
 
     private fun loan(lender: Boolean, state: LoanState, id: String = loanId, bookId: Long = 7, peerName: String = if (lender) "Ben" else "Anna") = Loan(
         id = id, lender = lender, peerId = "peer", peerName = peerName, bookId = bookId,
-        title = "Emma", authors = "Jane Austen, Fiona Stafford", isbn = "9780141439587", coverUrl = "https://example.org/emma.jpg", pageCount = 474, format = BookFormat.PAPERBACK,
+        title = "Emma", authors = "Jane Austen, Fiona Stafford", isbn = "9780141439587", coverUrl = "https://covers.openlibrary.org/b/id/12818862-L.jpg", pageCount = 474, format = BookFormat.PAPERBACK,
         state = state, askedAt = received - 5_000,
         receivedAt = received.takeIf { state.out || state == LoanState.RETURNED },
         updatedAt = received,
@@ -145,7 +145,7 @@ class LoanBooksTest {
         val copy = follow(listOf(other), listOf(loan(lender = false, state = LoanState.ON_LOAN)), shared).single()
         assertEquals(
             Book(
-                id = copyId, title = "Emma", authors = "Jane Austen, Fiona Stafford", isbn = "9780141439587", coverUrl = "https://example.org/emma.jpg",
+                id = copyId, title = "Emma", authors = "Jane Austen, Fiona Stafford", isbn = "9780141439587", coverUrl = "https://covers.openlibrary.org/b/id/12818862-L.jpg",
                 pageCount = 474, format = BookFormat.PAPERBACK,
                 // The blurb is the one thing the friend's shelf knows that the loan does not. Her stars and her review stay hers.
                 description = "Handsome, clever, and rich.",
