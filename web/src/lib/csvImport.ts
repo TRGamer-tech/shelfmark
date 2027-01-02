@@ -601,6 +601,21 @@ export function decodeText(bytes: Uint8Array): string {
   }
 }
 
+/** The name of the one thing every workbook of today's Excel holds. Names stand in a zip as they are. */
+const WORKBOOK = new TextEncoder().encode("xl/workbook.");
+/** How a file of an Excel of before 2007 begins. */
+const OLD_WORKBOOK = [0xd0, 0xcf, 0x11, 0xe0];
+
+/** True for a workbook of Excel. It has to be saved as CSV first, and looks like any other zip, or like nothing at all. */
+export function isWorkbook(bytes: Uint8Array): boolean {
+  if (OLD_WORKBOOK.every((byte, i) => bytes[i] === byte)) return true;
+  if (!isZip(bytes)) return false;
+  for (let at = bytes.indexOf(WORKBOOK[0]); at >= 0; at = bytes.indexOf(WORKBOOK[0], at + 1)) {
+    if (WORKBOOK.every((byte, i) => bytes[at + i] === byte)) return true;
+  }
+  return false;
+}
+
 /** True for a zip archive, which the website does not open. */
 export function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05) && (bytes[3] === 0x04 || bytes[3] === 0x06);

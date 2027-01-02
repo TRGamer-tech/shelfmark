@@ -792,4 +792,64 @@ export async function pageTests(tools) {
     },
     () => open,
   );
+
+  await test(
+    "what was chosen where a book was found goes along to its form, a friend code is not handed on without a name, and a workbook of Excel is no backup",
+    async () => {
+      const { who, context, page } = await reader("Hilda", SOME, {}, { prefs: { profileName: "" }, shelves: [{ id: 5, name: "Holiday", position: 0, createdAt: 1 }] });
+      await page.getByTestId("add-book").click();
+      // While the catalogues are asked, a screen reader hears that, and nothing about friends.
+      const said = page.locator('.add-page [role="status"]');
+      await page.evaluate(() => {
+        window.__said = new Set();
+        const line = document.querySelector('.add-page [role="status"]');
+        new MutationObserver(() => window.__said.add(line.textContent.trim())).observe(line, { childList: true, characterData: true, subtree: true });
+      });
+      await page.getByTestId("search-field").fill("vorleser");
+      await page.getByTestId("search-result").first().waitFor();
+      await until(async () => /^\d+ suggestions?$/.test((await said.innerText()).trim()), "what was found is not said");
+      const heard = await page.evaluate(() => [...window.__said]);
+      assert(heard.includes("Searching the catalogues..."), `what is said while the catalogues are asked: ${heard.join(" | ")}`);
+
+      // "Read" and a list of her own, and then the form.
+      await page.getByTestId("search-result").first().click();
+      await page.getByTestId("pick-READ").click();
+      await page.getByTestId("pick-list-5").click();
+      const title = await page.getByTestId("preview-title").innerText();
+      await page.getByTestId("edit-first").click();
+      await page.getByTestId("book-form").waitFor();
+      equal(await page.getByTestId("pick-READ").getAttribute("aria-checked"), "true", "the list that was chosen, in the form");
+      await page.getByTestId("book-form").getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByTestId("book-page").waitFor();
+      await saved(page);
+      const { vault } = await vaultOf(who);
+      const added = vault.books.find((each) => each.title === title);
+      equal(added?.status, "READ", "the list the book went onto");
+      assert(vault.links.some((link) => link.bookId === added.id && link.shelfId === 5), "the book is not on the list that was ticked");
+
+      // The code: whoever gets it is told whose it is.
+      await page.addInitScript(() => {
+        window.__handed = [];
+        Object.defineProperty(navigator, "share", { configurable: true, value: async ({ text }) => void window.__handed.push(text) });
+      });
+      await page.goto(`${WEB}/friends`);
+      await page.getByTestId("friend-code").filter({ hasText: /\w{5}-\w{5}/ }).waitFor();
+      await page.getByTestId("share-code").click();
+      await page.getByTestId("name-save").waitFor();
+      equal((await page.evaluate(() => window.__handed)).length, 0, "messages before there is a name");
+      await page.getByRole("dialog").locator("input").fill("Hilda");
+      await page.getByTestId("name-save").click();
+      await until(async () => (await page.evaluate(() => window.__handed)).length === 1, "the code was not handed on after the name");
+      assert((await page.evaluate(() => window.__handed[0])).includes("this is Hilda."), `the message: ${await page.evaluate(() => window.__handed[0])}`);
+
+      // A workbook is told what to do with it, and is not sent to the app.
+      await page.goto(`${WEB}/settings`);
+      await page.getByTestId("import-file").setInputFiles({ name: "Books.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from("PK\u0003\u0004....[Content_Types].xml....xl/workbook.xml....") });
+      await page.getByTestId("import-problem").waitFor();
+      const why = await page.getByTestId("import-problem").innerText();
+      assert(why.includes("File > Save as > CSV"), `what is said of a workbook: ${why}`);
+      await context.close();
+    },
+    () => open,
+  );
 }

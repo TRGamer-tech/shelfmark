@@ -16,6 +16,7 @@ import {
   fillGaps,
   importDay,
   importIdsFor,
+  isWorkbook,
   isZip,
   parseCsv,
   parseImport,
@@ -482,6 +483,13 @@ test("a zip archive is told from a text file", () => {
   assert.equal(isZip(Uint8Array.from([0x50, 0x4b, 0x05, 0x06])), true);
   assert.equal(isZip(new TextEncoder().encode("PK is how this sentence starts")), false);
   assert.equal(isZip(new TextEncoder().encode("Title,Author\n")), false);
+  // A workbook of Excel is a zip as well, and another matter: what it holds can be read once it is saved as CSV.
+  const zipOf = (name: string) => Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, ...new TextEncoder().encode(name), 0x01, 0x02]);
+  assert.equal(isWorkbook(zipOf("[Content_Types].xml xl/theme.xml xl/workbook.xml")), true);
+  assert.equal(isWorkbook(zipOf("library.json xl/workbooks")), false);
+  assert.equal(isWorkbook(Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1])), true);
+  assert.equal(isWorkbook(new TextEncoder().encode("xl/workbook.xml is what I read")), false);
+  assert.equal(isWorkbook(new Uint8Array()), false);
   assert.equal(isZip(new Uint8Array()), false);
 });
 

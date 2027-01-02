@@ -25,7 +25,7 @@ import { IconButton } from "@/components/ui";
 import { LANGS } from "@/i18n/index";
 import { adultsKey } from "@/lib/adults";
 import type { ImportPlan } from "@/lib/csvImport";
-import { decodeText, isZip, parseImport } from "@/lib/csvImport";
+import { decodeText, isWorkbook, isZip, parseImport } from "@/lib/csvImport";
 import { toIsoDate, today } from "@/lib/dates";
 import type { CustomTheme, Vault } from "@/lib/model";
 import { CUSTOM_THEME_PREFIX, ENVELOPE_VERSION, THEME_SYSTEM, inspectVault, isOldRequestFile, looksLikeVault, makeEnvelope, writeEnvelope } from "@/lib/model";
@@ -169,6 +169,7 @@ export default function SettingsPage() {
     const problem = from === "backup" ? setBackupProblem : setImportProblem;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isWorkbook(bytes)) return problem(t("import_excel"));
       if (isZip(bytes)) return problem(t("web_file_zip"));
       const text = decodeText(bytes);
       const backup = backupOf(text);
