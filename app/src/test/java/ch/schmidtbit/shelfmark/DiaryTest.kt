@@ -84,6 +84,10 @@ class DiaryTest {
         assertTrue(after.goals.first().reached)
         assertEquals(before.piles.map { pile -> pile.books.map { it.id } }, after.piles.map { pile -> pile.books.map { it.id } })
         assertEquals(Milestones.timeline(books).map { it.day to it.tier }, Milestones.timeline(again).map { it.day to it.tier })
+        // Also when it is read with the timer this time: these pages come to those of the first reading.
+        val sessions = listOf(ReadingSession(id = 1, bookId = 3, startedAt = at("2026-12-26"), startPage = 0, endPage = 20, minutes = 30f), ReadingSession(id = 2, bookId = 3, startedAt = at("2027-01-03"), startPage = 20, endPage = 50, minutes = 40f))
+        val timed = StatsCalculator.compute(Diary(again, sessions, zone), 0, LocalDate.parse("2027-01-06"))
+        assertEquals(12 * 300 + 20 to 30, timed.lastYear.pagesRead to timed.thisYear.pagesRead)
         // Once it is finished again that is the day it was finished on.
         val twice = again.map { if (it.id == 3L) it.withStatus(ReadingStatus.READ, day("2027-01-05")) else it }
         assertEquals(1 to 11, StatsCalculator.compute(Diary(twice, emptyList(), zone), 0, LocalDate.parse("2027-01-06")).let { it.thisYear.booksFinished to it.lastYear.booksFinished })

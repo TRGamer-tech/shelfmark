@@ -5,6 +5,7 @@ import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.isAudio
+import ch.schmidtbit.shelfmark.data.model.readAgainOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,7 +32,7 @@ data class DaySummary(
  * worked out again for each of them.
  *
  * Logged sessions count on their day. A finished book without any session counts with all its pages on the day it was
- * finished, so people who only tick books off still get page totals.
+ * finished, so people who only tick books off still get page totals. The sessions of a later reading change nothing about that.
  */
 class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId = ZoneId.systemDefault()) {
     val byId: Map<Long, Book>
@@ -70,7 +71,7 @@ class Diary(val books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId 
             sessionHours[i] = (Math.floorMod(second, DAY) / HOUR).toInt()
             // Books and sessions come from the database one after the other, so a session can be here before its book.
             val book = byId[session.bookId] ?: return@forEachIndexed
-            logged += book.id
+            if (!book.readAgainOn(day)) logged += book.id
             val page = open.getOrPut(day) { Page() }
             if (!book.isAudio) page.pages += session.pages
             // An audiobook's positions are minutes, so listening time is the distance covered.

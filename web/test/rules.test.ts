@@ -130,13 +130,27 @@ test("a second reading keeps the year of the first until it is finished", () => 
   assert.deepEqual([resumed.startedOn, resumed.finishedOn], [50, null]);
 });
 
+test("a book is read again from whichever list it was on in between", () => {
+  const first = withStatus({ ...book, startedOn: 5 }, "READ", 9);
+  for (const status of ["NONE", "WISHLIST", "ABANDONED"] as const) {
+    // First back to what is still to be read, and started from there weeks later.
+    const again = withStatus(withStatus(first, status, 150), "READING", 200);
+    assert.deepEqual([again.startedOn, again.finishedOn, again.currentPage, again.readCount], [200, 9, 0, 1]);
+    assert.equal(withStatus(again, "READ", 230).finishedOn, 230);
+  }
+  // A second reading that was put away for a while goes on where it was.
+  const away = withStatus({ ...withStatus(first, "READING", 100), currentPage: 250 }, "ABANDONED", 120);
+  const on = withStatus(away, "READING", 200);
+  assert.deepEqual([on.startedOn, on.finishedOn, on.currentPage], [100, 9, 250]);
+});
+
 test("read by a slip of the finger is not read", () => {
   const reading = { ...withStatus(book, "READING", 100), currentPage: 80 };
   const slipped = withStatus(reading, "READ", 120);
   for (const status of ["NONE", "WISHLIST"] as const) {
     // Taken back on the same day, nothing of it stays.
     const back = withStatus(slipped, status, 120);
-    assert.deepEqual([back.status, back.finishedOn, back.readCount], [status, null, 0]);
+    assert.deepEqual([back.status, back.finishedOn, back.readCount, back.currentPage], [status, null, 0, 0]);
     // On another day it was finished, and the past stays as it was.
     const later = withStatus(slipped, status, 121);
     assert.deepEqual([later.finishedOn, later.readCount], [120, 1]);

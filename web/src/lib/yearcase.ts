@@ -8,7 +8,7 @@ import type { Book } from "./model.ts";
 import { chance } from "./paper.ts";
 import type { SpineLook, SpineMeasure } from "./shelf.ts";
 import { shortened, spineLook, spineStyle } from "./shelf.ts";
-import { finishedOnce } from "./stats.ts";
+import { finishedOnce } from "./rules.ts";
 
 /** Where the next thicker book begins, in pages. */
 const THICKER = [150, 250, 400, 550, 750];

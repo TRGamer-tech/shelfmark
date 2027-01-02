@@ -9,11 +9,18 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
     if (newStatus == status) return this
     val moved = copy(status = newStatus)
     return when (newStatus) {
-        // Picking up a finished book again is a re-read: it starts from the first page. The day it was finished on stays
-        // until it is finished again: what was read in a year was read in it, whatever one does with the book afterwards.
-        ReadingStatus.READING ->
-            if (status == ReadingStatus.READ) moved.copy(startedOn = today, currentPage = 0)
-            else moved.copy(startedOn = startedOn ?: today, finishedOn = null)
+        // Picking up a finished book again is a re-read: it starts from the first page, whichever list the book was on in
+        // between. The day it was finished on stays until it is finished again: what was read in a year was read in it,
+        // whatever one does with the book afterwards.
+        ReadingStatus.READING -> {
+            val finished = finishedOn.takeIf { finishedOnce }
+            when {
+                finished == null -> moved.copy(startedOn = startedOn ?: today, finishedOn = null)
+                // The re-read began already, and the book was only put away for a while.
+                status != ReadingStatus.READ && startedOn != null && startedOn > finished -> moved
+                else -> moved.copy(startedOn = today, currentPage = 0)
+            }
+        }
         ReadingStatus.READ -> {
             // An end that does not lie after the beginning is that of the reading before.
             val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && startedOn != null && finishedOn <= startedOn
@@ -23,10 +30,12 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
                 readCount = readCount + 1,
             )
         }
-        // "Read" that is taken back on the same day was a slip of the finger: the book was never finished. What was
-        // finished on another day stays in the year it was finished in.
+        // "Read" that is taken back on the same day was a slip of the finger: the book was never finished, and its bookmark
+        // is not at the end. What was finished on another day stays in the year it was finished in.
         ReadingStatus.WISHLIST, ReadingStatus.NONE ->
-            if (status == ReadingStatus.READ && finishedOn == today && readCount == 1) moved.copy(finishedOn = null, readCount = 0) else moved
+            if (status == ReadingStatus.READ && finishedOn == today && readCount == 1) {
+                moved.copy(finishedOn = null, readCount = 0, currentPage = if (pageCount in 1..currentPage) 0 else currentPage)
+            } else moved
         ReadingStatus.ABANDONED -> moved
     }
 }
@@ -36,6 +45,12 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
  * day, and not only those on the list of what is read: one that is being read again was finished all the same.
  */
 val Book.finishedOnce: Boolean get() = status == ReadingStatus.READ || readCount > 0
+
+/**
+ * Whether what was read of the book on [day] belongs to another reading than the one that ended on [Book.finishedOn]:
+ * the book was begun again since. So it says nothing about how that one went.
+ */
+fun Book.readAgainOn(day: Long): Boolean = finishedOn != null && startedOn != null && startedOn >= finishedOn && day > finishedOn
 
 /**
  * Takes back a move to another list. [before] is the book as it was when it was moved:

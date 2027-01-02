@@ -69,10 +69,23 @@ class BookRulesTest {
         // An end the reader wrote down for this reading stays, and so does one of a book that was never started again.
         assertEquals(220L, again.copy(finishedOn = 220).withStatus(ReadingStatus.READ, 230).finishedOn)
         assertEquals(9L, book.copy(startedOn = 9, finishedOn = 9, readCount = 1).withStatus(ReadingStatus.READ, 230).finishedOn)
-        // From every other list the book begins without an end, as always.
+        // A book that was never finished begins without an end, whatever day somebody wrote down for it.
         for (status in listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST, ReadingStatus.ABANDONED)) {
-            assertNull(status.name, book.copy(status = status, readCount = 1, finishedOn = 9).withStatus(ReadingStatus.READING, 200).finishedOn)
+            assertNull(status.name, book.copy(status = status, finishedOn = 9).withStatus(ReadingStatus.READING, 200).finishedOn)
         }
+    }
+
+    @Test fun aBookIsReadAgainFromWhicheverListItWasOnInBetween() {
+        // First back to what is still to be read, and started from there weeks later.
+        for (status in listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST, ReadingStatus.ABANDONED)) {
+            val again = book.copy(startedOn = 5).withStatus(ReadingStatus.READ, 9).withStatus(status, 150).withStatus(ReadingStatus.READING, 200)
+            assertEquals(status.name, listOf(200L, 9L, 0, 1), listOf(again.startedOn, again.finishedOn, again.currentPage, again.readCount))
+            assertEquals(status.name, 230L, again.withStatus(ReadingStatus.READ, 230).finishedOn)
+        }
+        // A second reading that was put away for a while goes on where it was.
+        val away = book.copy(startedOn = 5).withStatus(ReadingStatus.READ, 9).withStatus(ReadingStatus.READING, 100).copy(currentPage = 250).withStatus(ReadingStatus.ABANDONED, 120)
+        val on = away.withStatus(ReadingStatus.READING, 200)
+        assertEquals(listOf(100L, 9L, 250), listOf(on.startedOn, on.finishedOn, on.currentPage))
     }
 
     @Test fun readTakenBackOnTheSameDayWasNeverRead() {
@@ -80,6 +93,7 @@ class BookRulesTest {
             val back = book.withStatus(ReadingStatus.READ, 50).withStatus(status, 50)
             assertNull(status.name, back.finishedOn)
             assertEquals(status.name, 0, back.readCount)
+            assertEquals(status.name, 0, back.currentPage)
             assertFalse(status.name, back.finishedOnce)
             // The day after, and for a book that was read before, it is not a slip of the finger any more.
             val later = book.withStatus(ReadingStatus.READ, 50).withStatus(status, 51)

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { utcZone } from "../src/lib/dates.ts";
+import { daySummaries } from "../src/lib/insights.ts";
 import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
 import { applyFilter, authorKey, formatPrice, formatRating, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
 import type { SortOrder } from "../src/lib/model.ts";
@@ -232,6 +233,14 @@ test("a book that is read a second time still counts for the year it was finishe
   assert.deepEqual([back.thisYear.booksFinished, back.thisYear.pagesRead], [1, 600]);
   const pages = goal({ kind: "PAGES", target: 1000, repeat: "YEARLY" });
   assert.equal(goalProgress(pages, [again], [], today, utcZone).done, 600);
+  // Read with the timer this time: these pages come to those of the first reading.
+  const timed = [session({ id: 1, bookId: 1, startedAt: at("2026-11-21"), startPage: 0, endPage: 20 }), session({ id: 2, bookId: 1, startedAt: at("2027-01-03"), startPage: 20, endPage: 50 })];
+  const counted = computeStats([again], timed, 0, day("2027-01-06"), utcZone);
+  assert.deepEqual([counted.lastYear.pagesRead, counted.thisYear.pagesRead], [620, 30]);
+  assert.equal(daySummaries([again], timed, utcZone).get(day("2026-03-10"))?.pages, 600);
+  // Sessions of the reading that was finished are its pages, as ever.
+  const first = [session({ id: 1, bookId: 1, startedAt: at("2026-03-09"), startPage: 0, endPage: 100 })];
+  assert.equal(computeStats([again], first, 0, today, utcZone).thisYear.pagesRead, 100);
   // Never finished is never counted, whatever day stands in it.
   assert.equal(computeStats([{ ...again, readCount: 0 }], [], 0, today, utcZone).thisYear.pagesRead, 0);
 });

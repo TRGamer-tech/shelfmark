@@ -3,7 +3,7 @@
 import type { Book, BookFormat, Goal, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
 import { dayOf, daysInMonth, fromEpochDay, isLeapYear, localZone, toEpochDay, weekdayOf } from "./dates.ts";
-import { authorList, genreList, isAudio } from "./rules.ts";
+import { authorList, finishedOnce, genreList, isAudio, readAgainOn } from "./rules.ts";
 import { sessionPages } from "./readingMath.ts";
 
 export interface YearStats {
@@ -51,9 +51,6 @@ interface DayAmount {
   minutes: number;
 }
 
-/** Whether a book counts as finished: read once, even if it is being read again. Every count of books and of pages goes by this, with finishedOn for the day. */
-export const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
-
 const average = (values: number[]) => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length);
 
 /** Counts how often each name occurs, most frequent first, ties by name. */
@@ -68,18 +65,20 @@ export function ranking(names: string[], take: number): Ranked[] {
 /**
  * Pages and minutes per day. Logged sessions count on their day. A finished book without
  * any session counts with all its pages on the day it was finished, so people who only
- * tick books off still get page totals.
+ * tick books off still get page totals. The sessions of a later reading change nothing about that.
  */
 function dayAmounts(books: Book[], sessions: ReadingSession[], zone: Zone): DayAmount[] {
   const byId = new Map(books.map((b) => [b.id, b]));
-  const withSessions = new Set(sessions.map((s) => s.bookId));
+  const withSessions = new Set<number>();
   const out: DayAmount[] = [];
   for (const session of sessions) {
     const book = byId.get(session.bookId);
     if (!book) continue;
     const audio = isAudio(book);
+    const day = dayOf(session.startedAt, zone);
+    if (!readAgainOn(book, day)) withSessions.add(book.id);
     out.push({
-      day: dayOf(session.startedAt, zone),
+      day,
       pages: audio ? 0 : sessionPages(session),
       // An audiobook's positions are minutes, so listening time is the distance covered.
       minutes: audio && session.minutes <= 0 ? sessionPages(session) : Math.round(session.minutes),

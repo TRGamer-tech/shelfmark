@@ -2,6 +2,15 @@
 
 import type { Book, ReadingStatus } from "./model.ts";
 
+/** Whether a book counts as finished: read once, even if it is being read again. Every count of books and of pages goes by this, with finishedOn for the day. */
+export const finishedOnce = (book: Book) => book.status === "READ" || book.readCount > 0;
+
+/**
+ * Whether what was read of the book on [day] belongs to another reading than the one that ended on finishedOn: the
+ * book was begun again since. So it says nothing about how that one went.
+ */
+export const readAgainOn = (book: Book, day: number) => book.finishedOn !== null && book.startedOn !== null && book.startedOn >= book.finishedOn && day > book.finishedOn;
+
 /**
  * Moves a book to another built-in list and keeps the reading dates in step: starting
  * a book stamps the start date, finishing it stamps the end date. Dates the reader
@@ -13,11 +22,14 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
   if (newStatus === book.status) return book;
   const moved: Book = { ...book, status: newStatus };
   switch (newStatus) {
-    case "READING":
-      // Picking up a finished book again is a re-read: it starts from the first page.
-      return book.status === "READ"
-        ? { ...moved, startedOn: today, currentPage: 0 }
-        : { ...moved, startedOn: book.startedOn ?? today, finishedOn: null };
+    case "READING": {
+      // Picking up a finished book again is a re-read: it starts from the first page, whichever list the book was on in between.
+      const finished = finishedOnce(book) ? book.finishedOn : null;
+      if (finished === null) return { ...moved, startedOn: book.startedOn ?? today, finishedOn: null };
+      // The re-read began already, and the book was only put away for a while.
+      if (book.status !== "READ" && book.startedOn !== null && book.startedOn > finished) return moved;
+      return { ...moved, startedOn: today, currentPage: 0 };
+    }
     case "READ": {
       // An end that does not lie after the beginning is that of the reading before.
       const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && book.startedOn !== null && book.finishedOn <= book.startedOn;
@@ -30,9 +42,11 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
     }
     case "NONE":
     case "WISHLIST":
-      // "Read" that is taken back on the same day was a slip of the finger: the book was never
-      // finished. What was finished on another day stays in the year it was finished in.
-      return book.status === "READ" && book.finishedOn === today && book.readCount === 1 ? { ...moved, finishedOn: null, readCount: 0 } : moved;
+      // "Read" that is taken back on the same day was a slip of the finger: the book was never finished, and its
+      // bookmark is not at the end. What was finished on another day stays in the year it was finished in.
+      return book.status === "READ" && book.finishedOn === today && book.readCount === 1
+        ? { ...moved, finishedOn: null, readCount: 0, currentPage: book.pageCount > 0 && book.currentPage >= book.pageCount ? 0 : book.currentPage }
+        : moved;
     default:
       return moved;
   }

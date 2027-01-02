@@ -4,9 +4,9 @@
 import type { Book, Purchase, ReadingSession } from "./model.ts";
 import type { Zone } from "./dates.ts";
 import { dayOf, localZone } from "./dates.ts";
-import { authorList, genreList, isAudio } from "./rules.ts";
+import { authorList, finishedOnce, genreList, isAudio, readAgainOn } from "./rules.ts";
 import { sessionPages } from "./readingMath.ts";
-import { finishedOnce, ranking, streaks } from "./stats.ts";
+import { ranking, streaks } from "./stats.ts";
 import type { Ranked } from "./stats.ts";
 
 /** Everything that happened on one day. */
@@ -66,7 +66,7 @@ const addOnce = (ids: number[], id: number) => (ids.includes(id) ? ids : [...ids
 
 /**
  * One entry per day on which something was read or finished. A finished book without
- * any session counts with all its pages on the day it was finished.
+ * any session counts with all its pages on the day it was finished, also while it is being read again.
  */
 export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zone = localZone): Map<number, DaySummary> {
   const byId = new Map(books.map((b) => [b.id, b]));
@@ -76,8 +76,8 @@ export function daySummaries(books: Book[], sessions: ReadingSession[], zone: Zo
   for (const session of sessions) {
     const book = byId.get(session.bookId);
     if (!book) continue;
-    withSessions.add(book.id);
     const day = dayOf(session.startedAt, zone);
+    if (!readAgainOn(book, day)) withSessions.add(book.id);
     const audio = isAudio(book);
     const current = at(day);
     out.set(day, {
