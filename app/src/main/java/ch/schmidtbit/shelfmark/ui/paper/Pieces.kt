@@ -204,7 +204,10 @@ internal object Pieces {
     /** Reads what a page is made of before it opens, away from the main thread, so that no frame waits for it. */
     fun prepare(resources: Resources, names: Collection<String>, night: Boolean, px: Float) = names.forEach { get(resources, it, night, px) }
 
-    /** Lets everything go, for the tests. */
+    /** How much of it is kept now. */
+    val bytes: Int get() = synchronized(kept) { kept.size() }
+
+    /** Lets everything go. What is on the screen has its pictures by itself. */
     fun forget() {
         synchronized(kept) { kept.evictAll() }
         decoded = 0

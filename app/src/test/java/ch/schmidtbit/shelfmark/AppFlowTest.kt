@@ -2458,7 +2458,7 @@ class AppFlowTest {
             waitFor { settingsNow().onboarded }
             waitFor { books().size == 2 }
             waitForTag("greeting")
-            waitForText("Emma")
+            waitFor { compose.onAllNodesWithContentDescription("Emma").fetchSemanticsNodes().isNotEmpty() }
             val settings = settingsNow()
             assertEquals("Anna", settings.profileName)
             assertEquals("ember", settings.theme)

@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark
 
 import android.app.Application
+import ch.schmidtbit.shelfmark.ui.components.letPicturesGo
 import ch.schmidtbit.shelfmark.work.DailyCheckWorker
 import ch.schmidtbit.shelfmark.work.Notifier
 import kotlinx.coroutines.Dispatchers
@@ -21,5 +22,10 @@ class ShelfmarkApp : Application() {
         if (BuildConfig.SERVER_URL.isNotBlank()) container.scope.launch(Dispatchers.IO) {
             container.settings.settings.map { it.signedIn }.distinctUntilChanged().collect { signedIn -> runCatching { DailyCheckWorker.schedule(this@ShelfmarkApp, signedIn) } }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        letPicturesGo(level)
     }
 }

@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -54,7 +51,6 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 // Little things that stand between the books. Each is a picture rendered once per direction of
@@ -485,23 +481,12 @@ private fun breath(): Modifier {
 
 private val Steel = Color(0xFF23252B)
 
-/** What the clock on the shelf goes by. Only tests set it. */
-@Volatile internal var clockTime: LocalTime? = null
-
 /** The hands of the clock. It tells the time; standing still it shows ten past ten, as clocks in shops do. */
 @Composable
 private fun BoxScope.Hands(spec: OrnamentSpec, px: Float, room: Float) {
     val live = LocalMotion.current
-    var now by remember(live) { mutableStateOf(clockTime ?: if (live) LocalTime.now() else LocalTime.of(10, 10)) }
-    if (live) {
-        LaunchedEffect(Unit) {
-            while (true) {
-                // Once a minute, on the minute.
-                delay(60_000L - (LocalTime.now().toNanoOfDay() / 1_000_000L) % 60_000L)
-                now = clockTime ?: LocalTime.now()
-            }
-        }
-    }
+    // Once a minute, on the minute.
+    val now by rememberAsTimeGoesBy { clockTime ?: if (live) LocalTime.now() else LocalTime.of(10, 10) }
     Canvas(Modifier.matchParentSize()) {
         val centre = spec.dial * px
         val steel = Steel.inRoom(room)

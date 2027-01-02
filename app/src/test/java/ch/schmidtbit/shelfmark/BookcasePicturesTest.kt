@@ -1,10 +1,12 @@
 package ch.schmidtbit.shelfmark
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
@@ -19,6 +21,7 @@ import ch.schmidtbit.shelfmark.ui.components.contrast
 import ch.schmidtbit.shelfmark.ui.components.mix
 import ch.schmidtbit.shelfmark.ui.components.ornamentSpec
 import ch.schmidtbit.shelfmark.ui.components.pixels
+import ch.schmidtbit.shelfmark.ui.paper.DARK_WALL
 import ch.schmidtbit.shelfmark.ui.theme.ThemePreset
 import ch.schmidtbit.shelfmark.ui.theme.ThemePresets
 import ch.schmidtbit.shelfmark.ui.theme.Wall
@@ -76,11 +79,33 @@ class BookcasePicturesTest {
                 fun named(key: String) = resource(entry.text(key).replace("{colour}", colour.key))
                 assertEquals(of, named("picture"), resources.getResourceEntryName(face.picture))
                 assertEquals(of, named("swatch"), resources.getResourceEntryName(kind.swatch(colour)))
-                assertEquals(of, if (entry.text("normal") == "null") null else named("normal"), face.normal?.let(resources::getResourceEntryName))
+                // The white bricks are the red ones with a little more shine (see below).
+                val relief = if (kind == WallKind.BRICK_WHITE) "shelf_wall_brick_normal" else named("normal")
+                assertEquals(of, if (entry.text("normal") == "null") null else relief, face.normal?.let(resources::getResourceEntryName))
                 assertEquals(of, entry.text("tile").toFloat(), face.tile)
                 assertEquals(of, entry.text("open").toBoolean(), face.open)
                 assertEquals(of, if (kind.paper) colour.dark else !entry.text("light").toBoolean(), face.dark)
             }
+        }
+    }
+
+    @Test fun theWhiteBricksHaveTheReliefOfTheRedOnesAndShineALittleMore() {
+        fun points(file: String) = BitmapFactory.decodeFile("../web/public/shelf/$file").let { map -> IntArray(map.width * map.height).also { map.getPixels(it, 0, map.width, 0, 0, map.width, map.height) } }
+        val red = points("wall-brick-normal.webp")
+        val white = points("wall-brick_white-normal.webp")
+        val more = (WallKind.BRICK_WHITE.face(Wall.SAGE).shine * 255f).roundToInt()
+        assertEquals(0f, WallKind.BRICK.face(Wall.SAGE).shine)
+        // The shine is the blue of a point. So the app has one file for both.
+        for (i in red.indices) if (red[i] + more != white[i]) throw AssertionError("point $i: ${red[i].toString(16)} and ${white[i].toString(16)}")
+    }
+
+    @Test fun aWallIsAsDarkAsItsPlainColourSays() {
+        for (kind in WallKind.entries) for (colour in if (kind.paper) Wall.entries else listOf(Wall.SAGE)) {
+            val face = kind.face(colour)
+            val picture = BitmapFactory.decodeResource(resources, face.picture, BitmapFactory.Options().apply { inScaled = false; inSampleSize = 8 })
+            val points = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+            val light = points.sumOf { Color(it).luminance().toDouble() } / points.size
+            assertEquals("${kind.key} ${colour.key}: $light", light < DARK_WALL, face.plain.luminance() < DARK_WALL)
         }
     }
 

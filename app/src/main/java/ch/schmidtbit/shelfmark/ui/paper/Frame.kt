@@ -114,6 +114,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
@@ -135,7 +136,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
-import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
 import ch.schmidtbit.shelfmark.ui.theme.WallFace
 import kotlin.math.roundToInt
@@ -490,7 +490,8 @@ private fun ClosedTab(tab: IndexTab, night: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(tab.icon, contentDescription = null, tint = OnTab, modifier = Modifier.padding(bottom = 3.dp).size(22.dp))
-        Flag(tab)
+        // The tab has said how many already.
+        Flag(tab, heard = false)
     }
 }
 
@@ -534,7 +535,7 @@ private fun OnLabel(content: @Composable () -> Unit) = OnFurniture(1f, content)
 
 /** Things to know, on a small paper flag at the upper right corner of a tab. */
 @Composable
-private fun BoxScope.Flag(tab: IndexTab) {
+private fun BoxScope.Flag(tab: IndexTab, heard: Boolean = true) {
     if (tab.flag <= 0) return
     val red = inks().stampRed
     OnLabel {
@@ -549,7 +550,7 @@ private fun BoxScope.Flag(tab: IndexTab) {
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(tab.flag.toString(), Modifier.testTag(tab.flagTag), color = Color.White, style = Label(10.5f, 13f, bold = true, spacing = 0f), maxLines = 1)
+            Text(tab.flag.toString(), Modifier.testTag(tab.flagTag).then(if (heard) Modifier else Modifier.clearAndSetSemantics { }), color = Color.White, style = Label(10.5f, 13f, bold = true, spacing = 0f), maxLines = 1)
         }
     }
 }
@@ -803,32 +804,13 @@ internal fun StatusSigns(dark: Boolean, darkWood: Boolean) {
     }
 }
 
-/** A wall whose light is below this on average counts as dark: the signs of the status bar are white on it. */
-private const val DARK_WALL = 0.4f
+/**
+ * A wall whose light is below this on average counts as dark: the signs of the status bar are white on it. Its plain colour says that as well as its picture, which
+ * has a million points and is not read for it.
+ */
+internal const val DARK_WALL = 0.4f
 
-/** How light the walls are that were asked so far, by their picture. */
-private val wallLights = HashMap<Int, Float>()
-
-@Composable
-private fun wallIsDark(wall: WallFace): Boolean {
-    val resources = LocalContext.current.resources
-    return remember(resources, wall) {
-        wallLights.getOrPut(wall.picture) {
-            val picture = WallTiles.get(resources, wall.picture)
-            val row = IntArray(picture.width)
-            var sum = 0f
-            var count = 0
-            for (y in 0 until picture.height step 32) {
-                picture.readPixels(row, startY = y, height = 1)
-                for (x in row.indices step 32) {
-                    sum += Color(row[x]).luminance()
-                    count++
-                }
-            }
-            sum / count
-        } < DARK_WALL
-    }
-}
+private fun WallFace.underTheSignsDark(): Boolean = plain.luminance() < DARK_WALL
 
 // ---- pages ----
 
@@ -916,7 +898,7 @@ fun WallPage(
 ) {
     val scroll = rememberSceneScroll()
     ScenePage(
-        title, modifier, back, action, messages, titled, dark = wallIsDark(LocalWall.current), lamp, scroll,
+        title, modifier, back, action, messages, titled, dark = LocalWall.current.underTheSignsDark(), lamp, scroll,
         scene = { if (wall != null) wall() else PlainWall(Modifier.matchParentSize()) { scroll.at } }, content,
     )
 }

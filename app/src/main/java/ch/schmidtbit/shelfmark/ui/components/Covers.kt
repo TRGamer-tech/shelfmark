@@ -28,8 +28,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import coil3.compose.AsyncImage
+import java.text.BreakIterator
 import kotlin.math.abs
 import kotlin.math.absoluteValue
 
@@ -125,21 +125,24 @@ fun BookCover(
 /** The outline of a cover: nearly square at the spine, rounder at the fore-edge. */
 fun coverShape(cornerRadius: Dp = 4.dp): Shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = cornerRadius, bottomEnd = cornerRadius)
 
+/**
+ * A cover of cloth with its title printed on it. It is a picture and says nothing: whoever shows one prints the title
+ * beside it or gives the picture its name, and a screen reader would read it twice.
+ */
 @Composable
 fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier, tiny: Boolean = false, ribbon: Boolean = false) {
     val base = remember(title) { bookColor(title) }
     val ink = remember(base) { contentColorOn(base) }
     if (tiny) {
-        Box(modifier.background(Brush.verticalGradient(listOf(base, lerpDark(base, 0.22f)))), contentAlignment = Alignment.Center) {
-            Text(title.trim().take(1).uppercase(), color = ink.copy(alpha = 0.9f), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Box(modifier.clearAndSetSemantics { }.background(Brush.verticalGradient(listOf(base, lerpDark(base, 0.22f)))), contentAlignment = Alignment.Center) {
+            Text(remember(title) { initialOf(title) }, color = ink.copy(alpha = 0.9f), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         return
     }
     val measurer = rememberTextMeasurer(cacheSize = 4)
     Spacer(
         modifier
-            // What is printed on it is its name, where nobody gives it another.
-            .semantics { set(SemanticsProperties.Text, listOf(title, authors).filter { it.isNotBlank() }.map { AnnotatedString(it) }) }
+            .clearAndSetSemantics { }
             .drawWithCache {
                 val print = CoverPrint(this, measurer, title, authors, ink, ribbon)
                 val cloth = Brush.verticalGradient(listOf(base, lerpDark(base, 0.22f)))
@@ -149,6 +152,17 @@ fun GeneratedCover(title: String, authors: String, modifier: Modifier = Modifier
                 }
             },
     )
+}
+
+/**
+ * What a cover the size of a thumbnail shows of its [title]: the first letter or figure, not the mark before it. Where
+ * there is none it is the first sign, and all of that: a heart can be made of two.
+ */
+internal fun initialOf(title: String): String {
+    val first = title.codePoints().filter { Character.isLetterOrDigit(it) }.findFirst()
+    if (first.isPresent) return String(Character.toChars(first.asInt)).uppercase()
+    val text = title.trim()
+    return text.take(BreakIterator.getCharacterInstance().apply { setText(text) }.next().coerceAtLeast(0))
 }
 
 /** Covers from this width on have their print in full size. On smaller ones it is closer, down to a width of [SMALL_COVER]. */
@@ -204,7 +218,7 @@ private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasur
     /** Whether one of the lines ends in the middle of a word, without a hyphen. */
     private fun TextLayoutResult.breaksAWord(): Boolean {
         val text = layoutInput.text
-        return (0 until lineCount - 1).any { line -> getLineEnd(line).let { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() } }
+        return (0 until lineCount - 1).any { line -> partsAWord(text, getLineEnd(line)) }
     }
 
     private val line = top + this.title.size.height / dp + 4f
@@ -220,6 +234,31 @@ private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasur
     }
 }
 
+/** Whether [text] is in the middle of a word at [at]. Between the signs of a script that has no spaces a line may end anywhere. */
+internal fun partsAWord(text: CharSequence, at: Int): Boolean =
+    at in 1 until text.length && text[at - 1].isLetterOrDigit() && text[at].isLetterOrDigit() &&
+        !Character.codePointBefore(text, at).standsAlone() && !Character.codePointAt(text, at).standsAlone()
+
+/** Whether this is a sign of Chinese, Japanese, Thai or one of its neighbours, who write no spaces between their words. */
+private fun Int.standsAlone(): Boolean = Character.isIdeographic(this) || Character.UnicodeScript.of(this) in Spaceless
+
+private val Spaceless = setOf(
+    Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.THAI,
+    Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR,
+)
+
+/** A [word] in the pieces it has already: a line may also end after a hyphen that is there, and around each sign of a script without spaces. */
+private fun piecesOf(word: String): List<String> {
+    val pieces = mutableListOf<StringBuilder>()
+    var goesOn = false
+    word.codePoints().forEach { sign ->
+        if (!goesOn || sign.standsAlone()) pieces += StringBuilder()
+        pieces.last().appendCodePoint(sign)
+        goesOn = sign != '-'.code && !sign.standsAlone()
+    }
+    return pieces.map { it.toString() }
+}
+
 /**
  * How a [title] is printed where only so much [room] is free: the text, in which a word may be parted, and its size. The type gets smaller from [largest]
  * down until the longest word fits. Where one does not even at the smallest, it is parted with a hyphen, and the type begins anew at its largest. [wide]
@@ -227,8 +266,8 @@ private class CoverPrint(scope: CacheDrawScope, private val measurer: TextMeasur
  */
 internal fun coverTitle(title: String, room: Float, largest: Float, wide: (String, Float) -> Float): Pair<String, Float> {
     val sizes = generateSequence(largest) { it - 0.5f }.takeWhile { it >= SMALLEST_TITLE }.toList()
-    // The words, each in the pieces it has already: a line may also end after a hyphen that is there.
-    val words = title.trim().split(Regex("\\s+")).map { word -> word.split(Regex("(?<=-)")).filter { it.isNotEmpty() } }
+    // The words, each in the pieces it has already.
+    val words = title.trim().split(Regex("\\s+")).map(::piecesOf)
     sizes.firstOrNull { size -> words.flatten().all { wide(it, size) <= room } }?.let { return title.trim() to it }
     // One hyphen in a word is better than two, also when the type has to be smaller for it.
     for (hyphens in 1..3) for (size in sizes) {

@@ -65,10 +65,10 @@ internal enum class Relief(@param:DrawableRes val picture: Int, val fine: Float)
     PAPER(R.drawable.shelf_spine_paper_normal, 4f),
 }
 
-private class ReliefMap(val width: Int, val height: Int, val points: IntArray)
+internal class ReliefMap(val width: Int, val height: Int, val points: IntArray)
 
 /** The maps, read once when the first light needs them: three megabytes, and one more for the wall, of which only the one that hangs is kept. */
-private object ReliefMaps {
+internal object ReliefMaps {
     private val read = HashMap<Int, ReliefMap>()
     private var wall = 0
 
@@ -78,6 +78,12 @@ private object ReliefMaps {
         if (wall != picture) read.remove(wall)
         wall = picture
         read(resources, picture)
+    }
+
+    /** Lets them go. The next light reads them again, away from the main thread as ever. */
+    fun letGo() = synchronized(read) {
+        read.clear()
+        wall = 0
     }
 
     private fun read(resources: Resources, @DrawableRes picture: Int): ReliefMap = synchronized(read) {
@@ -428,8 +434,10 @@ internal class LightWorkshop(private val resources: Resources, private val fonts
             val fine = map.width / order.wall.tile
             // Every embossed leaf lies on its printed one: the relief begins where the picture of the wall does.
             val surface = object : Surface(wide, order.floor, across, down, floatArrayOf(left, 0f, -CASE_DEPTH), RIGHT, DOWN, NEAR) {
-                override fun relief(a: Float, b: Float, out: FloatArray) =
+                override fun relief(a: Float, b: Float, out: FloatArray) {
                     read(map, ((left + a) * fine).toInt().mod(map.width), ((order.wallAt + b) * fine).toInt().mod(map.height), out)
+                    out[2] += order.wall.shine
+                }
             }
             picture(across, down, shade(surface, order, still) { onWall(order, it, across, down) })
         }
@@ -590,13 +598,16 @@ internal object LightCabinet {
 
 /** What is written on a spine: enough to set it again, away from the main thread, exactly as it is drawn. */
 @Immutable
-internal data class SpineFace(val title: String, val authors: String, val style: SpineStyle)
+internal data class SpineFace(val title: String, val authors: String, val style: SpineStyle) {
+    /** Its colour and its ink, which follow from its title. */
+    fun look(): SpineLook = spineLook(bookColor(title), style)
+}
 
 /** Sets the words of spines and presses them, for their relief. It has measurers of its own: the one on the screen belongs to the main thread. */
 private class LetterPress(private val fonts: FontFamily.Resolver, private val density: Density) {
 
     fun words(face: SpineFace, width: Float, height: Float): SpineWords =
-        setWords(TextMeasurer(fonts, density, LayoutDirection.Ltr, cacheSize = 0), density, face, spineLook(bookColor(face.title), face.style), width, height)
+        setWords(TextMeasurer(fonts, density, LayoutDirection.Ltr, cacheSize = 0), density, face, face.look(), width, height)
 
     /** How much ink or foil is at each point of a spine of [width] by [height] dp, on [across] by [down] points. */
     fun letters(words: SpineWords, across: Int, down: Int, width: Float, height: Float): FloatArray {

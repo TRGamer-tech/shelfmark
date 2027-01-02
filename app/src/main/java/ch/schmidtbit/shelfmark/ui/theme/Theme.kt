@@ -14,11 +14,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.CustomTheme
@@ -209,7 +211,9 @@ fun ShelfmarkTheme(themeKey: String = Settings.THEME_SYSTEM, custom: List<Custom
     val scheme = remember(preset) { schemeOf(preset) }
     val shelf = remember(preset) { shelfColorsOf(preset) }
     val face = remember(preset, wallpaper, wall) { WallKind.of(wall).face(wallFor(wallpaper, preset)) }
-    CompositionLocalProvider(LocalShelfColors provides shelf, LocalWall provides face) {
+    // The app speaks German and English, so it runs from left to right, whatever the phone is set to: a bookcase is drawn
+    // from its left side, with its light and its shades, and nobody means it to be seen in a mirror.
+    CompositionLocalProvider(LocalShelfColors provides shelf, LocalWall provides face, LocalLayoutDirection provides LayoutDirection.Ltr) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
     }
 }

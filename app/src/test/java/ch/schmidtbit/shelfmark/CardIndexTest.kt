@@ -33,6 +33,8 @@ import ch.schmidtbit.shelfmark.data.repo.ViewMode
 import ch.schmidtbit.shelfmark.ui.components.BookColors
 import ch.schmidtbit.shelfmark.ui.components.bookColor
 import ch.schmidtbit.shelfmark.ui.components.coverTitle
+import ch.schmidtbit.shelfmark.ui.components.initialOf
+import ch.schmidtbit.shelfmark.ui.components.partsAWord
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
 import ch.schmidtbit.shelfmark.ui.components.syllables
 import kotlin.math.abs
@@ -325,8 +327,22 @@ class CardIndexTest : PageScreenTest() {
         // A hyphen that is there already is as good as one of ours, and a dash between words stays where it is.
         assertEquals("Moby-Dick" to 12f, print("Moby-Dick", 30f))
         assertEquals("Dune - Der Wüsten-\nplanet" to 9.5f, print("Dune - Der Wüstenplanet", 36f, largest = 9.5f))
+        // Japanese, Chinese and Thai write no spaces: a line ends where it is full, in letters as large as they can be, and there are no hyphens.
+        for (title in listOf("ハリー・ポッターと賢者の石", "百年の孤独", "แฮร์รี่ พอตเตอร์กับศิลาอาถรรพ์")) {
+            assertEquals(title to 12f, print(title, 60f))
+            for (at in title.indices) assertTrue("$title $at", !partsAWord(title, at))
+        }
+        // A word in our letters among them is parted as ever, and only that.
+        assertEquals("Middle-\nmarchの物語" to 9.5f, print("Middlemarchの物語", 34f, largest = 9.5f))
+        assertTrue(partsAWord("Middlemarch", 3) && !partsAWord("Das Buch", 3) && !partsAWord("Das Buch", 4) && !partsAWord("Moby-Dick", 5))
         // Letters without a vowel are cut where they have to be, and still get their hyphen.
         assertEquals("Hmmmmmmm-\nmmmm" to 7f, print("Hmmmmmmmmmmm", 32f))
+    }
+
+    @Test fun aSmallCoverShowsTheFirstLetterOfItsTitle() {
+        for ((title, sign) in listOf("Dune" to "D", "»Faust«" to "F", "'s Hertogenbosch" to "S", "💔 Herzschmerz" to "H", "  élan" to "É", "1984" to "1", "❤️‍🔥" to "❤️‍🔥", "!?" to "!", "" to "", " " to "", "百年" to "百")) {
+            assertEquals(title, sign, initialOf(title))
+        }
     }
 
     @Test fun aBookWithTheSmallestHashOfAllHasAColourAndAHeightToo() {

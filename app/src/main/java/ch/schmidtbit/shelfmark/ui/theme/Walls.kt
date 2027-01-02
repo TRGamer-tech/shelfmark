@@ -13,10 +13,13 @@ import ch.schmidtbit.shelfmark.data.repo.CustomTheme
  * Everything about a wall that matters to what is drawn: its [picture] and the relief of it, its
  * normal map ([normal]), how many dp wide a tile of both is, whether it counts as a [dark] wall, and
  * whether it is no wall at all but [open], as the night sky is: it has no relief, nothing shades it
- * and no light falls on it.
+ * and no light falls on it. [plain] is its colour where the picture is not there yet, and [shine] how
+ * much more it shines than its relief says.
  */
 @Immutable
-data class WallFace(@param:DrawableRes val picture: Int, @param:DrawableRes val normal: Int?, val tile: Float, val dark: Boolean, val open: Boolean)
+data class WallFace(
+    @param:DrawableRes val picture: Int, @param:DrawableRes val normal: Int?, val tile: Float, val dark: Boolean, val open: Boolean, val plain: Color, val shine: Float = 0f,
+)
 
 /**
  * The colours a wallpaper comes in (see "The wall" in supabase/README.md), five light and five
@@ -63,6 +66,8 @@ enum class WallKind(
     private val plain: Color = Color.Unspecified,
     private val tile: Float = 320f,
     private val open: Boolean = false,
+    /** How much more it shines than its relief says, in steps of a byte. */
+    private val shine: Int = 0,
 ) {
     WILLOW(
         "willow", R.string.wall_kind_willow, R.drawable.shelf_wall_normal,
@@ -128,8 +133,9 @@ enum class WallKind(
         dark = true, plain = Color(147, 81, 58),
     ),
     BRICK_WHITE(
-        "brick_white", R.string.wall_kind_brick_white, R.drawable.shelf_wall_brick_white_normal, intArrayOf(R.drawable.shelf_wall_brick_white), intArrayOf(R.drawable.shelf_swatch_brick_white),
-        dark = false, plain = Color(206, 190, 176),
+        // It is laid of the same bricks as the red one and has their relief, only that its paint shines a little.
+        "brick_white", R.string.wall_kind_brick_white, R.drawable.shelf_wall_brick_normal, intArrayOf(R.drawable.shelf_wall_brick_white), intArrayOf(R.drawable.shelf_swatch_brick_white),
+        dark = false, plain = Color(206, 190, 176), shine = 15,
     ),
     CUBES(
         "cubes", R.string.wall_kind_cubes, R.drawable.shelf_wall_cubes_normal, intArrayOf(R.drawable.shelf_wall_cubes), intArrayOf(R.drawable.shelf_swatch_cubes),
@@ -151,7 +157,7 @@ enum class WallKind(
     private fun IntArray.of(colour: Wall): Int = this[if (paper) colour.ordinal else 0]
 
     /** What this wall is, a wallpaper in this [colour], to everything that draws it or is lit in front of it. */
-    fun face(colour: Wall): WallFace = WallFace(pictures.of(colour), normal, tile, if (paper) colour.dark else dark, open)
+    fun face(colour: Wall): WallFace = WallFace(pictures.of(colour), normal, tile, if (paper) colour.dark else dark, open, plain(colour), shine / 255f)
 
     /** The small picture to choose it by, a wallpaper in this [colour]. The wall itself is never loaded for that. */
     @DrawableRes

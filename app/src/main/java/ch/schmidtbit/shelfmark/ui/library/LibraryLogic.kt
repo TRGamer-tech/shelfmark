@@ -6,6 +6,8 @@ import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
+import ch.schmidtbit.shelfmark.util.SortKeys
+import java.text.Normalizer
 
 /** Which slice of the library is on screen. */
 sealed interface LibraryFilter {
@@ -21,9 +23,22 @@ sealed interface LibraryFilter {
 /** A shelf that can be decorated, with its [name] and how many [books] stand on it. */
 data class DecoratedShelf(val key: String, val name: String, val books: Int)
 
-/** The filter that shows the shelf with this [key] by itself. */
-private fun filterOf(key: String): LibraryFilter =
-    listIdOf(key)?.let { LibraryFilter.OnShelf(it) } ?: LibraryFilter.Status(ReadingStatus.valueOf(key))
+/** What is shown as a word: on the card of the shelf, and to find it again after Android has ended the app in the background. For a shelf it is the key of that shelf. */
+internal val LibraryFilter.key: String
+    get() = when (this) {
+        LibraryFilter.All -> "ALL"
+        is LibraryFilter.Status -> status.name
+        is LibraryFilter.OnShelf -> listKey(shelfId)
+        LibraryFilter.LentOut -> "LENT"
+        LibraryFilter.Borrowed -> "BORROWED"
+    }
+
+/** The other way round. A word nobody knows is everything. */
+internal fun filterOf(key: String?): LibraryFilter =
+    listOf(LibraryFilter.LentOut, LibraryFilter.Borrowed).firstOrNull { it.key == key }
+        ?: key?.let(::listIdOf)?.let { LibraryFilter.OnShelf(it) }
+        ?: ReadingStatus.entries.firstOrNull { it.name == key }?.let { LibraryFilter.Status(it) }
+        ?: LibraryFilter.All
 
 /** The key of the shelf of a list of one's own, as its ornaments know it. */
 internal fun listKey(shelfId: Long): String = LIST + shelfId
@@ -77,41 +92,49 @@ object LibraryLogic {
         LibraryFilter.LentOut -> book.lentTo.isNotBlank()
         LibraryFilter.Borrowed -> book.ownership == Ownership.BORROWED
     }
+}
 
-    fun matchesQuery(book: Book, query: String): Boolean {
-        val q = query.trim()
-        if (q.isEmpty()) return true
-        return q.split(' ').filter { it.isNotBlank() }.all { word ->
-            book.title.contains(word, ignoreCase = true) ||
-                book.subtitle.contains(word, ignoreCase = true) ||
-                book.authors.contains(word, ignoreCase = true) ||
-                book.isbn.contains(word)
+/**
+ * Puts the books of the library in order, over and over while it is open. What a book is sorted by (see [SortKeys]) and the words it is found by are worked out
+ * once, and again only when the book has changed. One that has not changed also stays the very same object, though it was read anew: whoever compares two lists of
+ * them is done at once.
+ */
+internal class BookOrder {
+    /** A book with what is known of it. */
+    class Known(val book: Book) {
+        val title by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofTitle(book.title) }
+        val author by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofAuthor(book.authors) }
+
+        /** Each on a line of its own, so that nothing is found from the end of one into the next. */
+        val words = soughtFor("${book.title}\n${book.subtitle}\n${book.authors}\n${book.isbn}")
+    }
+
+    /** All books as they were read, and what the shelf takes of them. */
+    class Sorted(val all: List<Book>, private val inOrder: List<Known>) {
+        /** The books that [filter] and the words of [query] let through, in the order they stand in. */
+        fun pick(links: List<BookShelf>, filter: LibraryFilter, query: String): List<Book> {
+            val words = soughtFor(query).split(' ').filter { it.isNotBlank() }
+            val members = if (filter is LibraryFilter.OnShelf) links.filter { it.shelfId == filter.shelfId }.mapTo(HashSet()) { it.bookId } else emptySet()
+            return inOrder.mapNotNull { known -> known.book.takeIf { LibraryLogic.matches(it, filter, members) && words.all { word -> word in known.words } } }
         }
     }
 
-    fun sort(books: List<Book>, order: SortOrder): List<Book> = when (order) {
-        SortOrder.ADDED -> books.sortedWith(compareByDescending<Book> { it.addedAt }.thenByDescending { it.id })
-        SortOrder.TITLE -> books.sortedBy { sortKey(it.title) }
-        SortOrder.AUTHOR -> books.sortedWith(compareBy<Book> { authorKey(it.authors) }.thenBy { sortKey(it.title) })
-        SortOrder.RATING -> books.sortedWith(compareByDescending<Book> { it.rating }.thenBy { sortKey(it.title) })
+    private var known = emptyMap<Long, Known>()
+
+    private companion object {
+        /** A text as it is compared with what is looked for: in small letters, and every umlaut as one sign. Some catalogues send it as two, the letter and its dots. */
+        fun soughtFor(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
     }
 
-    fun apply(books: List<Book>, links: List<BookShelf>, filter: LibraryFilter, query: String, order: SortOrder): List<Book> {
-        val members = if (filter is LibraryFilter.OnShelf) links.filter { it.shelfId == filter.shelfId }.map { it.bookId }.toSet() else emptySet()
-        return sort(books.filter { matches(it, filter, members) && matchesQuery(it, query) }, order)
-    }
-
-    /** Leading articles are ignored when sorting, in English and German. */
-    internal fun sortKey(title: String): String {
-        val lower = title.trim().lowercase()
-        val article = listOf("the ", "a ", "an ", "der ", "die ", "das ", "ein ", "eine ").firstOrNull { lower.startsWith(it) }
-        return if (article != null) lower.removePrefix(article) else lower
-    }
-
-    /** Sorts by surname: "Frank Herbert" files under H. */
-    internal fun authorKey(authors: String): String {
-        val first = authors.substringBefore(',').trim()
-        if (first.isEmpty()) return "￿"
-        return (first.substringAfterLast(' ') + " " + first).lowercase()
+    fun sort(books: List<Book>, order: SortOrder): Sorted {
+        val now = books.map { book -> known[book.id]?.takeIf { it.book == book } ?: Known(book) }
+        known = now.associateBy { it.book.id }
+        val sorted = when (order) {
+            SortOrder.ADDED -> now.sortedWith(compareByDescending<Known> { it.book.addedAt }.thenByDescending { it.book.id })
+            SortOrder.TITLE -> now.sortedBy { it.title }
+            SortOrder.AUTHOR -> now.sortedWith(compareBy<Known> { it.author }.thenBy { it.title })
+            SortOrder.RATING -> now.sortedWith(compareByDescending<Known> { it.book.rating }.thenBy { it.title })
+        }
+        return Sorted(now.map { it.book }, sorted)
     }
 }

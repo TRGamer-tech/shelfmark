@@ -16,12 +16,10 @@ import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
 import ch.schmidtbit.shelfmark.data.stats.WallClock
 import ch.schmidtbit.shelfmark.ui.stats.toGo
 import ch.schmidtbit.shelfmark.ui.stats.yearPageOf
-import ch.schmidtbit.shelfmark.ui.untilMidnight
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -152,12 +150,6 @@ class DiaryTest {
             }
         }
         assertEquals(-3_600L * 24, WallClock(ZoneOffset.UTC).at(-3_600_000L * 24))
-    }
-
-    @Test fun theNextDayBeginsAtMidnightWhereTheReaderIs() {
-        assertEquals(3_601_000L, untilMidnight(ZonedDateTime.parse("2026-12-31T23:00:00+01:00[Europe/Zurich]")))
-        // The day the clock is put forward has 23 hours.
-        assertEquals(23 * 3_600_000L + 1_000, untilMidnight(ZonedDateTime.parse("2027-03-28T00:00:00+01:00[Europe/Zurich]")))
     }
 
     private companion object {
