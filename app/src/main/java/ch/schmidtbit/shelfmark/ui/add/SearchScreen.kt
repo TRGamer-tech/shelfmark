@@ -79,9 +79,11 @@ import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SearchUiState(
@@ -215,11 +217,15 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
 
     fun libraryFlow() = container.library.books
 
-    fun existing(book: RemoteBook, library: List<Book>): Long? = library.firstOrNull { owned ->
-        (book.isbn.isNotBlank() && owned.isbn == book.isbn) ||
-            (RemoteBook.normalise(owned.title) == RemoteBook.normalise(book.title) &&
-                RemoteBook.normalise(owned.authors.substringBefore(',')) == RemoteBook.normalise(book.authors.firstOrNull().orEmpty()))
-    }?.id
+    /** The book of the [library] that this hit is. All of them are looked at, a few thousand in a large library, so the thread that draws does not do it. */
+    suspend fun existing(book: RemoteBook, library: List<Book>): Long? = withContext(Dispatchers.Default) {
+        val title = RemoteBook.normalise(book.title)
+        val author = RemoteBook.normalise(book.authors.firstOrNull().orEmpty())
+        library.firstOrNull { owned ->
+            (book.isbn.isNotBlank() && owned.isbn == book.isbn) ||
+                (RemoteBook.normalise(owned.title) == title && RemoteBook.normalise(owned.authors.substringBefore(',')) == author)
+        }?.id
+    }
 
     fun add(book: RemoteBook, status: ReadingStatus, onAdded: (Long) -> Unit) {
         // A second tap before the first is through is not a second book.
