@@ -24,8 +24,8 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
             }
         }
         ReadingStatus.READ -> {
-            // An end that does not lie after the beginning is that of the reading before.
-            val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && startedOn != null && finishedOn <= startedOn
+            // An end that does not lie after the beginning is that of the reading before, and so is one where nobody knows when this reading began.
+            val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && (startedOn == null || finishedOn <= startedOn)
             moved.copy(
                 finishedOn = if (before) today else finishedOn ?: today,
                 currentPage = if (pageCount > 0) pageCount else currentPage,

@@ -26,8 +26,9 @@ import {
 } from "../src/lib/csvImport.ts";
 import { toEpochDay, utcNoon } from "../src/lib/dates.ts";
 import { emptyVault, readVault, writeVault } from "../src/lib/model.ts";
-import type { Vault } from "../src/lib/model.ts";
+import type { Book, Vault } from "../src/lib/model.ts";
 import { addBook, booksWithoutCover, createShelf, fillCovers, importBooks } from "../src/lib/mutations.ts";
+import { withStatus } from "../src/lib/rules.ts";
 import { book as makeBook, day, fixture } from "./helpers.ts";
 
 const NOW = 1_760_000_000_000;
@@ -302,6 +303,32 @@ test("the same book is recognised and only gaps are filled", () => {
   assert.equal(merged.title, "Der Vorleser");
 });
 
+// The app is held against the same days (ForeignListsTest.aLastDayComesOnlyWithTheReadingItEnded).
+test("a last day comes only with the reading it ended", () => {
+  const theirs = makeBook({ title: "Emma", authors: "Jane Austen", pageCount: 300, status: "READ", currentPage: 300, readCount: 2, startedOn: 19_700, finishedOn: 19_787 });
+  const now = 20_807;
+  const of = ({ status, startedOn, finishedOn, currentPage, readCount }: Book) => [status, startedOn, finishedOn, currentPage, readCount];
+  const here = (fields: Partial<Book>) => makeBook({ title: "Emma", authors: "Jane Austen", pageCount: 320, ...fields });
+  // Scanned, and nothing said about reading it. Also where an import of before left only the day.
+  assert.deepEqual(of(fillGaps(here({}), theirs)), ["READ", 19_700, 19_787, 320, 2]);
+  assert.deepEqual(of(fillGaps(here({ finishedOn: 19_787 }), theirs)), ["READ", 19_700, 19_787, 320, 2]);
+  // Being read for another time, since a day that is known or not. Finished now, it is finished today.
+  for (const startedOn of [20_788, null]) {
+    const again = fillGaps(here({ status: "READING", startedOn, currentPage: 40 }), theirs);
+    assert.deepEqual(of(again), ["READING", startedOn, 19_787, 40, 2]);
+    assert.deepEqual(of(withStatus(again, "READ", now)), ["READ", startedOn, now, 320, 3]);
+  }
+  // The other app knew first that this reading is over: then that is its last day, and it was read once.
+  const over = fillGaps(here({ status: "READING", startedOn: 19_780 }), theirs);
+  assert.deepEqual(of(over), ["READING", 19_780, 19_787, 0, 0]);
+  assert.deepEqual(of(withStatus(over, "READ", now)), ["READ", 19_780, 19_787, 320, 1]);
+  // A wish stays a wish, and what is known here stays as it is.
+  assert.deepEqual(of(fillGaps(here({ status: "WISHLIST" }), theirs)), ["WISHLIST", 19_700, 19_787, 0, 2]);
+  assert.deepEqual(of(fillGaps(here({ status: "READ", readCount: 1, startedOn: 20_000, finishedOn: 20_010, currentPage: 320 }), theirs)), ["READ", 20_000, 20_010, 320, 1]);
+  // A day in a list that does not call the book read says nothing.
+  assert.deepEqual(of(fillGaps(here({}), { ...theirs, status: "NONE", readCount: 0, startedOn: null })), ["NONE", null, null, 0, 0]);
+});
+
 function ids(from = 9_000_000_000_000_000) {
   let next = from;
   return () => next++;
@@ -337,8 +364,9 @@ test("an import adds new books and completes known ones", () => {
   assert.equal(dune.rating, 3);
   assert.equal(dune.review, "My own words");
   assert.equal(dune.updatedAt, NOW);
-  // The reading state the reader gave their own copy is not overruled by the file.
-  assert.equal(dune.status, "NONE");
+  // Nobody had said anything about reading it here, and the file says that it was read, and when.
+  assert.deepEqual([dune.status, dune.readCount, dune.currentPage], ["READ", 2, 896]);
+  assert.notEqual(dune.finishedOn, null);
   // Lists named in the file exist afterwards, an existing one is reused whatever its case.
   assert.deepEqual(new Set(done.vault.shelves.map((s) => s.name)), new Set(["Sci-Fi", "favorites"]));
   assert.deepEqual(new Set(done.vault.links.filter((l) => l.bookId === 11).map((l) => l.shelfId)), new Set(done.vault.shelves.map((s) => s.id)));

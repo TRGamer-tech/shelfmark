@@ -9,6 +9,7 @@ import { daysInMonth, localNoon, toEpochDay } from "./dates.ts";
 import * as Isbn from "./isbn.ts";
 import type { Book, BookFormat, ReadingStatus, Shelf, Vault } from "./model.ts";
 import { newBook, newLink } from "./model.ts";
+import { finishedOnce } from "./rules.ts";
 import { BookIndex } from "./sameBook.ts";
 
 // Whether two books are the same is asked of this file by others (the book cart, a friend's shelf).
@@ -453,6 +454,25 @@ export function parseImport(text: string, clock: ImportClock = { now: Date.now()
 
 // ---- into the library ----
 
+/**
+ * How far a book was read, once [incoming] has said what [existing] does not know. The day it was finished on comes only
+ * together with the finishing: on its own it would stand in a book that nobody has read, and would still be its last day
+ * when it is finished some time. A book nobody has said anything about here becomes a read one. Any other stays on its
+ * list with its first day and its bookmark, and was read before.
+ */
+function readingOf(existing: Book, incoming: Book): Pick<Book, "status" | "startedOn" | "finishedOn" | "currentPage" | "readCount"> {
+  const { status, startedOn, finishedOn, currentPage, readCount } = existing;
+  if (!finishedOnce(incoming)) return { status, startedOn: startedOn ?? incoming.startedOn, finishedOn, currentPage, readCount };
+  const ended = finishedOn ?? incoming.finishedOn;
+  if (status === "NONE" && startedOn === null && currentPage === 0 && readCount === 0) {
+    return { status: "READ", startedOn: incoming.startedOn, finishedOn: ended, currentPage: existing.pageCount > 0 ? existing.pageCount : incoming.pageCount, readCount: Math.max(1, incoming.readCount) };
+  }
+  // An end after the beginning here is the end of this very reading, which was only not ticked off yet.
+  const over = startedOn !== null && ended !== null && ended > startedOn;
+  // The first day of a book that is being read is not that of the reading before.
+  return { status, startedOn: status === "READING" ? startedOn : (startedOn ?? incoming.startedOn), finishedOn: ended, currentPage, readCount: readCount > 0 || over ? readCount : Math.max(1, incoming.readCount) };
+}
+
 /** Adds what [incoming] knows and [existing] lacks. Nothing the reader already entered is overwritten. */
 export function fillGaps(existing: Book, incoming: Book): Book {
   const text = (mine: string, theirs: string) => (blank(mine) ? theirs : mine);
@@ -467,8 +487,7 @@ export function fillGaps(existing: Book, incoming: Book): Book {
     coverUrl: text(existing.coverUrl, incoming.coverUrl),
     rating: existing.rating > 0 ? existing.rating : incoming.rating,
     review: text(existing.review, incoming.review),
-    startedOn: existing.startedOn ?? incoming.startedOn,
-    finishedOn: existing.finishedOn ?? incoming.finishedOn,
+    ...readingOf(existing, incoming),
     genres: text(existing.genres, incoming.genres),
     tags: text(existing.tags, incoming.tags),
     series: text(existing.series, incoming.series),
@@ -476,7 +495,7 @@ export function fillGaps(existing: Book, incoming: Book): Book {
   };
 }
 
-const FILLED: (keyof Book)[] = ["isbn", "publisher", "publishedYear", "pageCount", "format", "description", "coverUrl", "rating", "review", "startedOn", "finishedOn", "genres", "tags", "series", "seriesPosition"];
+const FILLED: (keyof Book)[] = ["isbn", "publisher", "publishedYear", "pageCount", "format", "description", "coverUrl", "rating", "review", "status", "startedOn", "finishedOn", "currentPage", "readCount", "genres", "tags", "series", "seriesPosition"];
 
 /**
  * The ids an import may need, made before anything is changed: one per book of the

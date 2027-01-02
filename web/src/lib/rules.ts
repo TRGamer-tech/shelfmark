@@ -35,8 +35,8 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
       return { ...moved, startedOn: today, currentPage: 0 };
     }
     case "READ": {
-      // An end that does not lie after the beginning is that of the reading before.
-      const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && book.startedOn !== null && book.finishedOn <= book.startedOn;
+      // An end that does not lie after the beginning is that of the reading before, and so is one where nobody knows when this reading began.
+      const before = book.status === "READING" && book.readCount > 0 && book.finishedOn !== null && (book.startedOn === null || book.finishedOn <= book.startedOn);
       return {
         ...moved,
         finishedOn: before ? today : (book.finishedOn ?? today),
