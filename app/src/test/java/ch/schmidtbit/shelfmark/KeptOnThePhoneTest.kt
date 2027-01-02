@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import androidx.core.app.AppLocalesStorageHelper
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.Book
@@ -11,7 +12,10 @@ import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.data.repo.CoverStore
 import ch.schmidtbit.shelfmark.data.repo.LibraryRepository
 import ch.schmidtbit.shelfmark.data.repo.NoRoom
+import ch.schmidtbit.shelfmark.data.repo.Settings
+import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.unreadableSettings
 import ch.schmidtbit.shelfmark.data.server.RemoteFriend
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.work.Notifier
@@ -111,6 +115,14 @@ class KeptOnThePhoneTest {
         val name = Full(room = 1).saveBitmap(picture)
         assertEquals(listOf(name), covers.dir.list()!!.toList())
         assertTrue(covers.file(name).length() > 0)
+    }
+
+    @Test fun aSettingsFileThatCannotBeReadBeginsAnew() = runBlocking {
+        val file = File(folder.root, "settings.preferences_pb").apply { writeText("not a settings file") }
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create(corruptionHandler = unreadableSettings, scope = scope) { file })
+        assertEquals(Settings(), settings.current())
+        settings.setOnboarded()
+        assertTrue(settings.current().onboarded)
     }
 
     /** Before Android 13 the app keeps the choice of its language itself, and only its pages follow it. */

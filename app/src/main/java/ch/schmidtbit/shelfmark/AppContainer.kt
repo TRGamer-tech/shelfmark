@@ -30,6 +30,7 @@ import ch.schmidtbit.shelfmark.data.server.OkHttpPoster
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
+import ch.schmidtbit.shelfmark.data.repo.unreadableSettings
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.ui.ImportController
 import ch.schmidtbit.shelfmark.util.Dates
@@ -57,7 +58,7 @@ import java.util.Locale
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = unreadableSettings)
 
 /** Hand-rolled dependency container. One instance lives in [ShelfmarkApp]. */
 @OptIn(FlowPreview::class)
