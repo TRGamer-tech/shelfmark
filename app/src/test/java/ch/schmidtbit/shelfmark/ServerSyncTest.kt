@@ -800,11 +800,13 @@ class Phone(
     config: ServerConfig?,
     clockDay: () -> Long = { 20_000 },
     clock: () -> Long = System::currentTimeMillis,
+    /** The same device, whose database was damaged: Android has put an empty one in its place, and everything beside it is as it was. */
+    before: Phone? = null,
 ) {
-    private val tag = "${name}_${UUID.randomUUID()}"
+    private val tag: String = before?.tag ?: "${name}_${UUID.randomUUID()}"
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val db = AppDatabase.inMemory(context)
-    val settings = SettingsRepository(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "$tag.preferences_pb") })
+    val settings: SettingsRepository = before?.settings ?: SettingsRepository(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "$tag.preferences_pb") })
     /** Every device keeps its photos in a folder of its own, as real phones do. */
     val covers = object : CoverStore(context) {
         override val dir: File get() = File(folder.root, "$tag.covers").apply { mkdirs() }
@@ -820,9 +822,10 @@ class Phone(
     val replacedDir = File(folder.root, "$tag.replaced")
     /** What happens between this phone and its server can be arranged here. */
     val line = Between(poster)
-    val server = ServerSync(db, settings, social, backup, covers, config, line, File(folder.root, "$tag.base.json"), now = clock, today = clockDay, replacedDir = replacedDir)
+    private val anew = File(folder.root, "$tag.anew").apply { createNewFile() }
+    val server = ServerSync(db, settings, social, backup, covers, config, line, File(folder.root, "$tag.base.json"), anew, now = clock, today = clockDay, replacedDir = replacedDir)
     /** An address nobody else has, also on a real server that other test runs use. */
-    val email = "${name.lowercase()}-${UUID.randomUUID().toString().take(8)}@shelfmark.test"
+    val email: String = before?.email ?: "${name.lowercase()}-${UUID.randomUUID().toString().take(8)}@shelfmark.test"
     val password = "geheim-$name"
     val id: String get() = runBlocking { settings.current().userId }
 
@@ -851,6 +854,9 @@ abstract class ServerStory {
 
     protected fun phone(name: String, day: () -> Long = { 20_000 }, clock: () -> Long = System::currentTimeMillis) =
         Phone(context, folder, name, poster, config, day, clock).also { phones += it }
+
+    /** The same device after its database was damaged and Android has made an empty one. */
+    protected fun withoutItsDatabase(of: Phone) = Phone(context, folder, of.name, poster, config, before = of).also { phones += it }
 
     /** A second device of the same person: nothing on it yet, signed in to the same account. */
     protected suspend fun secondDevice(of: Phone, name: String): Phone = phone(name).also { device ->
@@ -2721,6 +2727,32 @@ class ServerSyncTest : ServerStory() {
     private suspend fun Phone.photograph(count: Int) = repeat(count) { i ->
         covers.file("photo$i.jpg").writeBytes(byteArrayOf(1, 2, 3))
         library.addBook(Book(title = "Buch $i", coverPath = "photo$i.jpg"))
+    }
+
+    @Test fun aLibraryThatWasLostOnThePhoneComesBackFromTheAccount() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        repeat(3) { anna.library.addBook(Book(title = "Buch $it")) }
+        ben.library.addBook(Book(title = "Bens Buch"))
+        befriend(anna, ben)
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        // Compared with what was agreed on, the empty database would say that she has deleted every book.
+        val after = withoutItsDatabase(anna)
+        assertTrue(after.server.sync() is SyncResult.Done)
+        assertEquals(listOf("Buch 0", "Buch 1", "Buch 2"), after.titles())
+        assertEquals(listOf("Buch 0", "Buch 1", "Buch 2"), secondDevice(anna, "Tablet").titles())
+        // Her friend and his shelf were in it as well.
+        assertEquals(listOf("Bens Buch"), after.social.friendBooks(ben.id).first().map { it.title })
+        // From here on all is as before: a book she deletes is gone.
+        after.library.deleteBook(after.library.allBooks().first { it.title == "Buch 1" }.id)
+        assertTrue(after.server.sync() is SyncResult.Done)
+        assertEquals(listOf("Buch 0", "Buch 2"), secondDevice(anna, "Zweites Tablet").titles())
+
+        // Somebody who adds a book before the first look is asked, as on a new phone.
+        val again = withoutItsDatabase(after)
+        again.library.addBook(Book(title = "Neu"))
+        assertEquals(SyncResult.Choose(onAccount = 2, onDevice = 1), again.server.sync())
+        assertTrue(again.server.choose(Keep.BOTH) is SyncResult.Done)
+        assertEquals(listOf("Buch 0", "Buch 2", "Neu"), again.titles())
     }
 
     @Test fun aFirstSyncGoesOnWithThePhotosWhereTheLineBroke() = runBlocking {

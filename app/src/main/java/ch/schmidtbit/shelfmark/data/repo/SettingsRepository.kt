@@ -318,6 +318,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** The library on this device is another one than the account knows it to be. They meet as if for the first time. */
+    suspend fun forgetVault() {
+        store.edit { p ->
+            listOf(PUBLISHED_HASH, VAULT_HASH, SETTLED, SYNC_TAG, SHARED_AT, REFUSED, UNDECIDED).forEach { p.remove(it) }
+            p.remove(VAULT_REVISION)
+            p.remove(LOANS_SEEN)
+        }
+    }
+
     /** Whether books for adults are among the hits of a search. Only after somebody said to be 18. */
     suspend fun setAdultBooks(shown: Boolean) {
         store.edit { p -> if (shown) p[ADULT_BOOKS] = true else p.remove(ADULT_BOOKS) }

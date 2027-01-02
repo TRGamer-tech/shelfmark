@@ -158,8 +158,11 @@ create table if not exists shelfmark.vault_history (
     payload jsonb not null,
     -- When this version was saved, not when it was replaced.
     saved_at timestamptz not null,
+    -- How many books it holds, so that the list of versions does not open every one of them. Null in rows from before.
+    books int,
     primary key (owner_id, revision)
 );
+alter table shelfmark.vault_history add column if not exists books int;
 
 -- Who does not want to hear from whom: a row per person somebody blocked. Only the one who
 -- blocked sees it, the other one is never told.
@@ -316,6 +319,16 @@ begin
 end
 $$;
 
+-- Lets two people change what is between them one after the other. Each of these calls looks first and writes then, and two that
+-- meet would not see what the other is about to write: friends although one of them was just blocked, a question to nobody.
+create or replace function shelfmark.one_at_a_time(p_one text, p_other text)
+returns void
+language sql
+set search_path = ''
+as $$
+    select pg_advisory_xact_lock(hashtextextended(least(p_one, p_other) || ' ' || greatest(p_one, p_other), 0))
+$$;
+
 -- The same for a call that only looks. It writes once an hour at most: this is what every open
 -- app asks every minute. Whatever changes something calls shelfmark.me(), whose write also makes
 -- two calls of one person wait for each other.
@@ -381,7 +394,7 @@ begin
     delete from shelfmark.loans where hidden_by_lender and hidden_by_borrower;
     -- And reports that were dealt with a while ago.
     delete from shelfmark.reports where closed_at < now() - interval '90 days';
-    return jsonb_build_object('ok', true, 'schema', 6, 'time', shelfmark.millis(now()));
+    return jsonb_build_object('ok', true, 'schema', 7, 'time', shelfmark.millis(now()));
 end
 $$;
 
@@ -438,6 +451,7 @@ begin
     if friend.id = me then
         raise exception 'shelfmark:own_code';
     end if;
+    perform shelfmark.one_at_a_time(me::text, friend.id::text);
     -- Whoever blocked the caller cannot be found by them, and that looks like a code nobody
     -- has: the caller is not told.
     if exists (select 1 from shelfmark.blocks where user_id = friend.id and blocked_id = me) then
@@ -470,6 +484,7 @@ as $$
 declare
     me uuid := shelfmark.me();
 begin
+    perform shelfmark.one_at_a_time(me::text, p_friend::text);
     delete from shelfmark.friendships
     where (user_id = me and friend_id = p_friend) or (user_id = p_friend and friend_id = me);
     -- Whoever ends the friendship ends the open questions with it: their own are taken back,
@@ -497,6 +512,7 @@ declare
     me uuid := shelfmark.me();
     fresh text;
 begin
+    perform shelfmark.one_at_a_time(me::text, p_person::text);
     if p_person is null or not shelfmark.knows(me, p_person) then
         raise exception 'shelfmark:unknown_person';
     end if;
@@ -741,6 +757,9 @@ begin
     if p_friend is null or p_book is null or p_friend = me then
         raise exception 'shelfmark:invalid';
     end if;
+    perform shelfmark.one_at_a_time(me::text, p_friend::text);
+    -- And whoever asks for a book waits for the one it is being promised to.
+    perform shelfmark.one_at_a_time(p_friend::text, p_book::text);
     if not exists (select 1 from shelfmark.friendships where user_id = me and friend_id = p_friend) then
         raise exception 'shelfmark:not_friends';
     end if;
@@ -752,6 +771,10 @@ begin
       and state in ('asked', 'agreed', 'handed', 'on_loan', 'given_back')
     limit 1;
     if found then
+        -- The same book once more, while the last time is not settled: then that loan is in the list again.
+        if loan.hidden_by_borrower then
+            update shelfmark.loans set hidden_by_borrower = false where id = loan.id returning * into loan;
+        end if;
         return shelfmark.loan_json(loan, me);
     end if;
     -- Reserved for somebody, or in somebody's hands.
@@ -809,6 +832,7 @@ $$;
 --                  give_back    on_loan -> given_back  "I gave it back"
 --                  undo_give_back given_back -> on_loan
 --   either         hide         a loan that is over, put away for the caller only
+--   the borrower   hide         given_back, a week after it: also when the lender never says that it is back
 --
 -- Handing over takes the lender first and then the borrower, giving back the borrower
 -- first and then the lender. Anything else is refused with shelfmark:not_allowed.
@@ -825,6 +849,9 @@ declare
     moment bigint := shelfmark.millis(now());
     over constant text[] := array['returned', 'declined', 'withdrawn', 'cancelled'];
 begin
+    if p_action = 'agree' then
+        perform shelfmark.one_at_a_time(me::text, (select book_id::text from shelfmark.loans where id = p_loan and lender_id = me));
+    end if;
     select * into loan from shelfmark.loans
     where id = p_loan and (lender_id = me or borrower_id = me)
     for update;
@@ -836,7 +863,7 @@ begin
         raise exception 'shelfmark:invalid';
     end if;
 
-    if p_action = 'hide' and loan.state = any (over) then
+    if p_action = 'hide' and (loan.state = any (over) or (not lender and loan.state = 'given_back' and loan.given_back_at < moment - 7 * 86400000::bigint)) then
         if lender then
             update shelfmark.loans set hidden_by_lender = true where id = loan.id returning * into loan;
         else
@@ -870,7 +897,8 @@ begin
     elsif lender and p_action = 'take_back' and loan.state = 'given_back' then
         update shelfmark.loans set state = 'returned', closed_at = moment where id = loan.id;
     elsif lender and p_action = 'not_returned' and loan.state = 'given_back' then
-        update shelfmark.loans set state = 'on_loan', given_back_at = null where id = loan.id;
+        -- Put away by the borrower in the meantime, it is in their list again.
+        update shelfmark.loans set state = 'on_loan', given_back_at = null, hidden_by_borrower = false where id = loan.id;
     elsif lender and p_action = 'close' and loan.state = 'on_loan' then
         update shelfmark.loans set state = 'returned', closed_at = moment where id = loan.id;
     elsif lender and p_action = 'set_due' and loan.state in ('agreed', 'handed', 'on_loan', 'given_back') then
@@ -906,6 +934,8 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+-- The planner takes every list for a hundred entries and lists in lists for a million, and would compile the query for half a second to run it for two milliseconds.
+set jit = off
 as $$
 declare
     me uuid := shelfmark.me_looking();
@@ -930,7 +960,7 @@ begin
             select jsonb_agg(
                 case when parts.patches is null
                 then jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'payload', x.payload)
-                else jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'patches', jsonb_build_array(shelfmark.condensed(x.payload -> 'library', parts.patches)), 'holds', shelfmark.holds(x.payload -> 'library'))
+                else jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'patches', jsonb_build_array(shelfmark.condensed(parts.patches)), 'holds', shelfmark.holds(x.payload -> 'library'))
                 end order by x.owner_id
             )
             from (
@@ -966,7 +996,7 @@ begin
         -- When the part of it that friends see was published last. Another device of the account may have done that.
         'shared', coalesce((select shelfmark.millis(updated_at) from shelfmark.libraries where owner_id = me), 0),
         -- What this server can do, as shelfmark_ping says it: a client that reads 6 here may send p_tag, p_patches and patches.
-        'schema', 6
+        'schema', 7
     ) || case
         when exists (select 1 from shelfmark.operators where user_id = me)
         then jsonb_build_object('reports', (select count(*) from shelfmark.reports where closed_at is null))
@@ -1052,40 +1082,41 @@ begin
 end
 $$;
 
--- One patch for many: whatever the changes in p_patches touched, as it stands in p_document now. So nobody is
--- sent what was written and taken back in between, a review for instance, and a book that was changed ten times
--- goes over the line once.
-create or replace function shelfmark.condensed(p_document jsonb, p_patches jsonb)
+-- One patch for many: the last word on everything they touched. So nobody is sent what was written and taken back
+-- in between, a review for instance, and a book that was changed ten times goes over the line once.
+drop function if exists shelfmark.condensed(jsonb, jsonb);
+create or replace function shelfmark.condensed(p_patches jsonb)
 returns jsonb
 language sql
 immutable
 set search_path = ''
+set jit = off
 as $$
-    with touched as materialized (
-        select l.key as name, e.value -> 'id' as id
-        from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'set') l, jsonb_array_elements(l.value) e
-        union
-        select l.key, e.value
-        from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'gone') l, jsonb_array_elements(l.value) e
-    ), entries as materialized (
-        select n.name, d.value as entry, d.value -> 'id' as id, d.ordinality as place
-        from (select distinct name from touched) n,
-        jsonb_array_elements(case when jsonb_typeof(p_document -> n.name) = 'array' then p_document -> n.name else '[]'::jsonb end) with ordinality d
-    ), now as materialized (
-        select t.name, t.id, e.entry, e.place from touched t left join entries e on e.name = t.name and e.id = t.id
+    with words as materialized (
+        -- What each patch says of an entry: what it is from there on, or that it is gone. In one patch the first counts more, as in shelfmark.patched.
+        select l.key as name, e.value -> 'id' as id, e.value as entry, p.ordinality * 2 + 1 as turn, e.ordinality as place
+        from jsonb_array_elements(p_patches) with ordinality p, jsonb_each(p.value -> 'set') l, jsonb_array_elements(l.value) with ordinality e
+        union all
+        select l.key, e.value, null::jsonb, p.ordinality * 2, e.ordinality
+        from jsonb_array_elements(p_patches) with ordinality p, jsonb_each(p.value -> 'gone') l, jsonb_array_elements(l.value) with ordinality e
+    ), last as materialized (
+        -- The last word, in the order in which they were first spoken of: new entries come to stand where they stand in the document.
+        select distinct on (name, id) name, id, entry, min(turn * 1000000 + place) over (partition by name, id) as came
+        from words
+        order by name, id, turn desc, place desc
     )
     select jsonb_build_object(
-        'set', coalesce((select jsonb_object_agg(s.name, s.list) from (
-            select name, jsonb_agg(entry order by place) as list from now where entry is not null group by name
-        ) s), '{}'::jsonb),
-        'gone', coalesce((select jsonb_object_agg(g.name, g.list) from (
-            select name, jsonb_agg(id) as list from now where entry is null group by name
-        ) g), '{}'::jsonb),
-        'rest', coalesce((
-            select jsonb_object_agg(r.key, p_document -> r.key)
-            from (select distinct f.key from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'rest') f) r
-            where p_document ? r.key
-        ), '{}'::jsonb)
+        'set', coalesce((select jsonb_object_agg(x.name, x.list) from (
+            select name, jsonb_agg(entry order by came) as list from last where entry is not null group by name
+        ) x), '{}'::jsonb),
+        'gone', coalesce((select jsonb_object_agg(x.name, x.list) from (
+            select name, jsonb_agg(id order by came) as list from last where entry is null group by name
+        ) x), '{}'::jsonb),
+        'rest', coalesce((select jsonb_object_agg(x.key, x.value) from (
+            select distinct on (f.key) f.key, f.value
+            from jsonb_array_elements(p_patches) with ordinality p, jsonb_each(p.value -> 'rest') f
+            order by f.key, p.ordinality desc
+        ) x), '{}'::jsonb)
     )
 $$;
 
@@ -1117,8 +1148,8 @@ begin
     ) then
         return;
     end if;
-    insert into shelfmark.vault_history (owner_id, revision, payload, saved_at)
-    select owner_id, revision, payload, updated_at from shelfmark.vaults where owner_id = p_owner
+    insert into shelfmark.vault_history (owner_id, revision, payload, saved_at, books)
+    select owner_id, revision, payload, updated_at, coalesce((shelfmark.holds(payload) ->> 'books')::int, 0) from shelfmark.vaults where owner_id = p_owner
     on conflict (owner_id, revision) do nothing;
     delete from shelfmark.vault_history h
     where h.owner_id = p_owner
@@ -1160,6 +1191,8 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+-- The planner takes every list for a hundred entries and lists in lists for a million, and would compile the query for half a second to run it for two milliseconds.
+set jit = off
 as $$
 declare
     me uuid := shelfmark.me_looking();
@@ -1177,7 +1210,7 @@ begin
         from shelfmark.vault_patches where owner_id = me and revision > p_known and revision <= vault.revision;
         if saves = vault.revision - p_known and weight < pg_column_size(vault.payload) then
             return jsonb_build_object(
-                'revision', vault.revision, 'at', shelfmark.millis(vault.updated_at), 'payload', null, 'patches', jsonb_build_array(shelfmark.condensed(vault.payload, changes)), 'holds', shelfmark.holds(vault.payload)
+                'revision', vault.revision, 'at', shelfmark.millis(vault.updated_at), 'payload', null, 'patches', jsonb_build_array(shelfmark.condensed(changes)), 'holds', shelfmark.holds(vault.payload)
             );
         end if;
     end if;
@@ -1287,6 +1320,8 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+-- The planner takes every list for a hundred entries and lists in lists for a million, and would compile the query for half a second to run it for two milliseconds.
+set jit = off
 as $$
 declare
     me uuid := shelfmark.me_looking();
@@ -1312,6 +1347,8 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+-- The planner takes every list for a hundred entries and lists in lists for a million, and would compile the query for half a second to run it for two milliseconds.
+set jit = off
 as $$
 declare
     me uuid := shelfmark.me_looking();
@@ -1320,7 +1357,7 @@ begin
         select jsonb_agg(jsonb_build_object(
             'revision', h.revision,
             'at', shelfmark.millis(h.saved_at),
-            'books', case when jsonb_typeof(h.payload -> 'books') = 'array' then jsonb_array_length(h.payload -> 'books') else 0 end
+            'books', coalesce(h.books, (shelfmark.holds(h.payload) ->> 'books')::int, 0)
         ) order by h.revision desc)
         from shelfmark.vault_history h
         where h.owner_id = me
@@ -1372,6 +1409,8 @@ begin
     if caller is null then
         raise exception 'shelfmark:signed_out';
     end if;
+    -- Another device may be saving at this moment. Every save holds the profile first, and so does this.
+    perform 1 from shelfmark.profiles where id = caller for update;
     delete from shelfmark.vaults where owner_id = caller;
     delete from shelfmark.vault_history where owner_id = caller;
     delete from shelfmark.vault_patches where owner_id = caller;

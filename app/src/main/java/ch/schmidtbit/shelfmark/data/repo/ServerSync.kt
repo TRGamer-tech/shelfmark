@@ -128,6 +128,8 @@ class ServerSync(
     private val poster: HttpPoster,
     /** Where the library is kept as it was when this device and the server last agreed. */
     private val baseFile: File,
+    /** Lies there when the database was made anew, see [AppDatabase.anew]. */
+    private val anew: File? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val today: () -> Long = { LocalDate.now().toEpochDay() },
     /**
@@ -372,6 +374,7 @@ class ServerSync(
         var result: SyncResult? = null
         try {
             result = try {
+                forgetWhatIsGone()
                 exchangeAgain(config)
             } catch (e: Exception) {
                 SyncResult.Failed(reasonOf(e))
@@ -386,6 +389,23 @@ class ServerSync(
             }
         }
         result
+    }
+
+    /**
+     * Android takes a damaged database away and puts an empty one in its place. Compared with what was agreed on before, that one would say that the
+     * reader has deleted every book, and so the account would be empty as well, and with it every other device. It has never met the account, so they
+     * meet now, and the library comes back.
+     */
+    private suspend fun forgetWhatIsGone() {
+        // Whether it was there is known once it was opened.
+        db.changes().library()
+        if (anew?.exists() != true) return
+        if (settings.current().vaultRevision != 0L) {
+            baseFile.delete()
+            sharedFile.delete()
+            settings.forgetVault()
+        }
+        anew.delete()
     }
 
     /** One look, and another one where the first only found out how things stand. */

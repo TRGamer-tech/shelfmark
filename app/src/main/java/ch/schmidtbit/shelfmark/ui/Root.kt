@@ -478,6 +478,20 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
         DiscardDialog(onKeep = { leavingFor = null; if (overAForm()) nav.popBackStack() }) { leavingFor = null; openTab(TopTabs[to].route) }
     }
 
+    // An empty shelf that was full yesterday is not left without a word.
+    var damaged by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { if (container.libraryWasDamaged()) damaged = if (container.settings.current().signedIn) R.string.damaged_text_account else R.string.damaged_text }
+    damaged?.let { words ->
+        fun known() { damaged = null; container.launch { container.damageIsKnown() } }
+        PaperDialog(
+            onDismissRequest = ::known,
+            title = { Text(stringResource(R.string.damaged_title)) },
+            text = { Text(stringResource(words)) },
+            confirmButton = { Word(onClick = ::known, modifier = Modifier.testTag("damagedKnown")) { Text(stringResource(R.string.action_ok)) } },
+            modifier = Modifier.testTag("damagedDialog"),
+        )
+    }
+
     // Signing in on a device that already has books, with an account that has books too.
     val choice by container.choice.collectAsState()
     choice?.let { open ->

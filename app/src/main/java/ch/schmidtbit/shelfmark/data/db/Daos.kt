@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookDao {
+    @Query("SELECT COUNT(*) FROM books")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM books ORDER BY addedAt DESC, id DESC")
     fun observeAll(): Flow<List<Book>>
 

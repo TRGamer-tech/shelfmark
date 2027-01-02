@@ -507,6 +507,7 @@ reserved or out). Every further step is `shelfmark_loan_act(p_loan, p_action, ..
 | lender | `set_due` | `agreed`, `handed`, `on_loan`, `given_back` | same | `p_due`: another day, or `null` |
 | borrower | `withdraw` | `asked`, `agreed` | `withdrawn` | |
 | either | `hide` | a loan that is over | same | put away, for the caller only |
+| borrower | `hide` | `given_back`, a week after it | same | done with it, also when the lender never says that it is back. `not_returned` brings it back. From `schema: 7` on |
 
 Handing over takes the lender first and then the borrower; giving back the borrower first
 and then the lender. Everything else is refused with `not_allowed`: the loan has moved on,
@@ -564,8 +565,9 @@ stays a loan.
 **News and reminders.** A loan whose `updatedAt` is newer than what this device last saw
 and whose `byMe` is `false` is news: the other side did something. Waiting for the reader's
 own tap are, as lender, `asked` and `given_back`, and as borrower, `handed`. A loan that
-is `on_loan` or `given_back` with a `dueOn` that is today or past is due: both clients
-show it, and the phone says so once per loan and day it was due on.
+is `on_loan` with a `dueOn` that is today or past is due: both clients show it, and the
+phone says so once per loan and day it was due on. For the lender `given_back` is due as
+well, for the borrower it is not: they have done what they could.
 
 **What is gone.** Borrow requests used to be envelopes of type `lend_request` and
 `lend_answer`, passed through `shelfmark_send` and kept in the vault as `requests`. A

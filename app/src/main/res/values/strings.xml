@@ -154,6 +154,9 @@
     <string name="cover_none_found">No catalogue has a cover for this book. You can still take a photo or choose a picture.</string>
     <string name="cover_pick">Tap the cover that fits.</string>
     <string name="cover_search">Search cover online</string>
+    <string name="damaged_text">The file that holds your books on this phone could not be read any more, and Android has put an empty one in its place. If you have a backup, bring it back in the settings.</string>
+    <string name="damaged_text_account">The file that holds your books on this phone could not be read any more, and Android has put an empty one in its place. Your books come back from your account as soon as there is a connection.</string>
+    <string name="damaged_title">Your library was damaged</string>
     <string name="date_not_set">Not set</string>
     <string name="delete_goal_title">Delete this goal?</string>
     <string name="delete_no_undo">This cannot be undone.</string>

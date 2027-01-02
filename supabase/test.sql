@@ -46,7 +46,7 @@ begin
     -- Without signing in there is the daily check and nothing else.
     perform pg_temp.sign_in(null);
     r := public.shelfmark_ping();
-    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 6, 'ping';
+    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 7, 'ping';
     failed := false;
     begin
         perform public.shelfmark_hello('Nobody');
@@ -774,7 +774,7 @@ begin
     at_ := (public.shelfmark_publish('{"library":{"createdAt":1,"ownerName":"Gina","books":[{"id":1,"title":"Emma"},{"id":2,"title":"Dune"}]}}') ->> 'at')::bigint;
     perform pg_temp.sign_in(finn);
     r := public.shelfmark_sync();
-    assert r ? 'tag' and (r ->> 'vault')::int = 5 and (r ->> 'shared')::bigint = 0 and (r ->> 'schema')::int = 6, 'the first look is a whole one: ' || (r - 'libraries')::text;
+    assert r ? 'tag' and (r ->> 'vault')::int = 5 and (r ->> 'shared')::bigint = 0 and (r ->> 'schema')::int = 7, 'the first look is a whole one: ' || (r - 'libraries')::text;
     known := jsonb_build_object(gina::text, r -> 'libraries' -> 0 -> 'at');
     tag := public.shelfmark_sync(known) ->> 'tag';
     r := public.shelfmark_sync(known, '{}', tag);
@@ -925,9 +925,9 @@ begin
             and parts - 'books' = whole - 'books', 'turn ' || turn;
         -- All changes since as one lead to the same library.
         since := since || jsonb_build_object('set', jsonb_build_object('books', fresh), 'gone', jsonb_build_object('books', gone), 'rest', jsonb_build_object('exportedAt', turn));
-        since := jsonb_build_array(shelfmark.condensed(parts, since)) || case when turn % 3 = 0 then '[]'::jsonb else since - 0 end;
+        since := jsonb_build_array(shelfmark.condensed(since)) || case when turn % 3 = 0 then '[]'::jsonb else since - 0 end;
         declare
-            one jsonb := shelfmark.condensed(parts, since);
+            one jsonb := shelfmark.condensed(since);
             there jsonb := shelfmark.patched(behind, one -> 'set', one -> 'gone', one -> 'rest');
         begin
             assert (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(there -> 'books')) is not distinct from (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(parts -> 'books'))
@@ -940,5 +940,67 @@ begin
     end loop;
     assert (select count(*) from auth.users where email like '%@example.org') = 0 and (select count(*) from shelfmark.vault_patches) = 0 and (select count(*) from shelfmark.library_patches) = 0, 'something was left behind';
     raise notice 'a library in parts is the same library';
+end
+$$;
+
+-- What version 7 of this file brought: done with a book that was given back, the number of books of an earlier version, and no compiling.
+do $$
+declare
+    anna uuid := gen_random_uuid();
+    ben uuid := gen_random_uuid();
+    code text;
+    id_ uuid;
+    r jsonb;
+begin
+    insert into auth.users (id, email) values (anna, 'anna7@example.org'), (ben, 'ben7@example.org');
+    perform pg_temp.sign_in(anna);
+    code := public.shelfmark_hello('Anna') ->> 'code';
+    perform public.shelfmark_vault_push('{"books":[{"id":1,"title":"Emma"},{"id":2,"title":"Momo"}]}', 0);
+    perform public.shelfmark_vault_push('{"books":[{"id":1,"title":"Emma"}]}', 1);
+    assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2' and (select books from shelfmark.vault_history where owner_id = anna) = 2, 'an earlier version knows how many books it has';
+    update shelfmark.vault_history set books = null where owner_id = anna;
+    assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2', 'one from before is counted';
+    perform pg_temp.sign_in(ben);
+    perform public.shelfmark_hello('Ben');
+    perform public.shelfmark_add_friend(code);
+    id_ := (public.shelfmark_loan_ask(anna, 1, '{"title":"Emma"}') ->> 'id')::uuid;
+    perform pg_temp.sign_in(anna);
+    perform public.shelfmark_loan_act(id_, 'agree');
+    perform public.shelfmark_loan_act(id_, 'hand');
+    perform pg_temp.sign_in(ben);
+    perform public.shelfmark_loan_act(id_, 'receive');
+    perform public.shelfmark_loan_act(id_, 'give_back');
+    begin
+        perform public.shelfmark_loan_act(id_, 'hide');
+        raise exception 'put away on the very day';
+    exception when others then
+        assert sqlerrm = 'shelfmark:not_allowed', sqlerrm;
+    end;
+    -- A week later Anna still has not said that it is back.
+    update shelfmark.loans set given_back_at = given_back_at - 8 * 86400000::bigint where id = id_;
+    perform public.shelfmark_loan_act(id_, 'hide');
+    assert jsonb_array_length(public.shelfmark_sync() -> 'loans') = 0, 'he is done with it';
+    perform pg_temp.sign_in(anna);
+    assert public.shelfmark_sync() -> 'loans' -> 0 ->> 'state' = 'given_back', 'she still sees it';
+    begin
+        perform public.shelfmark_loan_act(id_, 'hide');
+        raise exception 'the lender put it away';
+    exception when others then
+        assert sqlerrm = 'shelfmark:not_allowed', sqlerrm;
+    end;
+    -- It did not come back after all: then it is his matter again.
+    perform public.shelfmark_loan_act(id_, 'not_returned');
+    perform pg_temp.sign_in(ben);
+    assert public.shelfmark_sync() -> 'loans' -> 0 ->> 'state' = 'on_loan', 'back in his list';
+    -- Put away once more, and the same book asked for again: that is this loan.
+    perform public.shelfmark_loan_act(id_, 'give_back');
+    update shelfmark.loans set given_back_at = given_back_at - 8 * 86400000::bigint where id = id_;
+    perform public.shelfmark_loan_act(id_, 'hide');
+    assert (public.shelfmark_loan_ask(anna, 1, '{"title":"Emma"}') ->> 'id')::uuid = id_ and jsonb_array_length(public.shelfmark_sync() -> 'loans') = 1, 'asked for again';
+    assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('shelfmark_sync', 'shelfmark_vault_pull', 'shelfmark_vault_history', 'shelfmark_covers_shown') and 'jit=off' = any (p.proconfig)) = 4, 'the four that read a lot are not compiled';
+    perform public.shelfmark_delete_account();
+    perform pg_temp.sign_in(anna);
+    perform public.shelfmark_delete_account();
+    raise notice 'a book given back is done with, one way or the other';
 end
 $$;

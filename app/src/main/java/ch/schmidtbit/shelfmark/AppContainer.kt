@@ -152,6 +152,7 @@ class AppContainer(
         config = serverConfig,
         poster = poster,
         baseFile = java.io.File(appContext.filesDir, "vault_base.json"),
+        anew = AppDatabase.anew(appContext),
         replacedDir = replacedDir,
         website = website,
         // Whoever looked at the server (the screen, a tap, the check in the background),
@@ -239,6 +240,15 @@ class AppContainer(
             withContext(Dispatchers.IO) { library.clearCovers(cart.cart.value.items.map { it.book.coverPath }) }
         }
     }
+
+    /** Whether Android has taken a damaged library away and the reader does not know yet. */
+    suspend fun libraryWasDamaged(): Boolean = withContext(Dispatchers.IO) {
+        // That turns out when it is opened.
+        database.changes().library()
+        AppDatabase.damaged(appContext).exists()
+    }
+
+    suspend fun damageIsKnown() { withContext(Dispatchers.IO) { AppDatabase.damaged(appContext).delete() } }
 
     /** The reader has said which library counts, and that is being done. */
     @Volatile private var answering = false

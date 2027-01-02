@@ -115,6 +115,8 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
 
     /** Clears away the photos that no book has shown for a good while. [also] are names in use elsewhere, by the books on the cart. */
     suspend fun clearCovers(also: Collection<String> = emptyList()) {
+        // No book at all: then the library may have been lost, and comes back from the account or out of a backup, which do not have every photo.
+        if (db.books().count() == 0) return
         val shown = db.books().withPhoto().mapTo(also.toHashSet()) { it.coverPath }
         withContext(Dispatchers.IO) { covers.clear(shown) }
     }

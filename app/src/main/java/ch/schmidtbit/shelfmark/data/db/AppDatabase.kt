@@ -7,6 +7,9 @@ import androidx.room.DeleteTable
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
@@ -18,6 +21,7 @@ import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.Ornament
 import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
+import java.io.File
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.Shelf
 
@@ -67,7 +71,43 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "shelfmark.db").addCallback(Counting).build()
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "shelfmark.db")
+                .addCallback(Counting)
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) { runCatching { anew(context).createNewFile() } }
+                })
+                .openHelperFactory { configuration -> FrameworkSQLiteOpenHelperFactory().create(keepingWhatIsDamaged(configuration)) }
+                .build()
+
+        /**
+         * Lies there from the moment a database is made until the sync has drawn its conclusions: at the very first start, and after Android has taken a
+         * damaged one away. Either way what is in the database has never met an account, whatever the settings remember (see ServerSync).
+         */
+        fun anew(context: Context) = File(context.applicationContext.filesDir, "database_anew")
+
+        /** Lies there from the moment a damaged database was taken away until the reader was told. */
+        fun damaged(context: Context) = File(context.applicationContext.filesDir, "database_damaged")
+
+        /**
+         * A file that is damaged is deleted by Android, and an empty one takes its place. A copy stays beside it: whoever has no account and no
+         * backup can at least have somebody look at it.
+         */
+        private fun keepingWhatIsDamaged(of: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper.Configuration {
+            val room = of.callback
+            val callback = object : SupportSQLiteOpenHelper.Callback(room.version) {
+                override fun onConfigure(db: SupportSQLiteDatabase) = room.onConfigure(db)
+                override fun onCreate(db: SupportSQLiteDatabase) = room.onCreate(db)
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = room.onUpgrade(db, oldVersion, newVersion)
+                override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = room.onDowngrade(db, oldVersion, newVersion)
+                override fun onOpen(db: SupportSQLiteDatabase) = room.onOpen(db)
+                override fun onCorruption(db: SupportSQLiteDatabase) {
+                    runCatching { damaged(of.context).createNewFile() }
+                    runCatching { db.path?.let { path -> File(path).copyTo(File("$path.damaged"), overwrite = true) } }
+                    room.onCorruption(db)
+                }
+            }
+            return SupportSQLiteOpenHelper.Configuration.builder(of.context).name(of.name).callback(callback).noBackupDirectory(of.useNoBackupDirectory).allowDataLossOnRecovery(of.allowDataLossOnRecovery).build()
+        }
 
         fun inMemory(context: Context): AppDatabase =
             Room.inMemoryDatabaseBuilder(context.applicationContext, AppDatabase::class.java)
