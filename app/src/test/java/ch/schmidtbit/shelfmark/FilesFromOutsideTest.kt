@@ -259,6 +259,23 @@ class FilesFromOutsideTest {
         assertEquals(listOf("Die Mühle", "\uFFFDune"), restored.backup!!.books.map { it.title })
     }
 
+    @Test fun aListInOtherEditionsFindsTheBooksThatAreThere() {
+        val app = phone()
+        // Scanned at home, where nobody heard of the editions that somebody picked in the other app.
+        val scanned = listOf("Dune" to "9783453317178", "Der Stein der Weisen" to "9783551354013", "Emma" to "9783150200094")
+        runBlocking { app.library.addBooks(scanned.map { (title, isbn) -> Book(title = title, authors = "Autorin", isbn = isbn) to emptyList() }) }
+        val goodreads = "Title,Author,ISBN13,Exclusive Shelf\n\"Dune (Dune, #1)\",Autorin,9780441172719,read\n\"Der Stein der Weisen (Harry Potter, #1)\",Autorin,9783551551672,read\nEmma,Autorin,9780141439587,read\nMomo,Autorin,9783522202558,read"
+        val asked = app.opens(file("goodreads.csv", goodreads.toByteArray())) as ImportOutcome.ConfirmImport
+        assertEquals(1 to 3, asked.newBooks to asked.known)
+        // Two of them learn their series and their place in it. About Emma the list knows nothing new.
+        assertEquals(ImportOutcome.Imported(1, 2), app.says { app.importer.confirmImport(asked) })
+        // The same list a year later: by now they know their series, and are still the same books.
+        val again = app.opens(file("goodreads.csv", goodreads.toByteArray())) as ImportOutcome.ConfirmImport
+        assertEquals(0 to 4, again.newBooks to again.known)
+        assertEquals(4, runBlocking { app.library.allBooks() }.size)
+        assertEquals(1f, runBlocking { app.library.allBooks() }.single { it.title == "Dune" }.seriesPosition)
+    }
+
     @Test fun everyVolumeOfASeriesArrives() {
         val app = phone()
         val numbered = "title,author,series,volume,isbn\n" + listOf("9783551756114", "9783551756121", "9783551756138").withIndex().joinToString("\n") { (n, isbn) -> "One Piece,Eiichiro Oda,One Piece,${n + 1},$isbn" }

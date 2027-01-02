@@ -104,7 +104,11 @@ class KeptOnThePhoneTest {
         val backup = BackupManager(db, covers)
         val dir = File(folder.root, "replaced")
         val library = BackupPayload(exportedAt = 0, books = listOf(Book(id = 1, title = "Momo", coverPath = "a.jpg")), shelves = emptyList(), links = emptyList(), quotes = emptyList())
+        // What an app left here that was closed in the middle goes with the next one.
+        dir.mkdirs()
+        File(dir, "shelfmark-replaced-0.zip.part").writeText("half")
         for (n in 1..3) assertEquals(n.toLong(), BackupManager.replacedAt(backup.keepReplaced(library, dir, at = n.toLong())!!))
+        assertEquals(3, dir.list()!!.size)
         val before = dir.listFiles()!!.associate { it.name to it.readBytes().toList() }
         // A photo that cannot be read: the zip breaks off after the books.
         covers.file("a.jpg").mkdirs()
