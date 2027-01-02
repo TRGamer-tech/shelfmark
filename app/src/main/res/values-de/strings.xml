@@ -616,6 +616,11 @@
     <string name="friends_unblock">Aufheben</string>
     <string name="friends_unblocked">%1$s ist nicht mehr blockiert. Befreundet seid ihr erst wieder mit einem Code.</string>
     <string name="goal_line">Ziel: %1$s</string>
+    <string name="import_damaged">Diese Datei ist beschädigt und lässt sich nicht bis zum Ende lesen. Es wurde nichts verändert. Hole oder kopiere sie wenn möglich noch einmal.</string>
+    <string name="import_no_access">Shelfmark darf diese Datei nicht mehr lesen. Öffne sie noch einmal dort, wo sie liegt.</string>
+    <string name="import_no_room">Dafür ist auf deinem Gerät nicht genug Platz. Es wurde nichts verändert. Schaffe etwas Platz und versuche es noch einmal.</string>
+    <string name="import_odd_names">Diese Datei enthält Namen, die aus ihrem Ordner hinausführen. So etwas schreibt Shelfmark nie, darum wurde nichts daraus übernommen.</string>
+    <string name="import_too_large">Das ist zu gross für eine Bibliothek oder eine Bücherliste. Es wurde nichts verändert.</string>
     <string name="library_show">Zeigen</string>
     <string name="library_show_all">Alle Bücher zeigen</string>
     <string name="lists_card_page">S. %1$d von %2$d</string>

@@ -638,6 +638,6 @@ private fun ImportDialogs(nav: NavHostController) {
             stringResource(R.string.restore_done_title),
             pluralStringResource(R.plurals.book_count, outcome.books, outcome.books),
         )
-        ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(R.string.import_unreadable))
+        is ImportOutcome.Unreadable -> info(stringResource(R.string.import_failed_title), stringResource(outcome.text))
     }
 }

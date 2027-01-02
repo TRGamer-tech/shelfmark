@@ -617,6 +617,11 @@
     <string name="friends_unblock">Unblock</string>
     <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
     <string name="goal_line">Goal: %1$s</string>
+    <string name="import_damaged">This file is damaged and cannot be read to its end. Nothing was changed. If you can, fetch or copy it once more.</string>
+    <string name="import_no_access">Shelfmark may not read this file any more. Open it again from where it is kept.</string>
+    <string name="import_no_room">There is not enough room for this on your phone. Nothing was changed. Make some room and try again.</string>
+    <string name="import_odd_names">This file holds names that lead out of its folder. Shelfmark never writes a file like that, so nothing of it was taken over.</string>
+    <string name="import_too_large">This is too large to be a library or a list of books. Nothing was changed.</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="lists_card_page">p. %1$d of %2$d</string>
