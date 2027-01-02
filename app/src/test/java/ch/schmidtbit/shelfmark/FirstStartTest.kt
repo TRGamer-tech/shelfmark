@@ -270,8 +270,8 @@ class FirstStartTest : PageScreenTest() {
         tap("saveBook")
         waitFor { has("quoteText") }
         assertEquals("Zeit ist Leben.", node("quoteText").config.getOrNull(SemanticsProperties.EditableText)?.text)
-        // The book that was just added is the one it is from.
-        waitFor { SemanticsProperties.Disabled !in node("saveQuote").config }
+        // The book that was just added is the one it is from. And its form is gone: while it fades its own button lies over this one.
+        waitFor { SemanticsProperties.Disabled !in node("saveQuote").config && !has("saveBook") }
         tap("saveQuote")
         waitFor { appDoes { container.library.quotes.first() }.isNotEmpty() }
         val momo: Book = books().single()
