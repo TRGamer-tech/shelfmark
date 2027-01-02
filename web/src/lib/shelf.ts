@@ -3,6 +3,7 @@
 
 import type { BookFormat, OrnamentKind } from "./model.ts";
 import { ornamentSpec } from "./ornaments.ts";
+import { cut } from "./text.ts";
 
 /** String.hashCode of the JVM, so that a book has the same colour and height here as in the app. */
 export function javaHash(text: string): number {
@@ -163,8 +164,8 @@ function twoLines(text: string, room: number, size: number, measure: SpineMeasur
 /** Shortens [text] with an ellipsis until it fits [room] pixels. */
 export function shortened(text: string, room: number, size: number, measure: SpineMeasure): string {
   let end = text.length;
-  while (end > 1 && measure(`${text.slice(0, end).trimEnd()}\u2026`, size, "title") > room) end--;
-  return `${text.slice(0, end).trimEnd()}\u2026`;
+  while (end > 1 && measure(`${cut(text, end).trimEnd()}\u2026`, size, "title") > room) end--;
+  return `${cut(text, end).trimEnd()}\u2026`;
 }
 
 /**

@@ -338,3 +338,14 @@ test("a refused upload, or no connection, is an error and gives no address", asy
   });
   await assert.rejects(uploadCover(config, "token-1", ME, picture), (error: unknown) => error instanceof ServerError && error.reason === "network");
 });
+
+test("the form writes what the reader changed in it, and not what somebody else did in the meantime", () => {
+  const opened = makeBook({ id: 7, title: "Ema", authors: "Jane Austen", genres: "Fiction", pageCount: 120, seriesPosition: 1.5 });
+  // While the form was open the phone set the genres and the pages, and gave it stars.
+  const onServer = { ...opened, genres: "Classics", pageCount: 474, rating: 5 };
+  const after = editBook(7, fieldsOf(opened, { title: "Emma" }), null, 500, opened)(vaultWith(onServer)).books[0];
+  assert.deepEqual(after, { ...onServer, title: "Emma", updatedAt: 500 });
+  // What was changed in both places is as the form says. Something can be emptied as well.
+  const both = editBook(7, fieldsOf(opened, { genres: "", pageCount: 500 }), "https://covers.example.org/emma.jpg", 500, opened)(vaultWith(onServer)).books[0];
+  assert.deepEqual([both.title, both.genres, both.pageCount, both.coverUrl], ["Ema", "", 500, "https://covers.example.org/emma.jpg"]);
+});

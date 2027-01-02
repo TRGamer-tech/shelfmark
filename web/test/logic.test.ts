@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { utcZone } from "../src/lib/dates.ts";
 import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
-import { applyFilter, authorKey, formatPrice, formatRating, nextRating, sortKey } from "../src/lib/libraryLogic.ts";
+import { applyFilter, authorKey, formatPrice, formatRating, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
 import type { SortOrder } from "../src/lib/model.ts";
 import { minutesLeft, pace, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
 import { packRows } from "../src/lib/shelf.ts";
-import { computeStats, goalProgress, streaks } from "../src/lib/stats.ts";
+import { computeStats, goalHint, goalProgress, streaks } from "../src/lib/stats.ts";
 import { at, book, day, goal, session } from "./helpers.ts";
 
 // ---- library ----
@@ -189,4 +189,84 @@ test("page and time goals use their own periods", () => {
   assert.equal(month.end, day("2026-03-31"));
   assert.equal(month.done, 2);
   assert.equal(month.fraction, 1);
+});
+
+test("names with a mark stand where people look for them", () => {
+  // The same list as in the app.
+  const titles = ["Zorn", "\u00dcber allem", "Apfel", "Oase", "\u00c4hren", "Ubik", "\u00d6sterreich", "Der \u00c4rger", "The Zoo", "\u00e9toile", "Ende"];
+  const sorted = (language: string) => sortBooks(titles.map((title, i) => book({ id: i + 1, title })), "TITLE", language).map((b) => b.title);
+  const wanted = ["\u00c4hren", "Apfel", "Der \u00c4rger", "Ende", "\u00e9toile", "Oase", "\u00d6sterreich", "\u00dcber allem", "Ubik", "The Zoo", "Zorn"];
+  assert.deepEqual(sorted("de"), wanted);
+  assert.deepEqual(sorted("en"), wanted);
+  // By the surname, and a book without an author at the end.
+  const people = ["Emine Sevgi \u00d6zdamar", "", "Mario Puzo", "Ivan Olbracht", "Juli Zeh"].map((authors, i) => book({ id: i + 1, title: `Book ${i}`, authors }));
+  assert.deepEqual(sortBooks(people, "AUTHOR", "de").map((b) => b.authors), ["Ivan Olbracht", "Emine Sevgi \u00d6zdamar", "Mario Puzo", "Juli Zeh", ""]);
+  // Books by the same author stand by their titles, and so do books with as many stars.
+  const same = [book({ id: 1, title: "Zorn", authors: "A B", rating: 4 }), book({ id: 2, title: "\u00c4hren", authors: "A B", rating: 4 }), book({ id: 3, title: "Mitte", authors: "A B", rating: 5 })];
+  assert.deepEqual(sortBooks(same, "AUTHOR", "de").map((b) => b.id), [2, 3, 1]);
+  assert.deepEqual(sortBooks(same, "RATING", "de").map((b) => b.id), [3, 2, 1]);
+});
+
+test("a book is found by the number on its back and without the marks of its name", () => {
+  const reader = book({ id: 1, title: "Der Vorleser", subtitle: "Roman", authors: "Bernhard Schlink", isbn: "9783257229530" });
+  const marquez = book({ id: 2, title: "Cien a\u00f1os de soledad", authors: "Gabriel Garc\u00eda M\u00e1rquez" });
+  const boell = book({ id: 3, title: "Ansichten eines Clowns", authors: "Heinrich Bo\u0308ll" });
+  const found = (query: string) => [reader, marquez, boell].filter((b) => matchesQuery(b, query)).map((b) => b.id);
+  for (const query of ["978-3-257-22953-0", "9783257229530", "978 3 257 22953 0", "3-257-22953-4", "3257229534", "97832572", "vorleser 978"]) assert.deepEqual(found(query), [1], query);
+  assert.deepEqual(found("978-3-16-148410-0"), []);
+  for (const query of ["marquez", "M\u00e1rquez", "garcia a\u00f1os", "SOLEDAD"]) assert.deepEqual(found(query), [2], query);
+  for (const query of ["b\u00f6ll", "boll", "Bo\u0308ll clowns"]) assert.deepEqual(found(query), [3], query);
+  // Every word has to be there, and no word goes from one line over into the next.
+  assert.deepEqual(found("vorleser clowns"), []);
+  assert.deepEqual(found("vorleserroman"), []);
+  assert.deepEqual(found("  "), [1, 2, 3]);
+});
+
+test("a book that is read a second time still counts for the year it was finished in", () => {
+  const again = book({ id: 1, title: "Dune", pageCount: 600, status: "READING", readCount: 1, startedOn: day("2026-11-20"), finishedOn: day("2026-03-10") });
+  const today = day("2026-11-22");
+  const stats = computeStats([again], [], 0, today, utcZone);
+  assert.deepEqual([stats.thisYear.booksFinished, stats.thisYear.pagesRead], [1, 600]);
+  // Put back among the unread ones another day: it was read all the same, with its pages.
+  const back = computeStats([{ ...again, status: "NONE" }], [], 0, today, utcZone);
+  assert.deepEqual([back.thisYear.booksFinished, back.thisYear.pagesRead], [1, 600]);
+  const pages = goal({ kind: "PAGES", target: 1000, repeat: "YEARLY" });
+  assert.equal(goalProgress(pages, [again], [], today, utcZone).done, 600);
+  // Never finished is never counted, whatever day stands in it.
+  assert.equal(computeStats([{ ...again, readCount: 0 }], [], 0, today, utcZone).thisYear.pagesRead, 0);
+});
+
+test("only days that are over put a goal behind", () => {
+  const daily = goal({ kind: "PAGES", target: 30, repeat: "DAILY" });
+  const morning = goalProgress(daily, [], [], day("2026-11-22"), utcZone);
+  assert.deepEqual([morning.done, morning.timeFraction, morning.ahead, morning.daysLeft], [0, 0, true, 1]);
+  const once = goal({ kind: "BOOKS", target: 10, repeat: "ONCE", startDay: 100, endDay: 109 });
+  const on = (today: number) => goalProgress(once, [], [], today, utcZone);
+  assert.deepEqual([on(100).timeFraction, on(100).ahead], [0, true]);
+  assert.deepEqual([on(101).timeFraction, on(101).ahead], [0.1, false]);
+  // On the last day there is still a day to read, and after it none.
+  assert.deepEqual([on(109).timeFraction, on(109).daysLeft], [0.9, 1]);
+  assert.deepEqual([on(110).timeFraction, on(110).daysLeft, on(110).perDay], [1, 0, null]);
+});
+
+test("a goal that has not begun has all of its days, and nobody is behind with it", () => {
+  const later = goal({ kind: "BOOKS", target: 5, repeat: "ONCE", startDay: 200, endDay: 209 });
+  const before = goalProgress(later, [], [], 150, utcZone);
+  assert.deepEqual([before.begun, before.daysLeft, before.timeFraction, before.ahead], [false, 10, 0, true]);
+  assert.deepEqual(goalHint(before), { kind: "book_every", days: 2 });
+  assert.equal(goalProgress(later, [], [], 200, utcZone).begun, true);
+  assert.equal(goalProgress(goal({ target: 3, repeat: "MONTHLY" }), [], [], 150, utcZone).begun, true);
+});
+
+test("what it takes to reach a goal is said as people say it", () => {
+  const hint = (kind: "BOOKS" | "PAGES" | "MINUTES", target: number, days: number) => goalHint(goalProgress(goal({ kind, target, repeat: "ONCE", startDay: 1, endDay: days }), [], [], 1, utcZone));
+  assert.deepEqual(hint("BOOKS", 1, 7), { kind: "book_every", days: 7 });
+  assert.deepEqual(hint("BOOKS", 3, 7), { kind: "book_every", days: 2 });
+  // Not "a book every 1 days", and not "1 books a day".
+  assert.deepEqual(hint("BOOKS", 5, 7), { kind: "book_daily" });
+  assert.deepEqual(hint("BOOKS", 7, 7), { kind: "book_daily" });
+  assert.deepEqual(hint("BOOKS", 8, 7), { kind: "per_day", amount: 2 });
+  assert.deepEqual(hint("PAGES", 7, 7), { kind: "per_day", amount: 1 });
+  assert.deepEqual(hint("MINUTES", 100, 7), { kind: "per_day", amount: 15 });
+  assert.equal(goalHint(goalProgress(goal({ target: 1, repeat: "ONCE", startDay: 1, endDay: 2 }), [], [], 5, utcZone)), null);
 });

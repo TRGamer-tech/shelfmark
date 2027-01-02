@@ -21,8 +21,11 @@ export interface RemoteBook {
   adult: boolean;
 }
 
+/** Some catalogues write an umlaut as one sign and some as two, the letter and its dots. On the shelf it is one, or the same book would be another one. */
+const composed = (text: string) => text.normalize("NFC");
+
 export function remoteBook(fields: Partial<RemoteBook> & { title: string }): RemoteBook {
-  return {
+  const book: RemoteBook = {
     subtitle: "",
     authors: [],
     isbn: "",
@@ -37,11 +40,22 @@ export function remoteBook(fields: Partial<RemoteBook> & { title: string }): Rem
     adult: false,
     ...fields,
   };
+  return {
+    ...book,
+    title: composed(book.title),
+    subtitle: composed(book.subtitle),
+    authors: book.authors.map(composed),
+    publisher: composed(book.publisher),
+    description: composed(book.description),
+  };
 }
 
 export function authorLine(book: RemoteBook): string {
   return book.authors.join(", ");
 }
+
+/** No book has more pages. A catalogue that says so has the ISBN in that place, or a price. */
+const MOST_PAGES = 99_999;
 
 export function toBook(book: RemoteBook): Book {
   return newBook({
@@ -52,7 +66,7 @@ export function toBook(book: RemoteBook): Book {
     publisher: book.publisher,
     publishedYear: book.year,
     language: book.language,
-    pageCount: book.pageCount,
+    pageCount: book.pageCount > 0 && book.pageCount <= MOST_PAGES ? Math.trunc(book.pageCount) : 0,
     format: book.format,
     description: book.description,
     coverUrl: book.coverUrl,
@@ -82,9 +96,9 @@ export function fillFrom(book: RemoteBook, other: RemoteBook): RemoteBook {
 
 export const isLetterOrDigit = (c: string) => /[\p{L}\p{Nd}]/u.test(c);
 
-/** Lower case letters and digits only, for telling whether two records mean the same book. */
+/** Lower case letters and digits only, for telling whether two records mean the same book. A letter with its mark is one letter, in however many signs it was written. */
 export function normalise(text: string): string {
-  return Array.from(text.toLowerCase()).filter(isLetterOrDigit).join("");
+  return composed(text).toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "");
 }
 
 const YEAR_REGEX = /\b(1[0-9]{3}|20[0-9]{2})\b/;

@@ -1,12 +1,14 @@
 // The catalogues the website asks, wired to the network. Used by the route handlers.
 
-import { CoverFinder, networkProbe } from "./coverFinder.ts";
+import { CoverFinder, networkCoverNumber, networkProbe } from "./coverFinder.ts";
 import { googleBooks } from "./googleBooks.ts";
 import { networkFetcher } from "./http.ts";
 import { dnb, iTunes, k10plus, lobid, swisscovery } from "./libraryCatalogues.ts";
 import { BookLookup } from "./lookup.ts";
 import { openLibrary } from "./openLibrary.ts";
 import type { BookSource } from "./source.ts";
+
+export { askedCountry, cleanLang, countryOf, keptFor } from "./asked.ts";
 
 function sources(country: string): BookSource[] {
   const http = networkFetcher();
@@ -37,17 +39,5 @@ export function catalogueCount(): number {
 }
 
 export function makeCoverFinder(country = ""): CoverFinder {
-  return new CoverFinder(makeLookup(country), networkProbe);
-}
-
-/** "de-CH,de;q=0.9" names Switzerland. Empty when the header names no country. */
-export function countryOf(acceptLanguage: string | null): string {
-  const match = /^[a-zA-Z]{2,3}-([a-zA-Z]{2})\b/.exec((acceptLanguage ?? "").trim());
-  return match ? match[1].toLowerCase() : "";
-}
-
-/** Only two letters are passed on to the catalogues, whatever was sent. */
-export function cleanLang(lang: string | null): string {
-  const match = /^[a-zA-Z]{2}/.exec((lang ?? "").trim());
-  return match ? match[0].toLowerCase() : "en";
+  return new CoverFinder(makeLookup(country), networkProbe, networkCoverNumber);
 }
