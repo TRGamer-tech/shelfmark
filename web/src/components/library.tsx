@@ -24,7 +24,7 @@ import type { Handout, Told } from "@/lib/share";
 import { fingerprintOf, readTold, shelfOf, toldBefore, whatToTell, wholeOf, writeTold } from "@/lib/share";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
-import { SHELVES_AT_ONCE, acceptLibraries, keptForm, readSyncAnswer, withChanges } from "@/lib/social";
+import { SHELVES_AT_ONCE, acceptLibraries, keptForm, keptLibraries, readSyncAnswer, withChanges } from "@/lib/social";
 import type { Profile } from "@/lib/supabase/api";
 import { askAfresh, makeApi } from "@/lib/supabase/api";
 import type { SaveStatus } from "@/lib/sync";
@@ -549,18 +549,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     open.current = true;
     keeper.open();
-    keptShelves.current = keeper.readShelves().then((shelves) =>
-      acceptLibraries(
-        shelves.flatMap(({ owner, at, text }) => {
-          try {
-            return [{ owner, at, payload: JSON.parse(text) as unknown }];
-          } catch {
-            return [];
-          }
-        }),
-        userId,
-      ),
-    );
+    keptShelves.current = keeper.readShelves().then((shelves) => keptLibraries(shelves, userId));
     store.open(takeUp(userId));
     return () => {
       open.current = false;

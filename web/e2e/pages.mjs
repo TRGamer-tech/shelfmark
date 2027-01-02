@@ -741,6 +741,81 @@ export async function pageTests(tools) {
   );
 
   await test(
+    "three thousand quotes are drawn where the reader is: a search finds all of them and moves none to another column, the keyboard stays, and Back stands where it was left",
+    async () => {
+      const words = "The Shadow of Winter and a Long Way Home Through Rivers Mountains Glass Silver Night Garden Letters Stone Bird Light".split(" ");
+      const some = (i, least, more) => Array.from({ length: least + ((i * 7) % more) }, (_, k) => words[(i * 11 + k * 5) % words.length]).join(" ");
+      const books = Array.from({ length: 300 }, (_, i) => book(i + 1, `${some(i, 2, 6)} ${i}`, { authors: `Author Name ${i % 90}` }));
+      const quotes = Array.from({ length: 3000 }, (_, i) => ({ id: i + 1, bookId: 1 + (i % 300), text: `${some(i, 12, 45)} ${i === 1207 ? "quincunx" : i}.`, page: i % 300, note: i % 3 ? "" : some(i, 4, 9), createdAt: 1_700_000_000_000 + i }));
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        const where = `at ${viewport.width}`;
+        const { context, page } = await reader(`Quinn${viewport.width}`, books, { viewport, deviceScaleFactor: 1 }, { quotes });
+        await page.getByTestId("nav-quotes").click();
+        await page.getByTestId("quote-card").first().waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(1000);
+        const seen = await page.evaluate(() => ({ elements: document.querySelectorAll("*").length, drawn: document.querySelectorAll(".cutting").length, places: document.querySelectorAll(".cutting-place").length, columns: document.querySelectorAll(".cuttings-column").length, high: document.documentElement.scrollHeight }));
+        console.log(`      three thousand quotes, ${where}: ${JSON.stringify(seen)}`);
+        equal(seen.places, 3000, `places for all quotes (${where})`);
+        equal(seen.columns, viewport.width > 1100 ? 3 : 1, `columns (${where})`);
+        assert(seen.drawn > 3 && seen.drawn < 130, `${seen.drawn} quotes are drawn (${where})`);
+        // Whoever hears the page is told how many there are.
+        assert((await page.getByTestId("quotes-page").ariaSnapshot()).includes("3000 quotes"), `how many quotes there are, for the ear (${where})`);
+        // Wherever one jumps to, in the next frame there is nothing on the screen that is not drawn.
+        const jump = (share) =>
+          page.evaluate(
+            (to) =>
+              new Promise((done) => {
+                window.scrollTo(0, to * document.documentElement.scrollHeight);
+                requestAnimationFrame(() => setTimeout(() => done([...document.querySelectorAll(".cutting-place")].filter((each) => !each.querySelector(".cutting") && (({ top, bottom }) => bottom > 0 && top < window.innerHeight)(each.getBoundingClientRect())).length), 0));
+              }),
+            share,
+          );
+        for (const share of [0.02, 0.1, 0.5, 0.93, 1, 0.3, 0]) equal(await jump(share), 0, `quotes that are not drawn on the screen after a jump to ${share} (${where})`);
+
+        // What has the keyboard stays, however far one looks around.
+        await page.getByTestId("quote-card").nth(2).locator(".cutting-open").focus();
+        await page.evaluate(() => (window.__held = document.activeElement));
+        await jump(0.6);
+        await page.waitForTimeout(300);
+        assert(await page.evaluate(() => document.activeElement === window.__held && window.__held.isConnected), `the quote that has the keyboard (${where})`);
+
+        // Back stands where it was left, with the same quote in the same place.
+        await jump(0.4);
+        await page.waitForTimeout(600);
+        const placed = () =>
+          page.evaluate(() => {
+            const one = [...document.querySelectorAll(".cutting")].find((each) => each.getBoundingClientRect().top >= 0);
+            return one && { words: one.querySelector(".marked").textContent, top: Math.round(one.getBoundingClientRect().top) };
+          });
+        const left = await placed();
+        await page.getByTestId("quote-card").filter({ hasText: left.words }).getByRole("button", { name: /^More/ }).click();
+        await page.getByTestId("quote-open-book").click();
+        await page.getByTestId("book-page").waitFor();
+        await page.goBack();
+        await page.getByTestId("quote-card").first().waitFor();
+        const back = async () => (({ words, top }) => words === left.words && Math.abs(top - left.top) < 2)(await placed());
+        await until(back, `where the page stands after going back (${where}): ${JSON.stringify(await placed())} instead of ${JSON.stringify(left)}`, 5);
+
+        // A letter more takes away what does not fit. What fits stays in its column.
+        await cardUp(page);
+        const columnOf = (wanted) => page.evaluate((wanted) => [...document.querySelectorAll(".cuttings-column")].findIndex((column) => [...column.querySelectorAll(".marked")].some((each) => each.textContent === wanted)), wanted);
+        const places = [];
+        for (const typed of ["q", "qui", "quincunx"]) {
+          await page.getByTestId("quote-search").fill(typed);
+          await page.waitForFunction((typed) => document.querySelector('[data-testid="quotes-searched"]')?.textContent?.startsWith(typed), typed);
+          places.push(await columnOf(quotes[1207].text));
+        }
+        equal(await page.locator(".cutting").count(), 1, `quotes that fit (${where})`);
+        assert((await page.getByTestId("quotes-searched").innerText()).includes("1 quote"), `how many were found (${where})`);
+        equal(new Set(places).size, 1, `columns the quote was in while one typed (${where}): ${places}`);
+        await context.close();
+      }
+    },
+    () => open,
+  );
+
+  await test(
     "whoever only reads the front page or the plain pages around it loads nothing of the library, and search engines find these pages and no others",
     async () => {
       const visit = await newContext();
