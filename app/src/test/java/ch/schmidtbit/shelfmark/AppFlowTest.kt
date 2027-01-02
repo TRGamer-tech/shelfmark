@@ -1197,12 +1197,10 @@ class AppFlowTest {
             waitForText("Diesen Code hat niemand")
             retype("friendCodeField", runBlocking { anna.settings.current() }.friendCode.lowercase())
             tap("friendCodeAdd")
-            // The friend row appears first, the mark that it came through the server a moment later.
+            // The friend is there as soon as the server has answered, their shelf comes with the look that follows.
             waitFor { runBlocking { container.social.friends.first() }.singleOrNull()?.friend?.online == true }
-            val friend = runBlocking { container.social.friends.first() }.single()
-            assertEquals("Anna", friend.friend.name)
-            assertTrue(friend.friend.online)
-            assertEquals(1, friend.bookCount)
+            assertEquals("Anna", runBlocking { container.social.friends.first() }.single().friend.name)
+            waitFor { runBlocking { container.social.friends.first() }.single().bookCount == 1 }
             waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Du und Anna seid jetzt befreundet" }
         } finally {
             anna.close()
