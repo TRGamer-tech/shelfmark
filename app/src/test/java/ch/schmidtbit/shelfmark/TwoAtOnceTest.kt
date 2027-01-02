@@ -8,6 +8,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanNewsKind
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.data.server.HttpPoster
+import ch.schmidtbit.shelfmark.data.server.ServerApi
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -16,6 +17,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +32,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** What the reader does while a look at the server is on its way. */
+/** What the reader does while a look at the server is on its way, and two devices of one account of which one is slow. */
 @RunWith(RobolectricTestRunner::class)
 class TwoAtOnceTest {
     @get:Rule val folder = TemporaryFolder()
@@ -178,5 +182,80 @@ class TwoAtOnceTest {
         assertEquals(listOf(id), (tablet.server.sync() as SyncResult.Done).back)
         assertEquals(emptyList<String>(), (tablet.server.sync() as SyncResult.Done).back)
         assertEquals(emptyList<String>(), (anna.server.sync() as SyncResult.Done).back)
+    }
+
+    /** How often this phone hands out its shelf from now on, as a whole or in parts. */
+    private fun handouts(phone: Phone): () -> Int {
+        var times = 0
+        phone.line.before = { url -> if (url.endsWith("shelfmark_publish") || url.endsWith("shelfmark_publish_patch")) times++ }
+        return { times }
+    }
+
+    @Test fun anOlderShelfThatArrivesLastIsPutRight() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        val emma = anna.library.addBook(Book(title = "Emma", rating = 5f, review = "Nur für mich"))
+        friends(anna, ben)
+        val tablet = phone("Tablet")
+        assertTrue(tablet.server.signIn(anna.email, anna.password) is SyncResult.Done)
+        suspend fun seen() = ben.run { server.sync(); social.friendBooks(anna.id).first().single() }
+        // The tablet is on a slow line: its star is saved, and the shelf for friends still on its way.
+        val (sending, arrived) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+        tablet.line.before = { url -> if ("shelfmark_publish" in url) { sending.complete(Unit); arrived.await() } }
+        tablet.library.modify(emma) { it.copy(rating = 4f) }
+        val slow = tablet.scope.async { tablet.server.sync() }
+        sending.await()
+        // On the phone Anna decides that friends see no ratings and reviews any more.
+        anna.settings.setShareOptions(status = true, ratings = false)
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals("", seen().review)
+        arrived.complete(Unit)
+        assertTrue(slow.await() is SyncResult.Done)
+        assertEquals("Nur für mich", seen().review)
+        // The phone has nothing new of its own, and still sees to it that friends have what it handed out.
+        val (byPhone, byTablet) = handouts(anna) to handouts(tablet)
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals("", seen().review)
+        assertEquals(1, byPhone())
+        // And then both are quiet.
+        repeat(4) {
+            tablet.server.sync()
+            anna.server.sync()
+        }
+        assertEquals(1, byPhone())
+        assertEquals(0, byTablet())
+        assertEquals("", seen().review)
+    }
+
+    @Test fun twoDevicesDoNotAnswerEachOtherForEver() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        val emma = anna.library.addBook(Book(title = "Emma"))
+        friends(anna, ben)
+        val byPhone = handouts(anna)
+        // Another device that always has the last word, with a shelf that is never quite the same.
+        var words = 0
+        suspend fun other() = ServerApi(config, server, anna.settings.current().accessToken).publish(
+            buildJsonObject { put("app", "shelfmark"); put("v", 1); put("type", "library"); putJsonObject("library") { put("ownerId", anna.id); put("words", ++words) } },
+        )
+        repeat(5) {
+            other()
+            assertTrue(anna.server.sync() is SyncResult.Done)
+        }
+        assertEquals(1, byPhone())
+        // A change of her own goes out as always, and may be put right once again.
+        anna.library.modify(emma) { it.copy(rating = 3f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(2, byPhone())
+        repeat(5) {
+            other()
+            assertTrue(anna.server.sync() is SyncResult.Done)
+        }
+        assertEquals(3, byPhone())
+        // What comes much later was not under way at the same time. It is nothing to answer.
+        anna.library.modify(emma) { it.copy(rating = 4f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        server.time += 10 * 60_000
+        other()
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(4, byPhone())
     }
 }

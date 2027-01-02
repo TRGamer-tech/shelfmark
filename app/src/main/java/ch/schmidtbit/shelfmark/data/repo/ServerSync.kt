@@ -629,6 +629,7 @@ class ServerSync(
 
         // 1. My own library, between this device and the account.
         val there = answer?.let { if (it.same) settings.current().vaultRevision else it.vault }
+        val inStep = there != null && there == settings.current().vaultRevision
         var met = vault(api, quiet, there)
         met.question?.let { return it }
 
@@ -664,7 +665,11 @@ class ServerSync(
         // 5. The part of the library friends may see, when it differs from what the server has.
         // After the loans, because a book that is promised to somebody cannot be asked for.
         val stands = standing()
-        if (stands == null || stands.mark != marks.settled) publish(api, s, marks, last, met)
+        // Another device was slow: the shelf it handed out came after the one of this device and was made before it. Nobody else would put that
+        // right, and for this device nothing is new. So friends get the shelf of this one again, once: should the other one come with its own
+        // after that as well, it stays like that until something changes, and the two do not answer each other for ever.
+        val again = inStep && marks.sharedAt > 0 && !marks.sharedTwice && last.shared - marks.sharedAt in 1..TWO_LOOKS_MS
+        if (stands == null || stands.mark != marks.settled || again) publish(api, s, marks, last, met, again)
 
         // What the reader changed while this was on its way was not told yet: then the next look is a close one again. And
         // what was not taken in because the reader had gone on is not to be called the same the next time.
@@ -690,9 +695,9 @@ class ServerSync(
 
     /**
      * Hands out the part of the library friends may see, when it is another one than the last time. [news] is the last answer of
-     * the server and [met] how the library and the account came together in this look.
+     * the server and [met] how the library and the account came together in this look. With [again] also when it is the same.
      */
-    private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met) {
+    private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met, again: Boolean) {
         var shared = social.exportLibrary(s.shareStatus, s.shareRatings)
         var shelf = handoutOf(shared)
         if (shelf.text.toByteArray().size > SHELF_MOST) {
@@ -700,7 +705,8 @@ class ServerSync(
             shared = shared.copy(library = shared.library?.let { library -> library.copy(books = library.books.map { it.copy(description = "") }) })
             shelf = handoutOf(shared)
         }
-        if (shelf.print == s.publishedHash || shelf.print in marks.refused) return
+        val same = shelf.print == s.publishedHash
+        if ((same && !again) || shelf.print in marks.refused) return
 
         // The change came from another device of the account, and that one has handed it out already, after it had saved it. Unless it was this one that
         // handed something out since, or a book that is asked for or free again was none yet when the other one did: then friends have to be told.
@@ -708,7 +714,7 @@ class ServerSync(
         if (met.adoptedAt in 1..news.shared && news.shared > marks.sharedAt && lent.none { it.updatedAt > news.shared - TWO_LOOKS_MS }) {
             val kept = writeWhole(sharedFile, shelf.text)
             // With loans under way the other one may have put it together a little differently. Then the next change of this device goes as a whole, and is the ground for the ones after it.
-            settings.setPublished(shelf.print, if (kept && lent.all { it.over }) news.shared else 0)
+            settings.setPublished(shelf.print, if (kept && lent.all { it.over }) news.shared else 0, twice = true)
             return
         }
         val fields = shelf.tree["library"] as JsonObject
@@ -735,7 +741,7 @@ class ServerSync(
         }
         // The shelf first and then the mark, as in [agreeOn]: should the phone go off in between, the next look hands out all of it.
         val kept = writeWhole(sharedFile, shelf.text)
-        settings.setPublished(shelf.print, if (kept) at else 0)
+        settings.setPublished(shelf.print, if (kept) at else 0, twice = same)
     }
 
     /** What friends get, as a document. The time it was made is left at zero in it, as with [Document]. */

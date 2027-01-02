@@ -163,6 +163,8 @@ data class SyncMarks(
     val sharedAt: Long = 0,
     /** When the newest one was published, by whichever device, as the answer with the [tag] said it. */
     val sharedThere: Long = 0,
+    /** The shelf this device handed out last is not handed out once more, should another one come after it: it was already, or another device had done it. */
+    val sharedTwice: Boolean = false,
     /** Fingerprints of what the server would not take because it is too large. The same thing is not sent again. */
     val refused: Set<String> = emptySet(),
     /** Pictures in the folder of the account that nothing showed when it was last looked through, and the day that was. */
@@ -183,7 +185,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun marks(): SyncMarks = store.data.first().let { p ->
         SyncMarks(
-            p[SETTLED].orEmpty(), p[SYNC_TAG].orEmpty(), p[SERVER_SCHEMA] ?: 0, p[SHARED_AT] ?: 0, p[SHARED_THERE] ?: 0, p[REFUSED].orEmpty(), p[IDLE_PICTURES].orEmpty(), p[PICTURES_DAY] ?: 0,
+            p[SETTLED].orEmpty(), p[SYNC_TAG].orEmpty(), p[SERVER_SCHEMA] ?: 0, p[SHARED_AT] ?: 0, p[SHARED_THERE] ?: 0, p[SHARED_TWICE] ?: false, p[REFUSED].orEmpty(), p[IDLE_PICTURES].orEmpty(), p[PICTURES_DAY] ?: 0,
             p[UNDECIDED] ?: false,
         )
     }
@@ -280,7 +282,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             if (refreshToken.isNotBlank()) p.remove(SIGNED_OUT_NOTICE)
             if (userId != null) {
                 p[USER_ID] = userId
-                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC, SETTLED, SYNC_TAG, SHARED_AT, REFUSED, IDLE_PICTURES, PICTURES_DAY, UNDECIDED).forEach { p.remove(it) }
+                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC, SETTLED, SYNC_TAG, SHARED_AT, SHARED_TWICE, REFUSED, IDLE_PICTURES, PICTURES_DAY, UNDECIDED).forEach { p.remove(it) }
                 p.remove(VAULT_REVISION)
                 p.remove(LOANS_SEEN)
                 p.remove(REPORTS)
@@ -294,7 +296,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
      */
     suspend fun clearSession() {
         store.edit { p ->
-            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, SETTLED, SYNC_TAG, SHARED_AT).forEach { p.remove(it) }
+            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, SETTLED, SYNC_TAG, SHARED_AT, SHARED_TWICE).forEach { p.remove(it) }
             listOf(TOKEN_EXPIRES, LAST_SYNC).forEach { p.remove(it) }
             p.remove(LOANS_SEEN)
             p.remove(REPORTS)
@@ -368,7 +370,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setFriendCode(code: String) { store.edit { it[FRIEND_CODE] = code } }
-    suspend fun setPublished(hash: String, at: Long) { store.edit { it[PUBLISHED_HASH] = hash; it[SHARED_AT] = at } }
+    suspend fun setPublished(hash: String, at: Long, twice: Boolean = false) { store.edit { it[PUBLISHED_HASH] = hash; it[SHARED_AT] = at; it[SHARED_TWICE] = twice } }
 
     /**
      * A look at the server went through. [settled] is how this device stood when it had nothing left to tell, or empty when
@@ -481,6 +483,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val SYNC_TAG = stringPreferencesKey("sync_tag")
         val SERVER_SCHEMA = intPreferencesKey("server_schema")
         val SHARED_AT = longPreferencesKey("shared_at")
+        val SHARED_TWICE = booleanPreferencesKey("shared_twice")
         val SHARED_THERE = longPreferencesKey("shared_there")
         val REFUSED = stringSetPreferencesKey("refused")
         val IDLE_PICTURES = stringSetPreferencesKey("idle_pictures")
