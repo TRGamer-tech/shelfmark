@@ -120,6 +120,9 @@ export function serverProblemKey(reason: string): string {
       return "server_error_outdated";
     case "signed_out":
       return "account_error_signed_out";
+    // Not even without its blurbs (lib/share.ts, publishable).
+    case "share_too_large":
+      return "web_share_too_large";
     // The library is there, but this website cannot read it (lib/model.ts, inspectVault).
     case "newer":
       return "web_library_newer";

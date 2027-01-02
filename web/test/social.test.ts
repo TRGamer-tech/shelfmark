@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dayAndMonth, formatDay, formatMoment } from "../src/lib/dates.ts";
 import { emptyVault, makeEnvelope, prefsOf, readVault, writeEnvelope, writeVault } from "../src/lib/model.ts";
 import type { Vault } from "../src/lib/model.ts";
 import {
@@ -177,4 +178,21 @@ test("restoring a backup replaces the library and keeps what a backup does not h
   // A backup from before the loans carried borrow requests. They do not come back.
   assert.equal("requests" in full, false);
   assert.equal("requests" in writeVault(full), false);
+});
+
+test("a day no calendar knows does not close the page of a friend", () => {
+  const friend = "22222222-2222-4222-8222-222222222222";
+  const library = buildLibrary(friend, "Ben", [book({ id: 1, title: "Dune", status: "READ", startedOn: 1e15, finishedOn: 20_000 }), book({ id: 2, title: "Emma", status: "READ", startedOn: 19_990, finishedOn: -1e12 })], [], [], true, true, 1);
+  const [accepted] = acceptLibraries([{ owner: friend, at: 1, payload: writeEnvelope(makeEnvelope("library", { library })) }], "me");
+  assert.deepEqual(accepted.library.books.map((b) => [b.startedOn, b.finishedOn]), [[null, 20_000], [19_990, null]]);
+  // Should one come to be shown all the same, nothing is written there.
+  for (const locale of ["en", "de-CH"]) {
+    for (const nonsense of [1e15, -1e15, Number.NaN, Infinity]) {
+      assert.equal(formatDay(nonsense, locale), "");
+      assert.equal(dayAndMonth(nonsense, locale), "");
+      assert.equal(formatMoment(nonsense, locale), "");
+    }
+    assert.notEqual(formatDay(20_000, locale), "");
+    assert.notEqual(formatMoment(1.7e12, locale, true), "");
+  }
 });

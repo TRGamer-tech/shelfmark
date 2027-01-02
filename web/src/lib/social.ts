@@ -2,7 +2,7 @@
 
 import type { Loan } from "./loans.ts";
 import { readLoans } from "./loans.ts";
-import type { Envelope, SharedLibrary } from "./model.ts";
+import type { Envelope, SharedBook, SharedLibrary } from "./model.ts";
 import { ENVELOPE_VERSION, readEnvelope } from "./model.ts";
 
 export interface ServerFriend {
@@ -78,6 +78,17 @@ function envelopeOf(payload: unknown): Envelope | null {
   return envelope;
 }
 
+/**
+ * The days of somebody else's reading, 1696 to 2243. What a friend publishes is checked by nobody before it comes
+ * here, and a day no calendar knows would close the page that shows it. The app draws the same line.
+ */
+const dayFrom = (day: number | null) => (day !== null && Math.abs(day) <= 100_000 ? day : null);
+
+function withKnownDays(book: SharedBook): SharedBook {
+  const [startedOn, finishedOn] = [dayFrom(book.startedOn), dayFrom(book.finishedOn)];
+  return startedOn === book.startedOn && finishedOn === book.finishedOn ? book : { ...book, startedOn, finishedOn };
+}
+
 /** The libraries that really are what the server says: a library counts only for the friend it came from. */
 export function acceptLibraries(libraries: ServerLibrary[], me: string): FriendLibrary[] {
   const out: FriendLibrary[] = [];
@@ -85,7 +96,7 @@ export function acceptLibraries(libraries: ServerLibrary[], me: string): FriendL
     const library = envelopeOf(entry.payload)?.library;
     if (!library) continue;
     if (library.ownerId !== entry.owner || library.ownerId === me) continue;
-    out.push({ owner: entry.owner, at: entry.at, library });
+    out.push({ owner: entry.owner, at: entry.at, library: { ...library, books: library.books.map(withKnownDays) } });
   }
   return out;
 }

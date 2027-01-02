@@ -107,6 +107,10 @@ export const strings: Record<string, string> = {
   web_notice_link_pending: "That link was accepted. One step is left: open the link in the mail that went to your other address.",
   web_notice_signed_out: "Your sign-in has ended. Sign in again to go on.",
   web_notice_signed_out_unsaved: "Your sign-in ended before everything was saved. Keep this page open and sign in again: then the rest is saved as well.",
+  web_share_too_large: "Your shelf is too large to be shown to friends. They go on seeing it as it was before.",
+  web_goal_begins: "Begins on %1$s",
+  web_goal_hint_book_daily: "A book a day gets you there",
+  web_goal_hint_one_a_day: "%1$d %2$s a day gets you there",
   web_page_missing: "This address leads to a gap on the shelf. Maybe the page has moved, or the address was mistyped.",
   web_page_set: "Set page",
   web_password: "Password",
@@ -143,5 +147,6 @@ export const plurals: Record<string, { one: string; other: string }> = {
   web_covers_found: { one: "%d cover found", other: "%d covers found" },
   web_friend_books: { one: "%d book", other: "%d books" },
   web_import_found: { one: "%d book found in the file", other: "%d books found in the file" },
+  web_import_unread_dates: { one: "%d date could not be read and will be missing.", other: "%d dates could not be read and will be missing." },
   web_loans_waiting: { one: "%d loan waits for you", other: "%d loans wait for you" },
 };

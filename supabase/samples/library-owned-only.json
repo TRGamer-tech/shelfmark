@@ -33,14 +33,6 @@
         "authors": "Frank Herbert",
         "pages": 896,
         "format": "HARDCOVER"
-      },
-      {
-        "id": 5,
-        "title": "Momo",
-        "authors": "Michael Ende",
-        "pages": 480,
-        "format": "AUDIOBOOK",
-        "ownership": "BORROWED"
       }
     ]
   }

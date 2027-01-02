@@ -13,9 +13,11 @@ import type { SharedBook, Vault, VaultPrefs } from "@/lib/model";
 import { prefsOf, writeEnvelope } from "@/lib/model";
 import type { Change } from "@/lib/mutations";
 import { setPrefs } from "@/lib/mutations";
-import { aboutDue, aboutLoan, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "@/lib/news";
+import type { NewsMemory } from "@/lib/news";
+import { aboutDue, aboutLoan, laterMemory, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "@/lib/news";
 import type { Report } from "@/lib/report";
-import { libraryEnvelope, libraryFingerprint } from "@/lib/share";
+import type { Told } from "@/lib/share";
+import { fingerprintOf, libraryEnvelope, publishable, readTold, whatToTell, writeTold } from "@/lib/share";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
 import { acceptLibraries, readSyncAnswer } from "@/lib/social";
@@ -53,7 +55,7 @@ interface Library {
   friends: ServerFriend[];
   libraries: Map<string, FriendLibrary>;
   friendsBusy: boolean;
-  /** Why the last look for news from friends did not work, or null. */
+  /** Why the last look for news from friends did not work, or why friends do not see the shelf as it is. Null when all is well. */
   friendsProblem: string | null;
   lastSync: number;
   syncFriends: () => Promise<void>;
@@ -115,7 +117,13 @@ function remember(key: string, value: string | null): void {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
   } catch {
-    // Not remembered then. The worst that follows is one publish too many.
+    // Not remembered then. What was there before is out of date, and must not be taken for how
+    // things stand now (a storage that is full still gives back what it has).
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // A browser that keeps nothing. What the page has to know it knows by itself as well.
+    }
   }
 }
 
@@ -135,6 +143,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [libraries, setLibraries] = useState<Map<string, FriendLibrary>>(new Map());
   const [friendsBusy, setFriendsBusy] = useState(false);
   const [friendsProblem, setFriendsProblem] = useState<string | null>(null);
+  /** Why friends do not see the shelf as it is, or null. */
+  const [shareProblem, setShareProblem] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState(0);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [blocked, setBlocked] = useState<BlockedPerson[]>([]);
@@ -162,12 +172,27 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   // After a save that changes what friends see, the shared library is published again.
   // So it is when a loan changes which books can be asked for.
   const publishKey = `shelfmark.published.${userId}`;
-  const wanted = useRef<Vault | null>(null);
+  const wanted = useRef<{ vault: Vault; revision: number } | null>(null);
+  /** What friends were told last. The storage of the browser has it for all its windows, and this is for one that keeps nothing. */
+  const told = useRef<Told | null>(null);
+  /** Counts the saves made here, to tell whether one came while friends were being told. */
+  const edits = useRef(0);
+  const noteTold = useCallback(
+    (next: Told) => {
+      // Signing out takes it away. Nothing that ends after that writes it down again.
+      if (!open.current || leaving.current) return;
+      told.current = next;
+      remember(publishKey, writeTold(next));
+    },
+    [publishKey, leaving],
+  );
+  const toldLast = useCallback(() => readTold(remembered(publishKey)) ?? told.current, [publishKey]);
+
   const publishIfChanged = useCallback(
-    async (vault: Vault) => {
+    async (vault: Vault, revision: number) => {
       // Not before the loans are known: a book reserved for a friend would be offered to everybody.
       if (!userId || !open.current || loansRef.current === null) return;
-      wanted.current = vault;
+      wanted.current = { vault, revision };
       // One publish at a time. A save that happens meanwhile is picked up when this one is done.
       if (publishing.current) return;
       publishing.current = true;
@@ -175,19 +200,36 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         while (wanted.current && open.current) {
           const next = wanted.current;
           wanted.current = null;
-          const envelope = libraryEnvelope(next, userId, Date.now(), heldBookIds(loansRef.current ?? []));
-          const fingerprint = libraryFingerprint(envelope);
-          if (remembered(publishKey) === fingerprint) continue;
-          await api.publish(writeEnvelope(envelope));
-          remember(publishKey, fingerprint);
+          const edit = edits.current;
+          const { envelope, text } = publishable(libraryEnvelope(next.vault, userId, Date.now(), heldBookIds(loansRef.current ?? [])));
+          const print = await fingerprintOf(text);
+          const now = { print, revision: next.revision, owes: false, refused: false };
+          // Until version 2.0.2 the text itself was kept. Where it says the same there is nothing to tell.
+          const known = remembered(publishKey) === text ? now : toldLast();
+          const todo = whatToTell(known, print, next.revision);
+          if (todo !== "tell") {
+            noteTold({ ...now, owes: edits.current !== edit, refused: known?.refused === true });
+            setShareProblem(known?.refused ? "share_too_large" : null);
+            continue;
+          }
+          let refused = false;
+          try {
+            await api.publish(writeEnvelope(envelope));
+          } catch (error) {
+            if (reasonOf(error) !== "too_large") throw error;
+            refused = true;
+          }
+          if (!open.current) return;
+          noteTold({ ...now, owes: edits.current !== edit, refused });
+          setShareProblem(refused ? "share_too_large" : null);
         }
       } catch {
-        // No connection, or the server said no. The next save tries again.
+        // No connection, or the server said no. The next look, or the next save, tries again.
       } finally {
         publishing.current = false;
       }
     },
-    [api, userId, publishKey],
+    [api, userId, publishKey, noteTold, toldLast],
   );
 
   // Friends see the name of the profile, so it follows the name in the library.
@@ -228,7 +270,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const afterSave = useRef<(vault: Vault, before: Vault) => void>(() => undefined);
   afterSave.current = (vault, before) => {
-    void publishIfChanged(vault);
+    // Friends have to be told of this by this browser, now or at the next opportunity.
+    edits.current++;
+    const known = toldLast();
+    if (known && !known.owes) noteTold({ ...known, owes: true });
+    void publishIfChanged(vault, store.getState().revision);
     void syncName(vault);
     void tidyCovers(before, vault);
   };
@@ -248,7 +294,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const follow = followLoans(next, lookUp, localZone, Date.now());
       // Through the one way in, like any edit: saved, and applied again should the phone have saved in between.
       if (follow(store.getState().vault) !== store.getState().vault) void store.mutate(follow);
-      void publishIfChanged(store.getState().vault);
+      // What is not saved yet is published once it is.
+      if (store.getState().pending === 0) void publishIfChanged(store.getState().vault, store.getState().revision);
     },
     [store, publishIfChanged],
   );
@@ -256,6 +303,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   // What every look at the server leads to: the reader is told what is news, once, and
   // the books follow the loans. False when the answer came in late and nothing was taken from it.
   const seenKey = `shelfmark.loans.${userId}`;
+  /** The same memory for a browser that keeps nothing: this window at least tells everything once. */
+  const heldNews = useRef<NewsMemory | null>(null);
+  const newsSeen = useCallback(() => laterMemory(readNewsMemory(remembered(seenKey)), heldNews.current), [seenKey]);
+  const keepNews = useCallback(
+    (memory: NewsMemory) => {
+      if (!open.current || leaving.current) return;
+      heldNews.current = memory;
+      remember(seenKey, JSON.stringify(memory));
+    },
+    [seenKey, leaving],
+  );
   const takeNews = useCallback(
     (answer: SyncAnswer): boolean => {
       // Two looks can race, and the one that asked first be answered last. What it says
@@ -267,7 +325,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // already is not taken either: the books would follow loans as they no longer
       // stand, and news that was told would be new again at the next look.
       const day = today();
-      const look = takeAnswer(readNewsMemory(remembered(seenKey)), answer, day);
+      const look = takeAnswer(newsSeen(), answer, day);
       if (look.late) return false;
       loansAsOf.current = Math.max(loansAsOf.current, answer.time);
       loansRef.current = answer.loans;
@@ -276,11 +334,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // when the next step of the same loan takes its place.
       for (const about of unsaidOf(look)) unsay(about);
       for (const news of newsOf(look, day, tRef.current("friends_someone"))) tell(news);
-      remember(seenKey, JSON.stringify(look.memory));
+      keepNews(look.memory);
       bringInLine(answer.loans);
       return true;
     },
-    [seenKey, tell, unsay, bringInLine],
+    [newsSeen, keepNews, tell, unsay, bringInLine],
   );
 
   // The reader's own step, answered by the server with the loan as it stands now. It
@@ -296,11 +354,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setLoans(next);
       unsay(aboutLoan(now.id));
       unsay(aboutDue(now.id));
-      const memory = rememberNewsStep(readNewsMemory(remembered(seenKey)), now, gone, today());
-      if (memory) remember(seenKey, JSON.stringify(memory));
+      const memory = rememberNewsStep(newsSeen(), now, gone, today());
+      if (memory) keepNews(memory);
       bringInLine(next);
     },
-    [seenKey, unsay, bringInLine],
+    [newsSeen, keepNews, unsay, bringInLine],
   );
 
   /** Who the reader is to friends. Every look at the server says it as well, should the first question have failed. */
@@ -501,24 +559,25 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (code: string) => {
       const friend = await api.addFriend(code);
       // Whoever the reader adds themselves is no news to them, in whatever window the next look happens.
-      const memory = rememberFriend(readNewsMemory(remembered(seenKey)), friend.id);
-      if (memory) remember(seenKey, JSON.stringify(memory));
+      const memory = rememberFriend(newsSeen(), friend.id);
+      if (memory) keepNews(memory);
       // The new friend should see a shelf right away, even if nothing was saved in this session yet.
       // Only a library that is open: what could not be read is not shown to anybody as empty.
-      const status = store.getState().status;
-      if (status !== "loading" && status !== "failed") void publishIfChanged(store.getState().vault);
-      void syncFriends();
+      const { status, vault, revision } = store.getState();
+      if (status !== "loading" && status !== "failed") void publishIfChanged(vault, revision);
+      // A look that is on its way already knows nothing of the new friend yet.
+      void sync(true);
       return friend.name;
     },
-    [api, store, seenKey, publishIfChanged, syncFriends],
+    [api, store, newsSeen, keepNews, publishIfChanged, sync],
   );
 
   const removeFriend = useCallback(
     async (id: string) => {
       await api.removeFriend(id);
-      await syncFriends();
+      await sync(true);
     },
-    [api, syncFriends],
+    [api, sync],
   );
 
   const blockPerson = useCallback(
@@ -613,7 +672,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       friends,
       libraries,
       friendsBusy,
-      friendsProblem,
+      friendsProblem: friendsProblem ?? shareProblem,
       lastSync,
       syncFriends,
       addFriend,
@@ -632,7 +691,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       allowNotifications: telling.allowNotifications,
       putNotifyOfferAway: telling.putOfferAway,
     }),
-    [state, worn, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, lastSync, syncFriends, addFriend, removeFriend, blocked, blockPerson, unblockPerson, sendReport, reports, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
+    [state, worn, prefs, mutate, retry, settled, profile, setName, newCode, friends, libraries, friendsBusy, friendsProblem, shareProblem, lastSync, syncFriends, addFriend, removeFriend, blocked, blockPerson, unblockPerson, sendReport, reports, loans, askLoan, actLoan, restoreVersion, notify, telling.offer, telling.allowNotifications, telling.putOfferAway],
   );
 
   return (

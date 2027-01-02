@@ -10,6 +10,7 @@ import { readLoan } from "../loans.ts";
 import type { Report } from "../report.ts";
 import type { PullAnswer, VaultApi } from "../sync.ts";
 import { ServerError } from "../sync.ts";
+import { writableAll } from "../text.ts";
 import type { ServerConfig } from "./config.ts";
 import { renewalRefused, rpcError, signInExpired } from "./errors.ts";
 
@@ -92,14 +93,16 @@ function loanFrom(answer: Record<string, unknown>): Loan {
 
 /** What the website asks of the server. With [userId] it is asked for that account alone, and refused with "other_account" once somebody else is signed in. */
 export function makeApi(client: SupabaseClient, userId?: string) {
-  const ask = (name: string, args: Record<string, unknown> = {}) => call(client, name, args, userId);
+  const send = (name: string, args: Record<string, unknown>) => call(client, name, args, userId);
+  // What a reader typed for somebody else. A library is written so that it can be kept already (codec in lib/model.ts).
+  const ask = (name: string, args: Record<string, unknown> = {}) => send(name, writableAll(args));
   const vault: VaultApi = {
     async pull(known: number): Promise<PullAnswer> {
       const answer = await ask("shelfmark_vault_pull", { p_known: known });
       return { revision: number(answer.revision), payload: answer.payload ?? null };
     },
     async push(payload, expected) {
-      const answer = await ask("shelfmark_vault_push", { p_payload: payload, p_expected: expected });
+      const answer = await send("shelfmark_vault_push", { p_payload: payload, p_expected: expected });
       return { revision: number(answer.revision) };
     },
   };
@@ -139,7 +142,7 @@ export function makeApi(client: SupabaseClient, userId?: string) {
       await ask("shelfmark_report", { p_person: person, p_reason: reason, p_words: words, ...(bookId === undefined ? {} : { p_book: bookId }), ...(loanId === undefined ? {} : { p_loan: loanId }) });
     },
     async publish(library: Record<string, unknown>): Promise<void> {
-      await ask("shelfmark_publish", { p_library: library });
+      await send("shelfmark_publish", { p_library: library });
     },
     async sync(known: Record<string, number>): Promise<Record<string, unknown>> {
       return ask("shelfmark_sync", { p_known: known });

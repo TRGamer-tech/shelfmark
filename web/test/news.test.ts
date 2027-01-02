@@ -8,7 +8,7 @@ import { toEpochDay } from "../src/lib/dates.ts";
 import type { Loan, LoanState } from "../src/lib/loans.ts";
 import { readLoan } from "../src/lib/loans.ts";
 import type { NewsMemory } from "../src/lib/news.ts";
-import { ABOUT_REPORTS, FRIENDS_PAGE, LOANS_PAGE, aboutDue, aboutFriend, aboutLoan, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "../src/lib/news.ts";
+import { ABOUT_REPORTS, FRIENDS_PAGE, LOANS_PAGE, aboutDue, aboutFriend, aboutLoan, laterMemory, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "../src/lib/news.ts";
 import type { ServerFriend } from "../src/lib/social.ts";
 import { readSyncAnswer } from "../src/lib/social.ts";
 
@@ -278,4 +278,22 @@ test("whoever runs the server is told of reports when more of them wait than bef
   former.look({ reports: null, time: 200 });
   assert.deepEqual(former.untold, [ABOUT_REPORTS]);
   assert.equal("reports" in former.memory!, false);
+});
+
+test("a page whose browser keeps nothing tells everything once all the same", () => {
+  const due = loan({ id: "due", role: "borrower", state: "on_loan", dueOn: 20_000, updatedAt: 5 });
+  let held: NewsMemory | null = null;
+  let told = 0;
+  for (let minute = 0; minute < 60; minute++) {
+    const look = takeAnswer(laterMemory(readNewsMemory(null), held), { loans: [due], friends: [], time: 10 + minute }, 20_000);
+    told += newsOf(look, 20_000, "someone").length;
+    held = look.memory;
+  }
+  assert.equal(told, 1);
+  // Of two memories the one that saw more counts: another window of this browser may have looked since.
+  const memory = (time: number): NewsMemory => ({ time, loans: {}, friends: [], due: {} });
+  assert.equal(laterMemory(memory(5), memory(4))?.time, 5);
+  assert.equal(laterMemory(memory(5), memory(6))?.time, 6);
+  assert.equal(laterMemory(null, memory(6))?.time, 6);
+  assert.equal(laterMemory(null, null), null);
 });
