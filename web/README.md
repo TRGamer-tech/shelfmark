@@ -228,7 +228,8 @@ Set `SHELFMARK_E2E_DSN` if the database is not
 `host=127.0.0.1 port=54329 user=postgres dbname=shelfmark_web`. `npm run e2e -- --no-build`
 reuses the last build, and `npm run e2e -- --only=timer` runs only the tests whose name
 holds that word, `--only=timer|cart` those of both (for tests that stand on their own: most
-build on the ones before them).
+build on the ones before them). `SHELFMARK_E2E_PORTS=10` adds ten to every port, so that several
+runs can go side by side, each in a checkout and with a database of its own.
 Every test browser gets a stand-in for the notifications of the browser, which notes what would
 be shown instead of showing it, and a way to take a page out of sight: a test browser
 does neither by itself. A stand-in server that already answers on one of the two ports is

@@ -14,13 +14,15 @@ export const OUTPUT = fileURLToPath(new URL("./output/", import.meta.url));
 export const FIXTURES = fileURLToPath(new URL("../test/fixtures/", import.meta.url));
 
 export const KEY = "sb_publishable_local_development";
-export const SERVER_PORT = 54340;
-export const CONFIRM_PORT = 54341;
+// Added to every port, so that several runs can go side by side, each with a checkout and a database of its own.
+const SHIFT = Number(process.env.SHELFMARK_E2E_PORTS ?? 0);
+export const SERVER_PORT = 54340 + SHIFT;
+export const CONFIRM_PORT = 54341 + SHIFT;
 export const SERVER = `http://127.0.0.1:${SERVER_PORT}`;
 export const CONFIRM_SERVER = `http://127.0.0.1:${CONFIRM_PORT}`;
-export const WEB_PORT = 3210;
-export const PLAIN_PORT = 3211;
-export const GATEWAY_PORT = 3212;
+export const WEB_PORT = 3210 + SHIFT;
+export const PLAIN_PORT = 3211 + SHIFT;
+export const GATEWAY_PORT = 3212 + SHIFT;
 export const WEB = `http://127.0.0.1:${WEB_PORT}`;
 export const PLAIN = `http://127.0.0.1:${PLAIN_PORT}`;
 
