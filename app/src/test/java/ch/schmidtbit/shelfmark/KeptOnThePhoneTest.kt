@@ -1,7 +1,9 @@
 package ch.schmidtbit.shelfmark
 
 import android.app.Application
+import android.app.NotificationManager
 import android.graphics.Bitmap
+import androidx.core.app.AppLocalesStorageHelper
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.Book
@@ -9,7 +11,10 @@ import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.data.repo.CoverStore
 import ch.schmidtbit.shelfmark.data.repo.LibraryRepository
 import ch.schmidtbit.shelfmark.data.repo.NoRoom
+import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.server.RemoteFriend
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
+import ch.schmidtbit.shelfmark.work.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +30,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -105,5 +111,18 @@ class KeptOnThePhoneTest {
         val name = Full(room = 1).saveBitmap(picture)
         assertEquals(listOf(name), covers.dir.list()!!.toList())
         assertTrue(covers.file(name).length() > 0)
+    }
+
+    /** Before Android 13 the app keeps the choice of its language itself, and only its pages follow it. */
+    @Test @Config(sdk = [28], qualifiers = "en") fun notificationsSpeakTheLanguageThatWasChosenInTheApp() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val ben = SyncResult.Done(joined = listOf(RemoteFriend("id-ben", "Ben", joined = true, since = 5)))
+        fun told() = shadowOf(manager).allNotifications.map { shadowOf(it).contentTitle.toString() }
+        assertEquals(1, Notifier.announce(context, ben))
+        assertEquals(listOf("Ben is now your friend"), told())
+        AppLocalesStorageHelper.persistLocales(context, "de")
+        assertEquals(1, Notifier.announce(context, ben))
+        assertEquals(listOf("Ben ist jetzt mit dir befreundet"), told())
+        assertEquals("Freunde", manager.getNotificationChannel(Notifier.CHANNEL).name.toString())
     }
 }
