@@ -24,7 +24,7 @@ jobs:
           java-version: 21
 
       # The Android versions the tests run on are large, and always the same.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.m2/repository/org/robolectric
@@ -48,7 +48,7 @@ jobs:
 
       - name: Keep what failed
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: app-tests
           path: app/build/reports/tests/testDebugUnitTest
