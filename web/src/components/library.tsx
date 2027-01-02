@@ -25,7 +25,7 @@ import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
 import { SHELVES_AT_ONCE, acceptLibraries, keptForm, readSyncAnswer, withChanges } from "@/lib/social";
 import type { Profile } from "@/lib/supabase/api";
-import { makeApi } from "@/lib/supabase/api";
+import { askAfresh, makeApi } from "@/lib/supabase/api";
 import type { SaveStatus } from "@/lib/sync";
 import { ServerError, VaultStore, anythingLeft, leaveBehind, reasonOf, retryAfter, takeUp } from "@/lib/sync";
 import { useAuth } from "./auth";
@@ -664,9 +664,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const mutate = useCallback((change: Change) => store.mutate(change), [store]);
   const retry = useCallback(() => {
+    askAfresh(client);
     if (store.getState().status === "failed") void store.load();
     else void store.flush();
-  }, [store]);
+  }, [store, client]);
   const settled = useCallback(() => store.settled(), [store]);
 
   const setName = useCallback(

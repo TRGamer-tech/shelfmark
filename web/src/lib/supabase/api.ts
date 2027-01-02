@@ -51,6 +51,15 @@ export function makeClient(config: ServerConfig): SupabaseClient {
   return client;
 }
 
+/**
+ * For whoever asks on purpose, or because the connection is back. The client keeps a renewal of the sign-in that failed for
+ * a minute, and for so long it says "no connection" again without asking anybody. That is forgotten here.
+ */
+export function askAfresh(client: SupabaseClient): void {
+  const auth = client.auth as unknown as { lastRefreshFailure?: unknown };
+  if (auth.lastRefreshFailure) auth.lastRefreshFailure = null;
+}
+
 function asObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }

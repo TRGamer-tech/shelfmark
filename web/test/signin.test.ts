@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emptyVault, readVault, writeVault } from "../src/lib/model.ts";
 import { addBook } from "../src/lib/mutations.ts";
-import { call, heard, makeApi } from "../src/lib/supabase/api.ts";
+import { askAfresh, call, heard, makeApi } from "../src/lib/supabase/api.ts";
 import { readSyncAnswer } from "../src/lib/social.ts";
 import { ServerError, VaultStore, reasonOf } from "../src/lib/sync.ts";
 import { book } from "./helpers.ts";
@@ -216,4 +216,21 @@ test("the page of a filter on the way signs nobody out, whatever was asked", asy
     server.filter = 0;
     assert.deepEqual(await ask(), { who: "anna" }, "and the next question is answered");
   }
+});
+
+test("once the connection is back the sign-in is renewed when it is asked for, and not a minute later", async () => {
+  const server = new ClockServer();
+  const ask = () => call(server.client, "shelfmark_ping", {}, "anna");
+  server.signIn("anna");
+  server.now += 61 * 60_000;
+  server.renewal = "busy";
+  await assert.rejects(ask, refused("network"));
+  // The server answers again. The client does not ask it: it keeps the failure (should it stop doing so one day, askAfresh can go).
+  server.renewal = "granted";
+  const before = server.renewals;
+  await assert.rejects(ask, refused("network"));
+  assert.equal(server.renewals, before);
+  askAfresh(server.client);
+  assert.deepEqual(await ask(), { who: "anna" });
+  assert.equal(server.renewals, before + 1);
 });

@@ -6,7 +6,7 @@ import type { ReactNode, RefObject } from "react";
 import { adultsKey } from "@/lib/adults";
 import { forgetKept } from "@/lib/kept";
 import type { Api } from "@/lib/supabase/api";
-import { makeApi, makeClient } from "@/lib/supabase/api";
+import { askAfresh, makeApi, makeClient } from "@/lib/supabase/api";
 import type { ServerConfig } from "@/lib/supabase/config";
 import { renewalRefused } from "@/lib/supabase/errors";
 import type { Stranger } from "@/lib/supabase/here";
@@ -219,10 +219,12 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     };
     again.current = () => {
       if (!alive) return;
+      askAfresh(client);
       setStatus((current) => (current === "unreachable" ? "loading" : current));
       void ask();
     };
     const online = () => {
+      askAfresh(client);
       if (!here.current) again.current();
     };
     window.addEventListener("online", online);
