@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -175,6 +176,14 @@ class AppContainer(
     )
 
     fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
+    init {
+        // Photos that nothing shows any more are cleared away: half a minute after the start, when nobody waits for anything, and only where somebody uses the app.
+        if (showsAround) launch {
+            delay(30_000)
+            withContext(Dispatchers.IO) { library.clearCovers(cart.cart.value.items.map { it.book.coverPath }) }
+        }
+    }
 
     // How many jobs are running that change many books in a row, and a sign for when one of them ends.
     private val bulkJobs = MutableStateFlow(0)
