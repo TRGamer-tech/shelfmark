@@ -3,6 +3,7 @@
 package ch.schmidtbit.shelfmark.ui.add
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +58,7 @@ import ch.schmidtbit.shelfmark.data.cart.Cart
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
+import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.Found
 import ch.schmidtbit.shelfmark.data.remote.RemoteBook
 import ch.schmidtbit.shelfmark.ui.components.BookCover
@@ -84,6 +87,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class SearchUiState(
     val query: String = "",
     val results: List<RemoteBook> = emptyList(),
+    /** Counts the searches that brought something. Hits that come later belong to the same answer. */
+    val answer: Int = 0,
     val loading: Boolean = false,
     /** True while the list holds quick suggestions for a half-typed query. */
     val suggestions: Boolean = false,
@@ -102,6 +107,9 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
     var state by mutableStateOf(SearchUiState(query = initialQuery))
         private set
     private var job: Job? = null
+    /** Whether the reader took hold of the list. Then nothing in it changes its place any more. */
+    private var touched = false
+    private var adding = false
     private var enrichJob: Job? = null
     private val lang: String get() = Locale.getDefault().language.ifBlank { "en" }
 
@@ -130,17 +138,34 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
         job = viewModelScope.launch { run(partial = false, limit = MANY) }
     }
 
+    /** The reader has scrolled or tapped: from now on the hits stay where they are. */
+    fun takeHold() { touched = true }
+
     private suspend fun run(partial: Boolean, limit: Int) {
         val query = state.query.trim()
         state = state.copy(loading = true, failed = false)
         try {
             val isbn = Isbn.to13(query)
             val adults = container.settings.current().adultBooks
-            val found = if (isbn == null) container.lookup.find(query, limit, lang, partial, adults) else {
+            // The first hits are there in a third of a second and are shown then. What the slower catalogues add goes below them, and the best order of all comes with the
+            // last answer, unless somebody is reading the list already.
+            var begun = false
+            fun show(found: Found, last: Boolean) {
+                if (!begun && !last && found.books.isEmpty()) return
+                val first = !begun
+                if (first) touched = false
+                begun = true
+                state = state.copy(
+                    results = if (first || (last && !touched)) found.books else BookLookup.below(state.results, found, limit),
+                    answer = if (first) state.answer + 1 else state.answer,
+                    hidden = found.hidden, loading = !last, suggestions = partial && isbn == null, searched = last,
+                )
+            }
+            val found = if (isbn == null) container.lookup.find(query, limit, lang, partial, adults) { show(it, last = false) } else {
                 val book = container.lookup.byIsbn(isbn, lang)
                 if (book != null && book.adult && !adults) Found(emptyList(), hidden = 1) else Found(listOfNotNull(book))
             }
-            state = state.copy(results = found.books, hidden = found.hidden, loading = false, suggestions = partial && isbn == null, searched = true)
+            show(found, last = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -151,6 +176,7 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
     /** Opens the preview and quietly fetches the blurb and binding the result list did not carry. */
     fun preview(book: RemoteBook?) {
         enrichJob?.cancel()
+        if (book != null) takeHold()
         state = state.copy(preview = book)
         if (book == null || book.isbn.isBlank() || book.description.isNotBlank()) return
         enrichJob = viewModelScope.launch {
@@ -196,10 +222,17 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
     }?.id
 
     fun add(book: RemoteBook, status: ReadingStatus, onAdded: (Long) -> Unit) {
+        // A second tap before the first is through is not a second book.
+        if (adding) return
+        adding = true
         container.launch {
-            val id = container.library.addBook(book.toBook().withDefaultsFor(status, Dates.today()))
-            container.findCoverLater(id)
-            onAdded(id)
+            try {
+                val id = container.library.addBook(book.toBook().withDefaultsFor(status, Dates.today()))
+                container.findCoverLater(id)
+                onAdded(id)
+            } finally {
+                adding = false
+            }
         }
     }
 
@@ -210,6 +243,7 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
      * chosen in the preview is the book's own, for it and not for the others on the cart.
      */
     fun toggleCart(book: RemoteBook, status: ReadingStatus = ReadingStatus.NONE) {
+        takeHold()
         container.launch { container.cart.change { it.toggle(book.toBook(), status) } }
     }
 
@@ -231,27 +265,32 @@ fun SearchScreen(
     onScan: () -> Unit,
     onOpenCart: () -> Unit = {},
 ) {
-    val viewModel = containerViewModel { SearchViewModel(it, initialQuery) }
+    // What was typed is there again after Android ended the app behind the reader's back, and it is looked for once more.
+    var kept by rememberSaveable { mutableStateOf(initialQuery) }
+    val viewModel = containerViewModel { SearchViewModel(it, kept) }
     val state = viewModel.state
+    SideEffect { kept = state.query }
     val library by remember { viewModel.libraryFlow() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val cart by remember { viewModel.cart() }.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { if (initialQuery.isBlank()) focus.requestFocus() }
+    // Ready to type, and not in the way of the hits when the reader comes back to them.
+    LaunchedEffect(Unit) { if (state.query.isBlank()) focus.requestFocus() }
 
     val title = stringResource(R.string.search_title)
     DeskPage(title, back = onBack) { padding ->
         // A new answer is read from its first book. Without this the list would keep the place of
         // whatever stood at its top before, the hint for instance, and the best hits would lie above the screen.
-        // Only for an answer that is new, not for the same one after the phone was turned.
+        // Only for an answer that is new, not for the hits that are added to it, nor for the same one after the phone was turned.
         val list = rememberLazyListState()
-        var answered by rememberSaveable { mutableIntStateOf(state.results.hashCode()) }
-        LaunchedEffect(state.results) {
-            if (state.results.hashCode() != answered) {
-                answered = state.results.hashCode()
+        var answered by rememberSaveable { mutableIntStateOf(state.answer) }
+        LaunchedEffect(state.answer) {
+            if (state.answer != answered) {
+                answered = state.answer
                 list.scrollToItem(0)
             }
         }
+        LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) viewModel.takeHold() } }
         // The hits go under the card with the search line, which stays where it is.
         CardOver(
             padding,
@@ -328,7 +367,7 @@ fun SearchScreen(
             existingId = existingId,
             onDismiss = { viewModel.preview(null) },
             onAdd = { status -> viewModel.add(book, status) { id -> viewModel.preview(null); onOpenBook(id) } },
-            onEditFirst = { viewModel.preview(null); onManual(book.toBook()) },
+            onEditFirst = { status -> viewModel.preview(null); onManual(book.toBook().copy(status = status)) },
             onOpenExisting = { id -> viewModel.preview(null); onOpenBook(id) },
             onCart = cart.entryOf(book.toBook()) != null,
             onToggleCart = { status -> viewModel.toggleCart(book, status); viewModel.preview(null) },

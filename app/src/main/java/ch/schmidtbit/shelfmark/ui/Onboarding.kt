@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,11 +88,25 @@ fun Onboarding(settings: Settings) {
         }
     }
 
-    fun finish(withSamples: Boolean) = container.launch {
-        if (name.isNotBlank()) container.settings.setProfileName(name)
-        if (withSamples) SampleBooks.create(Dates.today()).forEach { container.library.addBook(it) }
-        container.settings.setOnboarded()
+    // The page with the buttons stands there until all of it is written down, and a second tap in the meantime begins nothing of its own.
+    var beginning by remember { mutableStateOf(false) }
+    fun finish(withSamples: Boolean) {
+        if (beginning) return
+        beginning = true
+        container.launch {
+            try {
+                if (name.isNotBlank()) container.settings.setProfileName(name)
+                if (withSamples) container.library.addBooks(SampleBooks.create(Dates.today()).map { it to emptyList() })
+                container.settings.setOnboarded()
+            } catch (e: Exception) {
+                beginning = false
+                throw e
+            }
+        }
     }
+
+    // Back goes through these pages as the ribbon does, and leaves the app from the first one only.
+    BackHandler(enabled = page > 0) { page-- }
 
     val title = stringResource(if (page == 2) R.string.onboarding_start else if (page == 1) R.string.friends_card_title else R.string.app_name)
     // On the first page the way on is to sign in, or to say that it should go without.

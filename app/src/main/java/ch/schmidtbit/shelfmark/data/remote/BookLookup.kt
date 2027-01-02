@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.data.remote
 
+import ch.schmidtbit.shelfmark.data.model.BookFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -8,6 +9,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.text.Normalizer
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** One online catalogue. */
 interface BookSource {
@@ -20,8 +24,11 @@ interface BookSource {
     suspend fun byIsbn(isbn: String, lang: String): RemoteBook?
 }
 
-/** What a search brought. Books for adults are only among them if they are wanted, otherwise [hidden] says how many were left out. */
-data class Found(val books: List<RemoteBook>, val hidden: Int = 0)
+/**
+ * What a search brought. Books for adults are only among them if they are wanted, otherwise [hidden] says how many were left out. There may be [more]
+ * than were asked for, which fit less well.
+ */
+data class Found(val books: List<RemoteBook>, val hidden: Int = 0, val more: List<RemoteBook> = emptyList())
 
 /**
  * Asks every catalogue at once and merges the answers, so a book missing from one
@@ -30,44 +37,63 @@ data class Found(val books: List<RemoteBook>, val hidden: Int = 0)
  *
  * Once the first catalogue has found something the others get [graceMs] more to add
  * their part. That keeps a scan quick even when one catalogue is having a slow day.
+ *
+ * Taking the answers apart is work, up to half a second of it on a phone for one search. It is done on threads of its
+ * own ([work]), and the page goes on turning and typing meanwhile.
  */
 class BookLookup(
     private val sources: List<BookSource>,
     private val timeoutMs: Long = 12_000,
     /** Extra time for the others after the first hit, when one book is looked up by ISBN. */
     private val graceMs: Long = 3_500,
+    private val work: CoroutineContext = Dispatchers.Default,
 ) {
     /** The books for everybody that fit [query]. */
     suspend fun search(query: String, limit: Int = 20, lang: String = "en", partial: Boolean = false): List<RemoteBook> =
         find(query, limit, lang, partial, adults = false).books
 
-    /** With [adults] the books that are meant for them are among the others ([AdultBooks]). */
-    suspend fun find(query: String, limit: Int, lang: String, partial: Boolean, adults: Boolean): Found {
+    /**
+     * With [adults] the books that are meant for them are among the others ([AdultBooks]). The quick catalogues answer in a third of a second, the slow ones in two
+     * or more: [onMore] gets what is there so far each time another one brought something, and need not wait for the last.
+     */
+    suspend fun find(query: String, limit: Int, lang: String, partial: Boolean, adults: Boolean, onMore: suspend (Found) -> Unit = {}): Found {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return Found(emptyList())
         val asked = if (partial) sources.filter { it.suggests } else sources
         // Suggestions have to feel instant. A search the user asked for may take its time to be complete.
         val grace = if (partial) graceMs / 2 else graceMs * 2
-        val perSource = askAll(asked, grace, { it.isNullOrEmpty() }) { it.search(trimmed, limit, lang, partial) }.map { it.orEmpty() }
-        val found = rank(trimmed, sameForAll(merge(perSource)))
-        val books = if (adults) found else found.filterNot { it.adult }
-        return Found(books.take(limit), hidden = found.size - books.size)
+        suspend fun together(perSource: List<List<RemoteBook>?>) = withContext(work) {
+            val found = rank(trimmed, sameForAll(merge(perSource.map { it.orEmpty() })))
+            val books = if (adults) found else found.filterNot { it.adult }
+            Found(books.take(limit), hidden = found.size - books.size, more = books.drop(limit))
+        }
+        return together(askAll(asked, grace, { it.isNullOrEmpty() }, onMore = { onMore(together(it)) }) { it.search(trimmed, limit, lang, partial) })
     }
 
     /** One book, whoever it is meant for: [RemoteBook.adult] says so, and whoever asks has to look at it. */
     suspend fun byIsbn(isbn: String, lang: String = "en"): RemoteBook? {
         val found = askAll(sources, graceMs, { it == null }) { it.byIsbn(isbn, lang) }.filterNotNull()
         if (found.isEmpty()) return null
-        // The first catalogue that knows the book sets the base, the others fill the gaps.
-        val merged = found.drop(1).fold(found.first()) { acc, other -> acc.fillFrom(other) }
-        return merged.copy(isbn = merged.isbn.ifBlank { isbn })
+        // The first catalogue that knows the book sets the base, the others fill the gaps. What only knows another edition of it comes last, and says nothing about binding,
+        // pages and year.
+        val (mine, others) = found.partition { it.isbn == isbn }
+        val known = mine + others.map { it.copy(publisher = "", year = "", pageCount = 0, format = BookFormat.UNKNOWN) }
+        val merged = known.drop(1).fold(known.first()) { acc, other -> acc.fillFrom(other) }
+        // The number is the one on the book in the hand, whatever else the catalogues know it by.
+        return merged.copy(title = known.firstOrNull { saysWhichVolume(merged.title, it.title) }?.title ?: merged.title, isbn = isbn)
     }
 
-    private suspend fun <T> askAll(asked: List<BookSource>, grace: Long, isEmpty: (T?) -> Boolean, block: suspend (BookSource) -> T): List<T?> = coroutineScope {
+    /** "Die Tribute von Panem 2. Gefährliche Liebe" says more than "Die Tribute von Panem": all three volumes are called that. */
+    private fun saysWhichVolume(title: String, other: String): Boolean = other.length > title.length && other.startsWith(title, ignoreCase = true) && VOLUME.containsMatchIn(other.substring(title.length))
+
+    /** Asks all of them at once. [onMore] is told what there is so far after each answer with something in it, but for the last one. */
+    private suspend fun <T> askAll(
+        asked: List<BookSource>, grace: Long, isEmpty: (T?) -> Boolean, onMore: suspend (List<T?>) -> Unit = {}, block: suspend (BookSource) -> T,
+    ): List<T?> = coroutineScope {
         val outcomes = java.util.concurrent.atomic.AtomicReferenceArray<Result<T>?>(asked.size)
         val finished = Channel<Int>(asked.size.coerceAtLeast(1))
         val jobs = asked.mapIndexed { index, source ->
-            launch {
+            launch(work) {
                 val outcome = try {
                     Result.success(withTimeout(timeoutMs) { block(source) })
                 } catch (e: CancellationException) {
@@ -90,6 +116,7 @@ class BookLookup(
             if (deadline == null && outcomes.get(index)?.isSuccess == true && !isEmpty(value)) {
                 deadline = System.nanoTime() / 1_000_000 + grace
             }
+            if (open > 0 && !isEmpty(value)) onMore((0 until asked.size).map { outcomes.get(it)?.getOrNull() })
         }
         jobs.forEach { it.cancel() }
         val done = (0 until asked.size).map { outcomes.get(it) }
@@ -100,8 +127,24 @@ class BookLookup(
     }
 
     companion object {
+        /** How a title goes on that says which volume it is: " 2. Gefährliche Liebe", ", Bd. 2". */
+        private val VOLUME = Regex("""^[\s.,:;(\[-]*(?:(?:bd|band|vol|volume|teil|buch|book|part|no|nr)\b\.?\s*)?#?\d""", RegexOption.IGNORE_CASE)
+
         /** Whether a book is for adults when this is what its editions say. One odd edition among many says nothing about the others. */
         private fun enough(marks: List<Boolean>) = marks.any { it } && marks.count { it } * 4 >= marks.size
+
+        /** What makes two records the same book: title and first author, however they are spelled. */
+        private fun keyOf(book: RemoteBook) = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.firstOrNull().orEmpty())
+
+        /**
+         * The hits that are [found] by now for somebody who looks at those that were [shown] before: these keep their places, with what is known of them now,
+         * and what is new stands below them. One that is not among the finds any more turned out to be for adults, and goes.
+         */
+        fun below(shown: List<RemoteBook>, found: Found, limit: Int): List<RemoteBook> {
+            val now = (found.books + found.more).associateByTo(LinkedHashMap(), ::keyOf)
+            val kept = shown.mapNotNull { now.remove(keyOf(it)) }
+            return kept + now.values.take((limit - kept.size).coerceAtLeast(0))
+        }
 
         /**
          * Round-robin over the catalogues. Records with the same title and first author
@@ -114,8 +157,8 @@ class BookLookup(
             for (i in 0 until longest) {
                 for (list in perSource) {
                     val book = list.getOrNull(i) ?: continue
-                    val key = RemoteBook.normalise(book.title) + "|" + RemoteBook.normalise(book.authors.firstOrNull().orEmpty())
-                    merged[key] = merged[key]?.fillFrom(book) ?: book
+                    val key = keyOf(book)
+                    merged[key] = merged[key]?.fillFromEdition(book) ?: book
                     marks[key] = marks[key].orEmpty() + book.adult
                 }
             }

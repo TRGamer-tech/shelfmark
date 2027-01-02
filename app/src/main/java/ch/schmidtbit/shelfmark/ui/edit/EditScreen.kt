@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -26,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +37,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import ch.schmidtbit.shelfmark.AppContainer
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
@@ -47,10 +49,13 @@ import ch.schmidtbit.shelfmark.data.model.withFormOf
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.add.CartBar
 import ch.schmidtbit.shelfmark.ui.add.CartIcon
+import ch.schmidtbit.shelfmark.ui.camera.COVER_SIZE
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
+import ch.schmidtbit.shelfmark.ui.containerViewModel
 import ch.schmidtbit.shelfmark.ui.coverModel
+import ch.schmidtbit.shelfmark.ui.kept
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.paper.Choice
@@ -68,12 +73,30 @@ import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.util.Dates
 import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.Numbers
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
 
-private val BookSaver = Saver<Book?, String>(
-    save = { it?.let { book -> Json.encodeToString(Book.serializer(), book) } ?: "" },
-    restore = { if (it.isEmpty()) null else Json.decodeFromString(Book.serializer(), it) },
-)
+/**
+ * A photo or a picture on its way to becoming the cover. Storing it takes a moment, and in that moment the phone may be turned and the form
+ * made anew. What is stored waits here until the form has taken it, and goes again when there is no form any more.
+ */
+private class NewCover(private val container: AppContainer) : ViewModel() {
+    /** The name of the file that the form has not taken yet. */
+    var file by mutableStateOf<String?>(null)
+    private var left = false
+
+    fun store(picture: suspend () -> String?) {
+        container.launch {
+            val name = picture() ?: return@launch
+            file?.let(container.covers::delete)
+            if (left) container.covers.delete(name) else file = name
+        }
+    }
+
+    override fun onCleared() {
+        left = true
+        file?.let(container.covers::delete)
+    }
+}
 
 /**
  * The form for typing in a book by hand or correcting one. With [bookId] 0 it creates a
@@ -83,15 +106,18 @@ private val BookSaver = Saver<Book?, String>(
 @Composable
 fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpenCart: () -> Unit = {}) {
     val container = LocalContainer.current
-    var book by rememberSaveable(stateSaver = BookSaver) { mutableStateOf(null) }
+    var book by rememberSaveable(stateSaver = kept(Book.serializer())) { mutableStateOf(null) }
     // The book as the form found it. What differs from it when the form is saved is what the reader did here.
-    var opened by rememberSaveable(stateSaver = BookSaver) { mutableStateOf(null) }
+    var opened by rememberSaveable(stateSaver = kept(Book.serializer())) { mutableStateOf(null) }
     var status by rememberSaveable { mutableStateOf(ReadingStatus.NONE) }
     var seriesPosition by rememberSaveable { mutableStateOf("") }
     var openedPosition by rememberSaveable { mutableStateOf("") }
-    var askDiscard by remember { mutableStateOf(false) }
+    var askDiscard by rememberSaveable { mutableStateOf(false) }
     var takingPhoto by rememberSaveable { mutableStateOf(false) }
-    var searchingCover by remember { mutableStateOf(false) }
+    var searchingCover by rememberSaveable { mutableStateOf(false) }
+    // The form stays there until the book is written down and the next page has come. A second tap in the meantime is not a second book.
+    var saving by remember { mutableStateOf(false) }
+    val newCover = containerViewModel { NewCover(it) }
     val isNew = bookId == 0L
     val context = LocalContext.current
 
@@ -114,19 +140,27 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
     val changed = current != found || seriesPosition != openedPosition || (isNew && status != found.status)
     val leave = { if (changed) askDiscard = true else onBack() }
 
+    // A photo that was taken here and is not wanted after all would lie on the phone for good.
+    fun forgetPhoto() { if (current.coverPath != found.coverPath) container.covers.delete(current.coverPath) }
+    LaunchedEffect(newCover.file) {
+        val name = newCover.file ?: return@LaunchedEffect
+        forgetPhoto()
+        book = current.copy(coverPath = name)
+        newCover.file = null
+    }
+
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) container.launch {
-            container.covers.saveFromUri(uri)?.let { name -> book = (book ?: current).copy(coverPath = name) }
-        }
+        if (uri != null) newCover.store { container.covers.saveFromUri(uri) }
     }
 
     if (takingPhoto) {
         BackHandler { takingPhoto = false }
         PhotoCapture(
             hint = stringResource(R.string.edit_cover_photo_hint),
+            size = COVER_SIZE,
             onCaptured = { bitmap ->
                 takingPhoto = false
-                container.launch { book = (book ?: current).copy(coverPath = container.covers.saveBitmap(bitmap)) }
+                newCover.store { container.covers.saveBitmap(bitmap) }
             },
             onClose = { takingPhoto = false },
         )
@@ -140,14 +174,32 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
             title = current.title.trim(),
             authors = current.authors.trim(),
             isbn = cleanedIsbn,
+            // The list of a new book is chosen below and counts from the moment it is saved (see withDefaultsFor).
+            status = if (isNew) ReadingStatus.NONE else current.status,
             // A position the reader did not touch stays what it is, also one this field cannot write.
             seriesPosition = if (seriesPosition == openedPosition) found.seriesPosition else Numbers.seriesPosition(seriesPosition),
         )
     }
 
+    /** Writes the book down, once however often the button is tapped. What goes wrong is said, and then it can be tried again. */
+    fun once(write: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        container.launch {
+            try {
+                write()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saving = false
+                Toast.makeText(context, context.getString(R.string.save_failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun save() {
         val toSave = typed()
-        container.launch {
+        once {
             val id = if (isNew) {
                 container.library.addBook(toSave.withDefaultsFor(status, Dates.today())).also { container.findCoverLater(it) }
             } else {
@@ -164,7 +216,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
     // where the book was found, for the next one.
     fun toCart() {
         val book = typed()
-        container.launch {
+        once {
             val before = container.cart.cart.value
             val after = container.cart.change { cart -> cart.put(book, cart.chosen(status)) }
             if (after == before) Toast.makeText(context, context.getString(R.string.cart_put_twice, book.title), Toast.LENGTH_SHORT).show()
@@ -174,11 +226,12 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
 
     // Back with something typed asks first. With nothing typed it just goes back.
     BackHandler(enabled = changed) { askDiscard = true }
-    if (askDiscard) DiscardDialog(onKeep = { askDiscard = false }) { askDiscard = false; onBack() }
+    if (askDiscard) DiscardDialog(onKeep = { askDiscard = false }) { askDiscard = false; forgetPhoto(); onBack() }
 
     if (searchingCover) {
         CoverPickerDialog(current.title, current.authors, Isbn.to13(current.isbn).orEmpty(), onDismiss = { searchingCover = false }) { url ->
             searchingCover = false
+            forgetPhoto()
             book = current.copy(coverUrl = url, coverPath = "")
         }
     }
@@ -187,7 +240,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
     DeskPage(
         heading,
         back = leave,
-        action = { LeatherButton(onClick = ::save, enabled = current.title.isNotBlank(), modifier = Modifier.testTag("saveBook")) { Text(stringResource(R.string.action_save)) } },
+        action = { LeatherButton(onClick = ::save, enabled = current.title.isNotBlank() && !saving, modifier = Modifier.testTag("saveBook")) { Text(stringResource(R.string.action_save)) } },
         titled = true,
     ) { padding ->
         SlipColumn(padding) {
@@ -209,7 +262,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
                             Text(stringResource(R.string.cover_search))
                         }
                         if (current.coverPath.isNotBlank() || current.coverUrl.isNotBlank()) {
-                            Word(onClick = { book = current.copy(coverPath = "", coverUrl = "") }) {
+                            Word(onClick = { forgetPhoto(); book = current.copy(coverPath = "", coverUrl = "") }) {
                                 Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
                                 Text(stringResource(R.string.edit_cover_remove))
                             }
@@ -247,7 +300,8 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
                         )
                         Field(current.publishedYear, { book = current.copy(publishedYear = it.take(10)) }, R.string.field_year, Modifier.weight(1f), number = true)
                     }
-                    Field(current.isbn, { book = current.copy(isbn = it.take(17)) }, R.string.field_isbn, number = true, tag = "fieldIsbn")
+                    // Long enough for a number with words before it, as shops and catalogues write it: what it is of that is found when the book is saved.
+                    IsbnField(current.isbn, { book = current.copy(isbn = it) }, stringResource(R.string.field_isbn), Modifier.fillMaxWidth(), "fieldIsbn", KeyboardOptions(keyboardType = KeyboardType.Number))
                     Field(current.publisher, { book = current.copy(publisher = it) }, R.string.field_publisher, words = true)
                     Field(current.language, { book = current.copy(language = it) }, R.string.field_language)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -270,7 +324,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
             if (isNew) {
                 SlipSection(stringResource(R.string.edit_add_to)) {
                     StatusChips(status) { status = it }
-                    Word(onClick = ::toCart, enabled = current.title.isNotBlank(), modifier = Modifier.offset(x = (-8).dp).padding(top = 4.dp).testTag("editToCart")) {
+                    Word(onClick = ::toCart, enabled = current.title.isNotBlank() && !saving, modifier = Modifier.offset(x = (-8).dp).padding(top = 4.dp).testTag("editToCart")) {
                         Icon(CartIcon, contentDescription = null, modifier = Modifier.size(19.dp))
                         Text(stringResource(R.string.cart_put))
                     }
@@ -323,5 +377,26 @@ private fun Field(
             },
         ),
         modifier = (if (tag.isEmpty()) modifier else modifier.testTag(tag)).fillMaxWidth(),
+    )
+}
+
+/**
+ * A line for an ISBN. An old one may end in an X, which the keyboard for numbers does not have: once that is all that is missing, it stands at
+ * the end of the line to be tapped. And what cannot be right is said before the book is looked for.
+ */
+@Composable
+fun IsbnField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier, tag: String, keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions = KeyboardActions.Default) {
+    val wrong = Isbn.isWrong(value)
+    RuledField(
+        value = value,
+        onValueChange = { onChange(it.take(40)) },
+        modifier = modifier.testTag(tag),
+        label = label,
+        supportingText = if (wrong) stringResource(R.string.isbn_invalid) else null,
+        isError = wrong,
+        trailingIcon = if (Isbn.wantsX(value)) ({ Word(onClick = { onChange(value.trimEnd() + "X") }, modifier = Modifier.testTag("isbnX")) { Text("X") } }) else null,
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
     )
 }

@@ -68,7 +68,7 @@ fun PreviewSheet(
     existingId: Long?,
     onDismiss: () -> Unit,
     onAdd: (ReadingStatus) -> Unit,
-    onEditFirst: () -> Unit,
+    onEditFirst: (ReadingStatus) -> Unit,
     onOpenExisting: (Long) -> Unit,
     onCart: Boolean = false,
     onToggleCart: ((ReadingStatus) -> Unit)? = null,
@@ -102,7 +102,7 @@ fun PreviewSheet(
                 Spacer(Modifier.height(8.dp))
             }
             FlowRow(Modifier.fillMaxWidth().offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (existingId == null) Word(onClick = onEditFirst) { Text(stringResource(R.string.add_edit_first), maxLines = 1) }
+                if (existingId == null) Word(onClick = { onEditFirst(status) }) { Text(stringResource(R.string.add_edit_first), maxLines = 1) }
                 // Not onto the shelf yet: onto the cart, to be shelved with others.
                 if (onToggleCart != null) Word(onClick = { onToggleCart(status) }, modifier = Modifier.testTag("previewCart")) {
                     Icon(if (onCart) Icons.Rounded.Check else CartIcon, contentDescription = null, modifier = Modifier.size(18.dp))

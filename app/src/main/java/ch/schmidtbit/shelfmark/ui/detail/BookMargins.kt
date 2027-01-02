@@ -15,10 +15,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
+import ch.schmidtbit.shelfmark.ui.kept
 import ch.schmidtbit.shelfmark.ui.paper.Hand
 import ch.schmidtbit.shelfmark.ui.paper.HandLines
 import ch.schmidtbit.shelfmark.ui.paper.Marked
@@ -97,15 +100,19 @@ private fun Passage(quote: Quote, bookLanguage: String, onClick: () -> Unit) {
 
 /** The slip that is being written on, if any, and the one that is asked about before it goes. */
 @Stable
-internal class NoteWriting(private val bookId: Long) {
-    var open by mutableStateOf<Note?>(null)
-    var deleting by mutableStateOf<Note?>(null)
+internal class NoteWriting(private val bookId: Long, open: MutableState<Note?>, deleting: MutableState<Note?>) {
+    var open by open
+    var deleting by deleting
 
     fun begin() { open = Note(bookId = bookId, text = "") }
 }
 
 @Composable
-internal fun rememberNoteWriting(bookId: Long): NoteWriting = remember(bookId) { NoteWriting(bookId) }
+internal fun rememberNoteWriting(bookId: Long): NoteWriting {
+    val open = rememberSaveable(bookId, stateSaver = kept(Note.serializer())) { mutableStateOf(null) }
+    val deleting = rememberSaveable(bookId, stateSaver = kept(Note.serializer())) { mutableStateOf(null) }
+    return remember(open, deleting) { NoteWriting(bookId, open, deleting) }
+}
 
 /** The notes about this book: a blank slip to write on, then all that were stuck in, the latest first. */
 internal fun LazyListScope.notes(notes: List<Note>, writing: NoteWriting) {
@@ -193,8 +200,8 @@ internal fun NoteDialogs(writing: NoteWriting) {
  */
 @Composable
 private fun NoteDialog(note: Note, onClose: () -> Unit, onSave: (Note) -> Unit, onDelete: () -> Unit) {
-    var title by remember(note) { mutableStateOf(note.title) }
-    var text by remember(note) { mutableStateOf(note.text) }
+    var title by rememberSaveable { mutableStateOf(note.title) }
+    var text by rememberSaveable { mutableStateOf(note.text) }
     PaperDialog(
         // A tap beside the dialog, or Back, closes it only while nothing was typed: a note
         // half written is not thrown away by a finger that missed. "Cancel" is the way out.

@@ -2,6 +2,7 @@
 
 package ch.schmidtbit.shelfmark.ui.add
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,6 +89,7 @@ import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import kotlinx.coroutines.CancellationException
 
 // The screens of the book cart (data/cart): the bar that says it holds books, the button
 // that puts a search result on it, and the cart itself, where the books are set and shelved.
@@ -134,9 +137,10 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
     val library by container.library.books.collectAsStateWithLifecycle(initialValue = null)
     val shelves by container.library.shelves.collectAsStateWithLifecycle(initialValue = emptyList())
     val coverDir = container.covers.dir
+    val context = LocalContext.current
     val check = remember(library) { library?.let(::ShelfCheck) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    var askClear by remember { mutableStateOf(false) }
+    var askClear by rememberSaveable { mutableStateOf(false) }
     var shelving by remember { mutableStateOf(false) }
     fun change(edit: (Cart) -> Cart) {
         container.launch { container.cart.change(edit) }
@@ -152,7 +156,17 @@ fun CartScreen(onBack: () -> Unit, onShelved: (Int) -> Unit) {
             LeatherButton(
                 onClick = {
                     shelving = true
-                    container.launch { onShelved(container.shelveCart()) }
+                    container.launch {
+                        try {
+                            onShelved(container.shelveCart())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // No room left on the phone, say. The books are still on the cart, and the button can be tapped again.
+                            shelving = false
+                            Toast.makeText(context, context.getString(R.string.save_failed), Toast.LENGTH_LONG).show()
+                        }
+                    }
                 },
                 enabled = !shelving,
                 modifier = Modifier.testTag("shelveCart"),

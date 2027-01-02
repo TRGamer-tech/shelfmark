@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -37,14 +38,21 @@ import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import coil3.compose.AsyncImage
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Looks for covers of a book in every catalogue and lets the user pick the right one. */
 @Composable
 fun CoverPickerDialog(title: String, authors: String, isbn: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val container = LocalContainer.current
     var found by remember { mutableStateOf<List<String>?>(null) }
+    var looking by remember { mutableStateOf(true) }
     LaunchedEffect(title, authors, isbn) {
-        found = runCatching { container.coverFinder.candidates(title, authors, isbn, Locale.getDefault().language.ifBlank { "en" }, container.settings.current().adultBooks) }.getOrDefault(emptyList())
+        // The first ones are shown while the slower catalogues are still looking.
+        found = runCatching {
+            container.coverFinder.candidates(title, authors, isbn, Locale.getDefault().language.ifBlank { "en" }, container.settings.current().adultBooks) { sofar -> withContext(Dispatchers.Main.immediate) { found = sofar } }
+        }.getOrDefault(emptyList())
+        looking = false
     }
     PaperDialog(
         onDismissRequest = onDismiss,
@@ -60,17 +68,18 @@ fun CoverPickerDialog(title: String, authors: String, isbn: String, onDismiss: (
                         covers.forEachIndexed { index, url ->
                             AsyncImage(
                                 model = url,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cover_candidate, index + 1, covers.size),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .width(84.dp)
                                     .aspectRatio(2f / 3f)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .clickable { onPick(url) }
+                                    .clickable(role = Role.Button) { onPick(url) }
                                     .testTag("coverCandidate$index"),
                             )
                         }
                     }
+                    if (looking) TurningPages(Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally), wide = 34.dp)
                 }
             }
         },

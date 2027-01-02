@@ -182,7 +182,10 @@ class BookPageTest : PaperPageTest() {
         open("Dune")
         scrollTo("bookOverview", "startedOn")
         assertEquals("Begonnen | 05.12.2026", wordsOf("startedOn"))
-        // While a book is being read there is no end to speak of, and later there is.
+        // While a book is being read there is no end to speak of, also not that of the time before, and later there is.
+        assertFalse(has("finishedOn"))
+        appDoes { container.library.modify(2) { it.copy(readCount = 1, finishedOn = today - 400) } }
+        rest()
         assertFalse(has("finishedOn"))
         appDoes { container.library.modify(2) { it.copy(status = ReadingStatus.READ, finishedOn = today) } }
         waitFor { has("finishedOn") }
@@ -249,6 +252,31 @@ class BookPageTest : PaperPageTest() {
         show { BookScreen(4711, onBack = { went = "back" }, onEdit = { }, onAddQuote = { }, onEditQuote = { }, onTimer = { }) }
         rest()
         assertFalse(has("bookOverview"))
+        // It goes back by itself: nobody is left standing at an empty desk.
+        assertEquals("back", went)
+    }
+
+    @Test fun aBookThatIsDeletedElsewhereWhileItLiesOpenLeadsBack() {
+        open("Emma")
+        assertEquals("", went)
+        val emma = book("Emma").id
+        appDoes { container.library.deleteBook(emma) }
+        waitFor { went == "back" }
+    }
+
+    @Test fun theShareThatIsReadIsNotRoundedDownTwice() {
+        val id = appDoes { container.library.addBook(Book(title = "Heidi", authors = "Johanna Spyri", pageCount = 100, currentPage = 53, status = ReadingStatus.READING)) }
+        open(id)
+        waitForText("53 %")
+    }
+
+    @Test @Config(qualifiers = "+w1280dp-h800dp") fun onATabletTheTabsStandOverTheText() {
+        open("Dune")
+        val tabs = listOf("bookTabOverview", "bookTabNotes").map { node(it).boundsInRoot }
+        val text = node("status_READING").boundsInRoot
+        shot("paper_book_tablet_day")
+        assertTrue("$tabs", (tabs.last().right - tabs.first().left) / 3f < 580f)
+        assertTrue("$tabs $text", text.left > tabs.first().left - 30f * 3f)
     }
 
     // ---- notes and purchases ----
@@ -275,6 +303,18 @@ class BookPageTest : PaperPageTest() {
         shot("paper_purchase_day")
         tap("purchaseSave")
         waitFor { appDoes { container.library.purchasesOf(2).first() }.any { it.price == 19.9 } }
+        // A second sign that sets cents apart is refused, and with the thousands set apart it is the number the reader means.
+        fun paid(vararg keys: String): Double {
+            tap("addPurchase")
+            waitForTag("purchasePrice")
+            keys.forEach { type("purchasePrice", it) }
+            val before = appDoes { container.library.purchasesOf(2).first() }.map { it.id }
+            tap("purchaseSave")
+            waitFor { appDoes { container.library.purchasesOf(2).first() }.size == before.size + 1 }
+            return appDoes { container.library.purchasesOf(2).first() }.single { it.id !in before }.price
+        }
+        assertEquals(12.9, paid("12,", ",", "90"), 0.0)
+        assertEquals(1299.0, paid("1.299", ",00"), 0.0)
     }
 
     @Test fun aSessionIsOnlyDeletedAfterAQuestion() {

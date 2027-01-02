@@ -1,6 +1,10 @@
 package ch.schmidtbit.shelfmark.ui.detail
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
@@ -17,9 +21,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -40,12 +46,16 @@ import ch.schmidtbit.shelfmark.ui.paper.PaperDialog
 import ch.schmidtbit.shelfmark.ui.paper.PaperTheme
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.util.Dates
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The four pages behind the tabs. */
 private const val OVERVIEW = 0
 private const val READING = 1
 private const val QUOTES = 2
+
+/** What the library says to the question for a book. Until it has said anything there is no answer; an answer without a [book] is that there is none, or none any more. */
+internal data class Answer(val book: Book?)
 
 /**
  * The page of a book: the book itself, open on the desk. Four paper tabs behind its page lead to what there is about it, to how it was read, to the passages
@@ -62,20 +72,24 @@ fun BookScreen(
 ) {
     val container = LocalContainer.current
     val library = container.library
-    val bookState by remember(bookId) { library.book(bookId) }.collectAsStateWithLifecycle(initialValue = null)
-    val shelves by library.shelves.collectAsStateWithLifecycle(initialValue = emptyList())
-    val links by remember(bookId) { library.linksOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val quotes by remember(bookId) { library.quotesOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by remember(bookId) { library.sessionsOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val notes by remember(bookId) { library.notesOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val purchases by remember(bookId) { library.purchasesOf(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val answer by remember(bookId) { library.book(bookId).map(::Answer) }.collectAsStateWithLifecycle(initialValue = null)
+    val shelves by library.shelves.collectAsStateWithLifecycle(initialValue = null)
+    val links by remember(bookId) { library.linksOf(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val quotes by remember(bookId) { library.quotesOf(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val sessions by remember(bookId) { library.sessionsOf(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val notes by remember(bookId) { library.notesOf(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val purchases by remember(bookId) { library.purchasesOf(bookId) }.collectAsStateWithLifecycle(initialValue = null)
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val book = bookState
+    val book = answer?.book
     var tab by rememberSaveable { mutableIntStateOf(OVERVIEW) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var logging by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var logging by rememberSaveable { mutableStateOf(false) }
+
+    // Deleted on another device while it lies open here: back to where the reader came from, as the form of a book that is gone does.
+    val gone = answer != null && book == null
+    LaunchedEffect(gone) { if (gone) onBack() }
 
     // Edits are applied to the stored book, not to the copy on screen, which may lag a moment behind.
     fun change(edit: (Book) -> Book) { container.launch { library.modify(bookId, edit) } }
@@ -116,25 +130,36 @@ fun BookScreen(
         tab == QUOTES -> ({ MarkerButton(text = { Text(stringResource(R.string.quote_add)) }, onClick = onAddQuote, modifier = Modifier.testTag("addQuote")) })
         else -> null
     }
-    val writing = rememberNoteWriting(bookId)
+    val note = rememberNoteWriting(bookId)
     var unlogging by rememberSaveable { mutableStateOf<Long?>(null) }
     val dialogs = rememberOverviewDialogs()
     val state = rememberLazyListState()
 
     DeskPage(title = book?.title.orEmpty(), back = onBack, action = action, messages = snackbar, titled = book != null) { covered ->
-        if (book == null) return@DeskPage
+        // The page is laid out once all that belongs on it is there. Laid out with less it would forget the place the reader comes back to.
+        val there = when (tab) {
+            OVERVIEW -> shelves != null && links != null && purchases != null
+            READING -> sessions != null
+            QUOTES -> quotes != null
+            else -> notes != null
+        }
+        if (book == null || !there) return@DeskPage
         FollowsList(state)
+        // While somebody writes on the page it ends at the keyboard, so that the line that is written on is always in sight. A dialog has a window of its own: what is written there
+        // moves nothing here.
+        var writing by remember { mutableStateOf(false) }
+        val keyboard = if (writing) WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
         PaperTheme(Paper.BOOK) {
             OpenBook(state, covered.calculateTopPadding())
-            LazyColumn(Modifier.fillMaxSize().testTag(if (tab == OVERVIEW) "bookOverview" else "bookPage"), state) {
+            LazyColumn(Modifier.fillMaxSize().padding(bottom = keyboard).onFocusChanged { writing = it.hasFocus }.testTag(if (tab == OVERVIEW) "bookOverview" else "bookPage"), state) {
                 item(key = "top") {
                     BookTop(
                         under = covered.calculateTopPadding(),
                         tabs = listOf(
                             stringResource(R.string.book_tab_overview) to 0,
                             stringResource(R.string.book_tab_reading) to 0,
-                            stringResource(R.string.book_tab_quotes) to quotes.size,
-                            stringResource(R.string.book_tab_notes) to notes.size,
+                            stringResource(R.string.book_tab_quotes) to quotes.orEmpty().size,
+                            stringResource(R.string.book_tab_notes) to notes.orEmpty().size,
                         ),
                         open = tab,
                         onOpen = { tab = it },
@@ -145,22 +170,22 @@ fun BookScreen(
                 }
                 when (tab) {
                     OVERVIEW -> overview(
-                        OverviewOf(book, shelves, links, purchases, loans, faceOutReading = settings?.faceOutReading ?: false, reader = settings?.profileName.orEmpty()),
+                        OverviewOf(book, shelves.orEmpty(), links.orEmpty(), purchases.orEmpty(), loans, faceOutReading = settings?.faceOutReading ?: false, reader = settings?.profileName.orEmpty()),
                         dialogs, onChange = ::change, onMove = ::move, onLog = { logging = true },
                     )
-                    READING -> reading(book, sessions, settings?.minutesPerPage ?: 1.5f, onTimer = onTimer, onDelete = { unlogging = it.id })
-                    QUOTES -> passages(book, quotes, onEditQuote)
-                    else -> notes(notes, writing)
+                    READING -> reading(book, sessions.orEmpty(), settings?.minutesPerPage ?: 1.5f, onTimer = onTimer, onDelete = { unlogging = it.id })
+                    QUOTES -> passages(book, quotes.orEmpty(), onEditQuote)
+                    else -> notes(notes.orEmpty(), note)
                 }
-                item(key = "foot") { PageFoot(covered.calculateBottomPadding()) }
+                item(key = "foot") { PageFoot((covered.calculateBottomPadding() - keyboard).coerceAtLeast(0.dp)) }
             }
         }
     }
 
     if (book == null) return
     OverviewDialogs(book, dialogs, ::change)
-    NoteDialogs(writing)
-    sessions.firstOrNull { it.id == unlogging }?.let { session -> DeleteSession(session, onDone = { unlogging = null }) }
+    NoteDialogs(note)
+    sessions.orEmpty().firstOrNull { it.id == unlogging }?.let { session -> DeleteSession(session, onDone = { unlogging = null }) }
     if (logging) {
         LogSessionDialog(
             book = book,

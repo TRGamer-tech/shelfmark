@@ -110,8 +110,8 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
     val state by viewModel.state.collectAsStateWithLifecycle()
     val container = LocalContainer.current
     var creating by rememberSaveable { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<Shelf?>(null) }
-    var deleting by remember { mutableStateOf<Shelf?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     val card = LocalIndexCard.current
     IndexCard {
         CardLine(Icons.Rounded.Add, stringResource(R.string.lists_new), { card.push(); creating = true }, Modifier.testTag("cardNewList"))
@@ -158,7 +158,7 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
                             OnFurniture(scale) {
                                 DrawerRow(row, from = row * pixels.row + pixels.strip) { place ->
                                     state.shelves.getOrNull(own * DRAWERS_IN_A_ROW + place)?.let { shelf ->
-                                        OwnDrawer(rowName(row), place, shelf, state.count(shelf), onOpen = { onOpenList(LibraryFilter.OnShelf(shelf.id)) }, onRename = { renaming = shelf }, onDelete = { deleting = shelf })
+                                        OwnDrawer(rowName(row), place, shelf, state.count(shelf), onOpen = { onOpenList(LibraryFilter.OnShelf(shelf.id)) }, onRename = { renaming = shelf.id }, onDelete = { deleting = shelf.id })
                                     }
                                 }
                             }
@@ -187,7 +187,7 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
             },
         )
     }
-    renaming?.let { shelf ->
+    state.shelves.firstOrNull { it.id == renaming }?.let { shelf ->
         NameDialog(
             title = stringResource(R.string.lists_rename),
             initial = shelf.name,
@@ -198,7 +198,7 @@ fun ListsScreen(viewModel: LibraryViewModel, onSettings: () -> Unit = {}, onOpen
             },
         )
     }
-    deleting?.let { shelf ->
+    state.shelves.firstOrNull { it.id == deleting }?.let { shelf ->
         ConfirmDelete(stringResource(R.string.lists_delete_title, shelf.name), onDismiss = { deleting = null }, text = stringResource(R.string.lists_delete_text)) {
             deleting = null
             container.launch { container.library.deleteShelf(shelf.id) }

@@ -33,4 +33,25 @@ class IsbnTest {
         // A valid EAN-13 from a cereal box is not a book.
         assertFalse(Isbn.isBookEan("4006381333931"))
     }
+
+    @Test fun aNumberIsFoundAmongWords() {
+        assertEquals("9783551551672", Isbn.to13("ISBN-13: 978-3551551672"))
+        assertEquals("9783551551672", Isbn.to13("ISBN 978-3-551-55167-2 (gebunden)"))
+        assertEquals("9780804429573", Isbn.to13("ISBN-10: 0-8044-2957-X"))
+        assertEquals("9780441172719", Isbn.to13("9780441172719.0"))
+        assertNull(Isbn.to13("12345678901234567890"))
+        // Nothing but zeros is what stands where there is none.
+        assertNull(Isbn.to13("0000000000000"))
+        assertFalse(Isbn.isValid("0000000000"))
+    }
+
+    @Test fun anXIsMissingOnlyWhereItMakesANumber() {
+        assertTrue(Isbn.wantsX("0-8044-2957"))
+        assertFalse(Isbn.wantsX("0-8044-2957-X"))
+        assertFalse(Isbn.wantsX("3-551-55167"))
+        assertTrue(Isbn.isWrong("9783551551673"))
+        assertTrue(Isbn.isWrong("3551551678"))
+        "9783551551672".indices.forEach { assertFalse(Isbn.isWrong("9783551551672".take(it))) }
+        assertFalse(Isbn.isWrong("978-3-551-55167-2"))
+    }
 }

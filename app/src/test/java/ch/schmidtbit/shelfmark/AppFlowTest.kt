@@ -1304,7 +1304,7 @@ class AppFlowTest {
             tap("signIn")
             // They were never the same library, so the app does not guess.
             waitForTag("chooseLibrary")
-            waitForText("Auf deinem Konto liegen 2 Bücher, auf diesem Gerät 10.")
+            waitForText("Bücher auf deinem Konto: 2, auf diesem Gerät: 10.")
             shot("86_which_library")
             assertEquals(10, books().size)
             tap("chooseAccount")
@@ -4375,7 +4375,7 @@ class AppFlowTest {
         val row = compose.onNodeWithTag("wallpaperRow").fetchSemanticsNode().config
         assertEquals(listOf("Farbe"), row[SemanticsProperties.ContentDescription])
         fun swatch(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config
-        listOf("wallpaper_theme" to "Wie das Theme", "wallpaper_sage" to "Salbei", "wallpaper_midnight" to "Mitternacht", "wallpaper_charcoal" to "Kohle").forEach { (tag, name) ->
+        listOf("wallpaper_theme" to "Wie das Design", "wallpaper_sage" to "Salbei", "wallpaper_midnight" to "Mitternacht", "wallpaper_charcoal" to "Kohle").forEach { (tag, name) ->
             assertEquals(tag, listOf(name), swatch(tag)[SemanticsProperties.ContentDescription])
             assertEquals(tag, Role.RadioButton, swatch(tag)[SemanticsProperties.Role])
         }

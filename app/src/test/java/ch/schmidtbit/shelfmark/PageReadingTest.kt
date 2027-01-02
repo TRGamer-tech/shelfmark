@@ -1,5 +1,7 @@
 package ch.schmidtbit.shelfmark
 
+import ch.schmidtbit.shelfmark.util.OcrText
+import org.junit.Assert.assertFalse
 import ch.schmidtbit.shelfmark.util.Grey
 import ch.schmidtbit.shelfmark.util.Letters
 import ch.schmidtbit.shelfmark.util.PageBend
@@ -224,5 +226,36 @@ class PageReadingTest {
         val start = System.nanoTime()
         repeat(5) { PageBend.measure(page.photo, page.focal) }
         assertTrue(abs(System.nanoTime() - start) / 5e6 < 2_000)
+    }
+
+    @Test fun wordsThatAreRightStayRight() {
+        listOf(
+            "Alle LeserInnen und MitarbeiterInnen, jede LeserIn", "Jay McInerney und William McIlvanney", "Alasdair MacIntyre", "Lt. Polizeibericht", "lt. Polizeibericht war es so", "lfd. Nr. 5", "Acme ltd.", "Lampen mit 800 lm",
+        ).forEach { assertEquals(it, OcrText.tidy(it)) }
+        // And what is read wrong is still mended.
+        assertEquals("Im Haus war es still", OcrText.tidy("lm Haus war es still"))
+        assertEquals("In der Nacht", OcrText.tidy("ln der Nacht"))
+        assertEquals("It was late", OcrText.tidy("lt was late"))
+        assertEquals("viel, alles", OcrText.tidy("vieI, aIles"))
+    }
+
+    @Test fun aWordIsPutTogetherAlsoWhenItsEndIsAWordOfItsOwn() {
+        fun joined(first: String, second: String) = OcrText.join(listOf(first, second))
+        assertEquals("dennoch kam er", joined("den-", "noch kam er"))
+        assertEquals("in der Werkstatt", joined("in der Werk-", "statt"))
+        assertEquals("irgendwie und sowie", OcrText.join(listOf("irgend-", "wie und so-", "wie")))
+        assertEquals("into the quiet potato", OcrText.join(listOf("in-", "to the qui-", "et pota-", "to")))
+        assertEquals("Haupt- und Nebensatz", joined("Haupt-", "und Nebensatz"))
+        assertEquals("two- or threefold", joined("two-", "or threefold"))
+        assertTrue(OcrText.goesOn("er war den-", "noch da"))
+        assertFalse(OcrText.goesOn("Haupt-", "und Nebensatz"))
+    }
+
+    @Test fun aMarkThatStillComesIsNotPutInTwice() {
+        val halt = "\u201EHalt! sag\u2019 ich,\u201C schrie Hauke."
+        assertEquals(halt, OcrText.join(listOf(halt)))
+        // Where it does not come, before the next one opens or the text ends, it was lost.
+        assertEquals("\u201EBist du da?\u201C fragte sie. \u201EJa.\u201C", OcrText.join(listOf("\u201EBist du da? fragte sie. \u201EJa.\u201C")))
+        assertEquals("\u201EBist du da?\u201C fragte sie.", OcrText.join(listOf("\u201EBist du da? fragte sie.")))
     }
 }

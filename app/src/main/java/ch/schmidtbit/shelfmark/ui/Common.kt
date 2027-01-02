@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ch.schmidtbit.shelfmark.AppContainer
 import android.content.res.Resources
+import androidx.compose.runtime.saveable.Saver
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Away
 import ch.schmidtbit.shelfmark.data.model.Book
@@ -20,6 +21,8 @@ import ch.schmidtbit.shelfmark.data.model.away
 import ch.schmidtbit.shelfmark.data.repo.LoanBooks
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import java.io.File
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }
 
@@ -29,6 +32,15 @@ inline fun <reified VM : ViewModel> containerViewModel(key: String? = null, cros
     val container = LocalContainer.current
     return viewModel(key = key, factory = viewModelFactory { initializer { create(container) } })
 }
+
+/**
+ * Keeps a thing of the library, or nothing, in the state of a page. The phone is turned, it gets dark and the colours change, Android ends the app while the
+ * reader is somewhere else: the page is made anew each time, and a dialog that was open is open again.
+ */
+fun <T : Any> kept(serializer: KSerializer<T>): Saver<T?, String> = Saver(
+    save = { it?.let { thing -> Json.encodeToString(serializer, thing) } ?: "" },
+    restore = { if (it.isEmpty()) null else Json.decodeFromString(serializer, it) },
+)
 
 @StringRes
 fun ReadingStatus.labelRes(): Int = when (this) {

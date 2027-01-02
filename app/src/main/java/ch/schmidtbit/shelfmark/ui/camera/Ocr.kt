@@ -33,7 +33,11 @@ object Ocr {
     /** What stands on a page, row by row. [blurry] if the photo was hard to read. */
     class Reading(val rows: List<String>, val blurry: Boolean)
 
+    /** Reads in place of the recogniser while it is set. Tests have none to ask. */
+    internal var staged: (suspend (Bitmap) -> Reading)? = null
+
     suspend fun read(context: Context, photo: Bitmap): Reading {
+        staged?.let { return it(photo) }
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
             read(photo, { language -> letters(context, language) }) { recognizer.pieces(it) }

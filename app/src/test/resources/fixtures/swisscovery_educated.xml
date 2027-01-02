@@ -1,0 +1,523 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+  <version>1.2</version>
+  <numberOfRecords>1</numberOfRecords>
+  <records>
+    <record>
+      <recordSchema>marcxml</recordSchema>
+      <recordPacking>xml</recordPacking>
+      <recordData>
+        <record xmlns="http://www.loc.gov/MARC21/slim">
+          <leader>08660nam a2201441 c 4500</leader>
+          <controlfield tag="001">991057768339705501</controlfield>
+          <controlfield tag="005">20230619194940.0</controlfield>
+          <controlfield tag="008">201012s2018    xxu      |||| 000 0aeng|^</controlfield>
+          <datafield ind1=" " ind2=" " tag="010">
+            <subfield code="a">2017037645</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="020">
+            <subfield code="z">9780399590511</subfield>
+            <subfield code="q">E-Book</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="020">
+            <subfield code="a">9780399590504</subfield>
+            <subfield code="q">Festeinband</subfield>
+          </datafield>
+          <datafield ind1="8" ind2=" " tag="024">
+            <subfield code="a">99975605286</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">(swissbib)242286526-41slsp_network</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">242286526</subfield>
+            <subfield code="9">ExL</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">(IDSBB)007106693DSV01</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">(RERO)R008984817-41slsp</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">(OCoLC)986898537</subfield>
+            <subfield code="z">(OCoLC)1022265632</subfield>
+            <subfield code="z">(OCoLC)1027053882</subfield>
+            <subfield code="z">(OCoLC)1030291957</subfield>
+            <subfield code="z">(OCoLC)1037292458</subfield>
+            <subfield code="z">(OCoLC)1047729881</subfield>
+            <subfield code="z">(OCoLC)1061289282</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="035">
+            <subfield code="a">(ALEX)bv9926058605901791</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="040">
+            <subfield code="a">DLC</subfield>
+            <subfield code="b">ger</subfield>
+            <subfield code="e">rda</subfield>
+            <subfield code="d">CH-ZuSLS</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="042">
+            <subfield code="a">pcc</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="043">
+            <subfield code="a">n-us-id</subfield>
+            <subfield code="a">n-us---</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="0" tag="050">
+            <subfield code="a">CT3262.I2</subfield>
+            <subfield code="b">W47 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="072">
+            <subfield code="a">an</subfield>
+            <subfield code="2">rero</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="0" tag="082">
+            <subfield code="a">270.092</subfield>
+            <subfield code="2">23</subfield>
+            <subfield code="a">B</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="0" tag="082">
+            <subfield code="a">270.092</subfield>
+            <subfield code="a">B</subfield>
+            <subfield code="2">23</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="4" tag="082">
+            <subfield code="a">305.90692</subfield>
+            <subfield code="2">23</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="4" tag="082">
+            <subfield code="a">300</subfield>
+            <subfield code="2">15</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="084">
+            <subfield code="a">BIO026000</subfield>
+            <subfield code="2">bisacsh</subfield>
+            <subfield code="a">BIO018000</subfield>
+            <subfield code="a">BIO022000</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="084">
+            <subfield code="a">HU 9801</subfield>
+            <subfield code="2">rvk</subfield>
+          </datafield>
+          <datafield ind1="1" ind2=" " tag="100">
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="d">1986-</subfield>
+            <subfield code="0">(DE-588)1162078219</subfield>
+            <subfield code="4">aut</subfield>
+            <subfield code="6">880-01</subfield>
+          </datafield>
+          <datafield ind1="1" ind2=" " tag="880">
+            <subfield code="6">100-01</subfield>
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="d">1986-....</subfield>
+            <subfield code="0">(IDREF)234324090</subfield>
+            <subfield code="4">aut</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="0" tag="245">
+            <subfield code="a">Educated</subfield>
+            <subfield code="b">a memoir</subfield>
+            <subfield code="c">Tara Westover</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="250">
+            <subfield code="a">First edition</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="1" tag="264">
+            <subfield code="a">New York</subfield>
+            <subfield code="b">Random House</subfield>
+            <subfield code="c">[2018]</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="264">
+            <subfield code="c">© 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="300">
+            <subfield code="a">xiii, 334 Seiten</subfield>
+            <subfield code="c">24 cm</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="336">
+            <subfield code="b">txt</subfield>
+            <subfield code="2">rdacontent</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="337">
+            <subfield code="b">n</subfield>
+            <subfield code="2">rdamedia</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="338">
+            <subfield code="b">nc</subfield>
+            <subfield code="2">rdacarrier</subfield>
+          </datafield>
+          <datafield ind1="0" ind2=" " tag="505">
+            <subfield code="a">Choose the good -- The midwife -- Cream shoes -- Apache women -- Honest dirt -- Shield and buckler -- The Lord will provide -- Tiny harlots -- Perfect in his generations -- Shield of feathers -- Instinct -- Fish eyes -- Silence and the churches -- My feet no longer touch the earth -- No more a child -- Disloyal man, disobedient heaven -- To keep it holy -- Blood and feathers -- In the beginning -- Recitals of the fathers -- Skullcap -- What we whispered and what we screamed -- "I'm from Idaho" -- A knight, errant -- The work of sulphur -- Waiting for moving water -- If i were a woman -- Pygmalion -- Graduation -- The hand of the almighty -- Tragedy -- A brawling woman in a wide house -- Sorcery of physics -- The substance of things -- West of the sun -- Four long arms, whirling -- Gambling for redemption -- The family, morality, and social science -- The princess -- Educated</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="520">
+            <subfield code="a">Tara Westover was seventeen the first time she set foot in a classroom. Born to survivalists in the mountains of Idaho, she prepared for the end of the world by stockpiling home-canned peaches and sleeping with her "head-for-the-hills bag." In the summer she stewed herbs for her mother, a midwife and healer, and in the winter she salvaged in her father's junkyard. Her father distrusted the medical establishment, so Tara never saw a doctor or nurse. Gashes and concussions, even burns from explosions, were all treated at home with herbalism. The family was so isolated from mainstream society that there was no one to ensure the children received an education, and no one to intervene when an older brother became violent. When another brother got himself into college and came back with news of the world beyond the mountain, Tara decided to try a new kind of life. She taught herself enough mathematics, grammar, and science to take the ACT and was admitted to Brigham Young University. There, she studied psychology, politics, philosophy, and history, learning for the first time about pivotal world events like the Holocaust and the Civil Rights Movement. Her quest for knowledge transformed her, taking her over oceans and across continents, to Harvard and to Cambridge University. Only then would she wonder if she'd traveled too far, if there was still a way home</subfield>
+          </datafield>
+          <datafield ind1="8" ind2=" " tag="520">
+            <subfield code="a">"Tara Westover was seventeen the first time she set foot in a classroom. Born to survivalists in the mountains of Idaho, she prepared for the end of the world by stockpiling home-canned peaches and sleeping with her "head-for-the-hills bag." In the summer she stewed herbs for her mother, a midwife and healer, and in the winter she salvaged in her father's junkyard. The family was so isolated from mainstream society that there was no one to ensure the children received an education, and no one to intervene when one of Tara's older brothers became violent. As a way out, Tara began to educate herself, learning enough mathematics and grammar to be admitted to Brigham Young University. Her quest for knowledge would transform her, taking her over oceans and across continents, to Harvard and to Cambridge. Only then would she wonder if she'd traveled too far, if there was still a way home. With the acute insight that distinguishes all great writers, Tara Westover has crafted a universal coming-of-age story that gets to the heart of what an education offers: the perspective to see one's life through new eyes, and the will to change it."--Provided by publisher</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">Alex Award, 2019</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">Andrew Carnegie Medal for Excellence in Nonfiction Longlist, 2019</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">Chicago Public Library Best Top Ten Books, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">John Leonard Prize Finalist, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">Los Angeles Times Book Prize for Biography Finalist, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">National Book Critics Circle Award for Autobiography Finalist, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">NPR Best Books, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">Reading Women Award for Nonfiction, 2018</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="586">
+            <subfield code="a">#1 New York Times Bestseller</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="0" tag="600">
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="x">Family</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="7" tag="600">
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="7" tag="600">
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="x">Family</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1="1" ind2="4" tag="600">
+            <subfield code="a">Westover, Tara</subfield>
+            <subfield code="x">Family</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Bildung</subfield>
+            <subfield code="0">(DE-588)4006650-2</subfield>
+            <subfield code="2">gnd</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Frau</subfield>
+            <subfield code="0">(DE-588)4018202-2</subfield>
+            <subfield code="2">gnd</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Hausunterricht</subfield>
+            <subfield code="0">(DE-588)4121517-5</subfield>
+            <subfield code="2">gnd</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Preparedness</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Mormons</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Adult children of dysfunctional families</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">BIOGRAPHY &amp; AUTOBIOGRAPHY</subfield>
+            <subfield code="x">Personal Memoirs</subfield>
+            <subfield code="2">bisacsh</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">BIOGRAPHY &amp; AUTOBIOGRAPHY</subfield>
+            <subfield code="x">Religious</subfield>
+            <subfield code="2">bisacsh</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">BIOGRAPHY &amp; AUTOBIOGRAPHY</subfield>
+            <subfield code="x">Women</subfield>
+            <subfield code="2">bisacsh</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Christian biography</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Families</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Home schooling</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Rural conditions</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Subculture</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Survivalism</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Victims of family violence</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Women</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Women college students</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Christian biography</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Counter culture</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">College students</subfield>
+            <subfield code="z">United States</subfield>
+            <subfield code="v">Biography</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Home schooling</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Anecdotes</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Survivalism</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="650">
+            <subfield code="a">Women</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Women</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">BIOGRAPHY &amp; AUTOBIOGRAPHY / Women</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Women college students</subfield>
+            <subfield code="z">United States</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Survivalism</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Home schooling</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Christian biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Subculture</subfield>
+            <subfield code="z">Idaho</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">BIOGRAPHY &amp; AUTOBIOGRAPHY / Personal Memoirs</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Victims of family violence</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="650">
+            <subfield code="a">Adult children of dysfunctional families</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Women</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Survivalism</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Home schooling</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Women college students</subfield>
+            <subfield code="z">United States</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Victims of family violence</subfield>
+            <subfield code="z">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Subculture</subfield>
+            <subfield code="z">Idaho</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Christian biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="650">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="x">Rural conditions</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="651">
+            <subfield code="a">USA</subfield>
+            <subfield code="0">(DE-588)4078704-7</subfield>
+            <subfield code="2">gnd</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="x">Rural conditions</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="1" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="x">Rural conditions</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="1" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="651">
+            <subfield code="a">United States</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="x">Rural conditions</subfield>
+            <subfield code="v">Anecdotes</subfield>
+            <subfield code="2">sears</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="x">Rural conditions</subfield>
+            <subfield code="v">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="651">
+            <subfield code="a">Idaho</subfield>
+            <subfield code="v">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="655">
+            <subfield code="a">Erlebnisbericht</subfield>
+            <subfield code="2">gnd-content</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="2" tag="655">
+            <subfield code="a">Anecdotes</subfield>
+            <subfield code="0">(DNLM)D020465</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="655">
+            <subfield code="a">Autobiography</subfield>
+            <subfield code="2">fast</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="655">
+            <subfield code="a">Autobiographies</subfield>
+            <subfield code="2">lcgft</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="655">
+            <subfield code="a">Anecdotes</subfield>
+            <subfield code="2">lcgft</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="7" tag="655">
+            <subfield code="a">Autobiography</subfield>
+            <subfield code="2">tlcgt</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="655">
+            <subfield code="a">Autobiographies</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="655">
+            <subfield code="a">Biographies</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="655">
+            <subfield code="a">Biography</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="4" tag="655">
+            <subfield code="a">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="655">
+            <subfield code="a">Anecdotes</subfield>
+          </datafield>
+          <datafield ind1=" " ind2="0" tag="655">
+            <subfield code="a">Autobiographies</subfield>
+          </datafield>
+          <datafield ind1="4" ind2=" " tag="856">
+            <subfield code="3">Inhaltsverzeichnis</subfield>
+            <subfield code="u">http://www.ub.unibas.ch/tox/HBZ/HT019890840/PDF</subfield>
+            <subfield code="q">pdf</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="1" tag="852">
+            <subfield code="a">41SLSP_UGE</subfield>
+            <subfield code="6">991001565459705502</subfield>
+            <subfield code="9">P</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="1" tag="852">
+            <subfield code="a">41SLSP_UBE</subfield>
+            <subfield code="6">99116830520905511</subfield>
+            <subfield code="9">P</subfield>
+          </datafield>
+          <datafield ind1="0" ind2="1" tag="852">
+            <subfield code="a">41BIG_INST</subfield>
+            <subfield code="6">9926058605901791</subfield>
+            <subfield code="9">P</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="900">
+            <subfield code="a">Stoppsignal FRED</subfield>
+          </datafield>
+          <datafield ind1=" " ind2=" " tag="949">
+            <subfield code="a">http://www.ub.unibas.ch/tox/HBZ/HT019890840/PDF</subfield>
+          </datafield>
+        </record>
+      </recordData>
+      <recordIdentifier>991057768339705501</recordIdentifier>
+      <recordPosition>1</recordPosition>
+    </record>
+  </records>
+  <extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+    <xb:exact>true</xb:exact>
+    <xb:responseDate>2027-01-02T08:13:10+0100</xb:responseDate>
+  </extraResponseData>
+</searchRetrieveResponse>

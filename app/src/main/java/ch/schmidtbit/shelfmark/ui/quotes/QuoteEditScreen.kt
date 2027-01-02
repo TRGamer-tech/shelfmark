@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.ui.quotes
 
 import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,12 +35,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,15 +54,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Quote
+import ch.schmidtbit.shelfmark.data.remote.oneSign
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.camera.Ocr
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.components.DiscardDialog
+import ch.schmidtbit.shelfmark.ui.containerViewModel
 import ch.schmidtbit.shelfmark.ui.detail.NumberField
 import ch.schmidtbit.shelfmark.ui.launchOrSay
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
@@ -85,6 +90,41 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * A photo of a page on its way to the form of a quote. Reading it takes some seconds, and just then the phone is lifted from the table and turns: the form is
+ * made anew, and this is what stays. [app] is the context of the whole app.
+ */
+private class PageReader(private val app: Context) : ViewModel() {
+    var recognising by mutableStateOf(false)
+        private set
+
+    /** Why there is nothing to choose from, in words, or null. */
+    var problem by mutableStateOf<Int?>(null)
+        private set
+
+    var reading by mutableStateOf<Ocr.Reading?>(null)
+        private set
+
+    fun read(photo: suspend () -> Bitmap?) {
+        recognising = true
+        problem = null
+        viewModelScope.launch {
+            val picture = runCatching { photo() }.getOrNull()
+            val found = picture?.let { runCatching { Ocr.read(app, it) }.getOrNull() }
+            recognising = false
+            when {
+                picture == null -> problem = R.string.quote_picture_failed
+                found == null || found.rows.isEmpty() -> problem = R.string.quote_ocr_failed
+                else -> reading = found
+            }
+        }
+    }
+
+    fun done() {
+        reading = null
+    }
+}
+
+/**
  * Create or edit a quote. The text can be typed, pasted from the clipboard (handy for
  * e-books), or read from a photo of the page with on-device text recognition.
  */
@@ -92,7 +132,7 @@ import kotlinx.coroutines.withContext
 fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     val container = LocalContainer.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val photo = containerViewModel { PageReader(context.applicationContext) }
     val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var loaded by rememberSaveable { mutableStateOf(false) }
@@ -104,14 +144,13 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     var createdAt by rememberSaveable { mutableStateOf(0L) }
     // The quote as it was found here: what is stored, or nothing at all for a new one.
     var found by rememberSaveable { mutableStateOf(listOf("", "", "", presetBookId.toString())) }
-    var askDiscard by remember { mutableStateOf(false) }
-    var askDelete by remember { mutableStateOf(false) }
+    var askDiscard by rememberSaveable { mutableStateOf(false) }
+    var askDelete by rememberSaveable { mutableStateOf(false) }
+    // The form is still there for a moment while the page changes. A second tap on the button is not a second quote.
+    var saving by remember { mutableStateOf(false) }
 
-    var pickingBook by remember { mutableStateOf(false) }
+    var pickingBook by rememberSaveable { mutableStateOf(false) }
     var takingPhoto by rememberSaveable { mutableStateOf(false) }
-    var recognising by remember { mutableStateOf(false) }
-    var ocrFailed by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf<Ocr.Reading?>(null) }
 
     LaunchedEffect(quoteId) {
         if (!loaded) {
@@ -134,18 +173,8 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
         }
     }
 
-    fun read(photo: suspend () -> Bitmap?) {
-        recognising = true
-        ocrFailed = false
-        scope.launch {
-            val found = runCatching { photo()?.let { Ocr.read(context, it) } }.getOrNull()
-            recognising = false
-            if (found == null || found.rows.isEmpty()) ocrFailed = true else reading = found
-        }
-    }
-
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) read { withContext(Dispatchers.IO) { Pictures.decode(context, uri, PHOTO_EDGE) } }
+        if (uri != null) photo.read { withContext(Dispatchers.IO) { Pictures.decode(context, uri, PHOTO_EDGE) } }
     }
 
     if (takingPhoto) {
@@ -154,7 +183,7 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
             hint = stringResource(R.string.quote_photo_hint),
             onCaptured = { bitmap ->
                 takingPhoto = false
-                read { bitmap }
+                photo.read { bitmap }
             },
             onClose = { takingPhoto = false },
         )
@@ -177,6 +206,8 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     }
 
     fun save() {
+        if (saving) return
+        saving = true
         val quote = Quote(
             id = quoteId,
             bookId = bookId,
@@ -194,7 +225,7 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     DeskPage(
         heading,
         back = leave,
-        action = { LeatherButton(onClick = ::save, enabled = canSave, modifier = Modifier.testTag("saveQuote")) { Text(stringResource(R.string.action_save)) } },
+        action = { LeatherButton(onClick = ::save, enabled = canSave && !saving, modifier = Modifier.testTag("saveQuote")) { Text(stringResource(R.string.action_save)) } },
         titled = true,
     ) { covered ->
         SlipColumn(covered) {
@@ -217,16 +248,18 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
                         if (pasted.isNotBlank()) text = if (text.isBlank()) pasted.trim() else text.trimEnd() + " " + pasted.trim()
                     }
                 }
-                if (recognising) {
+                if (photo.recognising) {
                     Row(Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TurningPages(wide = 34.dp)
                         Text(stringResource(R.string.quote_recognising), color = inks().ink, style = Print(16f, 21f))
                     }
                 }
-                if (ocrFailed) Text(
-                    stringResource(R.string.quote_ocr_failed), Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = inks().red, style = Print(15f, 19f, weight = 600),
-                )
+                photo.problem?.let { why ->
+                    Text(
+                        stringResource(why), Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = inks().red, style = Print(15f, 19f, weight = 600),
+                    )
+                }
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     // A passage out of a book is printed there, it is no handwriting.
                     RuledField(
@@ -262,10 +295,10 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
             pickingBook = false
         }
     }
-    reading?.let { found ->
-        val again = { reading = null; takingPhoto = true }
-        LinePicker(found.rows, onDismiss = { reading = null }, onAgain = again.takeIf { found.blurry }) { chosen ->
-            reading = null
+    photo.reading?.let { found ->
+        val again = { photo.done(); takingPhoto = true }
+        LinePicker(found.rows, onDismiss = photo::done, onAgain = again.takeIf { found.blurry }) { chosen ->
+            photo.done()
             if (chosen.isNotBlank()) {
                 text = if (text.isBlank()) chosen else text.trimEnd() + " " + chosen
                 fromOcr = true
@@ -289,9 +322,9 @@ private const val FEW_BOOKS = 6
 
 @Composable
 private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) -> Unit) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val visible = remember(books, query) {
-        if (query.isBlank()) books else books.filter { it.title.contains(query.trim(), true) || it.authors.contains(query.trim(), true) }
+        if (query.isBlank()) books else books.filter { book -> listOf(book.title, book.authors).any { oneSign(it).contains(oneSign(query.trim()), ignoreCase = true) } }
     }
     val inks = inks()
     PaperDialog(
@@ -323,7 +356,7 @@ private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) 
 /** Shows the recognised lines so the user can tick the ones that belong to the quote. After a blurry photo [onAgain] offers to take it once more. */
 @Composable
 internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onAgain: (() -> Unit)? = null, onConfirm: (String) -> Unit) {
-    val selected = remember(lines) { mutableStateListOf<Boolean>().apply { addAll(List(lines.size) { false }) } }
+    val selected = rememberSaveable(lines, saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { List(lines.size) { false }.toMutableStateList() }
     val chosen = lines.filterIndexed { index, _ -> selected[index] }
     val inks = inks()
     PaperDialog(
