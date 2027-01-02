@@ -23,7 +23,7 @@ import type { Handout, Told } from "@/lib/share";
 import { fingerprintOf, libraryEnvelope, publishable, readTold, shelfOf, toldBefore, whatToTell, wholeOf, writeTold } from "@/lib/share";
 import { droppedCoverFiles, removeCoverFiles } from "@/lib/supabase/covers";
 import type { BlockedPerson, FriendLibrary, ServerFriend, SyncAnswer } from "@/lib/social";
-import { SHELVES_AT_ONCE, acceptLibraries, readSyncAnswer } from "@/lib/social";
+import { SHELVES_AT_ONCE, acceptLibraries, keptForm, readSyncAnswer, withChanges } from "@/lib/social";
 import type { Profile } from "@/lib/supabase/api";
 import { makeApi } from "@/lib/supabase/api";
 import type { SaveStatus } from "@/lib/sync";
@@ -36,6 +36,8 @@ import { useTelling } from "./telling";
 import { useAppliedTheme } from "./theme";
 
 const REFRESH_MS = 60_000;
+/** So often one look asks the server at most, for somebody with hundreds of friends. */
+const MOST_ROUNDS = 30;
 
 interface Library {
   vault: Vault;
@@ -426,15 +428,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const askForNews = useCallback(
     async (known: Record<string, number>): Promise<SyncAnswer> => {
       try {
-        return readSyncAnswer(await api.sync(known, tag.current));
+        return readSyncAnswer(await api.sync(known, tag.current, store.inParts()));
       } catch (error) {
-        if (reasonOf(error) !== "setup" || tag.current === "") throw error;
-        // An older server is there again, which knows nothing of marks.
+        if (reasonOf(error) !== "setup" || !store.inParts()) throw error;
+        // An older server is there again, which knows nothing of marks and changes.
         tag.current = "";
+        store.speaks(0);
         return readSyncAnswer(await api.sync(known));
       }
     },
-    [api],
+    [api, store],
   );
 
   const lookAtServer = useCallback(async () => {
@@ -443,11 +446,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // An answer about the loans that came in late, after another window of this browser
       // saw more already, is not taken. The question is asked once more, so that this
       // window shows how things stand as well.
-      for (let tries = 0; tries < 2; ) {
+      /** Friends whose shelf did not come out of its changes as the server has it. It is asked for as a whole. */
+      const unfit = new Set<string>();
+      for (let [tries, rounds] = [0, 0]; tries < 2 && rounds < MOST_ROUNDS; rounds++) {
         const [stepsBefore, peopleBefore, asked] = [steps.current, people.current, Date.now()];
         const kept = new Map(((await keptShelves.current) ?? []).map((entry) => [entry.owner, entry]));
         const known: Record<string, number> = {};
-        for (const [owner, entry] of [...kept, ...librariesRef.current]) known[owner] = entry.at;
+        for (const [owner, entry] of [...kept, ...librariesRef.current]) known[owner] = unfit.has(owner) ? 0 : entry.at;
         const answer = await askForNews(known);
         if (!open.current) return;
         // Another look follows whenever somebody was blocked.
@@ -462,11 +467,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         }
         const friendIds = new Set(answer.friends.map((f) => f.id));
         const next = new Map([...kept, ...librariesRef.current].filter(([owner]) => friendIds.has(owner)));
-        const fresh = acceptLibraries(answer.libraries, userId).filter((entry) => friendIds.has(entry.owner));
+        const changed = answer.libraries.filter((library) => library.patches);
+        const put = changed.map((library) => withChanges(next.get(library.owner), library));
+        changed.forEach(({ owner }, index) => void (put[index] ?? unfit.add(owner)));
+        const whole = acceptLibraries(answer.libraries.filter((library) => !library.patches), userId);
+        const fresh = [...whole, ...put.filter((entry) => entry !== null)].filter((entry) => friendIds.has(entry.owner));
         for (const entry of fresh) {
           next.set(entry.owner, entry);
-          const payload = answer.libraries.find((library) => library.owner === entry.owner)?.payload;
-          keeper.writeShelf(entry.owner, () => ({ owner: entry.owner, at: entry.at, text: JSON.stringify(payload) }));
+          keeper.writeShelf(entry.owner, () => ({ owner: entry.owner, at: entry.at, text: JSON.stringify(keptForm(entry.library)) }));
         }
         for (const owner of [...kept.keys(), ...librariesRef.current.keys()]) if (!friendIds.has(owner)) keeper.writeShelf(owner, () => null);
         keptShelves.current = null;
@@ -479,8 +487,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         else takeProfile({ id: answer.id, code: answer.code, name: answer.name });
         server.current = { schema: answer.schema, shared: answer.shared };
         store.speaks(answer.schema);
-        // For somebody with more friends than come at once it goes on right away.
-        if (answer.libraries.length >= SHELVES_AT_ONCE && answer.schema >= SAVES_IN_PARTS && fresh.length > 0) continue;
+        // For somebody with more friends than come at once it goes on right away, and so it does for a shelf that did not fit.
+        if ((answer.libraries.length >= SHELVES_AT_ONCE && answer.schema >= SAVES_IN_PARTS && fresh.length > 0) || put.includes(null)) continue;
         // The reader's own library, if it is another one by now: what the loans lead to is done to that.
         await store.hear(answer.vault, asked);
         if (!open.current) return;

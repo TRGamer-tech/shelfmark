@@ -676,7 +676,7 @@ export const sharedLibraryCodec = codec<SharedLibrary>([
   long(req("createdAt", "number")),
   req("includesStatus", "boolean"),
   req("includesRatings", "boolean"),
-  list("books", sharedBookCodec, true),
+  list("books", remembering(sharedBookCodec), true),
 ]);
 
 export const envelopeCodec = codec<Envelope>(

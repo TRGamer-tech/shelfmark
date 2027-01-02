@@ -161,9 +161,12 @@ export function makeApi(client: SupabaseClient, userId?: string) {
       const answer = await send("shelfmark_publish_patch", { p_at: at, p_set: set, p_gone: gone, p_rest: rest });
       return { at: number(answer.at), holds: answer.holds };
     },
-    /** Asks for everything that is new. [tag] is the one of the last answer: as long as nothing is, that is all there is to say. */
-    async sync(known: Record<string, number>, tag = ""): Promise<Record<string, unknown>> {
-      return ask("shelfmark_sync", { p_known: known, ...(tag === "" ? {} : { p_tag: tag }) });
+    /**
+     * Asks for everything that is new. [tag] is the one of the last answer: as long as nothing is, that is all there
+     * is to say. With [parts] a shelf that is known already may come as what changed in it, from a server that can do that.
+     */
+    async sync(known: Record<string, number>, tag = "", parts = false): Promise<Record<string, unknown>> {
+      return ask("shelfmark_sync", { p_known: known, ...(tag === "" ? {} : { p_tag: tag }), ...(parts ? { p_parts: true } : {}) });
     },
     /** The names of the pictures in the reader's own folder that the library shows, or one of the earlier versions that are kept. Refused with "setup" by a server that cannot say. */
     async coversShown(): Promise<string[]> {

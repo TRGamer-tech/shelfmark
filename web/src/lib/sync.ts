@@ -184,7 +184,8 @@ export class VaultStore {
     this.schema = schema;
   }
 
-  private inParts(): boolean {
+  /** Whether the server takes and gives what changed. At the beginning of a visit that is known from the last one. */
+  inParts(): boolean {
     return this.schema >= SAVES_IN_PARTS && this.api.patch !== undefined;
   }
 

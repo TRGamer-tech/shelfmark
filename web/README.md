@@ -49,7 +49,9 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
 - `src/lib` holds the logic, free of React and tested by itself: the library document and
   its defaults (`model.ts`), every change a reader can make (`mutations.ts`), what is done to
   several books at once (`several.ts`), saving by
-  revision with the conflict path (`sync.ts`), what friends get (`share.ts`, `social.ts`),
+  revision with the conflict path (`sync.ts`), what changed between two documents
+  (`patches.ts`), what the browser keeps for the next visit (`kept.ts`), whether two records
+  are the same book (`sameBook.ts`), what friends get (`share.ts`, `social.ts`),
   loans between friends (`loans.ts`), what can be reported (`report.ts`), what is news and how the reader is told (`news.ts`,
   `notices.ts`, `browserNotices.ts`), the earlier versions the server keeps (`history.ts`),
   statistics (`stats.ts`, `insights.ts`), the shelf (`shelf.ts`), which books are away
@@ -63,6 +65,15 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
 - `src/components/library.tsx` keeps the library in memory. Every change goes through
   its `mutate`: shown at once, saved right after, applied again to the fresh document
   when another device saved in between.
+- Only what changed goes over the line, from and to a server that can do that
+  (`../supabase/README.md`, "Saving what changed"). The entries of the library are never
+  changed in place, so what did not change is the same object in the document before and
+  after, and a star is found without comparing thousands of books. Where the two sides do not
+  come to the same number of entries, the whole library is sent or fetched once. To an older
+  server the store speaks as ever: `test/sync.test.ts` tells every story to both kinds.
+- The browser keeps the library and the shelves of friends in its database (IndexedDB), for
+  one account and until it signs out. They are the ground for the question "is there anything
+  newer than this?", and nothing of them is shown before the server has answered it.
 - A library the website cannot read is never replaced (`../supabase/README.md`, the
   paragraph of that name). `inspectVault` in `model.ts` reads strictly what the server
   holds: a document that is no object, misses a field the app has no default for, holds

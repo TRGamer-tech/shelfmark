@@ -41,6 +41,7 @@ import {
   vaultOf,
 } from "./lib.mjs";
 import { paperTests } from "./paper.mjs";
+import { visitTests } from "./visits.mjs";
 
 const { chromium } = loadPlaywright();
 const stamp = Date.now();
@@ -9675,6 +9676,7 @@ async function main() {
   }
 
   await paperTests({ account, signUpByApi, signInOnPage, newContext, shot, audit, deepAudit, until, lookNow, act, cardUp });
+  await visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand });
 
   await benContext.close();
   await annaContext.close();

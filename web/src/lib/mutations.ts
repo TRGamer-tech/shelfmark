@@ -92,6 +92,14 @@ export function fillCovers(found: { bookId: number; url: string }[], now: number
   };
 }
 
+/** Puts another address in the place of one, for the same picture. A book that shows another cover by now is left alone. */
+export function moveCovers(moved: ReadonlyMap<string, string>, now: number): Change {
+  return (vault) => {
+    if (!vault.books.some((book) => moved.has(book.coverUrl))) return vault;
+    return { ...vault, books: vault.books.map((book) => (moved.has(book.coverUrl) ? { ...book, coverUrl: moved.get(book.coverUrl)!, updatedAt: now } : book)) };
+  };
+}
+
 /** Books that have neither a cover with an address nor a photo on a phone. */
 export function booksWithoutCover(vault: Vault): Book[] {
   return vault.books.filter((book) => book.coverUrl.trim() === "" && book.coverPath.trim() === "");
