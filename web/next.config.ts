@@ -6,6 +6,9 @@ const SAFE = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Nobody else shows the site inside of theirs, the sign-in page least of all.
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  // The same for browsers that know it better, and three doors nothing here goes through: no program of a plugin, no other base for the
+  // links of a page, and no form that sends what is typed elsewhere. Of scripts, styles and connections it says nothing.
+  { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" },
   // Other sites learn that somebody came from here, but not from which book.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // The site asks for none of these. A photo for a cover comes from the file chooser, which needs no leave.
