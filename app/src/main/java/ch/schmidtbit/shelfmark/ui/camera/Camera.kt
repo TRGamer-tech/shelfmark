@@ -235,7 +235,7 @@ fun CameraPreview(
         var provider: ProcessCameraProvider? = null
         var gone = false
         future.addListener({
-            val p = runCatching { future.get() }.getOrNull() ?: return@addListener
+            val p = runCatching { future.get() }.onFailure { none = true }.getOrNull() ?: return@addListener
             provider = p
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
             val useCases = mutableListOf<UseCase>(preview)
@@ -266,7 +266,8 @@ fun CameraPreview(
         }
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown() } }
-    // The light goes out with the page, when another app comes in front of it. The switch still says that it is on, so it is switched on again on the way back, as soon as the camera listens.
+    // The light goes out with the page, when another app comes in front of it. The switch still says that it is on, so it is switched on again on the way back, as soon as
+    // the camera listens.
     var awake by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         awake++

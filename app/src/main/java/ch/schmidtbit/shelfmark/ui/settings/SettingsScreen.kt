@@ -139,7 +139,8 @@ fun SettingsScreen(onBack: () -> Unit, onDecorate: () -> Unit) {
             SectionCard(stringResource(R.string.settings_theme)) {
                 ThemePicker(settings.theme, settings.customThemes, onEdit = { editingTheme = it; themeEditorOpen = true }) { key -> container.launch { container.settings.setTheme(key) } }
                 FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // A theme of one's own can be changed and deleted. A second tap on it does the same, but nobody can see that, and a screen reader has no second tap on what is chosen.
+                    // A theme of one's own can be changed and deleted. A second tap on it does the same, but nobody can see that, and a screen reader has no second tap on
+                    // what is chosen.
                     settings.customThemes.firstOrNull { it.key == settings.theme }?.let { own ->
                         Word(onClick = { editingTheme = own; themeEditorOpen = true }, modifier = Modifier.testTag("editTheme")) { Text(stringResource(R.string.theme_edit)) }
                     }

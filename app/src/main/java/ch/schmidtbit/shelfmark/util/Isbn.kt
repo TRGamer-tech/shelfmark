@@ -38,8 +38,12 @@ object Isbn {
     /** Whether an X is all that is missing. One ISBN of ten digits in eleven ends in it, and the keyboard for numbers has none. */
     fun wantsX(typed: String): Boolean = clean(typed).let { 'X' !in it && isValid10(it + "X") }
 
-    /** Whether enough was typed for a number, and it is none. */
-    fun isWrong(typed: String): Boolean = clean(typed).length.let { it == 10 || it >= 13 } && to13(typed) == null
+    /** Whether enough was typed for a number, and it is none. Ten digits that begin like one of thirteen are on their way there. */
+    fun isWrong(typed: String): Boolean {
+        val s = clean(typed)
+        val whole = s.length >= 13 || (s.length == 10 && !s.startsWith("978") && !s.startsWith("979"))
+        return whole && to13(typed) == null
+    }
 
     private fun plain13(s: String): String? {
         if (isValid13(s)) return s

@@ -60,6 +60,7 @@ import androidx.lifecycle.viewModelScope
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Quote
+import ch.schmidtbit.shelfmark.data.remote.oneSign
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.camera.Ocr
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
@@ -323,7 +324,7 @@ private const val FEW_BOOKS = 6
 private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val visible = remember(books, query) {
-        if (query.isBlank()) books else books.filter { it.title.contains(query.trim(), true) || it.authors.contains(query.trim(), true) }
+        if (query.isBlank()) books else books.filter { book -> listOf(book.title, book.authors).any { oneSign(it).contains(oneSign(query.trim()), ignoreCase = true) } }
     }
     val inks = inks()
     PaperDialog(

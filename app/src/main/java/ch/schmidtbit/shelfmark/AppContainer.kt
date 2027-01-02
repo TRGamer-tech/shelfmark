@@ -320,7 +320,10 @@ class AppContainer(
     /** When the catalogues were last asked for the cover of a book, by its number. Only for the order in which [findMissingCovers] goes through the books. */
     private val coversAskedFor by lazy { context.getSharedPreferences("covers_asked_for", Context.MODE_PRIVATE) }
 
-    /** Goes through every book without a cover, e.g. after importing a list from another app. Several at a time, but few enough that no catalogue is asked more than a handful of things at once. */
+    /**
+     * Goes through every book without a cover, e.g. after importing a list from another app. Several at a time, but few enough that no catalogue is asked more than a
+     * handful of things at once.
+     */
     fun findMissingCovers() {
         if (coverJob.value != null) return
         // Taken at once, so that a second tap does not start a second search.

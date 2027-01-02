@@ -262,6 +262,7 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
     fun retry(isbn: String) {
         state = ScanState.Scanning
         onIsbn(isbn)
+        if (!straight.value) return
         // Without a connection every book of the pile failed, not this one alone.
         val others = questions.filterIsInstance<ScanState.Failed>()
         questions.removeAll(others)

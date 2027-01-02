@@ -50,7 +50,8 @@ class IsbnTest {
         assertFalse(Isbn.wantsX("0-8044-2957-X"))
         assertFalse(Isbn.wantsX("3-551-55167"))
         assertTrue(Isbn.isWrong("9783551551673"))
-        assertFalse(Isbn.isWrong("97835515516"))
+        assertTrue(Isbn.isWrong("3551551678"))
+        "9783551551672".indices.forEach { assertFalse(Isbn.isWrong("9783551551672".take(it))) }
         assertFalse(Isbn.isWrong("978-3-551-55167-2"))
     }
 }

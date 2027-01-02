@@ -54,7 +54,8 @@ internal object MarcXml {
         val binding = all("020").filter { wantedIsbn == null || wantedIsbn in it.isbns() }.flatMap { it.subs('q') + it.subs('c') }.joinToString(" ")
         val carrier = all("338").joinToString(" ") { it.sub('b') + " " + it.sub('a') }
         val online = carrier.contains("cr") || carrier.contains("Online", ignoreCase = true)
-        // Another edition that only mentions the number that is looked for. It knows what the book is called and who wrote it, and nothing else of the book in the hand; the e-book of it
+        // Another edition that only mentions the number that is looked for. It knows what the book is called and who wrote it, and nothing else of the book in the hand; the
+        // e-book of it
         // is no help at all.
         val mentioned = wantedIsbn != null && wantedIsbn !in isbns
         if (mentioned && online) return null

@@ -63,7 +63,7 @@ class AddingBooksTest : PageScreenTest() {
     private val momo = RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522202558")
     private val emma = RemoteBook("Emma", authors = listOf("Jane Austen"), isbn = "9780141439587")
     private val first = Catalogue("first", listOf(momo, emma))
-    private val second = Catalogue("second", listOf(RemoteBook("Momo", authors = listOf("Michael Ende"), pageCount = 304), RemoteBook("Momos Welt", authors = listOf("Michael Ende"), coverUrl = "https://example.org/m.jpg")))
+    private val second = Catalogue("second", listOf(RemoteBook("Momo", authors = listOf("Michael Ende"), pageCount = 304), RemoteBook("Momos Welt", authors = listOf("Michael Ende"), coverUrl = "https://covers.example/m.jpg")))
     override val catalogues: List<BookSource> = listOf(first, second)
 
     @After fun noStage() { Ocr.staged = null }
@@ -228,6 +228,33 @@ class AddingBooksTest : PageScreenTest() {
         assertEquals(listOf("Momo", "Momos Welt", "Emma"), search.state.results.map { it.title })
     }
 
+    @Test fun theHitsAreNotCoveredByTheKeyboardOnTheWayBackToThem() {
+        begin()
+        tap("addBook")
+        tap("addSearch")
+        waitFor { has("searchField") && node("searchField").config.getOrNull(SemanticsProperties.Focused) == true }
+        write("searchField", "momo")
+        waitFor { has("manualEntry") && compose.onAllNodesWithText("Momos Welt").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("searchResults").performSemanticsAction(SemanticsActions.ScrollToIndex) { it(2) }
+        tapAtOnce("manualEntry", times = 1)
+        waitFor { has("fieldTitle") }
+        back()
+        if (has("discardDialog")) tap("discardYes")
+        waitFor { has("searchField") }
+        assertEquals("momo", typed("searchField"))
+        assertFalse(node("searchField").config.getOrNull(SemanticsProperties.Focused) == true)
+    }
+
+    @Test fun theCoversToChooseFromHaveNames() {
+        begin()
+        tap("addBook")
+        tap("addManual")
+        write("fieldTitle", "Momos Welt")
+        tapAtOnce("searchCover", times = 1)
+        waitFor { compose.layOutDialog(); has("coverCandidate0") }
+        assertEquals(listOf("Cover 1 von 1"), node("coverCandidate0").config.getOrNull(SemanticsProperties.ContentDescription))
+    }
+
     // ---- shelved ----
 
     @Test fun aCartThatCannotBeShelvedSaysSoAndCanBeTriedAgain() {
@@ -250,6 +277,11 @@ class AddingBooksTest : PageScreenTest() {
 
     @Test fun aPageThatIsReadWhileThePhoneIsTurnedIsStillRead() {
         begin()
+        fun says(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        fun pick(picture: Uri) {
+            tapAtOnce("quoteImage", times = 1)
+            scenario!!.onActivity { shadowOf(it).receiveResult(shadowOf(it).nextStartedActivityForResult.intent, Activity.RESULT_OK, Intent().setData(picture)) }
+        }
         val read = CompletableDeferred<Ocr.Reading>()
         Ocr.staged = { read.await() }
         val page = Uri.parse("content://pictures/1")
@@ -259,9 +291,12 @@ class AddingBooksTest : PageScreenTest() {
         pullCard("tabQuotes")
         tapAtOnce("cardNewQuote", times = 1)
         waitFor { has("quoteImage") }
-        tapAtOnce("quoteImage", times = 1)
-        scenario!!.onActivity { shadowOf(it).receiveResult(shadowOf(it).nextStartedActivityForResult.intent, Activity.RESULT_OK, Intent().setData(page)) }
-        fun says(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        // A picture that cannot be opened has no light to be blamed for it.
+        val gone = Uri.parse("content://pictures/gone")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(gone) { ByteArrayInputStream(ByteArray(0)) }
+        pick(gone)
+        waitFor { says("Das Bild liess sich nicht öffnen.") }
+        pick(page)
         waitFor { says("Text wird erkannt") }
         scenario!!.recreate()
         waitFor { says("Text wird erkannt") }

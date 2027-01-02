@@ -97,6 +97,9 @@ class WaysBackTest : PageScreenTest() {
         turn(6)
         deliver(Intent(app, MainActivity::class.java).setAction(Notifier.ACTION_OPEN_FRIENDS))
         waitFor { has("friends") }
+        // Somebody else joins before the reader is back.
+        deliver(Intent(app, MainActivity::class.java).setAction(Notifier.ACTION_OPEN_FRIENDS))
+        waitFor { has("friends") }
         back()
         waitFor { has("fieldTitle") }
         assertEquals("Die Wand", typed("fieldTitle"))

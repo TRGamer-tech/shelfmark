@@ -74,7 +74,8 @@ class BookLookup(
     suspend fun byIsbn(isbn: String, lang: String = "en"): RemoteBook? {
         val found = askAll(sources, graceMs, { it == null }) { it.byIsbn(isbn, lang) }.filterNotNull()
         if (found.isEmpty()) return null
-        // The first catalogue that knows the book sets the base, the others fill the gaps. What only knows another edition of it comes last, and says nothing about binding, pages and year.
+        // The first catalogue that knows the book sets the base, the others fill the gaps. What only knows another edition of it comes last, and says nothing about binding,
+        // pages and year.
         val (mine, others) = found.partition { it.isbn == isbn }
         val known = mine + others.map { it.copy(publisher = "", year = "", pageCount = 0, format = BookFormat.UNKNOWN) }
         val merged = known.drop(1).fold(known.first()) { acc, other -> acc.fillFrom(other) }

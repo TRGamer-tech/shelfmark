@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark
 
+import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -94,6 +95,21 @@ class TurnedPhoneTest : PageScreenTest() {
         assertEquals("Wer ist Duncan Idaho?", typed("noteText"))
         press("noteSave")
         waitFor { appDoes { container.database.notes().all() }.map { it.text } == listOf("Wer ist Duncan Idaho?") }
+    }
+
+    @Test fun aNoteHalfWrittenWhenAnotherPageComesInFront() {
+        begin()
+        openTheBook()
+        tap("bookTabNotes")
+        tap("addNote")
+        write("noteText", "Wer ist Duncan?")
+        // A passage is shared from the reader for e-books, and becomes a quote.
+        scenario!!.onActivity { it.deliver(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Die Furcht tötet das Bewusstsein.")) }
+        waitFor { has("quoteText") }
+        back()
+        waitFor { compose.layOutDialog(); has("discardYes") }
+        press("discardYes")
+        assertEquals("Wer ist Duncan?", typed("noteText"))
     }
 
     @Test fun aPurchaseHalfWritten() {

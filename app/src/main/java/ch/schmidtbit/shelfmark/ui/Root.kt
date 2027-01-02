@@ -241,17 +241,21 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     // A second tap on the same thing, before the page it leads to is there, does not open that page twice.
     fun open(route: Any) = nav.navigate(route) { launchSingleTop = true }
 
+    // Whether nothing but the shelf lies below the page that is open. A notification can put the page of the friends in front of any other.
+    fun rightOnTheShelf() = nav.previousBackStackEntry?.destination?.hasRoute(LibraryRoute::class) != false
     fun openTab(route: Any) {
-        // What a tab had open is there again when it is opened the next time. A tab that came in front of some other page (see below) leaves that page for good.
-        val besideTheShelf = nav.previousBackStackEntry?.destination?.hasRoute(LibraryRoute::class) != false
+        // What a tab had open is there again when it is opened the next time. A tab that came in front of some other page leaves that page for good.
+        val keep = rightOnTheShelf()
         nav.navigate(route) {
-            popUpTo(nav.graph.findStartDestination().id) { saveState = besideTheShelf }
+            popUpTo(nav.graph.findStartDestination().id) { saveState = keep }
             launchSingleTop = true
-            // The shelf lies below all of them and has nothing to get back. What navigation keeps under its name is what was taken from above it, and that would come up instead of the shelf.
+            // The shelf lies below all of them and has nothing to get back. What navigation keeps under its name is what was taken from above it, and that would come up
+            // instead of the shelf.
             restoreState = route != LibraryRoute
         }
     }
-    // A form that is filled in may lie below the page of the friends, when a notification led there. Another tab would throw it away, so that is asked first, with the number of that tab.
+    // A form that is filled in may lie below the page of the friends, when a notification led there. Another tab would throw it away, so that is asked first, with the
+    // number of that tab.
     var leavingFor by rememberSaveable { mutableStateOf<Int?>(null) }
     fun overAForm() = nav.previousBackStackEntry?.destination?.let { it.hasRoute(EditRoute::class) || it.hasRoute(QuoteRoute::class) } == true
     // After adding a book the add screens are dropped, so Back leads to the shelf.
@@ -516,7 +520,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             Notifier.ACTION_OPEN_LOANS -> open(LoansRoute)
             // Somebody joined: the list of friends is where they stand, and where they can be removed. In front of a page that is no tab, which may be a form half filled in, it is
             // one page more, and Back leads to that page again.
-            Notifier.ACTION_OPEN_FRIENDS -> if (TopTabs.any { nav.currentDestination?.hasRoute(it.type) == true }) openTab(FriendsRoute) else open(FriendsRoute)
+            Notifier.ACTION_OPEN_FRIENDS -> if (rightOnTheShelf() && TopTabs.any { nav.currentDestination?.hasRoute(it.type) == true }) openTab(FriendsRoute) else open(FriendsRoute)
             Intent.ACTION_VIEW -> received.data?.let(importer::open)
             Intent.ACTION_SEND -> {
                 val stream = IntentCompat.getParcelableExtra(received, Intent.EXTRA_STREAM, Uri::class.java)
