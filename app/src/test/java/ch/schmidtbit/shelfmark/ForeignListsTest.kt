@@ -46,6 +46,7 @@ class ForeignListsTest {
         assertEquals(listOf("title", "Das 12\" Buch", "Momo", "Emma"), rows.map { it.first() })
         // Tables with tabs hardly ever quote.
         assertEquals(3, Csv.parse("title\treview\nDune\tWas für ein \"Buch\nMomo\tJa").size)
+        assertEquals(listOf("Momo", "Ende"), Csv.parse("Mo\u0000mo,En\u0000de").single())
         // At the beginning it opens a field, also after a blank, and there everything is as it was.
         assertEquals(listOf("a", "b, c", "say \"hi\"", "x\ny"), Csv.parse("a, \"b, c\",\"say \"\"hi\"\"\",\"x\ny\"").single().map { it.trim() })
         // What follows a field that was closed belongs to it.
@@ -78,6 +79,9 @@ class ForeignListsTest {
         assertEquals(listOf(day("2024-05-01"), day("2024-04-03"), day("2023-12-25")), british.books.map { it.book.finishedOn })
         assertEquals(day("2024-02-01"), british.books.first().book.addedAt / 86_400_000)
         assertEquals(0, british.unreadDates)
+        // Also where it stands at the end of a range, as in the lists of StoryGraph.
+        val range = parse("Title,Read Status,Dates Read\nDune,read,3/1/2024-25/1/2024").books.single().book
+        assertEquals(day("2024-01-03") to day("2024-01-25"), range.startedOn to range.finishedOn)
     }
 
     @Test fun datesThatCannotBeReadAreCounted() {
@@ -125,6 +129,8 @@ class ForeignListsTest {
         assertEquals(0, two.find(third.bare().copy(isbn = "")))
         // The rows of a file say as much before any of them is on the shelf.
         assertEquals(-1, CsvImporter.Index(listOf(first.bare()), alongside = listOf(second.bare(), third.bare())).find(second.bare()))
+        // One book here and one in the file with another number are two editions of the same.
+        assertEquals(0, CsvImporter.Index(listOf(first.bare()), alongside = listOf(second.bare())).find(second.bare()))
         // A book that gains a number speaks up as well.
         val grown = CsvImporter.Index(listOf(first.bare(), second.bare().copy(isbn = "", authors = "Oda")))
         grown.replace(1, second.bare())

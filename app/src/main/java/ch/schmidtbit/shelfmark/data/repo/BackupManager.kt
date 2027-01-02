@@ -181,7 +181,9 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
             // Two libraries can be put aside in the same moment, the account's and the device's. The name tells them apart.
             val file = File(dir, REPLACED_PREFIX + at + (if (whose.isEmpty()) "" else "-$whose") + ".zip")
             // It gets that name when it is complete. Half a backup is none, and must not push a good one out.
-            val unfinished = File(dir, file.name + ".part")
+            val unfinished = File(dir, file.name + UNFINISHED)
+            // One that is still there is from an app that was closed in the middle of it.
+            dir.listFiles { other -> other.name.endsWith(UNFINISHED) }?.forEach { it.delete() }
             try {
                 unfinished.outputStream().use { export(it, library.copy(exportedAt = at)) }
                 Files.move(unfinished.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -328,6 +330,7 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
         /** What the library in a zip may hold. It is more than for a file by itself: what this app has written it has to read. */
         private const val MAX_TEXT = 64 * 1024 * 1024
         private const val BUFFER = 64 * 1024
+        private const val UNFINISHED = ".part"
 
         /** How the files of libraries that were replaced as a whole begin. The moment follows, so that names sort by age. */
         const val REPLACED_PREFIX = "shelfmark-replaced-"

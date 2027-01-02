@@ -44,7 +44,8 @@ fun decodeText(bytes: ByteArray): String {
  */
 object Csv {
     fun parse(text: String): List<List<String>> {
-        val content = text.removePrefix("﻿")
+        // A sign that is none, which some programs leave in a file, could not be kept on the server.
+        val content = text.removePrefix("﻿").replace("\u0000", "")
         val separator = separatorOf(content.lineSequence().firstOrNull().orEmpty())
         val rows = ArrayList<List<String>>()
         var row = ArrayList<String>()
@@ -265,10 +266,10 @@ object CsvImporter {
     // A date with the year at one end, and one digit or two for day and month. A time of day or anything else may follow.
     private val YEAR_FIRST = Regex("""(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?!\d)""")
     private val YEAR_LAST = Regex("""(\d{1,2})([/.])(\d{1,2})\2(\d{4})(?!\d)""")
+    private val SLASHES = Regex("""(?<!\d)(\d{1,2})/\d{1,2}/\d{4}(?!\d)""")
 
-    /** Whether this is a date with slashes that begins with the day and cannot be read any other way, such as 25/12/2023. */
-    private fun beginsWithTheDay(text: String): Boolean =
-        YEAR_LAST.matchAt(text.trim(), 0)?.destructured?.let { (first, sign, second) -> sign == "/" && first.toInt() > 12 && second.toInt() <= 12 } ?: false
+    /** Whether there is a date with slashes in [text] that can only begin with its day, such as 25/12/2023. */
+    private fun beginsWithTheDay(text: String): Boolean = SLASHES.findAll(text).any { it.groupValues[1].toInt() > 12 }
 
     /**
      * Reads the days in one file, all of them the same way. 1/5/2024 is the fifth of January where
@@ -334,17 +335,27 @@ object CsvImporter {
      * not there. [alongside] are books that are not in the list and say as much: the rows of a file.
      */
     class Index(books: List<Book>, alongside: List<Book> = emptyList()) {
-        /** The books of one name: where they stand, in that order, and whether their ISBNs say that the name is that of a series. */
-        private class Namesakes {
-            val at = ArrayList<Int>(1)
+        /** Whether books of one name have been met with more than one ISBN. */
+        private class Numbers {
             private var isbn = ""
-            var series = false
+            var several = false
                 private set
 
             fun hear(book: Book) {
                 if (book.isbn.isBlank()) return
-                if (isbn.isEmpty()) isbn = book.isbn else if (isbn != book.isbn) series = true
+                if (isbn.isEmpty()) isbn = book.isbn else if (isbn != book.isbn) several = true
             }
+        }
+
+        /**
+         * The books of one name, and where they stand, in that order. The list and the books alongside each speak for
+         * themselves: one book here and one there with another ISBN are two editions, and no series.
+         */
+        private class Namesakes {
+            val at = ArrayList<Int>(1)
+            val here = Numbers()
+            val alongside = Numbers()
+            val series: Boolean get() = here.several || alongside.several
         }
 
         private val all = books.toMutableList()
@@ -353,7 +364,7 @@ object CsvImporter {
 
         init {
             all.forEachIndexed { at, book -> note(book, at) }
-            alongside.forEach { namesakes(it).hear(it) }
+            alongside.forEach { namesakes(it).alongside.hear(it) }
         }
 
         val size: Int get() = all.size
@@ -389,7 +400,7 @@ object CsvImporter {
         private fun note(book: Book, at: Int) {
             if (book.isbn.isNotBlank()) byIsbn[book.isbn] = minOf(byIsbn[book.isbn] ?: at, at)
             val named = namesakes(book)
-            named.hear(book)
+            named.here.hear(book)
             val spot = named.at.binarySearch(at)
             if (spot < 0) named.at.add(-spot - 1, at)
         }
