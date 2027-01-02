@@ -256,4 +256,11 @@ class SafetyNetTest {
         val seconds = (System.nanoTime() - started) / 1e9
         assertTrue("took $seconds s", seconds < 10)
     }
+
+    @Test fun aPercentageIsNeitherDoneBeforeTheEndNorNothingAfterTheBeginning() {
+        for (done in listOf(29, 53, 57, 58, 59)) assertEquals(done, Numbers.percent(done, 100))
+        assertEquals(listOf(0, 1, 1, 99, 100, 100), listOf(0 to 900, 1 to 900, 17 to 900, 899 to 900, 900 to 900, 1_000 to 900).map { (done, whole) -> Numbers.percent(done, whole) })
+        assertEquals(0, Numbers.percent(5, 0))
+        assertEquals(99, Numbers.percent(99_999_999, 100_000_000))
+    }
 }

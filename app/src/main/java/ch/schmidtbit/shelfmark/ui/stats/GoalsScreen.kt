@@ -74,6 +74,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.rememberToday
 import ch.schmidtbit.shelfmark.util.Dates
+import ch.schmidtbit.shelfmark.util.Numbers
 import java.time.LocalDate
 import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
@@ -193,7 +194,7 @@ private fun GoalCard(progress: GoalProgress, onEdit: () -> Unit, onDelete: () ->
                 }
                 Beside(Modifier.fillMaxWidth().padding(top = 6.dp), wraps = true, below = Alignment.Start, gap = 12.dp) {
                     Text(
-                        stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)) + " · ${(progress.fraction * 100).toInt()}\u00A0%",
+                        stringResource(R.string.goal_done_of, progress.done, goal.target, goal.kind.unit(goal.target)) + " · ${Numbers.percent(progress.done, goal.target)}\u00A0%",
                         Modifier.testTag("goalDone"), color = inks.ink, style = Print(17f, 22f),
                     )
                     GoalStamp(progress)

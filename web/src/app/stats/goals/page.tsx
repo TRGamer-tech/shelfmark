@@ -22,6 +22,7 @@ import { goalMark, spaced } from "@/lib/ledger";
 import type { Goal, GoalKind, GoalRepeat } from "@/lib/model";
 import { GOAL_KINDS, GOAL_REPEATS, goalCodec } from "@/lib/model";
 import { deleteGoal, saveGoal } from "@/lib/mutations";
+import { percentOf } from "@/lib/readingMath";
 import type { GoalProgress } from "@/lib/stats";
 import { goalHint, goalProgress, openGoals } from "@/lib/stats";
 
@@ -90,7 +91,7 @@ function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEd
       <div className="goal-stands">
         <Print size={17}>
           <span data-testid="goal-done">{t("goal_done_of", done, goal.target, unit(goal.target))}</span>
-          {`\u00a0· ${Math.floor(fraction * 100)}\u00a0%`}
+          {`\u00a0· ${percentOf(done, goal.target)}\u00a0%`}
         </Print>
         <GoalStamp progress={progress} />
       </div>

@@ -30,6 +30,16 @@ object Numbers {
     /** What was paid, in any of the ways people write it. Null for what is no number. */
     fun price(text: String): Double? = text.trim().let { typed -> decimal(if (THOUSANDS.matches(typed)) typed.filterIndexed { i, sign -> sign.isDigit() || i == typed.indexOfLast { !it.isDigit() } } else typed) }
 
+    /**
+     * How much [done] of [whole] is in percent, counted in whole numbers: 53 of 100 as a fraction are a little less than 0.53.
+     * It is never 0 once something is done, and never 100 before all of it is.
+     */
+    fun percent(done: Int, whole: Int): Int = when {
+        done <= 0 || whole <= 0 -> 0
+        done >= whole -> 100
+        else -> (done * 100L / whole).toInt().coerceAtLeast(1)
+    }
+
     /** Whether [text] can still become a price, as [typable] says it of a plain number. */
     fun typablePrice(text: String): Boolean = typable(text) || THOUSANDS.matches(text)
 

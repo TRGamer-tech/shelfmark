@@ -9,7 +9,7 @@ import type { LibraryFilter } from "../src/lib/libraryLogic.ts";
 import { applyFilter, authorKey, formatPrice, formatRating, inOrder, inOrderOfTitles, matchesQuery, nextRating, sortBooks, sortKey } from "../src/lib/libraryLogic.ts";
 import type { Book, ReadingSession, SortOrder } from "../src/lib/model.ts";
 import { toGo } from "../src/lib/ledger.ts";
-import { minutesLeft, pace, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
+import { minutesLeft, pace, percentOf, totalMinutes, totalPages } from "../src/lib/readingMath.ts";
 import { packRows } from "../src/lib/shelf.ts";
 import { computeStats, goalHint, goalProgress, openGoals, streaks } from "../src/lib/stats.ts";
 import { at, book, day, goal, session } from "./helpers.ts";
@@ -289,6 +289,13 @@ test("goals stand with the newest first, and a goal that has not begun is not ch
   const january = goal({ target: 2, startDay: day("2027-01-01"), endDay: day("2027-01-31") });
   assert.equal(toGo(goalProgress(january, [], [], day("2026-12-20"), utcZone)), null);
   assert.equal(toGo(goalProgress(january, [], [], day("2027-01-01"), utcZone)), 2);
+});
+
+test("a percentage is neither all before the end nor nothing after the beginning", () => {
+  for (const done of [29, 53, 57, 58, 59]) assert.equal(percentOf(done, 100), done);
+  assert.deepEqual([percentOf(0, 900), percentOf(1, 900), percentOf(17, 900), percentOf(899, 900), percentOf(900, 900), percentOf(1_000, 900)], [0, 1, 1, 99, 100, 100]);
+  assert.equal(percentOf(5, 0), 0);
+  assert.equal(percentOf(99_999_999, 100_000_000), 99);
 });
 
 test("only days that are over put a goal behind", () => {
