@@ -789,9 +789,25 @@ begin
     end;
     assert said = 'shelfmark:conflict', 'somebody else published: ' || said;
     perform pg_temp.sign_in(finn);
+    -- Lighter than its change, so it comes whole, also to somebody who could take it in parts.
+    assert public.shelfmark_sync(known, '{}', tag, true) -> 'libraries' -> 0 ? 'payload', 'a small shelf is sent whole';
     r := public.shelfmark_sync(known, '{}', tag);
     assert r -> 'libraries' -> 0 -> 'payload' = '{"library":{"createdAt":3,"ownerName":"Gina","books":[{"id":2,"title":"Dune","rating":5},{"id":3,"title":"Momo"}]}}', 'the friend sees it: ' || (r -> 'libraries')::text;
     known := jsonb_build_object(gina::text, r -> 'libraries' -> 0 -> 'at');
+    tag := public.shelfmark_sync(known) ->> 'tag';
+    -- A shelf with some weight: a friend who has it from before gets what changed, one change after the other.
+    perform pg_temp.sign_in(gina);
+    at_ := (public.shelfmark_publish(jsonb_build_object('library', '{"createdAt":4,"ownerName":"Gina","books":[{"id":1,"title":"Emma"},{"id":2,"title":"Dune"}]}'::jsonb || ballast)) ->> 'at')::bigint;
+    known := jsonb_build_object(gina::text, at_);
+    at_ := (public.shelfmark_publish_patch(at_, '{"books":[{"id":2,"title":"Dune","rating":5}]}', '{}', '{"createdAt":5}') ->> 'at')::bigint;
+    at_ := (public.shelfmark_publish_patch(at_, '{"books":[{"id":3,"title":"Momo"}]}', '{"books":[1]}', '{"createdAt":6}') ->> 'at')::bigint;
+    perform pg_temp.sign_in(finn);
+    r := public.shelfmark_sync(known, '{}', '', true) -> 'libraries' -> 0;
+    assert not r ? 'payload' and jsonb_array_length(r -> 'patches') = 2 and r -> 'holds' = '{"books":2}' and (r ->> 'at')::bigint = at_, 'a shelf in parts: ' || r::text;
+    assert r -> 'patches' -> 0 -> 'set' -> 'books' -> 0 ->> 'rating' = '5' and r -> 'patches' -> 1 -> 'gone' -> 'books' = '[1]', 'in their order';
+    assert public.shelfmark_sync(known) -> 'libraries' -> 0 ? 'payload', 'an older client gets the shelf';
+    assert public.shelfmark_sync('{}', '{}', '', true) -> 'libraries' -> 0 ? 'payload', 'whoever has nothing gets all of it';
+    known := jsonb_build_object(gina::text, at_);
     tag := public.shelfmark_sync(known) ->> 'tag';
     -- So are a question and a new revision of the own library.
     perform pg_temp.sign_in(gina);
@@ -868,7 +884,7 @@ begin
         assert (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(parts -> 'books')) is not distinct from (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(whole -> 'books'))
             and parts - 'books' = whole - 'books', 'turn ' || turn;
     end loop;
-    assert (select count(*) from auth.users where email like '%@example.org') = 0 and (select count(*) from shelfmark.vault_patches) = 0, 'something was left behind';
+    assert (select count(*) from auth.users where email like '%@example.org') = 0 and (select count(*) from shelfmark.vault_patches) = 0 and (select count(*) from shelfmark.library_patches) = 0, 'something was left behind';
     raise notice 'a library in parts is the same library';
 end
 $$;

@@ -557,7 +557,7 @@ class ServerSync(
 
         // What is new from friends, where the loans stand, and which revision my library has there: a server that says
         // all of this at once is asked first, and when it says that nothing is new, and nothing is new here, that was all.
-        var answer = if (marks.schema >= SyncAnswer.SAVES_IN_PARTS) api.sync(known(), marks.tag) else null
+        var answer = if (marks.schema >= SyncAnswer.SAVES_IN_PARTS) api.sync(known(), marks.tag, parts = true) else null
         if (answer?.same == true) {
             if (quiet != null) return allQuiet(quiet)
             // Nothing is new there: what it said the last time is how things stand.
@@ -591,7 +591,7 @@ class ServerSync(
         var last = news
         while (last.libraries.size >= SyncAnswer.SHELVES_AT_ONCE && last.schema >= SyncAnswer.SAVES_IN_PARTS) {
             val before = known()
-            last = api.sync(before)
+            last = api.sync(before, parts = true)
             done += takeAndTell(last, first = false)
             if (known() == before) break
         }
@@ -1034,7 +1034,14 @@ class ServerSync(
         var libraries = 0
         for (entry in answer.libraries) {
             if (entry.owner in removedWhile) continue
-            val envelope = ShareCodec.decodeElement(entry.payload) ?: continue
+            if (entry.patches != null) {
+                // What changed on a shelf this device has. Should that not come out as it stands there, all of it comes with the next look.
+                val understood = social.update(entry.owner, entry.patches, entry.holds)
+                db.social().markOnline(entry.owner, if (understood) entry.at else 0)
+                if (understood) libraries++
+                continue
+            }
+            val envelope = entry.payload?.let(ShareCodec::decodeElement) ?: continue
             // A library counts only for the person the server says it came from.
             if (envelope.library?.ownerId != entry.owner) continue
             if (social.import(envelope, fromServer = true) is ImportResult.LibraryImported) {

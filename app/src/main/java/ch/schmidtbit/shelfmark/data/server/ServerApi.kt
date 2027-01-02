@@ -178,7 +178,11 @@ data class RemoteFriend(val id: String, val name: String, val joined: Boolean = 
 
 /** An earlier version of my library that the server kept: which revision, when it was saved, how many books it held. */
 data class VaultVersion(val revision: Long, val at: Long, val books: Int)
-data class RemoteLibrary(val owner: String, val at: Long, val payload: JsonElement)
+/**
+ * The shelf of a friend as of the moment [at]. Either the whole of it ([payload]), or the [patches] that lead there from
+ * the one the caller has, the oldest first, and how many entries each list has then ([holds]).
+ */
+class RemoteLibrary(val owner: String, val at: Long, val payload: JsonElement?, val patches: List<DocumentPatch>? = null, val holds: Map<String, Int> = emptyMap())
 
 data class SyncAnswer(
     val id: String,
@@ -328,14 +332,16 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
 
     /**
      * [known] maps a friend's id to the library version this phone has. [tag] is that of the answer
-     * this phone had last, and only for a server that gave one: an older one does not know the word.
+     * this phone had last, and only for a server that gave one: an older one does not know the word. With [parts]
+     * a friend's shelf that is known may come as what changed in it, which is for the same servers.
      */
-    suspend fun sync(known: Map<String, Long>, tag: String = ""): SyncAnswer {
+    suspend fun sync(known: Map<String, Long>, tag: String = "", parts: Boolean = false): SyncAnswer {
         val answer = call(
             "shelfmark_sync",
             buildJsonObject {
                 put("p_known", JsonObject(known.mapValues { JsonPrimitive(it.value) }))
                 if (tag.isNotEmpty()) put("p_tag", tag)
+                if (parts) put("p_parts", true)
             },
         ).jsonObject
         if (answer.text("same") == "true") return SyncAnswer("", "", emptyList(), emptyList(), emptyList(), same = true, tag = answer.text("tag"), schema = SyncAnswer.SAVES_IN_PARTS)
@@ -344,7 +350,9 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
             code = answer.text("code"),
             // A server from before "who joined by whose code" says neither, and that reads as "nobody joined".
             friends = answer.list("friends").map { RemoteFriend(it.text("id"), it.text("name"), it.text("joined") == "true", it.number("since") ?: 0) },
-            libraries = answer.list("libraries").map { RemoteLibrary(it.text("owner"), it.getValue("at").jsonPrimitive.long, it.getValue("payload")) },
+            libraries = answer.list("libraries").map { entry ->
+                RemoteLibrary(entry.text("owner"), entry.getValue("at").jsonPrimitive.long, entry["payload"]?.takeIf { it !is JsonNull }, entry.patches(), entry.holds())
+            },
             // A server from before the loans sends none, and that reads as "no loans".
             loans = answer.list("loans").mapNotNull(::readLoan),
             // One from before blocking names nobody and no reports.
@@ -368,7 +376,7 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
             revision = answer.getValue("revision").jsonPrimitive.long,
             payload = answer["payload"]?.takeIf { it !is JsonNull },
             at = answer.number("at") ?: 0,
-            patches = (answer["patches"] as? JsonArray)?.map { DocumentPatch.read(it as? JsonObject ?: JsonObject(emptyMap())) ?: throw ServerException("bad_answer", 200) },
+            patches = answer.patches(),
             holds = answer.holds(),
         )
     }
@@ -439,6 +447,9 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
     }
 
     private fun patched(answer: JsonElement): PatchAnswer = answer.jsonObject.let { PatchAnswer(it.number("revision") ?: 0, it.number("at") ?: 0, it.holds()) }
+
+    private fun JsonObject.patches(): List<DocumentPatch>? =
+        (get("patches") as? JsonArray)?.map { DocumentPatch.read(it as? JsonObject ?: JsonObject(emptyMap())) ?: throw ServerException("bad_answer", 200) }
 
     private fun JsonObject.holds(): Map<String, Int> =
         (get("holds") as? JsonObject).orEmpty().mapNotNull { (name, count) -> (count as? JsonPrimitive)?.longOrNull?.toInt()?.takeIf { it > 0 }?.let { name to it } }.toMap()

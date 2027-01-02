@@ -19,6 +19,7 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -148,6 +149,9 @@ object ShareCodec {
 
     /** The same content as [encode], as a tree, for sending inside another JSON document. */
     fun encodeElement(envelope: Envelope): JsonElement = json.encodeToJsonElement(Envelope.serializer(), envelope.copy(app = Envelope.APP))
+
+    /** The books of a shelf for friends, out of the [list] they came in. Null when there is one among them this version cannot read. */
+    fun sharedBooks(list: JsonElement): List<SharedBook>? = runCatching { json.decodeFromJsonElement(ListSerializer(SharedBook.serializer()), list) }.getOrNull()
 
     /** Null for anything that is not one of these, as with [decode]. */
     fun decodeElement(element: JsonElement): Envelope? {
