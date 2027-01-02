@@ -9,8 +9,10 @@ import type { Api } from "@/lib/supabase/api";
 import { makeApi, makeClient } from "@/lib/supabase/api";
 import type { ServerConfig } from "@/lib/supabase/config";
 import { renewalRefused } from "@/lib/supabase/errors";
+import type { Stranger } from "@/lib/supabase/here";
+import { rememberLast, strangerIn } from "@/lib/supabase/here";
 import type { LinkSession, MailLink } from "@/lib/supabase/links";
-import { mailLinkOf, noticeFor, outcomeOf, sessionOf, wantsPassword, withoutLink } from "@/lib/supabase/links";
+import { carriesLink, mailLinkOf, noticeFor, outcomeOf, sessionOf, wantsPassword, withoutLink } from "@/lib/supabase/links";
 
 interface Auth {
   config: ServerConfig;
@@ -26,6 +28,10 @@ interface Auth {
   askAgain: () => void;
   session: Session | null;
   user: User | null;
+  /** The link of a mail signs in somebody else than whoever is or was here, and waits for a word (LinkQuestion.tsx). */
+  stranger: Stranger | null;
+  /** Yes takes the sign-in of the link. No opens the site as if there had been no link. */
+  answerLink: (yes: boolean) => void;
   /** True after the link of a "forgot password" mail was opened: a new password is due. */
   recovering: boolean;
   doneRecovering: () => void;
@@ -89,12 +95,16 @@ const WITHOUT_A_WORD_MS = 6_000;
 interface Arrival {
   link: MailLink;
   tokens: LinkSession | null;
+  stranger: Stranger | null;
 }
+
+const memory = () => window.localStorage;
 
 /** What the address says when the page is opened: the kind of link, and the sign-in it carries. */
 function readArrival(): Arrival {
   const address = window.location.href;
-  return { link: mailLinkOf(address), tokens: sessionOf(address) };
+  const tokens = sessionOf(address);
+  return { link: mailLinkOf(address), tokens, stranger: tokens && strangerIn(tokens.access_token, memory) };
 }
 
 // The sign-in behind a link is taken once per page, however often the effect below runs.
@@ -116,6 +126,13 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
   const api = useMemo(() => makeApi(client), [client]);
   const [status, setStatus] = useState<Auth["status"]>("loading");
   const [session, setSession] = useState<Session | null>(null);
+  const [stranger, setStranger] = useState(arrival.stranger);
+  /** The word a link waits for. */
+  const [word] = useState(() => {
+    let give: () => void = () => undefined;
+    const given = new Promise<void>((resolve) => (give = resolve));
+    return { given, give };
+  });
   const [recovering, setRecovering] = useState(wantsPassword(arrival.link));
   const [welcome, setWelcome] = useState<MailLink>(null);
   const [turnedAway, setTurnedAway] = useState(false);
@@ -132,7 +149,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     // neither a reload nor the Back button finds the link again. The client is told not
     // to look at the address itself (lib/supabase/api.ts), because it would add an entry
     // instead, and Back would then play the link once more.
-    if (arrival.link && mailLinkOf(window.location.href) !== null) {
+    if (carriesLink(window.location.href)) {
       try {
         window.history.replaceState(window.history.state, "", withoutLink(window.location.href));
       } catch {
@@ -178,6 +195,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       if (!next && (ended || here.current || !remembersSignIn())) void forgetKept({ onlyWhereKnown: !ended && !here.current });
       here.current = next !== null;
       if (next) leaving.current = false;
+      if (next) rememberLast(memory, next.user.id);
       setSession(next);
       setStatus(next ? "in" : "out");
     };
@@ -210,10 +228,12 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     window.addEventListener("online", online);
     if (settled) void ask();
     else {
-      void takeSignIn(client, arrival.tokens).then(() => {
-        settled = true;
-        return ask();
-      });
+      void (arrival.stranger ? word.given : Promise.resolve())
+        .then(() => takeSignIn(client, arrival.tokens))
+        .then(() => {
+          settled = true;
+          return ask();
+        });
     }
     // Only state is set in here: calling the server from inside this callback can lock the client up.
     // That nobody is signed in at the very beginning may only mean that the server was not reached: that is for the question above to tell.
@@ -226,7 +246,17 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       window.removeEventListener("online", online);
       data.subscription.unsubscribe();
     };
-  }, [client, arrival]);
+  }, [client, arrival, word]);
+
+  const answerLink = useCallback(
+    (yes: boolean) => {
+      // The address is wiped already, and nothing was taken.
+      if (!yes) return window.location.replace("/");
+      setStranger(null);
+      word.give();
+    },
+    [word],
+  );
 
   const signOut = useCallback(async () => {
     leaving.current = true;
@@ -280,6 +310,8 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       askAgain,
       session,
       user: session?.user ?? null,
+      stranger,
+      answerLink,
       recovering,
       doneRecovering,
       welcome,
@@ -294,7 +326,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       sessionEnded,
       leftUnsaved,
     }),
-    [config, client, api, status, askAgain, session, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut, sessionEnded, leftUnsaved],
+    [config, client, api, status, askAgain, session, stranger, answerLink, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut, sessionEnded, leftUnsaved],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

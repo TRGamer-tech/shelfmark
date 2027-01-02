@@ -32,6 +32,7 @@ import { CUSTOM_THEME_PREFIX, ENVELOPE_VERSION, THEME_SYSTEM, inspectVault, isOl
 import { deleteCustomTheme, restoreBackup, saveCustomTheme, setPrefs } from "@/lib/mutations";
 import { removeAllCovers } from "@/lib/supabase/covers";
 import { insistently, serverProblemKey } from "@/lib/supabase/errors";
+import { forgetLast } from "@/lib/supabase/here";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
 import { THEME_PRESETS, cssOf, presetFor, presetOfCustom } from "@/lib/theme";
@@ -208,6 +209,7 @@ export default function SettingsPage() {
         if (user) window.localStorage.removeItem(`shelfmark.published.${user.id}`);
         if (user) window.localStorage.removeItem(`shelfmark.loans.${user.id}`);
         if (user) window.localStorage.removeItem(adultsKey(user.id));
+        forgetLast(() => window.localStorage);
         window.localStorage.removeItem("shelfmark.theme");
       } catch {
         // The notice on the sign-in page is a courtesy, not a necessity.

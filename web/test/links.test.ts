@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mailLinkOf, noticeFor, outcomeOf, sessionOf, wantsPassword, withoutLink } from "../src/lib/supabase/links.ts";
+import { carriesLink, mailLinkOf, noticeFor, outcomeOf, sessionOf, wantsPassword, withoutLink } from "../src/lib/supabase/links.ts";
 
 const SIGN_IN = "access_token=eyJhbGciOiJIUzI1NiJ9.e30.abc&expires_in=3600&expires_at=1795000000&refresh_token=r1&token_type=bearer";
 
@@ -87,6 +87,17 @@ test("the sign-in a link carries is read from behind the #, and only when it is 
   assert.equal(sessionOf(`https://shelf.example/?${SIGN_IN}&type=signup`), null);
   assert.equal(sessionOf("https://shelf.example/#error=access_denied&error_code=otp_expired"), null);
   assert.equal(sessionOf("https://shelf.example/"), null);
+});
+
+test("a sign-in of a kind nobody here sends is not taken, and does not stay in the address either", () => {
+  for (const kind of ["", "&type=oauth", "&type="]) {
+    const address = `https://shelf.example/#${SIGN_IN}${kind}`;
+    assert.equal(sessionOf(address), null, kind);
+    assert.equal(carriesLink(address), true, kind);
+    assert.equal(withoutLink(address), "https://shelf.example/");
+  }
+  assert.equal(carriesLink("https://shelf.example/#refresh_token=r1"), true);
+  for (const visit of ["https://shelf.example/", "https://shelf.example/?list=3#content", "https://shelf.example/quotes?q=access_token"]) assert.equal(carriesLink(visit), false, visit);
 });
 
 test("nothing of a link stays in the address", () => {

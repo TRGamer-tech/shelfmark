@@ -137,6 +137,7 @@ const en: LegalTexts = {
             list: [
               "the language you chose;",
               "once you are signed in: the sign-in itself, which holds your e-mail address and the keys that prove to the server who you are. Signing out removes it;",
+              "the first eight signs of the number of the account that was last signed in here, so that a link that would sign you in as somebody else asks first. They say neither your name nor your address. Deleting the account removes them;",
               "the day of the last sign of life. Once a day the browser of a signed-in reader sends one to Shelfmark's database: a free database is put to sleep when nothing happens for a week. It writes down the time, adds one to a counter and says nothing about you;",
               "your theme with its colours and the wall behind your shelves, so that the page does not open in other colours first;",
               "a reading timer that is running, so that it survives a closed window. Signing out removes it;",
@@ -444,6 +445,7 @@ const de: LegalTexts = {
             list: [
               "die Sprache, die du gewählt hast;",
               "sobald du angemeldet bist: die Anmeldung selbst, mit deiner E-Mail-Adresse und den Schlüsseln, die dem Server beweisen, wer du bist. Beim Abmelden wird sie entfernt;",
+              "die ersten acht Zeichen der Nummer des Kontos, das hier zuletzt angemeldet war, damit ein Link, der dich als jemand anderen anmelden würde, zuerst fragt. Sie verraten weder deinen Namen noch deine Adresse. Beim Löschen des Kontos werden sie entfernt;",
               "den Tag des letzten Lebenszeichens. Einmal am Tag schickt der Browser einer angemeldeten Person eines an die Datenbank von Shelfmark: Eine kostenlose Datenbank wird schlafen gelegt, wenn eine Woche lang nichts passiert. Es schreibt die Uhrzeit auf, zählt einen Zähler um eins hoch und sagt nichts über dich;",
               "dein Design mit seinen Farben und die Wand hinter deinen Regalen, damit die Seite nicht zuerst in anderen Farben aufgeht;",
               "einen laufenden Lese-Timer, damit er ein geschlossenes Fenster übersteht. Beim Abmelden wird er entfernt;",
