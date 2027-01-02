@@ -1,12 +1,16 @@
 package ch.schmidtbit.shelfmark.ui.camera
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +22,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -56,8 +61,8 @@ import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,8 +70,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,12 +86,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.ui.paper.AtTheSides
@@ -99,25 +109,59 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.util.BarcodeDecoder
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
 
-/** Shows [content] once the camera permission is granted, and asks for it otherwise. */
+/** An answer that comes sooner than this was given by nobody: Android has stopped asking and says no by itself. */
+private const val NOBODY_ASKED_MS = 400L
+
+/**
+ * Shows [content] once the camera permission is granted, and asks for it otherwise. Android asks twice at most. After that only the
+ * settings of the phone can change the answer, so the slip says so and its word leads there.
+ */
 @Composable
 fun WithCameraPermission(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    fun openSettings() { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }
+    var granted by remember { mutableStateOf(allowed()) }
+    // By itself the page asks once, and not again when the phone is turned: that would use up the second time.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val asking = remember { object { var since = 0L; var tapped = false } }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        granted = yes
+        refused = !yes && SystemClock.elapsedRealtime() - asking.since < NOBODY_ASKED_MS
+        // Whoever tapped the word gets somewhere with it.
+        if (refused && asking.tapped) openSettings()
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+    fun ask(tapped: Boolean) {
+        asking.since = SystemClock.elapsedRealtime()
+        asking.tapped = tapped
+        launcher.launch(Manifest.permission.CAMERA)
+    }
+    LaunchedEffect(Unit) {
+        if (!granted && !asked) {
+            asked = true
+            ask(tapped = false)
+        }
+    }
+    // Back from the settings of the phone the answer may be another one.
+    LifecycleResumeEffect(Unit) {
+        granted = allowed()
+        onPauseOrDispose { }
+    }
     if (granted) {
         content()
     } else {
         Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 120.dp), contentAlignment = Alignment.Center) {
             Slip(Modifier.widthIn(max = 340.dp), tack = Tacked.MIDDLE, padding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp)) {
                 Column {
-                    Text(stringResource(R.string.camera_permission_text), style = MaterialTheme.typography.bodyLarge)
-                    Word(onClick = { launcher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.align(Alignment.End).offset(x = 8.dp)) { Text(stringResource(R.string.camera_permission_grant)) }
+                    Text(stringResource(if (refused) R.string.camera_permission_refused else R.string.camera_permission_text), style = MaterialTheme.typography.bodyLarge)
+                    Word(onClick = { if (refused) openSettings() else ask(tapped = true) }, modifier = Modifier.align(Alignment.End).offset(x = 8.dp).testTag("allowCamera")) {
+                        Text(stringResource(if (refused) R.string.camera_permission_settings else R.string.camera_permission_grant))
+                    }
                 }
             }
         }
@@ -156,13 +200,14 @@ fun PicturePage(hint: String, onBack: () -> Unit, beside: (@Composable () -> Uni
 
 /** Switches the light of the camera on and off. It stands beside the hint of a page that shows what the camera sees. */
 @Composable
-fun LightSwitch(on: Boolean, onChange: (Boolean) -> Unit) = IconButton(onClick = { onChange(!on) }, modifier = Modifier.testTag("torch")) {
+fun LightSwitch(on: Boolean, onChange: (Boolean) -> Unit) = IconToggleButton(on, onChange, Modifier.testTag("torch")) {
     Icon(if (on) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, contentDescription = stringResource(R.string.scan_torch), tint = inks().cardHead)
 }
 
 /**
  * Live camera picture, optionally feeding frames to an [analyzer] and/or an [imageCapture]. With a capture a tap says what has to be sharp,
- * and the photo knows which part of it the screen shows.
+ * and the photo knows which part of it the screen shows. A device without a camera at its back uses the one it has; where none can be used
+ * the picture says so. [onLight] is told whether the camera has a light to switch on.
  */
 @Composable
 fun CameraPreview(
@@ -170,6 +215,7 @@ fun CameraPreview(
     torch: Boolean = false,
     analyzer: ImageAnalysis.Analyzer? = null,
     imageCapture: ImageCapture? = null,
+    onLight: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -181,6 +227,8 @@ fun CameraPreview(
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var none by remember { mutableStateOf(false) }
+    val light by rememberUpdatedState(onLight)
 
     DisposableEffect(lifecycleOwner, analyzer, imageCapture) {
         val future = ProcessCameraProvider.getInstance(context)
@@ -205,8 +253,10 @@ fun CameraPreview(
                 val together = UseCaseGroup.Builder().apply { useCases.forEach(::addUseCase) }
                 // A photo holds a good deal more than a tall screen shows of it: the other page of the book, for instance.
                 if (imageCapture != null) previewView.viewPort?.let(together::setViewPort)
-                camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, together.build())
-            }
+                val which = if (p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else p.availableCameraInfos.first().cameraSelector
+                camera = p.bindToLifecycle(lifecycleOwner, which, together.build()).also { light(it.cameraInfo.hasFlashUnit()) }
+                none = false
+            }.onFailure { none = true }
             // Which part that is can only be said once the picture has its size.
             previewView.doOnLayout { it.post { bind() } }
         }, ContextCompat.getMainExecutor(context))
@@ -216,11 +266,27 @@ fun CameraPreview(
         }
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown() } }
-    LaunchedEffect(camera, torch) { camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.cameraControl?.enableTorch(torch) }
+    // The light goes out with the page, when another app comes in front of it. The switch still says that it is on, so it is switched on again on the way back, as soon as the camera listens.
+    var awake by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        awake++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(camera, torch, awake) {
+        val lamp = camera?.takeIf { it.cameraInfo.hasFlashUnit() } ?: return@LaunchedEffect
+        repeat(4) {
+            lamp.cameraControl.enableTorch(torch)
+            delay(400)
+            if (lamp.cameraInfo.torchState.value == (if (torch) TorchState.ON else TorchState.OFF)) return@LaunchedEffect
+        }
+    }
 
     var touch by remember { mutableStateOf<Touch?>(null) }
     Box(modifier) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        if (none) Slip(Modifier.align(Alignment.Center).padding(start = 24.dp, end = 24.dp, bottom = 120.dp).widthIn(max = 340.dp), tack = Tacked.MIDDLE, padding = PaddingValues(20.dp)) {
+            Text(stringResource(R.string.camera_none), style = MaterialTheme.typography.bodyLarge)
+        }
         if (imageCapture != null) {
             Box(
                 Modifier.matchParentSize().pointerInput(camera) {
@@ -285,19 +351,29 @@ class IsbnAnalyzer(private val onIsbn: (String) -> Unit) : ImageAnalysis.Analyze
     }
 }
 
-/** Full screen camera with a shutter button. Delivers the photo upright as a bitmap, and of it only what the screen showed. */
+/** Twelve megapixels show every hair of a letter. Some cameras offer five times as many, and those do not fit into the memory. */
+private val PAGE_SIZE = Size(4032, 3024)
+
+/** A cover is stored with a thousand pixels along its longer side, so this is more than enough for it. */
+val COVER_SIZE = Size(2048, 1536)
+
+/** Full screen camera with a shutter button. Delivers the photo upright as a bitmap of about the given [size], and of it only what the screen showed. */
 @Composable
-fun PhotoCapture(hint: String, onCaptured: (Bitmap) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
+fun PhotoCapture(hint: String, size: Size = PAGE_SIZE, onCaptured: (Bitmap) -> Unit, onClose: () -> Unit) {
     val capture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-            // Twelve megapixels show every hair of a letter. Some cameras offer five times as many, and those do not fit into the memory.
-            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Size(4032, 3024), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
+            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
             .build()
     }
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var torch by rememberSaveable { mutableStateOf(false) }
+    var lit by rememberSaveable { mutableStateOf(true) }
+    val main = remember { Handler(Looper.getMainLooper()) }
+    // Whoever closed the camera while a photo was on its way does not want it any more.
+    val page = remember { object { var open = true } }
+    DisposableEffect(Unit) { onDispose { page.open = false } }
     // A camera that never answers must not keep the button for itself.
     LaunchedEffect(busy) {
         if (busy) {
@@ -307,26 +383,34 @@ fun PhotoCapture(hint: String, onCaptured: (Bitmap) -> Unit, onClose: () -> Unit
     }
     PicturePage(
         hint, onClose,
-        beside = { LightSwitch(torch) { torch = it } },
-        picture = { CameraPreview(Modifier.fillMaxSize(), torch = torch, imageCapture = capture) },
+        beside = if (lit) ({ LightSwitch(torch) { torch = it } }) else null,
+        picture = { CameraPreview(Modifier.fillMaxSize(), torch = torch, imageCapture = capture, onLight = { lit = it }) },
     ) { seen ->
         // Without a picture there is nothing to press it for.
         if (!seen) return@PicturePage
+        if (failed && !busy) Slip(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("photoFailed"), padding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)) {
+            Text(stringResource(R.string.camera_photo_failed), style = Print(16f, 20f))
+        }
         if (busy) TurningPages(Modifier.padding(bottom = 34.dp), wide = 72.dp)
         else FilledIconButton(
             onClick = {
                 busy = true
+                failed = false
+                fun done(photo: Bitmap?) = main.post {
+                    if (!page.open) return@post
+                    busy = false
+                    if (photo == null) failed = true else onCaptured(photo)
+                }
                 capture.takePicture(
-                    ContextCompat.getMainExecutor(context),
+                    // Twelve megapixels are unpacked, cut and turned away from the thread that draws: that takes up to a second.
+                    Dispatchers.Default.asExecutor(),
                     object : ImageCapture.OnImageCapturedCallback() {
                         override fun onCaptureSuccess(image: ImageProxy) {
-                            val bitmap = image.use { it.toBitmap().seen(it.cropRect, it.width, it.height).rotated(it.imageInfo.rotationDegrees) }
-                            busy = false
-                            onCaptured(bitmap)
+                            done(runCatching { image.use { it.toBitmap().thenWithout { seen(it.cropRect, it.width, it.height) }.thenWithout { rotated(it.imageInfo.rotationDegrees) } } }.getOrNull())
                         }
 
                         override fun onError(exception: ImageCaptureException) {
-                            busy = false
+                            done(null)
                         }
                     },
                 )
@@ -338,6 +422,9 @@ fun PhotoCapture(hint: String, onCaptured: (Bitmap) -> Unit, onClose: () -> Unit
         }
     }
 }
+
+/** What [step] makes of this picture, which is not needed after it and gives its memory back. Three of them at once are 150 MB. */
+private inline fun Bitmap.thenWithout(step: Bitmap.() -> Bitmap): Bitmap = step().also { if (it !== this) recycle() }
 
 /** The [part] of the photo that the screen showed. A photo that was cut already, or came in another size than [wide] by [high], is left alone. */
 internal fun Bitmap.seen(part: Rect, wide: Int, high: Int): Bitmap {

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.QuoteWithBook
+import ch.schmidtbit.shelfmark.data.remote.oneSign
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
@@ -81,7 +82,7 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
     val visible = remember(all, wanted) {
         // Every word has to be somewhere: in the passage, in the note beside it, or in what the book is called.
         val words = wanted.split(' ').filter { it.isNotBlank() }
-        all.filter { item -> words.all { word -> listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).any { it.contains(word, ignoreCase = true) } } }
+        all.filter { item -> words.all { word -> listOf(item.quote.text, item.quote.note, item.bookTitle, item.bookAuthors).any { oneSign(it).contains(oneSign(word), ignoreCase = true) } } }
     }
 
     DeskPage(
@@ -133,7 +134,7 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
 
 /** Hands a quote on as text, with where it is from below it. */
 private fun share(context: Context, item: QuoteWithBook) {
-    val text = "„${item.quote.text}“\n${item.bookAuthors.ifBlank { null }?.let { "$it, " }.orEmpty()}${item.bookTitle}"
+    val text = context.getString(R.string.quote_shared, item.quote.text) + "\n${item.bookAuthors.ifBlank { null }?.let { "$it, " }.orEmpty()}${item.bookTitle}"
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, null))
 }

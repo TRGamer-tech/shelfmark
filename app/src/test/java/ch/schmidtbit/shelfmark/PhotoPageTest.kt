@@ -1,5 +1,12 @@
 package ch.schmidtbit.shelfmark
 
+import ch.schmidtbit.shelfmark.ui.camera.WithCameraPermission
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
 import android.Manifest
 import android.app.Application
 import androidx.compose.foundation.background
@@ -66,5 +73,19 @@ class PhotoPageTest : PaperPageTest() {
         shot("paper_pick_lines_blurry_day")
         tap("photoAgain")
         assertEquals(1, again)
+    }
+
+    @Test fun whoeverRefusedTheCameraForGoodIsLedToTheSettingsOfThePhone() {
+        // Android says no by itself, without asking anybody.
+        val silent = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) { dispatchResult(requestCode, false) }
+        }
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = silent }
+        show { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { WithCameraPermission { } } }
+        waitForText("Shelfmark darf die Kamera nicht verwenden.")
+        tap("allowCamera")
+        val opened = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.action)
+        assertEquals("package:ch.schmidtbit.shelfmark", opened.dataString)
     }
 }
