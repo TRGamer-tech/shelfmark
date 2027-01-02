@@ -23,6 +23,7 @@ import { PaperConfirm, PaperDialog, PaperMenu, PaperNameDialog } from "@/compone
 import { handOn } from "@/components/sharing";
 import { IconButton } from "@/components/ui";
 import { formatMoment, localZone } from "@/lib/dates";
+import { codeIn } from "@/lib/friendcode";
 import { setPrefs } from "@/lib/mutations";
 import { tiltOf } from "@/lib/paper";
 import { bookColor, javaHash } from "@/lib/shelf";
@@ -39,6 +40,10 @@ function AddFriendDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const enough = code.replace(/[^A-Za-z0-9]/g, "").length >= 10;
+  const take = (text: string) => {
+    setCode(codeIn(text) ?? text.toUpperCase().slice(0, 16));
+    setProblem(null);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -78,15 +83,19 @@ function AddFriendDialog({ onClose }: { onClose: () => void }) {
           className="code-field"
           label={t("server_code_label")}
           value={code}
-          onChange={(event) => {
-            setCode(event.target.value.toUpperCase().slice(0, 16));
-            setProblem(null);
+          onChange={(event) => take(event.target.value)}
+          onPaste={(event) => {
+            // The field has one line: it would run those of a message together before the code in it can be found.
+            const pasted = event.clipboardData.getData("text");
+            if (codeIn(pasted) === null) return;
+            event.preventDefault();
+            take(pasted);
           }}
           error={problem}
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
-          autoFocus
+          data-first=""
           data-testid="friend-code-field"
         />
         <RulesLine lang={lang} sentence="rules_friends" />
