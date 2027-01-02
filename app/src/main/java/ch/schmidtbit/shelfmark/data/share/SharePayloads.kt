@@ -149,7 +149,12 @@ object ShareCodec {
     /** The same content as [encode], as a tree, for sending inside another JSON document. */
     fun encodeElement(envelope: Envelope): JsonElement = json.encodeToJsonElement(Envelope.serializer(), envelope.copy(app = Envelope.APP))
 
-    fun decodeElement(element: JsonElement): Envelope? = decode(element.toString())
+    /** Null for anything that is not one of these, as with [decode]. */
+    fun decodeElement(element: JsonElement): Envelope? {
+        val tree = element as? JsonObject ?: return null
+        if ((tree["app"] as? JsonPrimitive)?.content != Envelope.APP) return null
+        return runCatching { json.decodeFromJsonElement(Envelope.serializer(), tree) }.getOrNull()
+    }
 
     /** The library as the document an account keeps on the server. Fields that have their default value are left out. */
     fun encodeVault(payload: BackupPayload): JsonElement = json.encodeToJsonElement(BackupPayload.serializer(), payload)
@@ -200,8 +205,8 @@ object ShareCodec {
         val shelfNames = shelves.associate { it.id to it.name }
         val shelvesByBook = links.groupBy({ it.bookId }, { shelfNames[it.shelfId] }).mapValues { it.value.filterNotNull() }
         val shared = books
-            // Without status sharing the snapshot is "who owns what", so the wishlist stays private.
-            .filter { includeStatus || it.ownership != Ownership.NOT_OWNED }
+            // Without status sharing the snapshot is "who owns what": no wish, and nothing that belongs to somebody else.
+            .filter { includeStatus || (it.ownership == Ownership.OWNED && it.status != ReadingStatus.WISHLIST) }
             .map { b ->
                 SharedBook(
                     id = b.id,
@@ -212,7 +217,8 @@ object ShareCodec {
                     pages = b.pageCount,
                     format = b.format,
                     description = b.description,
-                    ownership = b.ownership,
+                    // A book that was moved to the wishlist may still say that it is owned. Nobody has it, so nobody owns it.
+                    ownership = if (b.ownership == Ownership.OWNED && b.status == ReadingStatus.WISHLIST) Ownership.NOT_OWNED else b.ownership,
                     available = b.availableToLend && b.id !in held,
                     status = if (includeStatus) b.status else null,
                     shelves = if (includeStatus) shelvesByBook[b.id].orEmpty() else emptyList(),

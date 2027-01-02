@@ -5,6 +5,7 @@ import ch.schmidtbit.shelfmark.BuildConfig
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.db.Change
 import ch.schmidtbit.shelfmark.data.model.Blocked
+import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendBook
 import ch.schmidtbit.shelfmark.data.model.Loan
@@ -24,7 +25,10 @@ import ch.schmidtbit.shelfmark.data.server.SyncAnswer
 import ch.schmidtbit.shelfmark.data.server.VaultAnswer
 import ch.schmidtbit.shelfmark.data.server.VaultVersion
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
+import ch.schmidtbit.shelfmark.data.share.DocumentPatch
+import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +40,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface SyncResult {
     /** No server is built in, or nobody is signed in. */
@@ -52,6 +60,8 @@ sealed interface SyncResult {
      * they typed it in and were connected at once, without the reader being asked. [reports] is
      * for whoever runs the server: how many reports are waiting when there are more than before,
      * 0 when what was said about them before is no longer so, and null when there is nothing to say.
+     * [answered] and [back] are the ids of loans of which something was said that is no longer so: the
+     * reader has answered, here or elsewhere, and a book that was due has come back.
      */
     data class Done(
         val news: List<LoanNews> = emptyList(),
@@ -59,9 +69,13 @@ sealed interface SyncResult {
         val libraries: Int = 0,
         val joined: List<RemoteFriend> = emptyList(),
         val reports: Int? = null,
+        val answered: List<String> = emptyList(),
+        val back: List<String> = emptyList(),
     ) : SyncResult {
-        /** Whether there is anything the reader should be told. */
-        val tells: Boolean get() = news.isNotEmpty() || due.isNotEmpty() || joined.isNotEmpty() || reports != null
+        /** Whether there is anything the reader should be told, or no longer be told. */
+        val tells: Boolean get() = news.isNotEmpty() || due.isNotEmpty() || joined.isNotEmpty() || reports != null || answered.isNotEmpty() || back.isNotEmpty()
+
+        operator fun plus(other: Done) = Done(news + other.news, due + other.due, libraries + other.libraries, joined + other.joined, other.reports ?: reports, answered + other.answered, back + other.back)
     }
 
     /** [reason] is "network" or one of the reasons of [ServerException] and [AuthException]. */
@@ -88,7 +102,8 @@ sealed interface History {
     data class Failed(val reason: String) : History
 }
 
-data class SyncStatus(val running: Boolean = false, val error: String? = null)
+/** [at] is when a look last went through since the app was started, 0 before that. [error] stays until one does. */
+data class SyncStatus(val running: Boolean = false, val error: String? = null, val at: Long = 0)
 
 /**
  * Everything that involves the account: signing in, keeping the library the same on every
@@ -182,6 +197,9 @@ class ServerSync(
         // Another account, or the first one: what this device knew about a server was about somebody else.
         if (!sameAccount) {
             baseFile.delete()
+            sharedFile.delete()
+            // So were the friends. Those whose shelf came as a file are this phone's own and stay.
+            db.social().throughServer().forEach { db.social().deleteFriend(it.id) }
             db.social().markAllOffline()
             db.social().clearLoans()
             db.social().clearBlocked()
@@ -214,31 +232,53 @@ class ServerSync(
         forget()
     }
 
-    /** Deletes the account and everything of it on the server. This device keeps its library. False when that failed. */
-    suspend fun deleteAccount(): Boolean = withContext(work) { safely({ false }) { deleteAccountNow() } }
+    /** Deletes the account and everything of it on the server. This device keeps its library. Null when it is done, otherwise the reason it is not. */
+    suspend fun deleteAccount(): String? = withContext(work) { safely<String?>({ it }) { deleteAccountNow() } }
 
-    private suspend fun deleteAccountNow(): Boolean = mutex.withLock {
-        val config = config ?: return@withLock false
-        try {
-            val token = token() ?: return@withLock false
-            val api = ServerApi(config, poster, token)
-            // The cover photos first, while there is still somebody who may remove them: everything
-            // in the account's own folder, also the pictures of books that are long gone. What the
-            // folder does not name (a server that cannot list) is at least what the books still show.
-            val me = settings.current().userId
-            val listed = quietly { api.listCovers(me).map { "$me/$it" } }.orEmpty()
-            val shown = db.books().all().map { it.coverUrl }.filter { it.startsWith(config.coverAddress("$me/")) }.map { it.removePrefix(config.coverAddress("")) }
-            // A picture that will not go must not keep the account from going.
-            (listed + shown).distinct().forEach { path -> quietly { api.deleteCover(path) } }
-            api.deleteAccount()
-        } catch (e: Exception) {
-            reasonOf(e)
-            return@withLock false
+    private suspend fun deleteAccountNow(): String? = mutex.withLock {
+        val config = config ?: return@withLock NO_SERVER
+        if (!settings.current().signedIn) return@withLock "signed_out"
+        val me = settings.current().userId
+        val folder = config.coverAddress("$me/")
+        // The books on this phone stay, and with their covers. What was photographed on another device is only an address here, in the
+        // folder that goes now, so it is fetched while it is there. From here on the files are what this phone goes by: should anything
+        // further down fail, the account is still there and the next sync puts the pictures back.
+        for (book in db.books().all()) {
+            if (!book.coverUrl.startsWith(folder)) continue
+            val name = book.coverPath.ifBlank { book.coverUrl.substringAfterLast('/') }
+            if (!covers.file(name).exists() && !fetchCover(book.coverUrl, name)) continue
+            changeBook(book.id) { if (it.coverUrl == book.coverUrl) it.copy(coverUrl = "", coverPath = name) else it }
         }
+        val api = ServerApi(config, poster, token() ?: return@withLock "signed_out")
+        // The pictures first, while there is still somebody who may remove them: everything
+        // in the account's own folder, also the pictures of books that are long gone. What the
+        // folder does not name (a server that cannot list) is at least what the books still show.
+        val listed = quietly { api.listCovers(me).map { "$me/$it" } }.orEmpty()
+        val shown = db.books().withPhoto().map { "$me/${it.coverPath}" }
+        // A picture that will not go must not keep the account from going.
+        (listed + shown).distinct().forEach { path -> quietly { api.deleteCover(path) } }
+        api.deleteAccount()
         forget()
         baseFile.delete()
+        sharedFile.delete()
         settings.setVault(0, "")
-        true
+        null
+    }
+
+    /** Keeps the picture at [address] under [name] among the covers of this phone. False when there is none to be had. */
+    private suspend fun fetchCover(address: String, name: String): Boolean {
+        if (!CoverName.matches(name)) return false
+        val picture = poster.fetch(address)?.takeIf { it.isNotEmpty() } ?: return false
+        val fresh = File(covers.dir, "$name.new")
+        fresh.writeBytes(picture)
+        return fresh.renameTo(covers.file(name))
+    }
+
+    /** Changes a book as it is now, whatever happened to it since it was looked at. Nothing the reader did: the moment of their last change stays. */
+    private suspend fun changeBook(id: Long, change: (Book) -> Book) = db.withTransaction {
+        val current = db.books().get(id) ?: return@withTransaction
+        val changed = change(current)
+        if (changed != current) db.books().update(changed)
     }
 
     private suspend fun forget() {
@@ -268,14 +308,16 @@ class ServerSync(
                 fresh.accessToken
             }
         } catch (e: AuthException) {
-            // Too many requests is a matter of waiting. Anything else means this sign-in is over:
-            // the password was changed, the account deleted, or the session ended elsewhere.
-            if (e.reason == "over_request_rate_limit" || e.status >= 500) throw e
-            forget()
-            // The reader did not do this, and may not be looking: the shelf says that it happened.
-            settings.setSignedOutNotice(true)
+            if (!e.endsSignIn) throw e
+            signedOutElsewhere()
             null
         }
+    }
+
+    /** This sign-in is over without the reader having ended it here, and they may not be looking: the shelf says that it happened. */
+    private suspend fun signedOutElsewhere() {
+        forget()
+        settings.setSignedOutNotice(true)
     }
 
     /**
@@ -312,28 +354,56 @@ class ServerSync(
     // ---- keeping everything in step ----
 
     suspend fun sync(): SyncResult = withContext(work) {
-        safely({ reason -> status.value = SyncStatus(error = reason); SyncResult.Failed(reason) }) { syncNow() }
+        safely({ reason -> status.value = status.value.copy(running = false, error = reason); SyncResult.Failed(reason) }) { syncNow() }
     }
 
     private suspend fun syncNow(): SyncResult = mutex.withLock {
         val config = config ?: return@withLock SyncResult.Off
         if (!settings.current().signedIn) return@withLock SyncResult.Off
-        status.value = SyncStatus(running = true)
-        val result = try {
-            try {
-                exchange(config)
-            } catch (e: ServerException) {
-                // The token ran out a moment early, by the server's clock. A fresh one, once.
-                if (e.reason != "expired") throw e
+        // What went wrong the last time is said until a look goes through, and not taken back with every try.
+        status.value = status.value.copy(running = true)
+        var result: SyncResult? = null
+        try {
+            result = try {
+                exchangeAgain(config)
+            } catch (e: Exception) {
+                SyncResult.Failed(reasonOf(e))
+            }
+        } finally {
+            // Also when it was called off in the middle: then nothing is running any more, and that is all there is to say.
+            status.value = when (val how = result) {
+                null, SyncResult.Off -> status.value.copy(running = false)
+                is SyncResult.Failed -> status.value.copy(running = false, error = how.reason)
+                is SyncResult.Choose -> status.value.copy(running = false, error = CHOOSE)
+                is SyncResult.Done -> SyncStatus(at = now())
+            }
+        }
+        result ?: SyncResult.Off
+    }
+
+    /** One look, and another one where the first only found out how things stand. */
+    private suspend fun exchangeAgain(config: ServerConfig): SyncResult = try {
+        exchange(config)
+    } catch (e: ServerException) {
+        when {
+            // The token ran out a moment early, by the server's clock. A fresh one, once.
+            e.reason == "expired" -> {
                 val s = settings.current()
                 settings.setSession("", s.refreshToken, 0, s.accountEmail)
                 exchange(config)
             }
-        } catch (e: Exception) {
-            SyncResult.Failed(reasonOf(e))
+            // The server no longer knows something it said it knew. So it is asked as one that never did.
+            e.reason == "setup" && settings.marks().schema > 0 -> {
+                settings.forgetServer()
+                exchange(config)
+            }
+            // The account was deleted on another device. The token is good for a while longer, the sign-in is not.
+            e.reason == "signed_out" && e.status != 0 -> {
+                signedOutElsewhere()
+                SyncResult.Off
+            }
+            else -> throw e
         }
-        status.value = SyncStatus(error = (result as? SyncResult.Failed)?.reason)
-        result
     }
 
     /** Answers the question of [SyncResult.Choose] and goes on from there. */
@@ -372,11 +442,12 @@ class ServerSync(
                     // Nothing on the account to choose from or to put together with: what is here goes there.
                     theirs == null || keep == Keep.DEVICE -> {
                         if (theirs != null && !joined) putAside(theirs, BackupManager.OF_ACCOUNT)
-                        push(api, Document(local), remote.revision)
+                        push(api, Document(local), remote.revision, before = null)
                     }
                     keep == Keep.ACCOUNT -> {
                         // Put aside first: a phone that is switched off in between has lost nothing.
                         val aside = putAside(local, BackupManager.OF_DEVICE)
+                        if (aside == null && !local.isEmpty() && replacedDir != null) throw ServerException(NOT_PUT_ASIDE, 0)
                         try {
                             adopt(theirs, remote.revision, seen)
                         } catch (e: ChangedMeanwhile) {
@@ -394,7 +465,7 @@ class ServerSync(
                             throw e
                         }
                         joined = true
-                        push(api, Document(look().library), remote.revision)
+                        push(api, Document(look().library), remote.revision, before = null)
                     }
                 }
                 return
@@ -477,57 +548,137 @@ class ServerSync(
     private suspend fun exchange(config: ServerConfig): SyncResult {
         val token = token() ?: return SyncResult.Off
         val api = ServerApi(config, poster, token)
-        var s = settings.current()
+        val marks = settings.marks()
+        removedWhile.clear()
 
         // Most looks find nothing new, here or there, and there is one every minute while the app is open and every quarter of
         // an hour while it is not. So they cost next to nothing: what has not changed since the last look is not read.
-        val settled = s.settled
-        val quiet = standing()?.takeIf { it.mark == settled }
+        val quiet = standing()?.takeIf { it.mark == marks.settled }
+
+        // What is new from friends, where the loans stand, and which revision my library has there: a server that says
+        // all of this at once is asked first, and when it says that nothing is new, and nothing is new here, that was all.
+        var answer = if (marks.schema >= SyncAnswer.SAVES_IN_PARTS) api.sync(known(), marks.tag) else null
+        if (answer?.same == true) {
+            if (quiet != null) return allQuiet(quiet)
+            // Nothing is new there: what it said the last time is how things stand.
+            answer = answer.copy(shared = marks.sharedThere)
+        }
 
         // 0. Covers photographed here get an address, so that they can be seen elsewhere.
         val covered = quiet != null || uploadCovers(api, config)
 
         // 1. My own library, between this device and the account.
-        var met = vault(api, quiet)
+        val there = answer?.let { if (it.same) settings.current().vaultRevision else it.vault }
+        var met = vault(api, quiet, there)
         met.question?.let { return it }
 
         // 2. My profile for friends, whenever my name changed.
-        s = settings.current()
+        var s = settings.current()
         if (s.helloName != s.profileName || s.friendCode.isBlank()) {
             val profile = api.hello(s.profileName)
             settings.setHello(s.profileName, profile.code)
             s = settings.current()
         }
 
-        // 3. What is new from friends, and where the loans stand.
-        val known = db.social().onlineFriends().associate { it.id to it.serverAt }
-        val answer = api.sync(known)
-        if (answer.code.isNotBlank() && answer.code != s.friendCode) settings.setFriendCode(answer.code)
-        // The first look at the loans of an account has nothing to compare with, and tells no news.
-        val done = take(answer, first = !s.loansSeen)
+        // 3. The friends and the loans. The first look at the loans of an account has nothing to compare with, and tells no news.
+        val news = answer ?: api.sync(known())
+        answer = news
+        var done = if (news.same) SyncResult.Done(due = dueNow(db.social().loans())) else takeAndTell(news, first = !s.loansSeen)
+        if (news.code.isNotBlank() && news.code != s.friendCode) settings.setFriendCode(news.code)
         if (!s.loansSeen) settings.setLoansSeen()
-        // Said right away. Whatever goes wrong further down, the reader has heard it, and it will not be news again.
-        if (done.tells) announce(done)
+        if (news.same && done.tells) announce(done)
+        // The shelves of friends come twenty at a time. For somebody with more of them it goes on right away.
+        var last = news
+        while (last.libraries.size >= SyncAnswer.SHELVES_AT_ONCE && last.schema >= SyncAnswer.SAVES_IN_PARTS) {
+            val before = known()
+            last = api.sync(before)
+            done += takeAndTell(last, first = false)
+            if (known() == before) break
+        }
 
         // 4. The books follow the loans. That is a change to the library like any other,
         // and goes to the account so that the other devices do not have to work it out again.
-        if (standing().let { it == null || it.mark != settled } && followLoans()) met = vault(api, quiet = null)
+        if (standing().let { it == null || it.mark != marks.settled } && followLoans()) met = vault(api, quiet = null, there = null)
 
         // 5. The part of the library friends may see, when it differs from what the server has.
         // After the loans, because a book that is promised to somebody cannot be asked for.
-        val now = standing()
-        if (now == null || now.mark != settled) {
-            val shared = social.exportLibrary(s.shareStatus, s.shareRatings)
-            val fingerprint = fingerprint(ShareCodec.encode(shared.copy(library = shared.library?.copy(createdAt = 0))))
-            if (fingerprint != s.publishedHash) {
-                api.publish(ShareCodec.encodeElement(shared))
-                settings.setPublishedHash(fingerprint)
-            }
-        }
+        val stands = standing()
+        if (stands == null || stands.mark != marks.settled) publish(api, s, marks, last, met)
 
         // What the reader changed while this was on its way was not told yet: then the next look is a close one again.
-        settings.setLooked(now(), now?.takeIf { covered && it.library == met.at }?.mark.orEmpty())
+        settings.setLooked(now(), stands?.takeIf { covered && it.library == met.at }?.mark.orEmpty(), last.tag, last.schema, last.shared)
         return done
+    }
+
+    /** The libraries of friends this phone has, and the version of each. */
+    private suspend fun known(): Map<String, Long> = db.social().onlineFriends().associate { it.id to it.serverAt }
+
+    /** There is nothing new, neither here nor there. What can still be is a book that is due since midnight. */
+    private suspend fun allQuiet(quiet: Standing): SyncResult {
+        val s = settings.current()
+        val due = dueNow(db.social().loans())
+        if (due.isNotEmpty()) announce(SyncResult.Done(due = due))
+        // Written down now and then and not each time: writing wakes the phone's storage up, and everybody who waits for the settings.
+        if (due.isNotEmpty() || now() - s.lastSyncAt !in 0 until WRITTEN_DOWN_MS) {
+            val marks = settings.marks()
+            settings.setLooked(now(), if (due.isEmpty()) quiet.mark else standing()?.takeIf { it.library == quiet.library }?.mark.orEmpty(), marks.tag, marks.schema, marks.sharedThere)
+        }
+        return SyncResult.Done(due = due)
+    }
+
+    /**
+     * Hands out the part of the library friends may see, when it is another one than the last time. [news] is the last answer of
+     * the server and [met] how the library and the account came together in this look.
+     */
+    private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met) {
+        var shared = social.exportLibrary(s.shareStatus, s.shareRatings)
+        var shelf = handoutOf(shared)
+        if (shelf.text.length > SHELF_MOST) {
+            // Too much for the server, and nearly all of it are the texts from the backs of the books. Friends can do without those.
+            shared = shared.copy(library = shared.library?.let { library -> library.copy(books = library.books.map { it.copy(description = "") }) })
+            shelf = handoutOf(shared)
+        }
+        if (shelf.print == s.publishedHash || shelf.print in marks.refused) return
+
+        // The change came from another device of the account, and that one has handed it out already, after it had saved it.
+        if (met.adoptedAt in 1..news.shared) {
+            settings.setPublished(shelf.print, news.shared)
+            writeWhole(sharedFile, shelf.text)
+            return
+        }
+        val fields = shelf.tree["library"] as JsonObject
+        val moment = JsonPrimitive(now())
+        val before = if (news.schema >= SyncAnswer.SAVES_IN_PARTS && marks.sharedAt != 0L && marks.sharedAt == news.shared) readTree(sharedFile)?.get("library") as? JsonObject else null
+        val patch = before?.let { DocumentPatch.between(it, fields, SHELF_LISTS) }?.takeIf { it.isLight(shelf.text) }
+        val at = try {
+            val part = patch?.let {
+                try {
+                    api.publishPatch(DocumentPatch(it.set, it.gone, JsonObject(it.rest + ("createdAt" to moment))), marks.sharedAt)
+                } catch (e: ServerException) {
+                    // Another device was faster. Then all of it is sent.
+                    if (e.reason != "conflict") throw e
+                    null
+                }
+            }
+            if (part != null && part.holds == DocumentPatch.holds(fields, SHELF_LISTS)) part.at
+            else api.publish(JsonObject(shelf.tree + ("library" to JsonObject(fields + ("createdAt" to moment)))))
+        } catch (e: ServerException) {
+            if (e.reason != TOO_LARGE) throw e
+            // Friends see the shelf as it was. Sending the same once more, every minute, would change nothing.
+            settings.setRefused(shelf.print)
+            return
+        }
+        settings.setPublished(shelf.print, at)
+        writeWhole(sharedFile, shelf.text)
+    }
+
+    /** What friends get, as a document. The time it was made is left at zero in it, as with [Document]. */
+    private class Handout(val tree: JsonObject, val text: String, val print: String)
+
+    private fun handoutOf(shared: Envelope): Handout {
+        val tree = ShareCodec.encodeElement(shared.copy(library = shared.library?.copy(createdAt = 0))) as JsonObject
+        val text = tree.toString()
+        return Handout(tree, text, fingerprint(text))
     }
 
     /**
@@ -538,10 +689,22 @@ class ServerSync(
     private suspend fun uploadCovers(api: ServerApi, config: ServerConfig): Boolean {
         val me = settings.current().userId
         var all = true
+        // The cover of a borrowed book, or of a wish from a friend's shelf, lies in the folder of that friend, who can take it away at
+        // any time. So the picture is fetched once and becomes the reader's own, like one they photographed themselves.
+        for (book in db.books().withCoverOfOthers(config.coverAddress(""), config.coverAddress("$me/"))) {
+            if (book.coverUrl in outOfReach) continue
+            val name = "${UUID.randomUUID()}.jpg"
+            if (fetchCover(book.coverUrl, name)) changeBook(book.id) { if (it.coverUrl == book.coverUrl && it.coverPath.isBlank()) it.copy(coverPath = name) else it }
+            else outOfReach += book.coverUrl
+        }
+        // An address is no proof that there is a picture at it: another device may have taken it off the storage, or the library
+        // came out of a backup. What the account showed the last time is.
+        val address = Regex(Regex.escape(config.coverAddress("$me/")) + "[^\"]+")
+        val there by lazy { runCatching { baseFile.readText() }.getOrNull()?.let { text -> address.findAll(text).mapTo(HashSet()) { it.value } }.orEmpty() }
         for (book in db.books().withPhoto()) {
             val path = "$me/${book.coverPath}"
             val address = config.coverAddress(path)
-            if (book.coverUrl == address) continue
+            if (book.coverUrl == address && address in there) continue
             // Taken on another device: the file is not here, and its address came with the book.
             val file = covers.file(book.coverPath).takeIf { it.exists() } ?: continue
             try {
@@ -552,10 +715,11 @@ class ServerSync(
                 if (e.status >= 500 || e.status == TOO_MANY) all = false
                 continue
             }
-            // Onto the book as it is now: the reader may have changed it while the picture was on its way.
+            // Onto the book as it is now: the reader may have changed it while the picture was on its way. That the picture has an
+            // address now is nothing the reader did, so the moment of their last change stays.
             db.withTransaction {
                 val current = db.books().get(book.id)
-                if (current != null && current.coverPath == book.coverPath) db.books().update(current.copy(coverUrl = address, updatedAt = now()))
+                if (current != null && current.coverPath == book.coverPath && current.coverUrl != address) db.books().update(current.copy(coverUrl = address))
             }
         }
         return all
@@ -563,19 +727,21 @@ class ServerSync(
 
     /**
      * How the library here and the one on the account met: with a [question] for the user, or in step, and then with the
-     * library of this device as it stood [at] that moment (see [Standing.library]).
+     * library of this device as it stood [at] that moment (see [Standing.library]). [adoptedAt] is when the library was
+     * saved by another device whose state this one took over as it is, by the clock of the server, otherwise 0.
      */
-    private class Met(val at: String? = null, val question: SyncResult? = null)
+    private class Met(val at: String? = null, val question: SyncResult? = null, val adoptedAt: Long = 0)
 
     /**
      * Brings the library on this device and the one on the account together. [quiet] is how this
-     * device stands when nothing has changed here since the two were last in step.
+     * device stands when nothing has changed here since the two were last in step, and [there] the
+     * revision the account has, where the server has said it already.
      */
-    private suspend fun vault(api: ServerApi, quiet: Standing?): Met {
+    private suspend fun vault(api: ServerApi, quiet: Standing?, there: Long?): Met {
         var conflict = false
         repeat(TRIES) { turn ->
             try {
-                return vaultOnce(api, quiet.takeIf { turn == 0 })
+                return vaultOnce(api, quiet.takeIf { turn == 0 }, there.takeIf { turn == 0 })
             } catch (e: ServerException) {
                 // Somebody else saved between our look and our save. Look again.
                 if (e.reason != "conflict") throw e
@@ -593,27 +759,27 @@ class ServerSync(
     /** The library or the settings were changed between the look at them and the write over them. */
     private class ChangedMeanwhile : Exception()
 
-    private suspend fun vaultOnce(api: ServerApi, quiet: Standing?): Met {
+    private suspend fun vaultOnce(api: ServerApi, quiet: Standing?, there: Long?): Met {
         val s = settings.current()
-        val remote = api.vaultPull(s.vaultRevision)
-        val theirs = read(remote, known = s.vaultRevision)
-
-        if (s.vaultRevision == 0L) {
-            // This device and this account have never been in step.
-            val at = standing()?.library
-            val seen = look()
-            val local = seen.library
-            return when {
-                theirs == null || theirs.isEmpty() -> {
-                    push(api, Document(local), remote.revision)
-                    Met(at)
-                }
-                local.isEmpty() -> Met(adopt(theirs, remote.revision, seen))
-                else -> Met(question = SyncResult.Choose(onAccount = theirs.books.size, onDevice = local.books.size))
-            }
-        }
+        val parts = settings.marks().schema >= SyncAnswer.SAVES_IN_PARTS
+        if (s.vaultRevision == 0L) return meet(api)
 
         // Nothing new there, and nothing here: that is all there is to it, nearly always.
+        val inStep = there == s.vaultRevision
+        if (inStep && quiet != null) return Met(quiet.library)
+        var remote = if (inStep) VaultAnswer(s.vaultRevision, null) else api.vaultPull(s.vaultRevision, parts)
+        val base by lazy { readTree(baseFile) }
+        // What changed there is put onto what the two last agreed on. Should that not come out as the server has it, all of it is fetched.
+        var theirTree = remote.payload as? JsonObject
+        remote.patches?.let { patches ->
+            val from = base?.takeIf { (it[REVISION] as? JsonPrimitive)?.longOrNull == s.vaultRevision }
+            theirTree = from?.let { patches.fold(JsonObject(it - REVISION)) { document, patch -> patch.on(document) } }?.takeIf { DocumentPatch.holds(it, LISTS) == remote.holds.filterKeys { name -> name in LISTS } }
+            if (theirTree == null) {
+                remote = api.vaultPull(0)
+                theirTree = remote.payload as? JsonObject
+            }
+        }
+        val theirs = read(VaultAnswer(remote.revision, theirTree ?: remote.payload), known = s.vaultRevision)
         if (quiet != null && theirs == null && remote.revision == s.vaultRevision) return Met(quiet.library)
 
         val at = standing()?.library
@@ -623,17 +789,62 @@ class ServerSync(
         return when {
             // The server has what we last saw (or lost it altogether): only our own changes matter.
             theirs == null -> {
-                if (changedHere || remote.revision != s.vaultRevision) push(api, local, remote.revision)
+                val known = remote.revision == s.vaultRevision
+                if (changedHere || !known) push(api, local, remote.revision, before = if (known) base?.takeIf { (it[REVISION] as? JsonPrimitive)?.longOrNull == remote.revision } else null)
                 Met(at)
             }
-            !changedHere -> Met(adopt(theirs, remote.revision, seen))
+            !changedHere -> Met(adopt(theirs, remote.revision, seen), adoptedAt = remote.at)
             else -> {
                 replace(VaultMerge.merge(loadBase(), local.library, theirs), seen)
                 val merged = standing()?.library
-                push(api, Document(look().library), remote.revision, showed = listOf(local.library, theirs))
+                push(api, Document(look().library), remote.revision, before = theirTree, showed = listOf(local.library, theirs))
                 Met(merged)
             }
         }
+    }
+
+    /** The account and this device have never been in step. */
+    private suspend fun meet(api: ServerApi): Met {
+        val remote = api.vaultPull(0)
+        val theirs = read(remote, known = 0)
+        val at = standing()?.library
+        val seen = look()
+        val local = seen.library
+        return when {
+            theirs == null -> {
+                push(api, Document(local), remote.revision, before = null)
+                Met(at)
+            }
+            // One of the two has no books, so there is nothing to choose between. The name, the looks and the themes of an account
+            // count even if it has no book yet, and those of this device where the account still has what everybody starts with.
+            local.isEmpty() || theirs.isEmpty() -> {
+                val wanted = (if (local.isEmpty()) theirs else local).copy(prefs = together(theirs.prefs, local.prefs))
+                if (wanted == theirs) Met(adopt(theirs, remote.revision, seen), adoptedAt = remote.at)
+                else {
+                    replace(wanted, seen)
+                    val together = standing()?.library
+                    push(api, Document(look().library), remote.revision, before = null)
+                    Met(together)
+                }
+            }
+            else -> {
+                settings.setUndecided()
+                Met(question = SyncResult.Choose(onAccount = theirs.books.size, onDevice = local.books.size))
+            }
+        }
+    }
+
+    /** The settings of an account and of a device that meet for the first time. */
+    private fun together(account: VaultPrefs?, device: VaultPrefs?): VaultPrefs? {
+        if (account == null || device == null) return account ?: device
+        val start = VaultPrefs()
+        fun <T> pick(of: (VaultPrefs) -> T): T = if (of(account) == of(start)) of(device) else of(account)
+        val themes = account.customThemes.mapTo(HashSet()) { it.id }
+        return VaultPrefs(
+            profileName = pick { it.profileName }, shareStatus = pick { it.shareStatus }, shareRatings = pick { it.shareRatings }, minutesPerPage = pick { it.minutesPerPage },
+            theme = pick { it.theme }, customThemes = account.customThemes + device.customThemes.filter { it.id !in themes }, viewMode = pick { it.viewMode }, sort = pick { it.sort },
+            motion = pick { it.motion }, faceOutReading = pick { it.faceOutReading }, festive = pick { it.festive }, wallpaper = pick { it.wallpaper }, wall = pick { it.wall },
+        )
     }
 
     /**
@@ -676,7 +887,7 @@ class ServerSync(
 
     /** A [library] as the document it becomes. The time of saving is left at zero in it: the same library is the same [text], and has the same [print]. */
     private inner class Document(val library: BackupPayload) {
-        private val tree = ShareCodec.encodeVault(library.copy(exportedAt = 0)) as JsonObject
+        val tree = ShareCodec.encodeVault(library.copy(exportedAt = 0)) as JsonObject
         val text = tree.toString()
         val print = fingerprint(text)
 
@@ -684,22 +895,49 @@ class ServerSync(
     }
 
     /**
-     * Saves [local] to the account. [showed] are libraries that went into it besides the one
-     * this device and the account last agreed on: what they showed and [local] does not is
-     * a picture nobody shows any more.
+     * Saves [local] to the account. [before] is the document the account holds at revision [expected], where this device knows
+     * it: then only what changed since is sent. [showed] are libraries that went into [local] besides the one
+     * the two last agreed on: what they showed and [local] does not is a picture nobody shows any more.
      */
-    private suspend fun push(api: ServerApi, local: Document, expected: Long, showed: List<BackupPayload> = emptyList()) {
+    private suspend fun push(api: ServerApi, local: Document, expected: Long, before: JsonObject?, showed: List<BackupPayload> = emptyList()) {
+        if (local.print in settings.marks().refused) throw ServerException(TOO_LARGE, 400)
         // Before the save: it takes the place of what the two agreed on until now.
-        val before = runCatching { baseFile.readText() }.getOrNull()
-        val revision = api.vaultPush(local.savedAt(now()), expected)
-        settings.setVault(revision, local.print)
-        saveBase(local.text)
-        removeCoversNobodyShows(api, before, showed, local.library)
+        val agreed = runCatching { baseFile.readText() }.getOrNull()
+        val parts = settings.marks().schema >= SyncAnswer.SAVES_IN_PARTS
+        val moment = now()
+        val patch = if (parts && before != null) DocumentPatch.between(JsonObject(before - REVISION - MOMENT), JsonObject(local.tree - MOMENT), LISTS)?.takeIf { it.isLight(local.text) } else null
+        val revision = try {
+            if (patch == null) api.vaultPush(local.savedAt(moment), expected)
+            else {
+                val saved = api.vaultPatch(DocumentPatch(patch.set, patch.gone, JsonObject(patch.rest + (MOMENT to JsonPrimitive(moment)))), expected)
+                // Something differed that neither side knew of. All of it, once, and both have the same again.
+                if (saved.holds.filterKeys { it in LISTS } == DocumentPatch.holds(local.tree, LISTS)) saved.revision else api.vaultPush(local.savedAt(moment), saved.revision)
+            }
+        } catch (e: ServerException) {
+            // The same library is as large the next time. It is not sent every minute to hear that again.
+            if (e.reason == TOO_LARGE) settings.setRefused(local.print)
+            throw e
+        }
+        agreeOn(local, revision)
+        removeCoversNobodyShows(api, agreed, showed, local.library)
+    }
+
+    /** A patch is of use as long as it is much lighter than the [whole] thing. */
+    private fun DocumentPatch.isLight(whole: String): Boolean = set.toString().length + gone.toString().length + rest.toString().length < whole.length / 2
+
+    /**
+     * From here on [library] is what this device and the account last had in common. The document first, then the revision: should
+     * the phone go off in between, the document is the newer one, and that is what the server has as well.
+     */
+    private suspend fun agreeOn(library: Document, revision: Long) {
+        writeWhole(baseFile, "{\"$REVISION\":$revision," + library.text.drop(1))
+        settings.setVault(revision, library.print)
     }
 
     /**
      * A cover photo has an address that anybody who knows it can open. Once no book shows it
-     * any more (the book was deleted, or got another cover), it is taken off the storage.
+     * any more (the book was deleted, or got another cover), it is taken off the storage, unless an
+     * earlier version of the library shows it: that one can be brought back, and with its pictures.
      * [before] is the document the account held until this save and [showed] what else went into it, [saved] what it holds now.
      * Only pictures of the account's own folder are touched, and one that will not go is
      * left: the save has happened, and a picture is no reason to call it failed.
@@ -710,36 +948,92 @@ class ServerSync(
         val shown = saved.books.mapTo(HashSet()) { it.coverUrl }
         // Most accounts have no photo of their own. Whether the address of one is in it shows before the document is taken apart.
         val agreed = before?.takeIf { mine in it }?.let(::readBase)
-        (listOfNotNull(agreed) + showed).flatMap { it.books }.map { it.coverUrl }.filter { it.startsWith(mine) && it !in shown }.distinct().forEach { address ->
-            quietly { api.deleteCover(address.removePrefix(config.coverAddress(""))) }
+        val unseen = (listOfNotNull(agreed) + showed).flatMap { it.books }.map { it.coverUrl }.filter { it.startsWith(mine) && it !in shown }.map { it.removePrefix(mine) }.distinct()
+        if (unseen.isEmpty()) return
+        // A server that cannot say what its earlier versions show keeps them all.
+        val kept = quietly { api.coversShown() } ?: return
+        unseen.filter { it !in kept }.forEach { name -> quietly { api.deleteCover(config.coverAddress("").let { all -> (mine + name).removePrefix(all) }) } }
+    }
+
+    /**
+     * Once a week the folder of the account is looked through for pictures that neither the library nor an earlier version of it
+     * shows: a version that showed them is no longer kept, say. One goes when it was like that the week before as well. So a picture
+     * another device has just put there, whose book is still on its way, is safe.
+     */
+    private suspend fun tidyPictures(api: ServerApi) {
+        val marks = settings.marks()
+        val day = today()
+        if (marks.schema < SyncAnswer.SAVES_IN_PARTS || day - marks.picturesDay in 0 until TIDY_DAYS) return
+        val me = settings.current().userId
+        quietly {
+            val shown = api.coversShown()
+            val idle = api.listCovers(me).filterTo(HashSet()) { it !in shown }
+            val gone = idle.filter { it in marks.idlePictures }
+            gone.forEach { name -> quietly { api.deleteCover("$me/$name") } }
+            settings.setIdlePictures(idle - gone.toSet(), day)
         }
     }
 
-    /** Takes over the library of the account, unless the one here has changed since it was looked at ([seen]). */
+    /** Takes over the library of the account, unless the one here has changed since it was looked at ([seen]). Returns how this device stands with it. */
     private suspend fun adopt(theirs: BackupPayload, revision: Long, seen: BackupManager.Seen): String? {
         // What is here now, as this app writes it, is what later changes are measured against.
         val (library, at) = replace(theirs, seen)
-        val mine = Document(library)
-        settings.setVault(revision, mine.print)
-        saveBase(mine.text)
+        agreeOn(Document(library), revision)
         return at
     }
 
     private fun BackupPayload.isEmpty(): Boolean = books.isEmpty() && shelves.isEmpty() && quotes.isEmpty() && goals.isEmpty()
 
-    private fun saveBase(document: String) {
-        runCatching { baseFile.writeText(document) }
+    /** What the friends of this account were last handed out. It stands next to the document of the library. */
+    private val sharedFile = File(baseFile.path + ".shared")
+
+    /** Writes a document so that there is always a whole one: under another name first, and that one takes its place once it is on the disk. */
+    private fun writeWhole(file: File, document: String) {
+        runCatching {
+            val fresh = File(file.path + ".new")
+            FileOutputStream(fresh).use { out ->
+                out.write(document.toByteArray())
+                out.fd.sync()
+            }
+            if (!fresh.renameTo(file)) {
+                file.delete()
+                fresh.renameTo(file)
+            }
+        }
     }
+
+    private fun readTree(file: File): JsonObject? = runCatching { Json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull()
 
     private fun loadBase(): BackupPayload? = runCatching { baseFile.readText() }.getOrNull()?.let(::readBase)
 
     private fun readBase(document: String): BackupPayload? = runCatching { ShareCodec.decodeVault(Json.parseToJsonElement(document)) }.getOrNull()
+
+    /** Covers of friends that could not be fetched. They are not asked for again until the app is started anew. */
+    private val outOfReach = ConcurrentHashMap.newKeySet<String>()
+
+    /** Friends the reader removed or blocked while a look was on its way. What it brings of them is not taken in. */
+    private val removedWhile = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Takes in what the server said and has the reader told right away: whatever goes wrong further down, they have heard it, and
+     * it will not be news again. The two belong together also when the look is called off at this very moment.
+     */
+    private suspend fun takeAndTell(answer: SyncAnswer, first: Boolean): SyncResult.Done = withContext(NonCancellable) {
+        take(answer, first).also { if (it.tells) announce(it) }
+    }
+
+    /** The books that should be back by now. A reminder is given once per loan and day it was due on. Another day is another reminder. */
+    private suspend fun dueNow(loans: List<Loan>): List<Loan> {
+        val day = today()
+        return loans.filter { it.dueBy(day) && it.dueSaid != it.dueOn }.onEach { db.social().markDueSaid(it.id) }
+    }
 
     private suspend fun take(answer: SyncAnswer, first: Boolean): SyncResult.Done {
         // Whoever is a friend through the server on this device already, before anything of this answer is taken in.
         val seen = db.social().onlineFriends().mapTo(HashSet()) { it.id }
         var libraries = 0
         for (entry in answer.libraries) {
+            if (entry.owner in removedWhile) continue
             val envelope = ShareCodec.decodeElement(entry.payload) ?: continue
             // A library counts only for the person the server says it came from.
             if (envelope.library?.ownerId != entry.owner) continue
@@ -750,8 +1044,9 @@ class ServerSync(
         }
 
         // Friends without a library yet still show up, and friends who left disappear.
-        val serverIds = answer.friends.map { it.id }.toSet()
-        for (friend in answer.friends) {
+        val friends = answer.friends.filter { it.id !in removedWhile }
+        val serverIds = friends.map { it.id }.toSet()
+        for (friend in friends) {
             if (db.social().getFriend(friend.id) == null) {
                 db.social().upsertFriend(
                     Friend(id = friend.id, name = friend.name.ifBlank { "?" }, sharedAt = 0, importedAt = now(), includesStatus = false, includesRatings = false, online = true, since = friend.since),
@@ -760,7 +1055,8 @@ class ServerSync(
                 db.social().setSince(friend.id, friend.since)
             }
         }
-        db.social().onlineFriends().filter { it.id !in serverIds }.forEach { db.social().deleteFriend(it.id) }
+        // Also those who left while nobody was signed in here. Only a shelf that came as a file is this phone's own.
+        db.social().throughServer().filter { it.id !in serverIds }.forEach { db.social().deleteFriend(it.id) }
 
         // The loans are what the server says, no more and no less. What only this phone
         // knows about one (that it reminded of the day) stays with it.
@@ -775,14 +1071,16 @@ class ServerSync(
         val news = if (first) emptyList() else loans
             .filter { !it.byMe && it.updatedAt > (before[it.id]?.updatedAt ?: 0) }
             .map { LoanNews(it, LoanRules.news(it, before[it.id])) }
-        // A reminder is given once per loan and day it was due on. Another day is another reminder.
-        val day = today()
-        val due = loans.filter { it.dueBy(day) && it.dueSaid != it.dueOn }
-        due.forEach { db.social().markDueSaid(it.id) }
+        // What was said about a loan is no longer so once the reader has taken the next step themselves, here or on
+        // another device, and when there is no such loan any more.
+        val current = loans.associateBy { it.id }
+        val answered = if (first) emptyList() else before.values.filter { was -> current[was.id].let { it == null || (it.byMe && it.updatedAt > was.updatedAt) } }.map { it.id }
+        val back = before.values.filter { was -> was.state.out && current[was.id]?.state?.out != true }.map { it.id }
+        val due = dueNow(loans)
         // Somebody who typed in the reader's code is a friend at once, and nobody asked the reader.
         // So they are told, once: from now on this device knows the friend. Whoever typed in a
         // code themselves needs no telling, and the first look at an account is quiet as with loans.
-        val joined = if (first) emptyList() else answer.friends.filter { it.joined && it.id !in seen }
+        val joined = if (first) emptyList() else friends.filter { it.joined && it.id !in seen }
 
         // Whom the reader blocked is what the server says as well.
         if (answer.blocked.toSet() != db.social().blocked().toSet()) {
@@ -798,7 +1096,7 @@ class ServerSync(
         val known = settings.current().reports
         if (waiting != known) settings.setReports(waiting)
         val reports = if (waiting == known) null else waiting.takeIf { it > known } ?: 0
-        return SyncResult.Done(news, due, libraries, joined, reports)
+        return SyncResult.Done(news, due, libraries, joined, reports, answered, back)
     }
 
     /** Brings the books in line with the loans (see [LoanBooks]). True when a book had to change. */
@@ -841,9 +1139,12 @@ class ServerSync(
         val failed = try {
             val token = mutex.withLock { token() } ?: return "signed_out"
             val loan = step(ServerApi(config, poster, token))
-            // The screens show the step at once, before the rest has caught up.
+            // The screens show the step at once, before the rest has caught up. So do the books: a loan that is put away is gone
+            // from here, and nothing would free its book any more if the sync below did not get through.
+            db.social().upsertLoans(listOf(loan.copy(dueSaid = db.social().getLoan(loan.id)?.dueSaid)))
+            followLoans()
             if (putAway) db.social().deleteLoan(loan.id)
-            else db.social().upsertLoans(listOf(loan.copy(dueSaid = db.social().getLoan(loan.id)?.dueSaid)))
+            announce(SyncResult.Done(answered = listOf(loan.id), back = if (loan.state.out) emptyList() else listOf(loan.id)))
             null
         } catch (e: Exception) {
             reasonOf(e)
@@ -873,22 +1174,20 @@ class ServerSync(
         }
     }
 
-    /** Ends the friendship, on the server too when it lives there. False when the server could not be reached. */
-    suspend fun removeFriend(id: String): Boolean = safely({ false }) { removeFriendNow(id) }
+    /** Ends the friendship, on the server too when it lives there. Returns null when it is done, otherwise the reason it is not. What the loans say then comes with the next [sync]. */
+    suspend fun removeFriend(id: String): String? = withContext(work) { safely<String?>({ it }) { removeFriendNow(id) } }
 
-    private suspend fun removeFriendNow(id: String): Boolean {
-        val friend = db.social().getFriend(id) ?: return true
+    private suspend fun removeFriendNow(id: String): String? {
+        val friend = db.social().getFriend(id) ?: return null
+        val config = config
         if (friend.online && config != null && settings.current().signedIn) {
-            try {
-                val token = mutex.withLock { token() } ?: return false
-                ServerApi(config, poster, token).removeFriend(id)
-            } catch (e: Exception) {
-                reasonOf(e)
-                return false
-            }
+            val token = mutex.withLock { token() } ?: return "signed_out"
+            ServerApi(config, poster, token).removeFriend(id)
         }
+        // A look that is on its way may have been answered before this.
+        removedWhile += id
         db.social().deleteFriend(id)
-        return true
+        return null
     }
 
     /**
@@ -905,6 +1204,7 @@ class ServerSync(
         val token = mutex.withLock { token() } ?: return "signed_out"
         val code = ServerApi(config, poster, token).block(id)
         if (code.isNotBlank()) settings.setFriendCode(code)
+        removedWhile += id
         db.withTransaction {
             db.social().deleteFriend(id)
             db.social().upsertBlocked(listOf(Blocked(id, name, now())))
@@ -933,27 +1233,26 @@ class ServerSync(
         return null
     }
 
-    /** Replaces my friend code, so the old one stops working. Null when that failed. */
-    suspend fun newCode(): String? {
-        val config = config ?: return null
-        return try {
-            val token = mutex.withLock { token() } ?: return null
-            ServerApi(config, poster, token).newCode().also { settings.setFriendCode(it) }
-        } catch (e: Exception) {
-            reasonOf(e)
-            null
-        }
+    /** Replaces my friend code, so the old one stops working. Returns null when it is done, otherwise the reason it is not. */
+    suspend fun newCode(): String? = withContext(work) { safely<String?>({ it }) { newCodeNow() } }
+
+    private suspend fun newCodeNow(): String? {
+        val config = config ?: return NO_SERVER
+        val token = mutex.withLock { token() } ?: return "signed_out"
+        settings.setFriendCode(ServerApi(config, poster, token).newCode())
+        return null
     }
 
     /**
      * Once a day the app says hello to its server. A free Supabase project is paused when
      * its database sees no activity for a week, and this is that activity. Nothing about
      * the user is sent, and it happens whether or not anybody is signed in. Somebody who
-     * is signed in is brought up to date as well.
+     * is signed in is brought up to date as well. Without [ask] not where that would end in
+     * the question which library counts.
      */
-    suspend fun dailyCheck(): SyncResult = withContext(work) { safely({ SyncResult.Failed(it) }) { dailyCheckNow() } }
+    suspend fun dailyCheck(ask: Boolean = true): SyncResult = withContext(work) { safely({ SyncResult.Failed(it) }) { dailyCheckNow(ask) } }
 
-    private suspend fun dailyCheckNow(): SyncResult {
+    private suspend fun dailyCheckNow(ask: Boolean): SyncResult {
         val config = config ?: return SyncResult.Off
         val day = today()
         if (settings.current().lastPingDay != day) {
@@ -965,7 +1264,11 @@ class ServerSync(
                 reasonOf(e)
             }
         }
-        return sync()
+        // Nobody is there to say which library counts, or they want to say it later. To ask again would fetch the whole library each time.
+        if (!ask && settings.marks().undecided) return SyncResult.Off
+        val result = sync()
+        if (result is SyncResult.Done) mutex.withLock { token()?.let { tidyPictures(ServerApi(config, poster, it)) } }
+        return result
     }
 
     private fun fingerprint(text: String): String =
@@ -981,11 +1284,40 @@ class ServerSync(
         /** Earlier versions cannot be brought back while the account and this device still have to be told which library counts. */
         const val NOT_IN_STEP = "not_in_step"
 
+        /** The account and this device both hold books, and the reader has not said yet which count. Until then nothing is kept in step. */
+        const val CHOOSE = "choose"
+
+        /** The library that was to be replaced could not be put aside first. So it was not replaced. */
+        const val NOT_PUT_ASIDE = "not_put_aside"
+
+        /** The library, or the shelf for friends, is larger than the server takes. */
+        const val TOO_LARGE = "too_large"
+
         /** Something went wrong that nobody foresaw. The step is given up, the app goes on. */
         const val UNEXPECTED = "unexpected"
 
         /** What a server answers that is asked too often. */
         private const val TOO_MANY = 429
+
+        /** A shelf for friends of more than this leaves the texts from the backs of the books out. The server takes 4,000,000 bytes. */
+        private const val SHELF_MOST = 3_600_000
+
+        /** How old the written down time of the last look may get while nothing is new. */
+        private const val WRITTEN_DOWN_MS = 10 * 60_000L
+
+        /** So often the folder with the pictures is looked through. */
+        private const val TIDY_DAYS = 7L
+
+        /** In the document of the library on this device: which revision of the account it is. And when it was saved, which is in every one. */
+        private const val REVISION = "revision"
+        private const val MOMENT = "exportedAt"
+
+        /** The lists of a library, as [BackupPayload] has them, and the one of a shelf for friends. */
+        private val LISTS = setOf("books", "shelves", "links", "quotes", "sessions", "notes", "goals", "purchases", "ornaments")
+        private val SHELF_LISTS = setOf("books")
+
+        /** What a picture may be called. It comes from an address, and becomes a file. */
+        private val CoverName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
 
         /** How often a step is started over when the library, here or on the account, changed under it. */
         private const val TRIES = 4

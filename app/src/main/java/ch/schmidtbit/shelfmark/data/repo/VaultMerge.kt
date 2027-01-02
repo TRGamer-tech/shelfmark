@@ -15,7 +15,11 @@ import ch.schmidtbit.shelfmark.data.share.VaultPrefs
  *  - new on one side: it is kept,
  *  - deleted on one side and untouched on the other: it is gone,
  *  - deleted on one side but changed on the other: it stays, a change is worth more than a deletion,
- *  - changed on both sides: for a book the later change wins, for everything else the server.
+ *  - changed on both sides: a book keeps what either of them changed, and only where both changed the
+ *    same thing the later change counts (see [both]). For everything else it is the server.
+ *
+ * A book counts as changed as well when something was added to it or changed in it: three quotes
+ * photographed on the way are worth more than a deletion somewhere else.
  *
  * What belongs to a book (its quotes, notes, sessions, purchases and places on lists) goes
  * where the book goes. A side that deleted the book lost them along with it, without
@@ -31,7 +35,8 @@ import ch.schmidtbit.shelfmark.data.share.VaultPrefs
  */
 object VaultMerge {
     fun merge(base: BackupPayload?, local: BackupPayload, remote: BackupPayload): BackupPayload {
-        val books = three(base?.books, local.books, remote.books, { it.id }) { mine, theirs -> if (mine.updatedAt > theirs.updatedAt) mine else theirs }
+        val touched = if (base == null) emptySet() else added(base, local) + added(base, remote)
+        val books = three(base?.books, local.books, remote.books, { it.id }, untouched = { was, now -> was == now && now.id !in touched }, both = ::both)
         val shelves = three(base?.shelves, local.shelves, remote.shelves, { it.id })
         val bookIds = books.mapTo(HashSet()) { it.id }
         val shelfIds = shelves.mapTo(HashSet()) { it.id }
@@ -65,18 +70,73 @@ object VaultMerge {
         )
     }
 
-    /** Each setting by itself: one that only this device changed stays, every other one is the server's. */
+    /** The books that [now] has something of that [base] did not have like that: a quote, a note, a session, a purchase, a place on a list. */
+    private fun added(base: BackupPayload, now: BackupPayload): Set<Long> {
+        val books = HashSet<Long>()
+        fun <T> of(before: List<T>, after: List<T>, book: (T) -> Long) {
+            val known = before.toHashSet()
+            after.filter { it !in known }.mapTo(books, book)
+        }
+        of(base.quotes, now.quotes) { it.bookId }
+        of(base.notes, now.notes) { it.bookId }
+        of(base.sessions, now.sessions) { it.bookId }
+        of(base.purchases, now.purchases) { it.bookId }
+        // Which way it stands there is no matter.
+        of(base.links.map { it.bookId to it.shelfId }, now.links.map { it.bookId to it.shelfId }) { it.first }
+        return books
+    }
+
+    /**
+     * A book that both sides changed since it [was] the same: what only one of them changed is taken from there, and where both
+     * changed the same thing it is as the later of the two has it. What makes sense only together stays together, or a book could
+     * be read without a day it was finished on, and lent to nobody. Without a book to compare with the later one counts as a whole.
+     */
+    private fun both(was: Book?, mine: Book, theirs: Book): Book {
+        val later = if (mine.updatedAt > theirs.updatedAt) mine else theirs
+        if (was == null) return later
+        fun side(of: (Book) -> Any?): Book = when {
+            of(mine) == of(was) -> theirs
+            of(theirs) == of(was) -> mine
+            else -> later
+        }
+        fun <T> pick(of: (Book) -> T): T = of(side(of))
+        val reading = side { listOf(it.status, it.startedOn, it.finishedOn, it.currentPage, it.readCount) }
+        val cover = side { it.coverUrl to it.coverPath }
+        val hands = side { listOf(it.ownership, it.borrowedFrom, it.lentTo, it.lentSince, it.loanId) }
+        val series = side { it.series to it.seriesPosition }
+        // Every field by its name, and none left out: VaultMergeTest counts them.
+        return Book(
+            id = was.id,
+            title = pick { it.title }, subtitle = pick { it.subtitle }, authors = pick { it.authors }, isbn = pick { it.isbn },
+            publisher = pick { it.publisher }, publishedYear = pick { it.publishedYear }, language = pick { it.language },
+            pageCount = pick { it.pageCount }, format = pick { it.format }, description = pick { it.description },
+            coverUrl = cover.coverUrl, coverPath = cover.coverPath,
+            status = reading.status, startedOn = reading.startedOn, finishedOn = reading.finishedOn, currentPage = reading.currentPage, readCount = reading.readCount,
+            ownership = hands.ownership, borrowedFrom = hands.borrowedFrom, lentTo = hands.lentTo, lentSince = hands.lentSince, loanId = hands.loanId,
+            lendable = pick { it.lendable },
+            rating = pick { it.rating }, spice = pick { it.spice }, review = pick { it.review }, favorite = pick { it.favorite }, faceOut = pick { it.faceOut },
+            genres = pick { it.genres }, tags = pick { it.tags },
+            series = series.series, seriesPosition = series.seriesPosition,
+            addedAt = pick { it.addedAt }, updatedAt = later.updatedAt,
+        )
+    }
+
+    /** Each setting by itself: one that only this device changed stays, every other one is the server's. Themes somebody made are looked at one by one, like lists. */
     private fun prefs(base: VaultPrefs?, local: VaultPrefs?, remote: VaultPrefs?): VaultPrefs? {
         if (remote == null) return local
         if (local == null || base == null) return remote
         fun <T> pick(of: (VaultPrefs) -> T): T = if (of(remote) == of(base)) of(local) else of(remote)
+        val theme = pick { it.theme }
+        val themes = three(base.customThemes, local.customThemes, remote.customThemes, { it.id })
+        // The one that is chosen stays, though the other side threw it away.
+        val chosen = if (themes.any { it.key == theme }) null else (remote.customThemes + local.customThemes).firstOrNull { it.key == theme }
         return VaultPrefs(
             profileName = pick { it.profileName },
             shareStatus = pick { it.shareStatus },
             shareRatings = pick { it.shareRatings },
             minutesPerPage = pick { it.minutesPerPage },
-            theme = pick { it.theme },
-            customThemes = pick { it.customThemes },
+            theme = theme,
+            customThemes = themes + listOfNotNull(chosen),
             viewMode = pick { it.viewMode },
             sort = pick { it.sort },
             motion = pick { it.motion },
@@ -102,10 +162,10 @@ object VaultMerge {
     /**
      * What becomes of each entry that three versions know. [untouched] says of an entry before and
      * now whether it was left alone, for one that the other side deleted; [both] decides about one
-     * that both changed.
+     * that both changed, from what it was before (null when nobody knows), mine and theirs.
      */
     private fun <T : Any, K> three(
-        base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, untouched: (T, T) -> Boolean = { a, b -> a == b }, both: (T, T) -> T = { _, theirs -> theirs },
+        base: List<T>?, local: List<T>, remote: List<T>, key: (T) -> K, untouched: (T, T) -> Boolean = { a, b -> a == b }, both: (T?, T, T) -> T = { _, _, theirs -> theirs },
     ): List<T> {
         val was = base.orEmpty().associateBy(key)
         val mine = local.associateBy(key)
@@ -119,10 +179,10 @@ object VaultMerge {
                 l == null -> r?.takeIf { b == null || !untouched(b, it) }
                 r == null -> l.takeIf { b == null || !untouched(b, it) }
                 l == r -> l
-                b == null -> both(l, r)
+                b == null -> both(null, l, r)
                 l == b -> r
                 r == b -> l
-                else -> both(l, r)
+                else -> both(b, l, r)
             }
             if (kept != null) out += kept
         }

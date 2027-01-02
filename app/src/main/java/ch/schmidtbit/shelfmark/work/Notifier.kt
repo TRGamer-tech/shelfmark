@@ -91,6 +91,9 @@ object Notifier {
     fun announce(context: Context, news: SyncResult.Done): Int {
         if (!news.tells) return 0
         val manager = context.getSystemService(NotificationManager::class.java) ?: return 0
+        // What no longer waits for the reader goes, wherever they have answered it. The reminder of a book that is back goes with it.
+        news.answered.forEach { manager.cancel(it.hashCode()) }
+        news.back.forEach { manager.cancel(("due:" + it).hashCode()) }
         prepare(context)
         // Without the permission, or with the notifications switched off, Android would take them and show nothing.
         if (!canShow(context)) return 0

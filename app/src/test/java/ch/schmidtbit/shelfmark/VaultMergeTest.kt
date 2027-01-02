@@ -2,6 +2,9 @@ package ch.schmidtbit.shelfmark
 
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
+import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.Ownership
+import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.Note
 import ch.schmidtbit.shelfmark.data.model.Ornament
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
@@ -52,6 +55,69 @@ class VaultMergeTest {
         val later = vault(book(1, "Emma", rating = 5f, updatedAt = 300))
         assertEquals(5f, VaultMerge.merge(base, earlier, later).books.single().rating)
         assertEquals(5f, VaultMerge.merge(base, later, earlier).books.single().rating)
+    }
+
+    @Test fun whatEachSideDidToTheSameBookIsKept() {
+        val faust = Book(id = 1, title = "Faust", pageCount = 224, status = ReadingStatus.READING, startedOn = 19_990, currentPage = 20, addedAt = 1, updatedAt = 100)
+        // On the website: stars, a review and a tag. On the phone, later and without reception: the bookmark moved on, and a cover was photographed.
+        val website = faust.copy(rating = 5f, review = "Gross", tags = "Lieblinge", updatedAt = 200)
+        val phone = faust.copy(currentPage = 60, coverPath = "faust.jpg", updatedAt = 300)
+        val both = website.copy(currentPage = 60, coverPath = "faust.jpg", updatedAt = 300)
+        assertEquals(both, VaultMerge.merge(vault(faust), vault(phone), vault(website)).books.single())
+        assertEquals(both, VaultMerge.merge(vault(faust), vault(website), vault(phone)).books.single())
+        // The same thing changed on both sides: the later one counts, and only for that.
+        val finished = faust.copy(status = ReadingStatus.READ, finishedOn = 20_000, currentPage = 224, readCount = 1, rating = 3f, updatedAt = 400)
+        val merged = VaultMerge.merge(vault(faust), vault(phone), vault(finished)).books.single()
+        assertEquals(finished.copy(coverPath = "faust.jpg"), merged)
+        // What makes sense only together is never mixed: the page of one and the end of the other.
+        val turned = VaultMerge.merge(vault(faust), vault(phone.copy(updatedAt = 500)), vault(finished)).books.single()
+        assertEquals(phone.copy(rating = 3f, updatedAt = 500), turned)
+        // Lent on one side, moved to another list on the other.
+        val lent = faust.copy(lentTo = "Ben", lentSince = 20_001, updatedAt = 600)
+        val abandoned = faust.copy(status = ReadingStatus.ABANDONED, updatedAt = 700)
+        assertEquals(abandoned.copy(lentTo = "Ben", lentSince = 20_001), VaultMerge.merge(vault(faust), vault(lent), vault(abandoned)).books.single())
+    }
+
+    /** A field that is added to a book one day has to be merged like the others. */
+    @Test fun noFieldOfABookIsForgottenWhenTwoAreMerged() {
+        val was = Book(id = 1, title = "Dune", addedAt = 1, updatedAt = 1)
+        val mine = Book(
+            id = 1, title = "Dune 1", subtitle = "a", authors = "b", isbn = "c", publisher = "d", publishedYear = "e", language = "f", pageCount = 2, format = BookFormat.EBOOK, description = "g",
+            coverUrl = "h", coverPath = "i", status = ReadingStatus.READ, ownership = Ownership.BORROWED, borrowedFrom = "j", lendable = false, lentTo = "k", lentSince = 3, loanId = "l", rating = 4f,
+            spice = 5, review = "m", startedOn = 6, finishedOn = 7, currentPage = 8, readCount = 9, favorite = true, faceOut = true, genres = "n", tags = "o", series = "p", seriesPosition = 10f,
+            addedAt = 11, updatedAt = 12,
+        )
+        // Every field of this one differs from the one before, or the test would not see that it is forgotten.
+        val fields = Book::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name != "id" }.onEach { it.isAccessible = true }
+        fields.forEach { assertTrue(it.name, it.get(was) != it.get(mine)) }
+        // The other side touched the book as well, and nothing of it: only the moment moved.
+        assertEquals(mine, VaultMerge.merge(vault(was), vault(mine), vault(was.copy(updatedAt = 2))).books.single())
+        assertEquals(mine, VaultMerge.merge(vault(was), vault(was.copy(updatedAt = 2)), vault(mine)).books.single())
+    }
+
+    @Test fun whatWasAddedToABookIsWorthMoreThanItsDeletion() {
+        val base = duneWithEverything()
+        val deleted = base.copy(books = listOf(book(1, "Emma")), links = emptyList(), quotes = emptyList(), sessions = emptyList(), notes = emptyList(), purchases = emptyList())
+        val holidays = Shelf(id = 8, name = "Ferien", position = 1, createdAt = 1)
+        val added = mapOf(
+            "a quote" to base.copy(quotes = base.quotes + Quote(id = 9, bookId = 2, text = "I must not fear.", createdAt = 2)),
+            "a corrected quote" to base.copy(quotes = base.quotes.map { it.copy(text = it.text + "!") }),
+            "a note" to base.copy(notes = base.notes + Note(id = 9, bookId = 2, text = "Wer ist Paul?", createdAt = 2)),
+            "a session" to base.copy(sessions = base.sessions + ReadingSession(id = 9, bookId = 2, startedAt = 6, startPage = 20, endPage = 30)),
+            "a purchase" to base.copy(purchases = base.purchases + Purchase(id = 9, bookId = 2, day = 19_001)),
+            "a place on a list" to base.copy(shelves = base.shelves + holidays, links = base.links + BookShelf(2, 8)),
+        )
+        for ((what, side) in added) for (merged in listOf(VaultMerge.merge(base, side, deleted), VaultMerge.merge(base, deleted, side))) {
+            assertEquals(what, listOf(1L, 2L), merged.books.map { it.id })
+            assertEquals(what, side.quotes, merged.quotes)
+            assertEquals(what, side.notes, merged.notes)
+            assertEquals(what, side.sessions, merged.sessions)
+            assertEquals(what, side.purchases, merged.purchases)
+            assertEquals(what, side.links, merged.links)
+        }
+        // A quote that was only thrown out is no reason to keep the book.
+        val thrown = base.copy(quotes = base.quotes.take(1))
+        assertEquals(listOf(1L), VaultMerge.merge(base, thrown, deleted).books.map { it.id })
     }
 
     @Test fun whatBelongedToSomethingThatIsGoneGoesWithIt() {
@@ -190,6 +256,22 @@ class VaultMergeTest {
         // A wall from a newer app comes back the way it came.
         val newer = vault(prefs = VaultPrefs(profileName = "Anna", wallpaper = "aurora"))
         assertEquals("aurora", VaultMerge.merge(base, base, newer).prefs!!.wallpaper)
+    }
+
+    @Test fun themesMadeInTwoPlacesAreBothKept() {
+        fun theme(id: String, name: String = id) = CustomTheme(id, name, 1, 2, 3, 4)
+        fun prefs(theme: String, vararg themes: CustomTheme) = vault(prefs = VaultPrefs(theme = theme, customThemes = themes.toList()))
+        val base = prefs("paper", theme("moor"), theme("dune"))
+        val phone = prefs("custom:night", theme("moor", "Hochmoor"), theme("dune"), theme("night"))
+        val website = prefs("paper", theme("moor"), theme("rose"))
+        for (merged in listOf(VaultMerge.merge(base, phone, website), VaultMerge.merge(base, website, phone))) {
+            assertEquals("custom:night", merged.prefs!!.theme)
+            // Renamed here, thrown away there, and one new one from each.
+            assertEquals(setOf(theme("moor", "Hochmoor"), theme("night"), theme("rose")), merged.prefs!!.customThemes.toSet())
+        }
+        // The one that was chosen on one side and thrown away on the other stays: the shelf would be without its looks.
+        val chosen = prefs("custom:dune", theme("moor"), theme("dune"))
+        assertEquals(setOf(theme("moor"), theme("rose"), theme("dune")), VaultMerge.merge(base, chosen, website).prefs!!.customThemes.toSet())
     }
 
     @Test fun aBookTurnedOnOneSideStaysTurned() {

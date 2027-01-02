@@ -30,10 +30,13 @@ caller only. A refusal is HTTP 400 with `{"code": "P0001", "message": "shelfmark
 | `shelfmark_publish` | `p_library` | `{at}` | `bad_request`, `too_large` |
 | `shelfmark_loan_ask` | `p_friend`, `p_book`, `p_info?`, `p_note?` | a loan | `not_friends`, `invalid`, `taken`, `full` |
 | `shelfmark_loan_act` | `p_loan`, `p_action`, `p_due?`, `p_reason?` | a loan | `unknown_loan`, `not_allowed`, `taken`, `invalid` |
-| `shelfmark_sync` | `p_known?` | `{id, code, name, time, friends, libraries, loans, blocked, messages, reports?}` | |
+| `shelfmark_publish_patch` | `p_at`, `p_set?`, `p_gone?`, `p_rest?` | `{at, holds}` | `conflict`, `bad_request`, `too_large` |
+| `shelfmark_sync` | `p_known?`, `p_tag?` | `{id, code, name, time, friends, libraries, loans, blocked, messages, vault, shared, schema, tag, reports?}` or `{same, tag, time}` | |
 | `shelfmark_send` | | | always `outdated` |
-| `shelfmark_vault_pull` | `p_known?` | `{revision, at, payload}` | |
+| `shelfmark_vault_pull` | `p_known?`, `p_patches?` | `{revision, at, payload}`, or with `payload: null` and `{patches, holds}` | |
 | `shelfmark_vault_push` | `p_payload`, `p_expected?` | `{revision, at}` | `conflict`, `bad_request`, `too_large` |
+| `shelfmark_vault_patch` | `p_expected`, `p_set?`, `p_gone?`, `p_rest?` | `{revision, at, holds}` | `conflict`, `bad_request`, `too_large` |
+| `shelfmark_covers_shown` | | `{names: [...]}` | |
 | `shelfmark_vault_history` | | `{versions: [{revision, at, books}]}` | |
 | `shelfmark_vault_restore` | `p_revision` | `{revision, at}` | `unknown_version` |
 | `shelfmark_delete_account` | none | `{ok, login_kept}` | |
@@ -47,10 +50,10 @@ is accepted in any case and with any punctuation.
 
 `shelfmark_sync` answers with:
 
-- `friends`: `[{id, name}]`, everybody the caller is friends with.
 - `libraries`: `[{owner, at, payload}]`, the shared libraries of friends that are newer
   than the caller has. `p_known` maps a friend's id to the `at` of the copy the caller
-  holds. A caller that keeps nothing passes `{}` and gets all of them.
+  holds. A caller that keeps nothing passes `{}` and gets all of them, twenty at a time: whoever
+  gets twenty asks again for the rest.
 - `friends`: `[{id, name, joined, since}]`. `joined` is true on the side of the one whose
   friend code was typed in: this friend came by my code. `since` is when, in milliseconds.
   See [Friends who join](#friends-who-join).
@@ -60,6 +63,14 @@ is accepted in any case and with any punctuation.
   [Blocking and reporting](#blocking-and-reporting).
 - `reports`: how many reports are waiting, only for whoever runs the server. Everybody else
   does not get the field at all.
+- `vault`: the revision the caller's own library has, so nobody has to ask for it. `shared`:
+  when the part of it that friends see was published last, by whichever device.
+- `schema`: what the server can do, the same number as `shelfmark_ping` says. See
+  [Saving what changed](#saving-what-changed).
+- `tag`: a mark of this very answer. A caller that names it the next time (`p_tag`) gets
+  `{same: true, tag, time}` and nothing else as long as nothing is new, which is about 80 bytes
+  for most of the looks there are: one a minute while an app is open, four an hour while it is
+  not. Everything counts as new that is in the answer, the own library among it.
 - `messages`: always `[]`. A leftover of the mailbox that borrow requests used to travel
   through, like `p_ack`, which is ignored, and `shelfmark_send`, which only says `outdated`
   so that a version of the app from before explains itself.
@@ -145,6 +156,39 @@ Saving works by revision:
    revision `p_expected`, and answers with the new one. Otherwise it refuses with
    `conflict`: fetch, apply the change again to what came back, and save again.
 
+### Saving what changed
+
+Most saves change one book, and a library has hundreds. A server that says `schema: 6` or more
+takes and gives the change alone. An older one refuses what it does not know with `PGRST202`
+("could not find the function"), so a client sends `p_tag`, `p_patches` and patches only
+after an answer that had that number, and goes back to whole saves when it is refused all the
+same.
+
+A change is three things, and the same three everywhere:
+
+- `p_set`: by the name of the list, the entries that are new or different, each as a whole.
+- `p_gone`: by the name of the list, the ids of the entries that are gone.
+- `p_rest`: every other field that changed, as a whole. `links` are in here (they have no id of
+  their own), `prefs`, and `exportedAt`.
+
+`shelfmark_vault_patch(p_expected, ...)` puts them onto the library at revision `p_expected` and
+answers with the new revision, or refuses with `conflict` like a whole save. `holds` says how
+many entries each list has now. A client whose own library has other numbers than that (an
+empty list may be left out on one side) saves the whole library on top of the new revision:
+something differed that neither side knew of.
+
+`shelfmark_vault_pull(p_known, p_patches: true)` answers with `patches`, the oldest first,
+each `{set, gone, rest}`, when every save since `p_known` was made like that and all of them
+together weigh less than the library. They are put one after the other onto the library as it
+was at revision `p_known`. Otherwise `payload` is the whole library as always.
+
+`shelfmark_publish_patch(p_at, ...)` does the same for what friends see. The lists and fields
+are those of `library` in the document, and `p_at` is what the last publish answered.
+
+A client sends a change when it is much lighter than the whole, half of it at most, and the
+whole library otherwise. A star is about one kilobyte this way, in a library of 300 books in
+place of 350, in one of 2,000 in place of 2,350.
+
 Ids of new books, lists, quotes and so on are numbers that fit a JavaScript number and
 must not collide between devices. The website uses `Date.now() * 1000 + (0..999)`. A phone
 counts up from a range of its own, below 9e14.
@@ -174,7 +218,8 @@ books, never the documents themselves). `shelfmark_vault_restore(p_revision)` ma
 the library again, as a new revision, and keeps the one it replaces in turn. Every device
 then takes the restored library over like any other change from elsewhere. A server from
 before this has neither function, and a client says so instead of offering the list.
-`shelfmark_ping` answers `schema: 4` on a server that has them.
+`shelfmark_ping` answers `schema: 4` on a server that has them. Together they weigh no more than
+20 MB, the newest one is always kept.
 
 ## Cover photos
 
@@ -196,7 +241,17 @@ upload of its own, clears `coverPath`: otherwise the phone that still has the ol
 would go on showing it, and upload it again.
 
 A picture is removed from the storage when nothing shows it any more: when its book is
-deleted or gets another cover, and no other book of the library uses the same address.
+deleted or gets another cover, no other book of the library uses the same address, and none of
+the [earlier versions](#the-vault-one-library-on-every-device) the server keeps shows it, because
+those can be brought back. `shelfmark_covers_shown()` names the pictures in the caller's own
+folder that the library or one of those versions shows. A client removes what is not among them.
+With a server that has no such function it removes nothing. What only an earlier version showed
+is removed once that version is no longer kept: the app looks the folder through once a week, and
+takes off what nothing showed the week before either.
+
+The picture of somebody else's book (a borrowed one, a wish from a friend's shelf) lies in the
+folder of that friend, who may remove it. The app copies it into the reader's own folder.
+
 Before an account is deleted the client lists the account's own folder
 (`POST /storage/v1/object/list/shelfmark-covers` with `{"prefix": "<user id>"}`) and removes
 everything in it, also the pictures of books that are long gone, while it is still allowed to.

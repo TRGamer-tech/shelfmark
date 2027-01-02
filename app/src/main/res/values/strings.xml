@@ -646,12 +646,16 @@
     <string name="rules_friends">Among friends the house rules apply.</string>
     <string name="rules_read">Read the house rules</string>
     <string name="rules_title">House rules</string>
+    <string name="save_failed">That could not be saved. Is the storage of this device full?</string>
     <string name="select_all">All</string>
     <string name="select_books">Select several</string>
     <string name="select_delete_text">They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone.</string>
     <string name="select_end">End selection</string>
     <string name="select_none">None</string>
     <string name="server_error_blocked">You have blocked this person. Take that back first, further down on this page.</string>
+    <string name="server_error_choose">Nothing is kept in step yet. First say which library counts: the one on your account or the one on this device.</string>
+    <string name="server_error_not_put_aside">The library on this device could not be put aside first. Is the storage full? Nothing was changed.</string>
+    <string name="server_error_too_large">Your library is larger than the server takes. It is safe on this device.</string>
     <string name="server_error_unknown_person">You have nothing to do with this person any more. They cannot reach you.</string>
     <string name="wall_papers">Wallpaper</string>
     <string name="wall_others">Other walls</string>

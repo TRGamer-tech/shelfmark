@@ -29,6 +29,7 @@ import ch.schmidtbit.shelfmark.data.repo.RejectReason
 import ch.schmidtbit.shelfmark.data.repo.LibraryRepository
 import ch.schmidtbit.shelfmark.data.repo.LoanBooks
 import ch.schmidtbit.shelfmark.data.repo.ServerSync
+import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.SettingsRepository
 import ch.schmidtbit.shelfmark.data.repo.SocialRepository
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
@@ -39,7 +40,11 @@ import ch.schmidtbit.shelfmark.data.server.OkHttpPoster
 import ch.schmidtbit.shelfmark.data.server.ServerApi
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.server.ServerException
+import ch.schmidtbit.shelfmark.data.share.DocumentPatch
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.data.share.SharedLibrary
+import ch.schmidtbit.shelfmark.data.share.SharedBook
+import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 import ch.schmidtbit.shelfmark.ui.friends.loanProblemRes
 import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
@@ -51,6 +56,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -71,6 +79,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -164,6 +173,17 @@ class FakeServer : HttpPoster {
     var beforeHistory = false
     /** A project whose schema.sql is the one from before somebody could be blocked or reported. */
     var beforeBlocking = false
+    /** A project whose schema.sql is the one that takes and gives the library as a whole only. */
+    var beforePatches = false
+    /** How many bytes the app has sent to the functions, and how many it got, since this was last set to 0. */
+    var sent = 0L
+    var received = 0L
+    /** Saves of the whole library in between end the row of these. */
+    private val patches = HashMap<String, MutableMap<Long, JsonObject>>()
+    private val inParts: Boolean get() = !beforePatches && !beforeLoans && !beforeHistory && !beforeBlocking
+    /** What the server would not take for its size. */
+    var mostBytes = 12_000_000
+    var mostShelf = 4_000_000
     /** The storage refuses to remove anything, as it does while it is down. */
     var storageStuck = false
 
@@ -218,7 +238,8 @@ class FakeServer : HttpPoster {
                     else -> tokens[bearer]?.takeIf { it.second > time / 1000 }?.first
                         ?: return@synchronized HttpAnswer(401, """{"code":"PGRST301","message":"JWT expired"}""")
                 }
-                HttpAnswer(200, run(function, args, ::text, caller).toString())
+                sent += body.toByteArray().size
+                HttpAnswer(200, run(function, args, ::text, caller).toString()).also { received += it.body.toByteArray().size }
             } catch (e: Refusal) {
                 when (e.reason) {
                     "missing" -> HttpAnswer(404, """{"code":"PGRST202","message":"Could not find the function"}""")
@@ -240,6 +261,11 @@ class FakeServer : HttpPoster {
         val offset = (args["offset"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0
         val names = if (caller == null || folder != caller) emptyList() else pictures.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") }.sorted()
         return HttpAnswer(200, JsonArray(names.drop(offset).take(limit).map { buildJsonObject { put("name", it) } }).toString())
+    }
+
+    override suspend fun fetch(url: String): ByteArray? {
+        if (offline) throw IOException("no connection")
+        return synchronized(this) { pictures[url.substringAfter("/storage/v1/object/public/shelfmark-covers/", "")] }
     }
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpAnswer {
@@ -400,10 +426,11 @@ class FakeServer : HttpPoster {
         if (function == "shelfmark_ping") {
             // Housekeeping on the way: loans that are over and that both sides have put away.
             loans.removeAll { it.hiddenByLender && it.hiddenByBorrower }
-            return buildJsonObject { put("ok", true); put("schema", if (beforeLoans) 2 else if (beforeHistory) 3 else if (beforeBlocking) 4 else 5); put("time", moment) }
+            return buildJsonObject { put("ok", true); put("schema", if (beforeLoans) 2 else if (beforeHistory) 3 else if (beforeBlocking) 4 else if (beforePatches) 5 else 6); put("time", moment) }
         }
         if (beforeLoans && function.startsWith("shelfmark_loan_")) refuse("missing")
         if ((beforeLoans || beforeHistory) && (function == "shelfmark_vault_history" || function == "shelfmark_vault_restore")) refuse("missing")
+        if (!inParts && (function in setOf("shelfmark_vault_patch", "shelfmark_publish_patch", "shelfmark_covers_shown") || "p_tag" in args || "p_patches" in args)) refuse("missing")
         val canBlock = !beforeLoans && !beforeHistory && !beforeBlocking
         if (!canBlock && function in setOf("shelfmark_block", "shelfmark_unblock", "shelfmark_report")) refuse("missing")
         // Everything else is for somebody who is signed in.
@@ -458,7 +485,22 @@ class FakeServer : HttpPoster {
                 if (same < 0) reports += report else reports[same] = report
                 buildJsonObject { put("ok", true) }
             }
-            "shelfmark_publish" -> { libraries[me] = stamp to args.getValue("p_library"); buildJsonObject { put("at", stamp) } }
+            "shelfmark_publish" -> {
+                val library = args.getValue("p_library")
+                if (library.toString().toByteArray().size > mostShelf) refuse("too_large")
+                fun said(tree: JsonElement?) = (tree as? JsonObject)?.let { JsonObject(it + ("library" to JsonObject((it["library"] as? JsonObject).orEmpty() - "createdAt"))) }
+                // Another device of the account hands out the same shelf: that is no news for friends.
+                val before = libraries[me]
+                if (!inParts || before == null || said(before.second) != said(library)) libraries[me] = moment to library
+                buildJsonObject { put("at", libraries.getValue(me).first) }
+            }
+            "shelfmark_publish_patch" -> {
+                val (at, library) = libraries[me] ?: refuse("conflict")
+                if (at != args["p_at"]?.jsonPrimitive?.longOrNull) refuse("conflict")
+                val fields = patchOf(args).on(library.jsonObject.getValue("library").jsonObject)
+                libraries[me] = moment to JsonObject(library.jsonObject + ("library" to fields))
+                buildJsonObject { put("at", moment); put("holds", holds(fields)) }
+            }
             // The mailbox of the borrow requests is closed. A version of the app from before is told that it is too old.
             "shelfmark_send" -> refuse("outdated")
             "shelfmark_loan_ask" -> {
@@ -500,7 +542,7 @@ class FakeServer : HttpPoster {
             "shelfmark_sync" -> {
                 val known = (args["p_known"] as? JsonObject).orEmpty()
                 val friends = friendships.filter { it.first == me }.map { it.second }.sorted()
-                buildJsonObject {
+                val answer = buildJsonObject {
                     put("id", me)
                     put("code", profile.code)
                     put("name", profile.name)
@@ -538,6 +580,17 @@ class FakeServer : HttpPoster {
                     }
                     // A leftover of the mailbox, always empty.
                     put("messages", buildJsonArray { })
+                    if (inParts) {
+                        put("vault", vaults[me]?.revision ?: 0)
+                        put("shared", libraries[me]?.first ?: 0)
+                        put("schema", 6)
+                    }
+                }
+                val tag = "tag-" + answer.toString().hashCode()
+                when {
+                    !inParts -> answer
+                    tag == text("p_tag") -> buildJsonObject { put("same", true); put("tag", tag); put("time", moment) }
+                    else -> JsonObject(answer + mapOf("tag" to JsonPrimitive(tag), "time" to JsonPrimitive(moment)))
                 }
             }
             "shelfmark_vault_pull" -> {
@@ -545,15 +598,41 @@ class FakeServer : HttpPoster {
                 val known = (args["p_known"] as? JsonPrimitive)?.longOrNull ?: 0
                 buildJsonObject {
                     put("revision", vault?.revision ?: 0)
-                    put("at", stamp)
-                    put("payload", if (vault == null || vault.revision == known) JsonNull else vault.payload)
+                    put("at", vault?.savedAt ?: 0)
+                    val since = if (text("p_patches") == "true" && vault != null && known in 1 until vault.revision) (known + 1..vault.revision).map { patches[me]?.get(it) } else listOf(null)
+                    if (vault != null && since.none { it == null } && since.sumOf { it.toString().length } < vault.payload.toString().length) {
+                        put("payload", JsonNull)
+                        put("patches", JsonArray(since.filterNotNull()))
+                        put("holds", holds(vault.payload.jsonObject))
+                    } else {
+                        put("payload", if (vault == null || vault.revision == known) JsonNull else vault.payload)
+                    }
                 }
+            }
+            "shelfmark_vault_patch" -> {
+                val vault = vaults[me] ?: refuse("conflict")
+                if (vault.revision != (args["p_expected"] as? JsonPrimitive)?.longOrNull) refuse("conflict")
+                val patch = patchOf(args)
+                val document = patch.on(vault.payload.jsonObject)
+                if (document.toString().toByteArray().size > mostBytes) refuse("too_large")
+                keepVersion(me, always = false, now = moment)
+                vaults[me] = Vault(vault.revision + 1, document, moment)
+                patches.getOrPut(me) { HashMap() }[vault.revision + 1] = buildJsonObject { put("set", patch.set); put("gone", patch.gone); put("rest", patch.rest) }
+                buildJsonObject { put("revision", vault.revision + 1); put("at", moment); put("holds", holds(document)) }
+            }
+            "shelfmark_covers_shown" -> {
+                val folder = "/shelfmark-covers/$me/"
+                val shown = (listOfNotNull(vaults[me]?.payload) + history[me].orEmpty().map { it.payload }).flatMap { ((it as? JsonObject)?.get("books") as? JsonArray).orEmpty() }
+                    .mapNotNull { ((it as? JsonObject)?.get("coverUrl") as? JsonPrimitive)?.content?.takeIf { url -> folder in url }?.substringAfter(folder) }
+                buildJsonObject { put("names", JsonArray(shown.distinct().map { JsonPrimitive(it) })) }
             }
             "shelfmark_vault_push" -> {
                 val expected = (args["p_expected"] as? JsonPrimitive)?.longOrNull
                 val current = vaults[me]?.revision ?: 0
                 if (expected != null && expected != current) refuse("conflict")
+                if (args.getValue("p_payload").toString().toByteArray().size > mostBytes) refuse("too_large")
                 keepVersion(me, always = false, now = moment)
+                patches.remove(me)
                 vaults[me] = Vault(current + 1, args.getValue("p_payload"), moment)
                 buildJsonObject { put("revision", current + 1); put("at", stamp) }
             }
@@ -574,6 +653,7 @@ class FakeServer : HttpPoster {
                 val earlier = history[me].orEmpty().firstOrNull { it.revision == wanted } ?: refuse("unknown_version")
                 // What is replaced is kept in turn, so that bringing something back can be taken back.
                 keepVersion(me, always = true, now = moment)
+                patches.remove(me)
                 vaults[me] = Vault(vault.revision + 1, earlier.payload, moment)
                 buildJsonObject { put("revision", vault.revision + 1); put("at", moment) }
             }
@@ -596,6 +676,16 @@ class FakeServer : HttpPoster {
             else -> refuse("missing")
         }
     }
+
+    /** What a save in parts says. Lists by their names, every entry with an id, or it is refused. */
+    private fun patchOf(args: JsonObject): DocumentPatch {
+        fun part(name: String) = args[name] as? JsonObject ?: JsonObject(emptyMap())
+        val set = part("p_set")
+        if (set.values.any { list -> list !is JsonArray || list.any { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == null } } || part("p_gone").values.any { it !is JsonArray }) refuse("bad_request")
+        return DocumentPatch(set, part("p_gone"), part("p_rest"))
+    }
+
+    private fun holds(document: JsonObject) = JsonObject(document.filterValues { it is JsonArray }.mapValues { JsonPrimitive((it.value as JsonArray).size) })
 
     /**
      * shelfmark.keep_version: puts the library as it is among the earlier versions before
@@ -632,7 +722,10 @@ class Between(private val real: HttpPoster) : HttpPoster {
     private var times = 0
     private var then: suspend () -> Unit = {}
 
-    /** After each of the next [times] answers to [function], [then] happens. */
+    /** Hears of every call before it goes out. */
+    var before: suspend (url: String) -> Unit = {}
+
+    /** After each of the next [times] answers to [function], or to the one that does the same in parts, [then] happens. */
     fun after(function: String, times: Int = 1, then: suspend () -> Unit) {
         this.function = function
         this.times = times
@@ -640,17 +733,20 @@ class Between(private val real: HttpPoster) : HttpPoster {
     }
 
     override suspend fun post(url: String, headers: Map<String, String>, body: String): HttpAnswer {
+        before(url)
         val answer = real.post(url, headers, body)
-        if (times > 0 && url.endsWith(function)) {
+        if (times > 0 && (url.endsWith(function) || url.endsWith(function.removeSuffix("_push") + "_patch"))) {
             times--
             then()
         }
         return answer
     }
 
+    override suspend fun fetch(url: String): ByteArray? = real.fetch(url)
+
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpAnswer {
         val answer = real.send(method, url, headers, body)
-        if (times > 0 && url.endsWith(function)) {
+        if (times > 0 && (url.endsWith(function) || url.endsWith(function.removeSuffix("_push") + "_patch"))) {
             times--
             then()
         }
@@ -712,6 +808,8 @@ abstract class ServerStory {
     protected val context: Context get() = ApplicationProvider.getApplicationContext()
     protected abstract val poster: HttpPoster
     protected abstract val config: ServerConfig
+    /** Whether the server can say which pictures its earlier versions show. Where it cannot, all of them stay. */
+    protected open val knowsItsPictures: Boolean get() = true
     private val phones = ArrayList<Phone>()
 
     protected fun phone(name: String, day: () -> Long = { 20_000 }, clock: () -> Long = System::currentTimeMillis) =
@@ -993,14 +1091,15 @@ abstract class ServerStory {
         assertEquals("own_code", (ben.server.addFriend(ben.settings.current().friendCode).exceptionOrNull() as ServerException).reason)
 
         // A new code replaces the old one.
-        val fresh = anna.server.newCode()!!
+        assertNull(anna.server.newCode())
+        val fresh = anna.settings.current().friendCode
         assertNotEquals(annaCode, fresh)
         assertEquals(fresh, anna.settings.current().friendCode)
 
         // Questions that nobody answered end with the friendship. Each of the two has one open, and Ben ends it.
         assertNull(ben.server.loanAsk(emmaAtBen, ""))
         assertNull(anna.server.loanAsk(anna.onShelfOf(ben, "Dune"), ""))
-        assertTrue(ben.server.removeFriend(anna.id))
+        assertNull(ben.server.removeFriend(anna.id))
         assertTrue(ben.social.friends.first().isEmpty())
         // He who ended it is not told about it: his own question he took back, hers he answered with a no.
         assertTrue(ben.news().isEmpty())
@@ -1016,7 +1115,7 @@ abstract class ServerStory {
         assertEquals("not_friends", ben.server.loanAsk(emmaAtBen, ""))
 
         // Deleting the account takes everything off the server. The books on the phone stay.
-        assertTrue(anna.server.deleteAccount())
+        assertNull(anna.server.deleteAccount())
         assertFalse(anna.settings.current().signedIn)
         assertEquals("", anna.settings.current().friendCode)
         assertEquals(SyncResult.Off, anna.server.sync())
@@ -1405,7 +1504,7 @@ abstract class ServerStory {
 
         // Ben deletes his account, and the loan goes with it. Anna's book is still with him:
         // it stays lent, and from here on she looks after that by hand.
-        assertTrue(ben.server.deleteAccount())
+        assertNull(ben.server.deleteAccount())
         anna.server.sync()
         assertEquals(listOf(borrowed), anna.loans().map { it.id })
         val stillLent = anna.library.getBook(emma)!!
@@ -1415,7 +1514,7 @@ abstract class ServerStory {
         assertEquals("unknown_loan", anna.server.loanAct(lent, LoanAction.CLOSE))
 
         // The same from the other side: Cleo is gone, her book is still on Anna's shelf as borrowed.
-        assertTrue(cleo.server.deleteAccount())
+        assertNull(cleo.server.deleteAccount())
         anna.server.sync()
         assertTrue(anna.loans().isEmpty())
         val stillBorrowed = anna.library.getBook(dune.id)!!
@@ -1801,7 +1900,7 @@ abstract class ServerStory {
         assertEquals(listOf("Anna"), (dora.server.sync() as SyncResult.Done).joined.map { it.name })
 
         // Somebody who was removed and comes again is news again.
-        assertTrue(anna.server.removeFriend(ben.id))
+        assertNull(anna.server.removeFriend(ben.id))
         ben.server.sync()
         ben.server.addFriend(code).getOrThrow()
         assertEquals(listOf("Ben"), (anna.server.sync() as SyncResult.Done).joined.map { it.name })
@@ -1829,10 +1928,116 @@ abstract class ServerStory {
         assertTrue(ben.server.sync() is SyncResult.Done)
         assertEquals(since, ben.since(anna))
 
-        // Signed out, her shelf is one that was brought here once, and nobody vouches for the rest.
+        // Signed out, her shelf is one that was brought here once. That it came through the server is not forgotten.
         ben.server.signOut()
         assertFalse(ben.social.getFriend(anna.id)!!.online)
-        assertEquals(0L, ben.since(anna))
+        assertEquals(since, ben.since(anna))
+        // Signed in again they are what they were, and nobody who joined is announced a second time.
+        val back = ben.server.signIn(ben.email, ben.password) as SyncResult.Done
+        assertTrue(back.joined.isEmpty())
+        assertTrue((ben.server.sync() as SyncResult.Done).joined.isEmpty())
+        assertTrue(ben.social.getFriend(anna.id)!!.online)
+    }
+
+    @Test fun whoLeavesWhileNobodyIsSignedInIsGoneAfterwards() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        val cleo = phone("Cleo")
+        ben.library.addBook(Book(title = "Momo"))
+        befriend(anna, ben, cleo)
+        anna.server.sync()
+        // A shelf that came as a file, from somebody without an account.
+        val dora = UUID.randomUUID().toString()
+        anna.social.import(ShareCodec.encode(Envelope(type = Envelope.TYPE_LIBRARY, library = SharedLibrary(dora, "Dora", 1, includesStatus = true, includesRatings = true, books = listOf(SharedBook(1, "Ronja"))))))
+        anna.server.signOut()
+        assertNull(ben.server.removeFriend(anna.id))
+        assertTrue(anna.server.signIn(anna.email, anna.password) is SyncResult.Done)
+        assertNull(anna.social.getFriend(ben.id))
+        assertNotNull(anna.social.getFriend(cleo.id))
+        assertNotNull(anna.social.getFriend(dora))
+
+        // Somebody else signs in on this phone: their friends are other people.
+        anna.server.signOut()
+        assertTrue(anna.server.signIn(ben.email, ben.password) is SyncResult)
+        assertNull(anna.social.getFriend(cleo.id))
+        assertNotNull(anna.social.getFriend(dora))
+    }
+
+    @Test fun aVersionThatIsBroughtBackHasItsPictures() = runBlocking {
+        val anna = phone("Anna")
+        anna.covers.file("emma.jpg").writeBytes(byteArrayOf(1, 2, 3, 4))
+        val emma = anna.library.addBook(Book(title = "Emma", coverPath = "emma.jpg"))
+        anna.library.addBook(Book(title = "Dune"))
+        assertTrue(anna.join() is SyncResult.Done)
+        // Deleted by mistake, here and with its file.
+        anna.library.deleteBook(emma)
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertTrue(isThere("${anna.id}/emma.jpg"))
+        val version = (anna.server.history() as History.Versions).versions.single { it.books == 2 }
+        assertNull(anna.server.restoreVersion(version.revision))
+        assertEquals(listOf("Dune", "Emma"), anna.titles())
+        assertEquals(config.coverAddress("${anna.id}/emma.jpg"), anna.library.getBook(emma)!!.coverUrl)
+        assertTrue(isThere("${anna.id}/emma.jpg"))
+    }
+
+    @Test fun aBorrowedBookKeepsItsCoverWhateverTheLenderDoes() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        anna.covers.file("dune.jpg").writeBytes(byteArrayOf(1, 2, 3, 4))
+        val dune = anna.library.addBook(Book(title = "Dune", coverPath = "dune.jpg"))
+        befriend(anna, ben)
+        anna.server.sync(); ben.server.sync()
+        lend(anna, ben, "Dune")
+        val theirs = config.coverAddress("${anna.id}/dune.jpg")
+        ben.server.sync()
+        ben.server.sync()
+        val copy = ben.library.allBooks().single()
+        assertEquals("Dune", copy.title)
+        assertTrue(copy.coverUrl, copy.coverUrl.startsWith(config.coverAddress("${ben.id}/")) && copy.coverUrl != theirs)
+        assertTrue(ben.covers.file(copy.coverPath).exists())
+        assertTrue(isThere(copy.coverUrl.removePrefix(config.coverAddress(""))))
+        assertNotNull(anna.library.getBook(dune))
+    }
+
+    @Test fun anAccountWithoutABookKeepsItsNameAndItsLooks() = runBlocking {
+        val anna = phone("Anna")
+        anna.settings.setTheme("midnight")
+        anna.settings.saveCustomTheme(CustomTheme("moor", "Moor", 1, 2, 3, 4))
+        assertTrue(anna.join() is SyncResult.Done)
+        // A new phone, nothing on it and nothing set.
+        val fresh = phone("")
+        assertTrue(fresh.server.signIn(anna.email, anna.password) is SyncResult.Done)
+        for (device in listOf(fresh, anna)) {
+            anna.server.sync()
+            assertEquals("Anna", device.settings.current().profileName)
+            assertEquals("midnight", device.settings.current().theme)
+            assertEquals(listOf("moor"), device.settings.current().customThemes.map { it.id })
+        }
+        // One with books and a name of its own: the books go to the account, the looks come from there.
+        val filled = phone("Änni")
+        filled.library.addBook(Book(title = "Emma"))
+        filled.settings.setFestive(false)
+        assertTrue(filled.server.signIn(anna.email, anna.password) is SyncResult.Done)
+        assertEquals("Anna" to "midnight", filled.settings.current().profileName to filled.settings.current().theme)
+        assertFalse(filled.settings.current().festive)
+        anna.server.sync()
+        assertEquals(listOf("Emma"), anna.titles())
+        assertFalse(anna.settings.current().festive)
+    }
+
+    @Test fun theBooksOfAPhoneKeepTheirCoversWhenTheAccountGoes() = runBlocking {
+        val anna = phone("Anna")
+        anna.covers.file("emma.jpg").writeBytes(byteArrayOf(1, 2, 3, 4))
+        anna.library.addBook(Book(title = "Emma", coverPath = "emma.jpg"))
+        anna.join()
+        // The tablet knows the picture by its address only.
+        val tablet = secondDevice(anna, "Tablet")
+        assertFalse(tablet.covers.file("emma.jpg").exists())
+        assertNull(tablet.server.deleteAccount())
+        assertFalse(isThere("${anna.id}/emma.jpg"))
+        val left = tablet.library.allBooks().single()
+        assertEquals("" to "emma.jpg", left.coverUrl to left.coverPath)
+        assertEquals(listOf<Byte>(1, 2, 3, 4), tablet.covers.file("emma.jpg").readBytes().toList())
     }
 
     @Test fun whatTheReaderDoesWhileASyncIsOnItsWayIsNotRunOver() = nothingIsRunOver { phone, then -> phone.line.after("shelfmark_vault_pull", then = then) }
@@ -1925,25 +2130,25 @@ abstract class ServerStory {
         val me = anna.id
         for (name in listOf("emma.jpg", "dune.jpg", "momo.jpg")) assertTrue(name, isThere("$me/$name"))
 
-        // A book that is deleted takes its picture along, and so does one that gets another cover.
-        anna.library.deleteBook(emma)
+        // A picture that was there for less than an hour is in no earlier version: nobody will see it again, and it goes.
+        anna.covers.file("dune2.jpg").writeBytes(byteArrayOf(5))
+        anna.library.modify(dune) { it.copy(coverPath = "dune2.jpg") }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertTrue(isThere("$me/dune2.jpg"))
         anna.library.modify(dune) { it.copy(coverPath = "", coverUrl = "https://catalogue.example/dune.jpg") }
         assertTrue(anna.server.sync() is SyncResult.Done)
-        assertFalse(isThere("$me/emma.jpg"))
-        assertFalse(isThere("$me/dune.jpg"))
-        assertTrue(isThere("$me/momo.jpg"))
-
-        // A picture that two books show stays for as long as one of them does. The second
-        // device may be the one that deletes: it is the same account, and the same folder.
+        assertEquals(!knowsItsPictures, isThere("$me/dune2.jpg"))
+        // One that an earlier version shows stays: that version can be brought back. So does one that another book shows.
+        anna.library.deleteBook(emma)
         val twin = anna.library.addBook(Book(title = "Momo, das zweite Exemplar", coverUrl = config.coverAddress("$me/momo.jpg")))
         assertTrue(anna.server.sync() is SyncResult.Done)
+        assertTrue(isThere("$me/emma.jpg"))
+        assertTrue(isThere("$me/dune.jpg"))
         val tablet = secondDevice(anna, "Tablet")
         tablet.library.deleteBook(momo)
-        assertTrue(tablet.server.sync() is SyncResult.Done)
-        assertTrue(isThere("$me/momo.jpg"))
         tablet.library.deleteBook(twin)
         assertTrue(tablet.server.sync() is SyncResult.Done)
-        assertFalse(isThere("$me/momo.jpg"))
+        assertTrue(isThere("$me/momo.jpg"))
         assertTrue(anna.server.sync() is SyncResult.Done)
         assertEquals(listOf("Dune"), anna.titles())
 
@@ -1953,8 +2158,8 @@ abstract class ServerStory {
         anna.covers.file("neu.jpg").writeBytes(byteArrayOf(7, 8))
         anna.library.addBook(Book(title = "Krabat", coverPath = "neu.jpg"))
         assertTrue(anna.server.sync() is SyncResult.Done)
-        assertEquals(setOf("neu.jpg", "vergessen.jpg"), api.listCovers(me).toSet())
-        assertTrue(anna.server.deleteAccount())
+        assertEquals(setOf("emma.jpg", "dune.jpg", "momo.jpg", "neu.jpg", "vergessen.jpg"), api.listCovers(me).toSet() - "dune2.jpg")
+        assertNull(anna.server.deleteAccount())
         assertFalse(isThere("$me/vergessen.jpg"))
         assertFalse(isThere("$me/neu.jpg"))
     }
@@ -2000,29 +2205,305 @@ class ServerSyncTest : ServerStory() {
     override val poster: HttpPoster get() = server
     override val config = ServerConfig("https://example.supabase.co", "sb_publishable_test")
 
+    /** How often something went to the server, as a whole or in parts. */
+    private fun calls(function: String) = (server.calls["shelfmark_$function"] ?: 0) + (server.calls["shelfmark_${function.removeSuffix("_push")}_patch"] ?: 0)
+
     @Test fun nothingIsSentThatDidNotChange() = runBlocking {
         val anna = phone("Anna")
         val bookId = anna.library.addBook(Book(title = "Emma"))
         anna.join()
-        assertEquals(1, server.calls["shelfmark_publish"])
-        assertEquals(1, server.calls["shelfmark_vault_push"])
+        assertEquals(1, calls("publish"))
+        assertEquals(1, calls("vault_push"))
         assertEquals(1L, server.revisionOf(anna.email))
         anna.server.sync()
         anna.server.sync()
-        assertEquals(1, server.calls["shelfmark_publish"])
-        assertEquals(1, server.calls["shelfmark_vault_push"])
+        assertEquals(1, calls("publish"))
+        assertEquals(1, calls("vault_push"))
         assertEquals(1, server.calls["shelfmark_hello"])
         anna.library.modify(bookId) { it.copy(rating = 5f) }
         anna.server.sync()
-        assertEquals(2, server.calls["shelfmark_publish"])
+        assertEquals(2, calls("publish"))
         assertEquals(2L, server.revisionOf(anna.email))
         // Sharing less is a change too, and a new name is told to the server.
         anna.settings.setShareOptions(status = true, ratings = false)
         anna.server.sync()
-        assertEquals(3, server.calls["shelfmark_publish"])
+        assertEquals(3, calls("publish"))
         anna.settings.setProfileName("Anna B.")
         anna.server.sync()
         assertEquals(2, server.calls["shelfmark_hello"])
+    }
+
+    /** A library with as many books as somebody has who reads a lot, and a friend and a second device that want to hear of it. */
+    private fun shelfOf(count: Int): List<Pair<Book, List<Long>>> = (1..count).map { i ->
+        Book(title = "Band $i", authors = "Autor ${i % 40}", pageCount = 200 + i, coverUrl = "https://covers.openlibrary.org/b/id/$i-L.jpg", description = "Ein Mann geht durch den Regen und findet ein Buch. ".repeat(12)) to emptyList()
+    }
+
+    @Test fun oneStarIsOneBookAndNotTheWholeLibrary() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBooks(shelfOf(300))
+        anna.join()
+        anna.server.sync()
+        val whole = server.sent
+        assertTrue("$whole", whole > 300_000)
+        val tablet = secondDevice(anna, "Tablet")
+        tablet.server.sync()
+        val book = anna.library.allBooks()[150].id
+
+        suspend fun costs(device: Phone): Pair<Long, Long> {
+            server.sent = 0
+            server.received = 0
+            assertTrue(device.server.sync() is SyncResult.Done)
+            return server.sent to server.received
+        }
+        // The library and what friends see of it, up in three short messages.
+        anna.library.modify(book) { it.copy(rating = 5f) }
+        val (up, _) = costs(anna)
+        assertTrue("a star of mine: $up bytes", up < 4_000)
+        // Down to the other device of the account, which has nothing to publish: that was done.
+        val (answer, down) = costs(tablet)
+        assertTrue("a star from elsewhere: $down bytes", down < 4_000)
+        assertTrue("$answer", answer < 600)
+        assertEquals(5f, tablet.library.getBook(book)!!.rating)
+        assertEquals(anna.backup.snapshot(at = 0), tablet.backup.snapshot(at = 0))
+        // And back: a book that goes, a new one, a quote, a list with a book on it, a setting.
+        tablet.library.deleteBook(anna.library.allBooks()[3].id)
+        tablet.library.addBook(Book(title = "Ronja"))
+        tablet.library.saveQuote(Quote(bookId = book, text = "Jemand musste ihn verleumdet haben."))
+        tablet.library.setOnShelf(book, tablet.library.createShelf("Ferien"), member = true)
+        tablet.settings.setTheme("midnight")
+        assertTrue(costs(tablet).first < 6_000)
+        assertTrue(costs(anna).second < 6_000)
+        assertEquals(tablet.backup.snapshot(at = 0), anna.backup.snapshot(at = 0))
+        assertEquals("midnight", anna.settings.current().theme)
+        // What the server holds is what both have: somebody who starts anew gets the same library.
+        val fresh = secondDevice(anna, "Neu")
+        assertEquals(anna.backup.snapshot(at = 0), fresh.backup.snapshot(at = 0))
+        // Everything of a star went in parts, the whole library only once for each device that had none.
+        assertEquals(1, server.calls["shelfmark_vault_push"])
+        assertEquals(1, server.calls["shelfmark_publish"])
+    }
+
+    @Test fun aLookThatFindsNothingNewIsOneShortQuestion() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        anna.library.addBooks(shelfOf(50))
+        befriend(anna, ben)
+        repeat(3) { anna.server.sync(); ben.server.sync() }
+        server.calls.clear()
+        server.sent = 0
+        server.received = 0
+        repeat(5) { assertTrue(anna.server.sync() is SyncResult.Done) }
+        assertEquals(mapOf("shelfmark_sync" to 5), server.calls.toMap())
+        assertTrue("${server.sent} up, ${server.received} down", server.sent < 5 * 250 && server.received < 5 * 120)
+        // A reminder that is due since midnight is said all the same. That is a matter of the day and not of the server.
+    }
+
+    @Test fun twoDevicesThatSaveAtTheSameTimeLoseNothingInParts() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBooks(shelfOf(60))
+        anna.join()
+        anna.server.sync()
+        val tablet = secondDevice(anna, "Tablet")
+        tablet.server.sync()
+        val (first, second) = anna.library.allBooks().map { it.id }.take(2)
+        anna.library.modify(first) { it.copy(rating = 5f) }
+        tablet.library.modify(first) { it.copy(currentPage = 30) }
+        tablet.library.modify(second) { it.copy(rating = 2f) }
+        // The tablet saves between the look of the phone and its save.
+        anna.line.after("shelfmark_sync") { assertTrue(tablet.server.sync() is SyncResult.Done) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertTrue(tablet.server.sync() is SyncResult.Done)
+        for (device in listOf(anna, tablet)) {
+            assertEquals(5f to 30, device.library.getBook(first)!!.let { it.rating to it.currentPage })
+            assertEquals(2f, device.library.getBook(second)!!.rating)
+        }
+        assertEquals(anna.backup.snapshot(at = 0), tablet.backup.snapshot(at = 0))
+    }
+
+    @Test fun aServerThatForgetsWhatItCouldIsAskedTheOldWay() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBooks(shelfOf(30))
+        anna.join()
+        anna.server.sync()
+        assertEquals(6, anna.settings.marks().schema)
+        server.beforePatches = true
+        anna.library.modify(anna.library.allBooks().first().id) { it.copy(rating = 5f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(0, anna.settings.marks().schema)
+        assertEquals(2, server.calls["shelfmark_vault_push"])
+        server.beforePatches = false
+        anna.server.sync()
+        assertEquals(6, anna.settings.marks().schema)
+    }
+
+    @Test fun whatIsTooLargeIsSentOnceAndNotEveryMinute() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBooks(shelfOf(40))
+        anna.join()
+        // The shelf for friends does not fit any more. That is no reason to call the sync failed.
+        server.mostShelf = 2_000
+        val book = anna.library.allBooks().first().id
+        anna.library.modify(book) { it.copy(rating = 5f) }
+        val before = calls("publish")
+        repeat(4) { assertTrue(anna.server.sync() is SyncResult.Done) }
+        assertTrue("${calls("publish") - before}", calls("publish") - before <= 2)
+        // The library itself: said in words, and not sent again as it is.
+        server.mostBytes = 3_000
+        anna.library.modify(book) { it.copy(rating = 1f) }
+        val saves = calls("vault_push")
+        repeat(4) { assertEquals(SyncResult.Failed("too_large"), anna.server.sync()) }
+        assertEquals(saves + 1, calls("vault_push"))
+        assertEquals("Your library is larger than the server takes. It is safe on this device.", context.getString(serverProblemRes("too_large"), ""))
+        // Another library is another try.
+        server.mostBytes = 12_000_000
+        anna.library.modify(book) { it.copy(rating = 2f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+    }
+
+    @Test fun whoeverStandsInFrontOfTheServerSignsNobodyOut() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBook(Book(title = "Emma"))
+        anna.join()
+        // The project is over its quota, its key is being replaced, or a firewall does not like the address: not the sign-in service.
+        for ((code, body) in listOf(402 to """{"message":"exceed_egress_quota"}""", 401 to """{"message":"Invalid API key"}""", 403 to "<html>no</html>", 404 to "")) {
+            val closed = HttpPoster { url, headers, text -> if ("/auth/v1/token" in url) HttpAnswer(code, body) else server.post(url, headers, text) }
+            val s = anna.settings.current()
+            anna.settings.setSession("", s.refreshToken, 0, s.accountEmail)
+            val sync = ServerSync(anna.db, anna.settings, anna.social, anna.backup, anna.covers, config, closed, File(folder.root, "closed.json"))
+            assertTrue("$code", sync.sync() is SyncResult.Failed)
+            assertTrue("$code", anna.settings.current().signedIn)
+            assertFalse("$code", anna.settings.current().signedOutNotice)
+        }
+        // The account was deleted on another device. The token is good for a while, the sign-in is over.
+        val gone = HttpPoster { url, headers, text -> if ("/rpc/" in url) HttpAnswer(400, """{"code":"P0001","message":"shelfmark:signed_out"}""") else server.post(url, headers, text) }
+        val sync = ServerSync(anna.db, anna.settings, anna.social, anna.backup, anna.covers, config, gone, File(folder.root, "gone.json"))
+        assertEquals(SyncResult.Off, sync.sync())
+        assertFalse(anna.settings.current().signedIn)
+        assertTrue(anna.settings.current().signedOutNotice)
+    }
+
+    @Test fun aPhoneWhoseClockIsFastSignsInOnce() = runBlocking {
+        val anna = phone("Anna", clock = { System.currentTimeMillis() + 3 * 3_600_000L })
+        anna.library.addBook(Book(title = "Emma"))
+        anna.join()
+        repeat(3) { assertTrue(anna.server.sync() is SyncResult.Done) }
+        assertNull(server.calls["token"])
+    }
+
+    @Test fun aLookThatIsCalledOffLeavesNothingRunning() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBook(Book(title = "Emma"))
+        anna.join()
+        anna.line.after("shelfmark_sync") { throw kotlinx.coroutines.CancellationException("the app was left") }
+        runCatching { anna.server.sync() }
+        assertFalse(anna.server.status.value.running)
+        // An error stays until a look goes through. It does not go and come back with every try.
+        server.offline = true
+        assertTrue(anna.server.sync() is SyncResult.Failed)
+        val seen = ArrayList<String?>()
+        val watching = anna.scope.launch { anna.server.status.collect { seen += it.error } }
+        repeat(3) { anna.server.sync() }
+        watching.cancel()
+        assertTrue("$seen", seen.all { it == "network" })
+        server.offline = false
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertNull(anna.server.status.value.error)
+        assertTrue(anna.server.status.value.at > 0)
+    }
+
+    @Test fun aLoanThatIsPutAwayFreesItsBookWithoutASync() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        val dune = anna.library.addBook(Book(title = "Dune"))
+        befriend(anna, ben)
+        anna.server.sync(); ben.server.sync()
+        lend(anna, ben, "Dune")
+        ben.server.sync(); anna.server.sync()
+        assertEquals("Ben", anna.library.getBook(dune)!!.lentTo)
+        assertNull(ben.server.loanAct(ben.loan().id, LoanAction.GIVE_BACK))
+        anna.server.sync()
+        // "I have it back" gets through, and nothing after it does.
+        fun breaks() = anna.line.after("shelfmark_sync", times = 9) { throw IOException("no connection") }
+        breaks()
+        assertNull(anna.server.loanAct(anna.loan().id, LoanAction.TAKE_BACK))
+        assertEquals("", anna.library.getBook(dune)!!.lentTo)
+        assertNull(anna.server.loanAct(anna.loan().id, LoanAction.HIDE))
+        assertTrue(anna.loans().isEmpty())
+        assertEquals("" to "", anna.library.getBook(dune)!!.let { it.lentTo to it.loanId })
+    }
+
+    @Test fun whatTheReaderHasAnsweredIsNoLongerAskedOfThem() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        anna.library.addBook(Book(title = "Dune"))
+        befriend(anna, ben)
+        anna.server.sync(); ben.server.sync()
+        val tablet = secondDevice(anna, "Tablet")
+        assertNull(ben.server.loanAsk(ben.onShelfOf(anna, "Dune"), ""))
+        assertEquals(1, (anna.server.sync() as SyncResult.Done).news.size)
+        tablet.server.sync()
+        // Answered on the tablet: the phone takes its notification away.
+        val loan = anna.loan().id
+        assertNull(tablet.server.loanAct(loan, LoanAction.AGREE))
+        val heard = anna.server.sync() as SyncResult.Done
+        assertTrue(heard.news.isEmpty())
+        assertEquals(listOf(loan), heard.answered)
+        assertTrue(heard.tells)
+        assertFalse((anna.server.sync() as SyncResult.Done).tells)
+    }
+
+    @Test fun aFriendWhoIsRemovedWhileALookIsOnItsWayStaysRemoved() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        ben.library.addBook(Book(title = "Momo"))
+        befriend(anna, ben)
+        anna.server.sync()
+        ben.library.addBook(Book(title = "Ronja"))
+        ben.server.sync()
+        // The look is answered while Ben is still a friend, and takes the answer in when he no longer is.
+        val answered = CompletableDeferred<Unit>()
+        val removed = CompletableDeferred<Unit>()
+        var look: Deferred<SyncResult>? = null
+        anna.line.after("shelfmark_sync") { answered.complete(Unit); removed.await() }
+        anna.line.before = { url ->
+            if (url.endsWith("shelfmark_remove_friend")) {
+                look = anna.scope.async { anna.server.sync() }
+                answered.await()
+            }
+        }
+        assertNull(anna.server.removeFriend(ben.id))
+        removed.complete(Unit)
+        assertTrue((look!!.await() as SyncResult.Done).joined.isEmpty())
+        assertNull(anna.social.getFriend(ben.id))
+    }
+
+    @Test fun picturesNoVersionShowsAnyMoreGoAfterAWhile() = runBlocking {
+        var day = 20_000L
+        val anna = phone("Anna", day = { day })
+        for (name in listOf("old.jpg", "new.jpg")) anna.covers.file(name).writeBytes(byteArrayOf(1))
+        val emma = anna.library.addBook(Book(title = "Emma", coverPath = "old.jpg"))
+        anna.join()
+        anna.library.modify(emma) { it.copy(coverPath = "new.jpg") }
+        anna.server.dailyCheck()
+        assertEquals(2, server.pictures.size)
+        // Every day something is read, and the version with the old picture is one day too old to be kept.
+        repeat(30) { n ->
+            day++
+            server.time += 86_400_000L
+            anna.library.modify(emma) { it.copy(currentPage = n + 1) }
+            assertTrue(anna.server.dailyCheck() is SyncResult.Done)
+        }
+        assertEquals(setOf("${anna.id}/new.jpg"), server.pictures.keys)
+    }
+
+    @Test fun aTextWithASignNoDatabaseKeepsIsSaved() = runBlocking {
+        val anna = phone("Anna")
+        val emma = anna.library.addBook(Book(title = "Emma", description = "Aus\u0000dem Katalog"))
+        assertTrue(anna.join() is SyncResult.Done)
+        assertEquals("Ausdem Katalog", secondDevice(anna, "Tablet").library.getBook(emma)!!.description)
+        val saves = calls("vault_push")
+        repeat(2) { anna.server.sync() }
+        assertEquals(saves, calls("vault_push"))
     }
 
     /** Counts how often the library is looked at from here on. */
@@ -2100,7 +2581,7 @@ class ServerSyncTest : ServerStory() {
         anna.join()
         // After the library went to the account, and before the look is through.
         anna.library.modify(emma) { it.copy(rating = 3f) }
-        anna.line.after("shelfmark_sync") { anna.library.modify(emma) { it.copy(rating = 5f) } }
+        anna.line.after("shelfmark_publish") { anna.library.modify(emma) { it.copy(rating = 5f) } }
         anna.server.sync()
         assertEquals(2L, server.revisionOf(anna.email))
         anna.server.sync()
@@ -2167,14 +2648,14 @@ class ServerSyncTest : ServerStory() {
         tablet.server.sync()
         assertEquals(1, server.pictures.size)
 
-        // A new photo replaces the address, and the old picture goes. Deleting the account removes the pictures too.
+        // A new photo replaces the address, and the old picture stays for the earlier version that shows it. Deleting the account removes them all.
         phone.covers.file("better.jpg").writeBytes(byteArrayOf(9))
         phone.library.modify(photographed) { it.copy(coverPath = "better.jpg") }
         phone.server.sync()
         assertEquals(config.coverAddress(phone.id + "/better.jpg"), phone.library.getBook(photographed)!!.coverUrl)
-        assertEquals(setOf(phone.id + "/better.jpg"), server.pictures.keys)
-        assertTrue(phone.server.deleteAccount())
-        assertNull(server.pictures[phone.id + "/better.jpg"])
+        assertEquals(setOf(phone.id + "/mine.jpg", phone.id + "/better.jpg"), server.pictures.keys)
+        assertNull(phone.server.deleteAccount())
+        assertTrue(server.pictures.isEmpty())
     }
 
     @Test fun aServerFromBeforeEarlierVersionsSaysSoAndNamesNobodyWhoJoined() = runBlocking {
@@ -2361,15 +2842,18 @@ class ServerSyncTest : ServerStory() {
         val picture = anna.id + "/emma.jpg"
         assertTrue(picture in server.pictures)
 
-        // The storage is down. The book is deleted all the same, on the account too.
+        // The storage is down. The book is deleted all the same, on the account too, and so is a picture no version shows.
         server.storageStuck = true
+        anna.covers.file("other.jpg").writeBytes(byteArrayOf(2))
+        anna.library.modify(emma) { it.copy(coverPath = "other.jpg") }
+        assertTrue(anna.server.sync() is SyncResult.Done)
         anna.library.deleteBook(emma)
         assertTrue(anna.server.sync() is SyncResult.Done)
         assertEquals(1, server.calls["storage_delete"])
         assertTrue(picture in server.pictures)
         assertEquals(listOf("Dune"), secondDevice(anna, "Tablet").titles())
         // And so is the account.
-        assertTrue(anna.server.deleteAccount())
+        assertNull(anna.server.deleteAccount())
         assertFalse(server.hasAccount(anna.email))
         assertFalse(anna.settings.current().signedIn)
     }
@@ -2384,7 +2868,7 @@ class ServerSyncTest : ServerStory() {
         assertEquals(250, api.listCovers(anna.id).size)
         assertTrue(api.listCovers("somebody-else").isEmpty())
         val asked = server.calls["storage_list"] ?: 0
-        assertTrue(anna.server.deleteAccount())
+        assertNull(anna.server.deleteAccount())
         assertEquals(setOf("somebody-else/theirs.jpg"), server.pictures.keys)
         // Two full pages and the rest.
         assertEquals(3, (server.calls["storage_list"] ?: 0) - asked)
@@ -2446,7 +2930,7 @@ class ServerSyncTest : ServerStory() {
 
         // Something breaks in the middle of a sync that is neither the network nor a no from the server.
         anna.library.addBook(Book(title = "Dune"))
-        anna.line.after("shelfmark_vault_pull") { throw IllegalStateException("a mistake nobody has found yet") }
+        anna.line.after("shelfmark_vault_push") { throw IllegalStateException("a mistake nobody has found yet") }
         assertEquals(SyncResult.Failed(ServerSync.UNEXPECTED), anna.server.sync())
         assertEquals(ServerSync.UNEXPECTED, anna.server.status.value.error)
         assertFalse(anna.server.status.value.running)
@@ -2468,13 +2952,13 @@ class ServerSyncTest : ServerStory() {
         broken("shelfmark_add_friend")
         assertEquals(ServerSync.UNEXPECTED, (anna.server.addFriend("ABCDE-FGHJK").exceptionOrNull() as ServerException).reason)
         broken("shelfmark_new_code")
-        assertNull(anna.server.newCode())
+        assertEquals(ServerSync.UNEXPECTED, anna.server.newCode())
         broken("shelfmark_remove_friend")
-        assertFalse(anna.server.removeFriend(ben.id))
+        assertNotNull(anna.server.removeFriend(ben.id))
         broken("token?grant_type=password")
         assertEquals(SyncResult.Failed(ServerSync.UNEXPECTED), anna.server.signIn(anna.email, anna.password))
         broken("shelfmark_delete_account")
-        assertFalse(anna.server.deleteAccount())
+        assertNotNull(anna.server.deleteAccount())
         assertTrue(anna.settings.current().signedIn)
     }
 
@@ -2592,10 +3076,10 @@ class ServerSyncTest : ServerStory() {
         assertEquals(SyncResult.Failed(ServerSync.NETWORK), ben.server.sync())
         assertEquals(ServerSync.NETWORK, ben.server.status.value.error)
         // Without reception a friend on the server cannot be removed either, and stays.
-        assertFalse(ben.server.removeFriend(anna.id))
+        assertNotNull(ben.server.removeFriend(anna.id))
         assertEquals(1, ben.social.friends.first().size)
         assertEquals("network", (ben.server.addFriend("ABCDE-FGHJK").exceptionOrNull() as ServerException).reason)
-        assertFalse(ben.server.deleteAccount())
+        assertNotNull(ben.server.deleteAccount())
         assertTrue(ben.settings.current().signedIn)
         assertEquals(SyncResult.Failed(ServerSync.NETWORK), phone("Offline").let { it.server.signIn(anna.email, anna.password) })
         // What was changed in the library without reception waits.
@@ -2759,6 +3243,15 @@ class ServerSyncTest : ServerStory() {
  * SHELFMARK_SERVER_URL=http://127.0.0.1:54330 SHELFMARK_SERVER_KEY=... (see supabase/dev_server.py).
  * Not for a server where new accounts have to confirm their address: these accounts are made up.
  */
+/** The same stories with a server whose schema.sql is from before it took and gave only what changed. */
+@RunWith(RobolectricTestRunner::class)
+class OlderServerTest : ServerStory() {
+    private val server = FakeServer().apply { beforePatches = true }
+    override val poster: HttpPoster get() = server
+    override val knowsItsPictures get() = false
+    override val config = ServerConfig("https://example.supabase.co", "sb_publishable_test")
+}
+
 @RunWith(RobolectricTestRunner::class)
 class LiveServerTest : ServerStory() {
     private val url = System.getenv("SHELFMARK_SERVER_URL").orEmpty()

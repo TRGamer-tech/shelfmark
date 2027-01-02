@@ -80,6 +80,10 @@ fun serverProblemRes(reason: String): Int = when (reason) {
     "unknown_person" -> R.string.server_error_unknown_person
     "own_code" -> R.string.server_error_own_code
     "full" -> R.string.server_error_full
+    "too_large" -> R.string.server_error_too_large
+    // Both hold books, and nobody has said yet which count.
+    "choose" -> R.string.server_error_choose
+    "not_put_aside" -> R.string.server_error_not_put_aside
     "no_server" -> R.string.server_error_none
     "signed_out", "expired", "refresh_token_not_found" -> R.string.account_error_signed_out
     "invalid_credentials" -> R.string.account_error_credentials
@@ -310,7 +314,7 @@ internal fun NewCodeDialog(onDismiss: () -> Unit) {
             Word(
                 onClick = {
                     onDismiss()
-                    container.launch { if (container.server.newCode() == null) Toast.makeText(context, R.string.server_error_network, Toast.LENGTH_LONG).show() }
+                    container.launch { container.server.newCode()?.let { Toast.makeText(context, context.getString(serverProblemRes(it), it), Toast.LENGTH_LONG).show() } }
                 },
                 modifier = Modifier.testTag("newCodeConfirm"),
             ) { Text(stringResource(R.string.server_new_code)) }
@@ -334,7 +338,7 @@ fun DeleteAccountDialog(onDismiss: () -> Unit) {
                 onClick = {
                     onDismiss()
                     container.launch {
-                        if (!container.server.deleteAccount()) Toast.makeText(context, R.string.server_error_network, Toast.LENGTH_LONG).show()
+                        container.server.deleteAccount()?.let { Toast.makeText(context, context.getString(serverProblemRes(it), it), Toast.LENGTH_LONG).show() }
                     }
                 },
                 modifier = Modifier.testTag("deleteAccountConfirm"),

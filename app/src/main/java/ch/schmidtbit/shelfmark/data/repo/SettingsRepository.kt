@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -69,8 +71,6 @@ data class Settings(
     /** Fingerprint of the library as it was at that moment, to notice changes made here since. */
     val vaultHash: String = "",
     val lastSyncAt: Long = 0,
-    /** How this device stood at the end of the last look at the server that left nothing undone (see ServerSync.standing). Empty when one has to look closely. */
-    val settled: String = "",
     /** This device has looked at the loans of the account before, so a change to one can be told from one that was always there. */
     val loansSeen: Boolean = false,
     /**
@@ -146,8 +146,49 @@ data class TimerState(
     val running: Boolean get() = runningSince != null
 }
 
+/**
+ * What the sync writes down for itself. Nobody else has to hear of it, so it is no part of [Settings]: those are
+ * watched by every page, and these change with many a look at the server.
+ */
+data class SyncMarks(
+    /** How this device stood at the end of the last look that left nothing undone (see ServerSync.standing). Empty when one has to look closely. */
+    val settled: String = "",
+    /** The tag of the last answer that was taken in completely. */
+    val tag: String = "",
+    /** What the server can do, as it said itself. 0 until it has. */
+    val schema: Int = 0,
+    /** When the shelf this device last handed out for friends was published, by the clock of the server. */
+    val sharedAt: Long = 0,
+    /** When the newest one was published, by whichever device, as the answer with the [tag] said it. */
+    val sharedThere: Long = 0,
+    /** Fingerprints of what the server would not take because it is too large. The same thing is not sent again. */
+    val refused: Set<String> = emptySet(),
+    /** Pictures in the folder of the account that nothing showed when it was last looked through, and the day that was. */
+    val idlePictures: Set<String> = emptySet(),
+    val picturesDay: Long = 0,
+    /** The account and this device both hold books, and nobody has said yet which count. */
+    val undecided: Boolean = false,
+)
+
 class SettingsRepository(private val store: DataStore<Preferences>) {
-    val settings: Flow<Settings> = store.data.map(::read)
+    val settings: Flow<Settings> = store.data.map(::read).distinctUntilChanged()
+
+    suspend fun marks(): SyncMarks = store.data.first().let { p ->
+        SyncMarks(
+            p[SETTLED].orEmpty(), p[SYNC_TAG].orEmpty(), p[SERVER_SCHEMA] ?: 0, p[SHARED_AT] ?: 0, p[SHARED_THERE] ?: 0, p[REFUSED].orEmpty(), p[IDLE_PICTURES].orEmpty(), p[PICTURES_DAY] ?: 0,
+            p[UNDECIDED] ?: false,
+        )
+    }
+
+    /** The server took [what] for too large. So it is not sent again as long as it is the same. */
+    suspend fun setRefused(what: String) { store.edit { p -> p[REFUSED] = (p[REFUSED].orEmpty().toList().takeLast(3) + what).toSet() } }
+
+    /** The server is not the one it was: nothing of what it said about itself counts any more. */
+    suspend fun forgetServer() { store.edit { p -> listOf(SETTLED, SYNC_TAG).forEach { p.remove(it) }; p.remove(SERVER_SCHEMA) } }
+
+    suspend fun setUndecided() { store.edit { p -> p[UNDECIDED] = true } }
+
+    suspend fun setIdlePictures(names: Set<String>, day: Long) { store.edit { p -> p[IDLE_PICTURES] = names; p[PICTURES_DAY] = day } }
 
     private fun read(p: Preferences): Settings =
         Settings(
@@ -185,7 +226,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             vaultRevision = p[VAULT_REVISION] ?: 0,
             vaultHash = p[VAULT_HASH].orEmpty(),
             lastSyncAt = p[LAST_SYNC] ?: 0,
-            settled = p[SETTLED].orEmpty(),
             loansSeen = p[LOANS_SEEN] ?: false,
             reports = p[REPORTS] ?: 0,
             lastPingDay = p[LAST_PING] ?: 0,
@@ -232,7 +272,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             if (refreshToken.isNotBlank()) p.remove(SIGNED_OUT_NOTICE)
             if (userId != null) {
                 p[USER_ID] = userId
-                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC, SETTLED).forEach { p.remove(it) }
+                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC, SETTLED, SYNC_TAG, SHARED_AT, REFUSED, IDLE_PICTURES, PICTURES_DAY, UNDECIDED).forEach { p.remove(it) }
                 p.remove(VAULT_REVISION)
                 p.remove(LOANS_SEEN)
                 p.remove(REPORTS)
@@ -246,7 +286,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
      */
     suspend fun clearSession() {
         store.edit { p ->
-            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, SETTLED).forEach { p.remove(it) }
+            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, SETTLED, SYNC_TAG, SHARED_AT).forEach { p.remove(it) }
             listOf(TOKEN_EXPIRES, LAST_SYNC).forEach { p.remove(it) }
             p.remove(LOANS_SEEN)
             p.remove(REPORTS)
@@ -266,7 +306,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { p ->
             p[VAULT_REVISION] = revision
             p[VAULT_HASH] = hash
-            p.remove(SETTLED)
+            listOf(SETTLED, SYNC_TAG, UNDECIDED).forEach { p.remove(it) }
         }
     }
 
@@ -320,13 +360,19 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setFriendCode(code: String) { store.edit { it[FRIEND_CODE] = code } }
-    suspend fun setPublishedHash(hash: String) { store.edit { it[PUBLISHED_HASH] = hash } }
+    suspend fun setPublished(hash: String, at: Long) { store.edit { it[PUBLISHED_HASH] = hash; it[SHARED_AT] = at } }
 
-    /** A look at the server went through. [settled] is how this device stood when it had nothing left to tell, or empty when something was left. */
-    suspend fun setLooked(at: Long, settled: String) {
+    /**
+     * A look at the server went through. [settled] is how this device stood when it had nothing left to tell, or empty when
+     * something was left. [tag], [schema] and [shared] are what the answer said.
+     */
+    suspend fun setLooked(at: Long, settled: String, tag: String = "", schema: Int = 0, shared: Long = 0) {
         store.edit { p ->
             p[LAST_SYNC] = at
             if (settled.isEmpty()) p.remove(SETTLED) else p[SETTLED] = settled
+            if (tag.isEmpty()) p.remove(SYNC_TAG) else p[SYNC_TAG] = tag
+            p[SERVER_SCHEMA] = schema
+            p[SHARED_THERE] = shared
         }
     }
 
@@ -419,6 +465,14 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val VAULT_HASH = stringPreferencesKey("vault_hash")
         val LAST_SYNC = longPreferencesKey("last_sync")
         val SETTLED = stringPreferencesKey("settled")
+        val SYNC_TAG = stringPreferencesKey("sync_tag")
+        val SERVER_SCHEMA = intPreferencesKey("server_schema")
+        val SHARED_AT = longPreferencesKey("shared_at")
+        val SHARED_THERE = longPreferencesKey("shared_there")
+        val REFUSED = stringSetPreferencesKey("refused")
+        val IDLE_PICTURES = stringSetPreferencesKey("idle_pictures")
+        val PICTURES_DAY = longPreferencesKey("pictures_day")
+        val UNDECIDED = booleanPreferencesKey("undecided")
         val LOANS_SEEN = booleanPreferencesKey("loans_seen")
         val REPORTS = intPreferencesKey("reports_waiting")
         val LAST_PING = longPreferencesKey("last_ping_day")

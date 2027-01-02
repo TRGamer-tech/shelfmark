@@ -44,9 +44,10 @@ class DailyCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     private suspend fun check(): Result {
         val app = applicationContext as? ShelfmarkApp ?: return Result.success()
-        return when (val result = app.container.server.dailyCheck()) {
+        return when (val result = app.container.server.dailyCheck(ask = false)) {
             is SyncResult.Done -> Result.success()
-            is SyncResult.Failed -> if (result.reason == ServerSync.NETWORK) Result.retry() else Result.success()
+            // Android waits twice as long before each new try, hours in the end. The next regular look is never that far away.
+            is SyncResult.Failed -> if (result.reason == ServerSync.NETWORK && runAttemptCount < TRIES) Result.retry() else Result.success()
             // A question for the user is asked when the app is open, not from the background.
             is SyncResult.Choose, SyncResult.Off -> Result.success()
         }
@@ -58,17 +59,31 @@ class DailyCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         /** How often the look is asked for. Android allows no less. */
         const val EVERY_MINUTES = 15L
 
-        fun request(): PeriodicWorkRequest = PeriodicWorkRequestBuilder<DailyCheckWorker>(EVERY_MINUTES, TimeUnit.MINUTES)
+        /** Without an account there is no news, only the sign of life for the server, and that one is sent once a day. */
+        const val WITHOUT_ACCOUNT_MINUTES = 24 * 60L
+
+        /** How often a look without a connection is tried again before the next regular one. */
+        private const val TRIES = 3
+
+        private fun every(signedIn: Boolean) = if (signedIn) EVERY_MINUTES else WITHOUT_ACCOUNT_MINUTES
+
+        fun request(signedIn: Boolean = true): PeriodicWorkRequest = PeriodicWorkRequestBuilder<DailyCheckWorker>(every(signedIn), TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
 
         /**
          * Asks for the look, under the one name it always had. A phone that still has the look
          * of earlier versions scheduled, twice a day, gets this one in its place: the old one is
-         * updated, not kept and not joined by a second one.
+         * updated, not kept and not joined by a second one. One that is as it should be is left alone: this runs with every
+         * start of the app, also when Android starts it for this very look, and would call that off.
+         *
+         * Asks Android and waits for the answer, so it does not belong on the main thread.
          */
-        fun schedule(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request())
+        fun schedule(context: Context, signedIn: Boolean = true) {
+            val work = WorkManager.getInstance(context)
+            val there = work.getWorkInfosForUniqueWork(NAME).get().firstOrNull { !it.state.isFinished }
+            if (there?.periodicityInfo?.repeatIntervalMillis == TimeUnit.MINUTES.toMillis(every(signedIn))) return
+            work.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request(signedIn))
         }
     }
 }

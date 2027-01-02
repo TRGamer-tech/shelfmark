@@ -3,6 +3,7 @@ package ch.schmidtbit.shelfmark
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.BookShelf
+import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.Goal
 import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.model.GoalRepeat
@@ -14,6 +15,7 @@ import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.Shelf
+import ch.schmidtbit.shelfmark.data.repo.CustomTheme
 import ch.schmidtbit.shelfmark.data.repo.LibraryJoin
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
@@ -92,8 +94,9 @@ class LibraryJoinTest {
         // The other way round the account's copy stays, and takes from the device's what it lacks.
         val earlier = LibraryJoin.join(library(onAccount.copy(updatedAt = 300)), library(onDevice), counter()).books.single()
         assertEquals(474, earlier.pageCount)
-        assertEquals(ReadingStatus.NONE, earlier.status)
-        assertEquals(0, earlier.currentPage)
+        // How far it was read it does not say at all, so that is taken whole as well.
+        assertEquals(ReadingStatus.READING, earlier.status)
+        assertEquals(80, earlier.currentPage)
         assertEquals("A Novel", earlier.subtitle)
         assertEquals("Wunderbar.", earlier.review)
         assertEquals(1, earlier.spice)
@@ -104,6 +107,29 @@ class LibraryJoinTest {
         val photographed = LibraryJoin.join(library(onAccount), library(onDevice.copy(coverPath = "photo.jpg")), counter()).books.single()
         assertEquals("photo.jpg", photographed.coverPath)
         assertEquals("", photographed.coverUrl)
+    }
+
+    @Test fun aBookThatWasOnlyScannedDoesNotUndoThatItWasRead() {
+        val read = Book(
+            id = 1, title = "Emma", authors = "Jane Austen", status = ReadingStatus.READ, startedOn = 19_000, finishedOn = 19_020, currentPage = 474, readCount = 2, rating = 5f, favorite = true,
+            addedAt = 1, updatedAt = 100,
+        )
+        // A new phone: the reader scans what stands in front of them, and signs in afterwards.
+        val scanned = Book(id = 50, title = "Emma", authors = "Jane Austen", isbn = "9780141439587", addedAt = 200, updatedAt = 200)
+        val expected = read.copy(isbn = "9780141439587", updatedAt = 200, addedAt = 200)
+        fun Book.withoutMoments() = copy(addedAt = 0, updatedAt = 0)
+        assertEquals(expected.withoutMoments(), LibraryJoin.join(library(read), library(scanned), counter()).books.single().withoutMoments())
+        // And the other way round: read on the phone, put on the shelf of the account later.
+        val joined = LibraryJoin.join(library(scanned.copy(id = 1)), library(read.copy(id = 50)), counter()).books.single()
+        assertEquals(expected.withoutMoments(), joined.withoutMoments())
+        // A wish that was scanned since stands on the shelf: that is no word about reading.
+        val wish = Book(id = 1, title = "Emma", authors = "Jane Austen", status = ReadingStatus.WISHLIST, ownership = Ownership.NOT_OWNED, addedAt = 1, updatedAt = 100)
+        val bought = LibraryJoin.join(library(wish), library(scanned), counter()).books.single()
+        assertEquals(ReadingStatus.NONE to Ownership.OWNED, bought.status to bought.ownership)
+        // Who has it is not undone either.
+        val lent = read.copy(lentTo = "Ben", lentSince = 19_500)
+        val out = LibraryJoin.join(library(lent), library(scanned), counter()).books.single()
+        assertEquals("Ben" to 19_500L, out.lentTo to out.lentSince)
     }
 
     @Test fun everythingThatBelongsToEitherCopyIsKeptAndWhatBothSayOnce() {
@@ -280,6 +306,14 @@ class LibraryJoinTest {
         // An account that never saved any keeps the device's.
         assertEquals(device.prefs, LibraryJoin.join(library(), device, counter()).prefs)
         assertNull(LibraryJoin.join(library(), library(), counter()).prefs)
+    }
+
+    @Test fun themesMadeOnTheDeviceComeAlong() {
+        val moor = CustomTheme("moor", "Moor", 1, 2, 3, 4)
+        val night = CustomTheme("night", "Nacht", 5, 6, 7, 8)
+        val account = library(book(1, "Emma"), prefs = VaultPrefs(profileName = "Anna", customThemes = listOf(moor)))
+        val device = library(book(2, "Dune"), prefs = VaultPrefs(theme = "custom:night", customThemes = listOf(moor.copy(name = "Anders"), night)))
+        assertEquals(VaultPrefs(profileName = "Anna", customThemes = listOf(moor, night)), LibraryJoin.join(account, device, counter()).prefs)
     }
 
     @Test fun puttingTheSameLibraryInAgainChangesNothing() {

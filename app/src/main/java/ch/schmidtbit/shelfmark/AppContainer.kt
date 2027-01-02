@@ -151,6 +151,9 @@ class AppContainer(
 
     val coverFinder: CoverFinder by lazy { CoverFinder(lookup, coverProbeOverride ?: OkHttpImageProbe(httpClient)) }
 
+    /** Something that was to be saved was not. For whatever screen is open to say so. */
+    val problems = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     /**
      * Scope for writes started from the UI. It outlives any screen, so a save is not
      * cut short when the user navigates away right after tapping the button.
@@ -159,7 +162,11 @@ class AppContainer(
         SupervisorJob() + Dispatchers.Main.immediate +
             // Work that goes on behind the screens has nobody to report to. What it trips over
             // is written down, and the app stays open with everything the reader was doing.
-            CoroutineExceptionHandler { _, problem -> runCatching { android.util.Log.e("Shelfmark", "Work in the background failed", problem) } },
+            // Most of it writes what somebody has just typed or tapped, so they are told that it did not work.
+            CoroutineExceptionHandler { _, problem ->
+                runCatching { android.util.Log.e("Shelfmark", "Work in the background failed", problem) }
+                problems.tryEmit(Unit)
+            },
     )
 
     fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
@@ -195,7 +202,7 @@ class AppContainer(
                 ).debounce(AUTO_SYNC_MS).collect {
                     // One sync that goes wrong must not be the last one that is tried.
                     try {
-                        if (bulkJobs.value == 0 && settings.current().signedIn) remember(server.sync())
+                        if (bulkJobs.value == 0 && !later && settings.current().signedIn) remember(server.sync())
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -206,10 +213,33 @@ class AppContainer(
         }
     }
 
+    /**
+     * The reader was asked which library counts and has put the answer off. They are left in peace until they ask for a sync
+     * themselves, sign in again or start the app anew: the same question once a minute is no "later".
+     */
+    private var later = false
+
     /** Keeps a question the sync could not answer by itself, for the screen to ask. */
     fun remember(result: SyncResult): SyncResult {
-        if (result is SyncResult.Choose) choice.value = result
+        if (result is SyncResult.Choose && !later) choice.value = result
         return result
+    }
+
+    /** The question which library counts is put off. */
+    fun decideLater() {
+        later = true
+        choice.value = null
+    }
+
+    /** The reader wants to be brought up to date now, and is asked what has to be asked for that. */
+    suspend fun syncNow(): SyncResult {
+        later = false
+        return refreshFriends(force = true)
+    }
+
+    init {
+        // Somebody signs in: whatever was put off before was about somebody else.
+        scope.launch { settings.settings.map { it.signedIn }.distinctUntilChanged().collect { later = false } }
     }
 
     private var lastRefresh = 0L
@@ -223,8 +253,10 @@ class AppContainer(
         if (!force && lastRefresh != 0L && now - lastRefresh < WATCH_MS) return SyncResult.Off
         lastRefresh = now
         return try {
-            remember(server.dailyCheck())
+            remember(server.dailyCheck(ask = !later))
         } catch (e: CancellationException) {
+            // Called off in the middle, because the app was left: whoever comes back does not wait for the rest of the minute.
+            lastRefresh = 0
             throw e
         } catch (e: Exception) {
             // The look once a minute goes on, whatever one of them ran into.
@@ -261,15 +293,18 @@ class AppContainer(
     }
 
     /**
-     * The same for books that were added together. What is found is written in one go, so
-     * that it reaches the account with one sync and not with one for each book.
+     * The same for books that were added together. What is found is written ten at a time, so
+     * that it does not reach the account with a sync for each book.
      */
     fun findCoversLater(bookIds: List<Long>) {
         if (bookIds.isEmpty()) return
         launch {
-            val found = bookIds.mapNotNull { id -> coverFor(id)?.let { id to it } }
-            if (found.isNotEmpty()) bulk {
-                found.forEach { (id, url) -> library.modify(id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it } }
+            // Piece by piece: for many books this takes minutes, and whoever leaves the app in between keeps what was found until then.
+            bookIds.chunked(COVERS_AT_ONCE).forEach { some ->
+                val found = some.mapNotNull { id -> coverFor(id)?.let { id to it } }
+                if (found.isNotEmpty()) bulk {
+                    found.forEach { (id, url) -> library.modify(id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it } }
+                }
             }
         }
     }
@@ -348,6 +383,9 @@ class AppContainer(
 
     companion object {
         private const val WATCH_MS = 60_000L
+
+        /** So many covers are looked for before what was found is written down. */
+        private const val COVERS_AT_ONCE = 10
 
         /** How long after the last change the library goes to the account. */
         const val AUTO_SYNC_MS = 4_000L

@@ -645,12 +645,16 @@
     <string name="rules_friends">Unter Freunden gelten die Hausregeln.</string>
     <string name="rules_read">Hausregeln lesen</string>
     <string name="rules_title">Hausregeln</string>
+    <string name="save_failed">Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?</string>
     <string name="select_all">Alle</string>
     <string name="select_books">Mehrere auswählen</string>
     <string name="select_delete_text">Sie verschwinden aus allen Listen, mit ihren Zitaten, Notizen und Lesesitzungen. Das lässt sich nicht rückgängig machen.</string>
     <string name="select_end">Auswahl beenden</string>
     <string name="select_none">Keine</string>
     <string name="server_error_blocked">Du hast diese Person blockiert. Heb das zuerst auf, weiter unten auf dieser Seite.</string>
+    <string name="server_error_choose">Noch wird nichts abgeglichen. Sag zuerst, welche Bibliothek gilt: die in deinem Konto oder die auf diesem Gerät.</string>
+    <string name="server_error_not_put_aside">Die Bibliothek auf diesem Gerät liess sich nicht zuerst beiseitelegen. Ist der Speicher voll? Es wurde nichts geändert.</string>
+    <string name="server_error_too_large">Deine Bibliothek ist grösser, als der Server sie nimmt. Auf diesem Gerät ist sie sicher.</string>
     <string name="server_error_unknown_person">Mit dieser Person hast du nichts mehr zu tun. Sie kann dich nicht mehr erreichen.</string>
     <string name="wall_papers">Tapeten</string>
     <string name="wall_others">Andere Wände</string>
