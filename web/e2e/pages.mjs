@@ -794,7 +794,6 @@ export async function pageTests(tools) {
   );
 
   await test(
-<<<<<<< HEAD
     "what was chosen where a book was found goes along to its form, a friend code is not handed on without a name, and a workbook of Excel is no backup",
     async () => {
       const { who, context, page } = await reader("Hilda", SOME, {}, { prefs: { profileName: "" }, shelves: [{ id: 5, name: "Holiday", position: 0, createdAt: 1 }] });
@@ -849,7 +848,9 @@ export async function pageTests(tools) {
       await page.getByTestId("import-problem").waitFor();
       const why = await page.getByTestId("import-problem").innerText();
       assert(why.includes("File > Save as > CSV"), `what is said of a workbook: ${why}`);
-=======
+  );
+
+  await test(
     "a browser that cannot read the scripts of the site is told at once that it is too old, and the build holds nothing that Safari 15 cannot read",
     async () => {
       const folder = `${WEB_DIR}/.next-e2e/static`;
@@ -1012,7 +1013,6 @@ export async function pageTests(tools) {
         equal(await page.locator('[data-testid="lost"], [data-testid="broken"]').filter({ visible: true }).count(), 0, `slips in place of ${path}`);
         assert(await page.getByTestId(chosen).isVisible(), `${path} is gone after ${chosen}`);
       }
->>>>>>> work/web3
       await context.close();
     },
     () => open,

@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.data.repo
 
+import ch.schmidtbit.shelfmark.BuildConfig
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.FriendBook
@@ -7,7 +8,7 @@ import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
-import ch.schmidtbit.shelfmark.data.share.picture
+import ch.schmidtbit.shelfmark.data.share.TheirCovers
 import ch.schmidtbit.shelfmark.util.Dates
 import java.time.ZoneId
 import java.util.TreeMap
@@ -40,9 +41,9 @@ object LoanBooks {
     /**
      * Returns the books that have to be written: changed ones, and copies that are new.
      * [shared] is what friends show of their libraries, for what a loan does not say about
-     * a book. [now] is the moment a changed book is stamped with.
+     * a book. [now] is the moment a changed book is stamped with, and [server] where the photos of readers lie.
      */
-    fun follow(library: List<Book>, loans: List<Loan>, shared: List<FriendBook>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Book> {
+    fun follow(library: List<Book>, loans: List<Loan>, shared: List<FriendBook>, now: Long, zone: ZoneId = ZoneId.systemDefault(), server: String = BuildConfig.SERVER_URL): List<Book> {
         // In the order of their ids, so that "the first book that fits" is the same book on every device.
         val books = TreeMap<Long, Book>()
         library.forEach { books[it.id] = it }
@@ -86,7 +87,7 @@ object LoanBooks {
                                 format = loan.format,
                                 // The loan carries what it takes to name the book. The blurb is only on the friend's shelf.
                                 description = theirs?.description.orEmpty(),
-                                coverUrl = loan.picture.orEmpty(),
+                                coverUrl = TheirCovers.of(loan.coverUrl, server),
                                 status = ReadingStatus.NONE,
                                 ownership = Ownership.BORROWED,
                                 borrowedFrom = who,

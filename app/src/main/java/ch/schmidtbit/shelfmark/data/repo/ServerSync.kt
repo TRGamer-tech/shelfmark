@@ -1249,7 +1249,7 @@ class ServerSync(
         val shared = loans.filter { !it.lender && it.state.out }.mapNotNull { db.social().findFriendBook(it.peerId, it.bookId) }
         // Read and written in one go, so that nothing the reader does to a book falls in between.
         return db.withTransaction {
-            val changed = LoanBooks.follow(db.books().all(), loans, shared, now())
+            val changed = LoanBooks.follow(db.books().all(), loans, shared, now(), server = config?.url.orEmpty())
             changed.forEach { book -> if (db.books().get(book.id) == null) db.books().insert(book) else db.books().update(book) }
             changed.isNotEmpty()
         }
