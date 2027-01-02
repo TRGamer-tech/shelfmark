@@ -108,17 +108,17 @@ export async function fingerprintOf(text: string): Promise<string> {
  * The server takes four million bytes of a library and refuses more (shelfmark_publish in supabase/schema.sql).
  * It counts them with a blank after every colon and comma, which are left out here, so this stays below it.
  */
-const SHARE_MOST = 3_700_000;
+export const SHARE_MOST = 3_700_000;
 
 /** So much of every blurb is left where all of them would make the shelf too large. A thousand signs are plenty to know what a book is about. */
-const SHORTER_BLURBS = [1_000, 300, 0];
+export const SHORTER_BLURBS = [1_000, 300, 0];
 
 function bytesOf(text: string): number {
   // No sign takes more than three bytes for each place it has in the text. Most libraries need not be counted.
   return text.length * 3 <= SHARE_MOST ? text.length : new TextEncoder().encode(text).length;
 }
 
-function withShorterBlurbs(envelope: Envelope, most: number): Envelope {
+export function withShorterBlurbs(envelope: Envelope, most: number): Envelope {
   const { library } = envelope;
   if (!library) return envelope;
   const books = library.books.map((book) => (book.description.length <= most ? book : { ...book, description: most === 0 ? "" : `${cut(book.description, most).trimEnd()}\u2026` }));
