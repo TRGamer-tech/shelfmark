@@ -75,7 +75,8 @@ export async function paperTests(tools) {
         const handed = { [loans[0].id]: Date.parse("2026-11-25T10:00:00Z"), [loans[1].id]: Date.parse("2026-12-10T10:00:00Z") };
         await context.route("**/rest/v1/rpc/shelfmark_sync", async (route) => {
           try {
-            const response = await route.fetch();
+            // Without the mark of the last answer, or the server only says that nothing is new.
+            const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_tag: undefined }) });
             const answer = await response.json();
             for (const friend of answer.friends) friend.since = since[friend.name];
             for (const loan of answer.loans) loan.receivedAt = handed[loan.id];

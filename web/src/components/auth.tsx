@@ -143,7 +143,8 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     let judged = false;
     // While the sign-in of a link is being taken, news of who is here says nothing yet.
     let settled = arrival.tokens === null;
-    const take = (next: Session | null) => {
+    /** [ended]: there was a sign-in until this moment. */
+    const take = (next: Session | null, ended = false) => {
       if (!alive || !settled) return;
       // The first news of who is here also says what became of the link of a mail.
       if (!judged) {
@@ -174,7 +175,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
         }
       }
       // What was kept of the library for the next visit belongs to somebody who is signed in.
-      if (!next && (here.current || !remembersSignIn())) void forgetKept({ onlyWhereKnown: !here.current });
+      if (!next && (ended || here.current || !remembersSignIn())) void forgetKept({ onlyWhereKnown: !ended && !here.current });
       here.current = next !== null;
       if (next) leaving.current = false;
       setSession(next);
@@ -217,7 +218,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     // Only state is set in here: calling the server from inside this callback can lock the client up.
     // That nobody is signed in at the very beginning may only mean that the server was not reached: that is for the question above to tell.
     const { data } = client.auth.onAuthStateChange((event, next) => {
-      if (next || event !== "INITIAL_SESSION") take(next);
+      if (next || event !== "INITIAL_SESSION") take(next, event === "SIGNED_OUT");
     });
     return () => {
       alive = false;

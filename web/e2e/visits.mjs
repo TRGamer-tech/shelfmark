@@ -53,6 +53,9 @@ const ENDED = { status: 400, contentType: "application/json", headers: { "Access
 
 export async function visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand, askToDelete }) {
   let page;
+  // An older server knows only whole libraries. Everything works there as it did, only without what this saves.
+  const { schema } = await (await fetch(`${SERVER}/rest/v1/rpc/shelfmark_ping`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: "{}" })).json();
+  const inParts = schema >= 6;
 
   await test(
     "a second visit only asks what is new, a star is a kilobyte, and signing out leaves nothing of the library in the browser",
@@ -92,9 +95,9 @@ export async function visitTests({ account, signUpByApi, signInOnPage, newContex
       line.clear();
       await page.getByTestId("star4").click();
       await waitSaved(page);
-      await until(() => line.of("publish_patch").length === 1, "friends are told of the star");
-      equal(line.of("vault_push").length + line.of("publish").length, 0, "nothing goes as a whole");
-      assert(line.up() < 5_000, `what a star costs: ${line.up()}`);
+      await until(() => line.of(inParts ? "publish_patch" : "publish").length === 1, "friends are told of the star");
+      equal(line.of("vault_push").length + line.of("publish").length, inParts ? 0 : 2, "what goes as a whole");
+      if (inParts) assert(line.up() < 5_000, `what a star costs: ${line.up()}`);
       const { payload } = await rpc(vera.session.token, "shelfmark_vault_pull", { p_known: 0 });
       equal(payload.books.length, BOOKS, "the library on the server is whole");
       equal(payload.books[7].rating, 4, "the star is on the server");
@@ -104,17 +107,21 @@ export async function visitTests({ account, signUpByApi, signInOnPage, newContex
 
       // A star of the friend comes as one book as well, and a look that finds nothing is a few words.
       line.clear();
-      await rpc(will.session.token, "shelfmark_publish_patch", { p_at: published.at, p_set: { books: [{ ...library.books[3], rating: 5 }] }, p_gone: {}, p_rest: {} });
+      const starred = { ...library.books[3], rating: 5 };
+      if (inParts) await rpc(will.session.token, "shelfmark_publish_patch", { p_at: published.at, p_set: { books: [starred] }, p_gone: {}, p_rest: {} });
+      else await rpc(will.session.token, "shelfmark_publish", { p_library: { app: "shelfmark", v: 1, type: "library", library: { ...library, books: library.books.map((each) => (each.id === starred.id ? starred : each)) } } });
       await until(async () => {
         await lookNow(page);
-        return line.of("sync").some((call) => call.text.includes('"patches"'));
+        return line.of("sync").some((call) => call.text.includes(inParts ? '"patches"' : '"rating"'));
       }, "what changed on the shelf of the friend comes");
-      assert(line.down() < 8_000, `what a star of a friend costs: ${line.down()}`);
-      await until(async () => {
-        await lookNow(page);
-        return line.last("sync").text.includes('"same"');
-      }, "the server says that nothing is new");
-      assert(line.last("sync").down < 200, `what nothing costs: ${line.last("sync").text}`);
+      if (inParts) {
+        assert(line.down() < 8_000, `what a star of a friend costs: ${line.down()}`);
+        await until(async () => {
+          await lookNow(page);
+          return line.last("sync").text.includes('"same"');
+        }, "the server says that nothing is new");
+        assert(line.last("sync").down < 200, `what nothing costs: ${line.last("sync").text}`);
+      }
       await page.goto(`${WEB}/friends/library?id=${will.session.id}`);
       await page.getByTestId("cover").first().waitFor();
       equal(await page.getByTestId("cover").count(), BOOKS, "books on the shelf of the friend");
@@ -264,7 +271,12 @@ export async function visitTests({ account, signUpByApi, signInOnPage, newContex
         await page.getByTestId("confirm").click();
         await untilVault(sela, (vault) => !vault.books.some((each) => each.id === id), "the book is deleted");
       }
-      await until(async () => (await answers(fresh)) !== 200, "the picture that nothing shows any more is gone");
+      if (inParts) await until(async () => (await answers(fresh)) !== 200, "the picture that nothing shows any more is gone");
+      else {
+        // A server that cannot say what its earlier versions show keeps every picture.
+        await page.waitForTimeout(1500);
+        equal(await answers(fresh), 200, "the picture an older server cannot speak for");
+      }
       equal(await answers(old), 200, "the picture the earlier version shows");
       // The version is brought back, and the book has its picture again.
       await page.goto(`${WEB}/settings`);
