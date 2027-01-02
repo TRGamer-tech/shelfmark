@@ -45,6 +45,9 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     /** How many quotes there are, without reading them. */
     val quoteCount: Flow<Int> = db.quotes().observeCount()
 
+    /** Whether there is any book, without reading them. */
+    val anyBook: Flow<Boolean> = db.books().observeAny()
+
     /** Whether any book is lent or borrowed, without reading the library. */
     val anyAway: Flow<Boolean> = db.books().observeAnyAway()
     val sessions: Flow<List<ReadingSession>> = db.sessions().observeAll()

@@ -130,7 +130,7 @@ private class PageReader(private val app: Context) : ViewModel() {
  * e-books), or read from a photo of the page with on-device text recognition.
  */
 @Composable
-fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
+fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onAddBook: () -> Unit = {}, onBack: () -> Unit) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val photo = containerViewModel { PageReader(context.applicationContext) }
@@ -151,6 +151,14 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
 
     var pickingBook by rememberSaveable { mutableStateOf(false) }
+    // A text from another app can come before the first book. Whoever goes to add one comes back here, and it is the one the text is from.
+    var awaitingBook by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(books, awaitingBook) {
+        if (awaitingBook) books.maxByOrNull { it.id }?.let {
+            bookId = it.id
+            awaitingBook = false
+        }
+    }
     var takingPhoto by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(quoteId) {
@@ -234,7 +242,12 @@ fun QuoteEditScreen(quoteId: Long, presetBookId: Long, onBack: () -> Unit) {
                 RuledLine(
                     stringResource(R.string.quote_book),
                     selectedBook?.title ?: stringResource(if (books.isEmpty()) R.string.quote_no_books else R.string.quote_choose_book),
-                    filled = selectedBook != null, onClick = { pickingBook = true }, modifier = Modifier.padding(top = 4.dp).testTag("pickBook"),
+                    filled = selectedBook != null, onClick = {
+                        if (books.isEmpty()) {
+                            awaitingBook = true
+                            onAddBook()
+                        } else pickingBook = true
+                    }, modifier = Modifier.padding(top = 4.dp).testTag("pickBook"),
                 )
             }
             SlipSection(null) {

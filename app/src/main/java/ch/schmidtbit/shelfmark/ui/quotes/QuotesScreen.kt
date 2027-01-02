@@ -69,12 +69,16 @@ private val BETWEEN = 17.dp
 /** On a wide screen a cutting gets no wider than this: the lines of a book are not longer either. */
 private val WIDEST = 460.dp
 
-/** Every saved quote, across all books: cuttings from their pages on the desk, one below the other. Searching is on the card of the index. */
+/**
+ * Every saved quote, across all books: cuttings from their pages on the desk, one below the other. Searching is on the card of the index.
+ * A quote belongs to a book. Before there is one the page says so and leads to adding it, before anybody has photographed or typed something.
+ */
 @Composable
-fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Unit = {}, onOpenBook: ((Long) -> Unit)? = null) {
+fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Unit = {}, onAddBook: () -> Unit = {}, onOpenBook: ((Long) -> Unit)? = null) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = null)
+    val anyBook by container.library.anyBook.collectAsStateWithLifecycle(initialValue = true)
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = quotes ?: emptyList()
@@ -87,7 +91,10 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
 
     DeskPage(
         stringResource(R.string.tab_quotes),
-        action = { MarkerButton(text = { Text(stringResource(R.string.quote_add)) }, onClick = onAdd, modifier = Modifier.testTag("newQuote")) },
+        action = {
+            if (anyBook) MarkerButton(text = { Text(stringResource(R.string.quote_add)) }, onClick = onAdd, modifier = Modifier.testTag("newQuote"))
+            else MarkerButton(text = { Text(stringResource(R.string.add_book)) }, onClick = onAddBook, modifier = Modifier.testTag("bookForQuotes"))
+        },
     ) { covered ->
         val list = rememberLazyListState()
         FollowsList(list)
@@ -98,7 +105,7 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (wanted.isNotEmpty()) item(key = "wanted") { Wanted(wanted, visible.size, onClear = { query = "" }) }
-            if (quotes != null && all.isEmpty()) item(key = "empty") { Nothing(stringResource(R.string.quote_empty)) }
+            if (quotes != null && all.isEmpty()) item(key = "empty") { Nothing(stringResource(if (anyBook) R.string.quote_empty else R.string.quote_needs_book)) }
             items(visible, key = { it.quote.id }) { item ->
                 CutQuote(
                     item, Modifier.widthIn(max = WIDEST), onEdit = { onEdit(item.quote.id) }, onOpenBook = onOpenBook?.let { { it(item.quote.bookId) } },
@@ -120,7 +127,7 @@ fun QuotesScreen(onAdd: () -> Unit, onEdit: (Long) -> Unit, onSettings: () -> Un
             singleLine = true,
         )
         CardRule()
-        CardLine(Icons.Rounded.Add, stringResource(R.string.quote_add), { index.push(); onAdd() }, Modifier.testTag("cardNewQuote"))
+        CardLine(Icons.Rounded.Add, stringResource(R.string.quote_add), { index.push(); onAdd() }, Modifier.testTag("cardNewQuote"), enabled = anyBook)
         CardLine(Icons.Rounded.Settings, stringResource(R.string.settings_title), { index.push(); onSettings() }, Modifier.testTag("cardSettings"))
     }
 

@@ -28,6 +28,10 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY addedAt DESC, id DESC")
     fun observeAll(): Flow<List<Book>>
 
+    /** Whether there is any book at all. */
+    @Query("SELECT EXISTS(SELECT 1 FROM books)")
+    fun observeAny(): Flow<Boolean>
+
     /** Whether any book is with somebody else, or here from somebody else, by hand or through a loan. */
     @Query("SELECT EXISTS(SELECT 1 FROM books WHERE TRIM(lentTo) != '' OR ownership = 'BORROWED')")
     fun observeAnyAway(): Flow<Boolean>
