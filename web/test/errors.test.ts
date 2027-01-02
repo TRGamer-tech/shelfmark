@@ -28,6 +28,9 @@ test("problems with signing in name the text the app uses for them", () => {
   // The mail service of the server has sent its few mails for the hour: that is said as what it is.
   assert.equal(authProblem({ status: 429, code: "over_email_send_rate_limit", message: "email rate limit exceeded" }).key, "account_error_mail_limit");
   assert.equal(authProblem({ status: 429, message: "Email rate limit exceeded" }).key, "account_error_mail_limit");
+  // The same code, for the one mail a minute that an address gets. What the server says tells it apart, and how long to wait.
+  const soon = authProblem({ status: 429, code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 42 seconds." });
+  assert.deepEqual(soon, { key: "account_error_mail_wait", detail: "42" });
   assert.equal(authProblem({ status: 400, code: "email_address_not_authorized", message: "Email address not authorized" }).key, "account_error_mail_refused");
   assert.equal(authProblem({ code: "signup_disabled", message: "Signups not allowed" }).key, "account_error_closed");
   assert.equal(authProblem({ name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 }).key, "server_error_network");

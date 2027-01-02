@@ -77,7 +77,10 @@ export function authProblem(error: AuthFailure): { key: string; detail: string }
   if (is("user_already_exists", "email_exists") || /already registered/i.test(message)) return { key: "account_error_exists", detail: code };
   if (is("weak_password", "same_password") || /password should be/i.test(message)) return { key: "account_error_weak", detail: code };
   if (is("validation_failed", "email_address_invalid") || /validate email|invalid format/i.test(message)) return { key: "account_error_email", detail: code };
-  // Not the reader's doing: the mail service of the server has sent all it may for the hour, or does not write to this address.
+  // One address gets a mail a minute and no more. That is refused with the code of a server that has sent all it may for the hour, and only its words tell the two apart.
+  const wait = /only request this after (\d+) seconds?/i.exec(message);
+  if (wait) return { key: "account_error_mail_wait", detail: String(Math.max(2, Number(wait[1]))) };
+  // Not the reader's doing: the mail service of the server has sent all it may for the hour, or writes to nobody but whoever runs it.
   if (is("over_email_send_rate_limit") || /email rate limit/i.test(message)) return { key: "account_error_mail_limit", detail: code };
   if (is("email_address_not_authorized") || /address not authorized/i.test(message)) return { key: "account_error_mail_refused", detail: code };
   if (is("over_request_rate_limit") || error.status === 429) return { key: "account_error_rate", detail: code };

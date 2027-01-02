@@ -4,13 +4,16 @@
     <string name="account_delete">Konto löschen</string>
     <string name="account_delete_confirm">Endgültig löschen</string>
     <string name="account_delete_text">Dein Konto, deine Bibliothek auf dem Server, was du teilst und deine Verbindungen zu Freunden werden endgültig gelöscht. Die Bücher auf diesem Gerät bleiben.</string>
+    <string name="account_deleted">Dein Konto ist gelöscht. Die Bücher auf diesem Gerät bleiben.</string>
+    <string name="account_deleting">Dein Konto wird gelöscht. Das kann eine Minute dauern.</string>
     <string name="account_email">E-Mail</string>
     <string name="account_error_closed">Im Moment können keine neuen Konten erstellt werden.</string>
     <string name="account_error_credentials">E-Mail oder Passwort stimmt nicht.</string>
     <string name="account_error_email">Das ist keine E-Mail-Adresse.</string>
     <string name="account_error_exists">Für diese Adresse gibt es schon ein Konto. Melde dich stattdessen an.</string>
-    <string name="account_error_mail_limit">Der Server kann im Moment keine Bestätigungsmails mehr verschicken. Das liegt nicht an dir. Bitte versuche es in einer Stunde nochmals.</string>
-    <string name="account_error_mail_refused">Der Server konnte keine Bestätigungsmail an diese Adresse schicken. Bitte versuche es später nochmals.</string>
+    <string name="account_error_mail_limit">Der Server hat alle Mails verschickt, die er im Moment darf. Das liegt nicht an dir. Bitte versuche es in einer Stunde nochmals.</string>
+    <string name="account_error_mail_refused">An diese Adresse kann von hier im Moment keine Mail verschickt werden. Wer Shelfmark betreibt, kann dir helfen, die Adresse steht im Impressum.</string>
+    <string name="account_error_mail_wait">An diese Adresse ging eben erst eine Mail. In %1$s Sekunden kannst du eine neue anfordern.</string>
     <string name="account_error_rate">Zu viele Versuche. Bitte warte einen Moment.</string>
     <string name="account_error_signed_out">Du bist nicht mehr angemeldet. Bitte melde dich nochmals an.</string>
     <string name="account_error_unconfirmed">Bestätige zuerst deine Adresse: Öffne den Link in der Mail, die du bekommen hast.</string>
@@ -21,7 +24,7 @@
     <string name="account_password">Passwort (mindestens 6 Zeichen)</string>
     <string name="account_pitch">Mit einem Konto ist deine Bibliothek auf jedem Gerät und auf der Website dieselbe, und Freunde sind nur einen Code entfernt. Ohne Konto bleibt alles auf diesem Gerät, wie bisher.</string>
     <string name="account_privacy_hint">Ein Konto speichert deine E-Mail-Adresse und deine Bibliothek auf dem Server.</string>
-    <string name="account_reset_sent">Eine Mail mit einem Link für ein neues Passwort ist unterwegs.</string>
+    <string name="account_reset_sent">Gibt es ein Konto mit dieser Adresse, dann ist eine Mail mit einem Link für ein neues Passwort unterwegs.</string>
     <string name="account_sign_in">Anmelden</string>
     <string name="account_sign_out">Abmelden</string>
     <string name="account_sign_up">Konto erstellen</string>
@@ -289,7 +292,7 @@
     <string name="import_library_text">Die Bibliothek von %1$s wurde importiert: %2$s.</string>
     <string name="import_library_title">Bibliothek importiert</string>
     <string name="import_newer_version">Diese Datei stammt aus einer neueren Version von Shelfmark. Bitte aktualisiere die App.</string>
-    <string name="import_not_shelfmark">Das ist keine Shelfmark-Datei.</string>
+    <string name="import_not_shelfmark">Das ist keine Shelfmark-Datei und keine Bücherliste. Eine Liste braucht eine erste Zeile mit den Namen ihrer Spalten, und eine davon muss der Titel sein.</string>
     <string name="import_old_request">Diese Datei stammt aus einer älteren Version von Shelfmark. Ausleihen geht jetzt von Konto zu Konto, ohne Dateien.</string>
     <string name="import_own_library">Das ist deine eigene Bibliothek. Schick die Datei stattdessen an jemanden.</string>
     <string name="import_unreadable">Die Datei konnte nicht gelesen werden.</string>
@@ -428,7 +431,7 @@
     <string name="onboarding_no_account_hint">Dann bleibt alles auf diesem Gerät. Anmelden kannst du dich später, in den Einstellungen.</string>
     <string name="onboarding_start">Wie möchtest du starten?</string>
     <string name="onboarding_start_empty">Mit leerem Regal starten</string>
-    <string name="onboarding_start_import">Backup importieren</string>
+    <string name="onboarding_start_import">Backup oder Liste importieren</string>
     <string name="onboarding_start_samples">Mit Beispielbüchern umsehen</string>
     <string name="onboarding_tagline">Deine Bücher, deine Regale, deine Zitate.</string>
     <string name="ornament_add">Etwas aufs Regal stellen</string>
@@ -629,18 +632,23 @@
     <string name="goal_hint_per_day_one">%1$d %2$s pro Tag bringt dich ans Ziel</string>
     <string name="goal_line">Ziel: %1$s</string>
     <string name="import_damaged">Diese Datei ist beschädigt und lässt sich nicht bis zum Ende lesen. Es wurde nichts verändert. Hole oder kopiere sie wenn möglich noch einmal.</string>
+    <string name="import_excel">Das ist eine Excel-Datei, und Shelfmark liest CSV. Wähle in Excel Datei > Speichern unter > CSV und öffne dann jene Datei hier.</string>
     <string name="import_no_access">Shelfmark darf diese Datei nicht mehr lesen. Öffne sie noch einmal dort, wo sie liegt.</string>
     <string name="import_no_room">Dafür ist auf deinem Gerät nicht genug Platz. Es wurde nichts verändert. Schaffe etwas Platz und versuche es noch einmal.</string>
     <string name="import_odd_names">Diese Datei enthält Namen, die aus ihrem Ordner hinausführen. So etwas schreibt Shelfmark nie, darum wurde nichts daraus übernommen.</string>
     <string name="import_too_large">Das ist zu gross für eine Bibliothek oder eine Bücherliste. Es wurde nichts verändert.</string>
     <string name="isbn_invalid">Das ist keine gültige ISBN.</string>
+    <string name="library_not_fetched">Die Bibliothek auf deinem Konto konnte noch nicht geladen werden.</string>
     <string name="library_show">Zeigen</string>
     <string name="library_show_all">Alle Bücher zeigen</string>
     <string name="lists_card_page">S. %1$d von %2$d</string>
     <string name="milestone_open">%1$d, noch nicht</string>
     <string name="milestone_reached">%1$d, erreicht</string>
     <string name="milestones_pass">Lesepass</string>
+    <string name="onboarding_fetching">Deine Bibliothek wird geholt...</string>
+    <string name="onboarding_import_hint">Ein Shelfmark-Backup oder eine Liste deiner Bücher aus Goodreads, StoryGraph oder einer anderen App als CSV-Datei.</string>
     <string name="quote_blurry">Das Foto ist unscharf, einzelne Wörter können falsch sein. Halte das Handy ruhig und tippe vorher auf den Text, dann wird er scharf.</string>
+    <string name="quote_needs_book">Ein Zitat gehört zu einem Buch. Füge zuerst ein Buch hinzu, dann kannst du fotografieren oder eintippen, was du behalten willst.</string>
     <string name="quote_photo_again">Nochmal fotografieren</string>
     <string name="quote_picture_failed">Das Bild liess sich nicht öffnen.</string>
     <string name="quote_shared">„%1$s“</string>
@@ -667,6 +675,7 @@
     <string name="rules_title">Hausregeln</string>
     <string name="save_failed">Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?</string>
     <string name="scan_left">Nicht auf dem Bücherwagen: ISBN %1$s</string>
+    <string name="search_running">Die Kataloge werden durchsucht...</string>
     <string name="select_all">Alle</string>
     <string name="select_books">Mehrere auswählen</string>
     <string name="select_delete_text">Sie verschwinden aus allen Listen, mit ihren Zitaten, Notizen und Lesesitzungen. Das lässt sich nicht rückgängig machen.</string>
@@ -872,6 +881,14 @@
     <plurals name="scan_looking_up">
         <item quantity="one">Ein Buch wird nachgeschlagen...</item>
         <item quantity="other">%d Bücher werden nachgeschlagen...</item>
+    </plurals>
+    <plurals name="search_hits">
+        <item quantity="one">%d Buch gefunden</item>
+        <item quantity="other">%d Bücher gefunden</item>
+    </plurals>
+    <plurals name="search_hits_suggested">
+        <item quantity="one">%d Vorschlag</item>
+        <item quantity="other">%d Vorschläge</item>
     </plurals>
     <plurals name="select_delete_title">
         <item quantity="one">%1$d Buch löschen?</item>
