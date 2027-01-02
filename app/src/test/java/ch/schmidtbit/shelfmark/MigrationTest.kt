@@ -114,9 +114,47 @@ class MigrationTest {
             assertNull(db.shelves().allLinks().single().faceOut)
             assertTrue(db.social().blocked().isEmpty())
             assertEquals(0L, friend.since)
+
+            // Version 7: nothing was counted so far.
+            assertTrue(db.changes().all().isEmpty())
         } finally {
             db.close()
         }
+    }
+
+    /** The app opens its database with the triggers that count. They are there after an update as well, and every table of the library has them. */
+    @Test fun afterTheUpdateEveryChangeToTheLibraryIsCounted() = runBlocking {
+        context.deleteDatabase("shelfmark.db")
+        repeat(2) { turn ->
+            val db = AppDatabase.create(context)
+            try {
+                suspend fun counts(table: String, write: suspend () -> Unit) {
+                    val before = db.changes().library()!!
+                    write()
+                    assertTrue(table, db.changes().library()!! > before)
+                }
+                val id = 10L + turn
+                counts("books") { db.books().insert(ch.schmidtbit.shelfmark.data.model.Book(id = id, title = "Emma")) }
+                counts("books, a change") { db.books().update(db.books().get(id)!!.copy(rating = 4f)) }
+                counts("shelves") { db.shelves().insert(ch.schmidtbit.shelfmark.data.model.Shelf(id = id, name = "Ferien")) }
+                counts("book_shelf") { db.shelves().link(ch.schmidtbit.shelfmark.data.model.BookShelf(id, id)) }
+                counts("quotes") { db.quotes().insert(ch.schmidtbit.shelfmark.data.model.Quote(bookId = id, text = "Ein Zitat.")) }
+                counts("sessions") { db.sessions().insert(ch.schmidtbit.shelfmark.data.model.ReadingSession(bookId = id)) }
+                counts("notes") { db.notes().insert(ch.schmidtbit.shelfmark.data.model.Note(bookId = id, text = "Eine Notiz.")) }
+                counts("goals") { db.goals().insert(ch.schmidtbit.shelfmark.data.model.Goal(target = 12, startDay = 0, endDay = 0)) }
+                counts("purchases") { db.purchases().insert(Purchase(bookId = id, day = 1)) }
+                counts("ornaments") { db.ornaments().insert(ch.schmidtbit.shelfmark.data.model.Ornament(shelfKey = "READ", kind = OrnamentKind.TROPHY)) }
+                // What goes with the book is counted with it: the list it was on, its quote, session, note and purchase.
+                val before = db.changes().library()!!
+                db.books().delete(id)
+                assertEquals(6L, db.changes().library()!! - before)
+                assertEquals(setOf("library", "loans"), db.changes().all().map { it.what }.toSet())
+            } finally {
+                db.close()
+            }
+        }
+        context.deleteDatabase("shelfmark.db")
+        Unit
     }
 
     @Test fun borrowRequestsOfVersionThreeMakeWayForLoans() = runBlocking {

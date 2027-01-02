@@ -40,6 +40,7 @@ import ch.schmidtbit.shelfmark.data.server.ServerApi
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.server.ServerException
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
+import ch.schmidtbit.shelfmark.data.share.VaultPrefs
 import ch.schmidtbit.shelfmark.ui.friends.loanProblemRes
 import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
 import ch.schmidtbit.shelfmark.util.Dates
@@ -677,7 +678,11 @@ class Phone(
     }
     val library = LibraryRepository(db, covers)
     val social = SocialRepository(db, settings)
-    val backup = BackupManager(db, covers)
+    /** What happens right after the library was looked at, before anything is written over it. */
+    var afterLook: suspend () -> Unit = {}
+    val backup = object : BackupManager(db, covers) {
+        override suspend fun look(prefs: VaultPrefs?): Seen = super.look(prefs).also { afterLook() }
+    }
     /** Where a library goes that the choice between account and device replaces. */
     val replacedDir = File(folder.root, "$tag.replaced")
     /** What happens between this phone and its server can be arranged here. */
@@ -1830,7 +1835,17 @@ abstract class ServerStory {
         assertEquals(0L, ben.since(anna))
     }
 
-    @Test fun whatTheReaderDoesWhileASyncIsOnItsWayIsNotRunOver() = runBlocking {
+    @Test fun whatTheReaderDoesWhileASyncIsOnItsWayIsNotRunOver() = nothingIsRunOver { phone, then -> phone.line.after("shelfmark_vault_pull", then = then) }
+
+    /** The same in the moment between the look at the library and the write over it. */
+    @Test fun whatTheReaderDoesBetweenLookAndWriteIsNotRunOver() = nothingIsRunOver { phone, then ->
+        phone.afterLook = {
+            phone.afterLook = {}
+            then()
+        }
+    }
+
+    private fun nothingIsRunOver(meanwhile: (Phone, suspend () -> Unit) -> Unit) = runBlocking {
         val phone = phone("Anna")
         val emma = phone.library.addBook(Book(title = "Emma"))
         val dune = phone.library.addBook(Book(title = "Dune"))
@@ -1841,7 +1856,7 @@ abstract class ServerStory {
         tablet.library.modify(emma) { it.copy(rating = 5f) }
         assertTrue(tablet.server.sync() is SyncResult.Done)
         // But while the answer is on its way, the reader writes a line about Dune and keeps a quote.
-        phone.line.after("shelfmark_vault_pull") {
+        meanwhile(phone) {
             phone.library.modify(dune) { it.copy(review = "Sand.") }
             phone.library.saveQuote(Quote(bookId = dune, text = "Fear is the mind-killer."))
         }
@@ -1858,7 +1873,7 @@ abstract class ServerStory {
         tablet.library.modify(emma) { it.copy(spice = 3) }
         assertTrue(tablet.server.sync() is SyncResult.Done)
         phone.library.modify(dune) { it.copy(rating = 4f) }
-        phone.line.after("shelfmark_vault_pull") {
+        meanwhile(phone) {
             phone.library.addBook(Book(title = "Momo"))
             phone.library.logSession(ReadingSession(bookId = dune, startPage = 0, endPage = 30, minutes = 25f))
         }
@@ -1875,7 +1890,7 @@ abstract class ServerStory {
         // The settings go the same way. A name from the tablet does not undo a theme picked here meanwhile.
         tablet.settings.setProfileName("Anna B.")
         assertTrue(tablet.server.sync() is SyncResult.Done)
-        phone.line.after("shelfmark_vault_pull") { phone.settings.setTheme("midnight") }
+        meanwhile(phone) { phone.settings.setTheme("midnight") }
         assertTrue(phone.server.sync() is SyncResult.Done)
         assertEquals("Anna B.", phone.settings.current().profileName)
         assertEquals("midnight", phone.settings.current().theme)
@@ -1887,12 +1902,12 @@ abstract class ServerStory {
         tablet.library.modify(emma) { it.copy(rating = 2f) }
         assertTrue(tablet.server.sync() is SyncResult.Done)
         var page = 100
-        phone.line.after("shelfmark_vault_pull", times = 50) { phone.library.modify(dune) { it.copy(currentPage = ++page) } }
+        phone.afterLook = { phone.library.modify(dune) { it.copy(currentPage = ++page) } }
         assertTrue(phone.server.sync() is SyncResult.Done)
         assertTrue(page > 101)
         assertEquals(page, phone.library.getBook(dune)!!.currentPage)
         assertEquals(5f, phone.library.getBook(emma)!!.rating)
-        phone.line.after("", times = 0) { }
+        phone.afterLook = {}
         assertTrue(phone.server.sync() is SyncResult.Done)
         assertEquals(2f, phone.library.getBook(emma)!!.rating)
         assertEquals(page, phone.library.getBook(dune)!!.currentPage)
@@ -2008,6 +2023,120 @@ class ServerSyncTest : ServerStory() {
         anna.settings.setProfileName("Anna B.")
         anna.server.sync()
         assertEquals(2, server.calls["shelfmark_hello"])
+    }
+
+    /** Counts how often the library is looked at from here on. */
+    private fun Phone.looks(): () -> Int {
+        var looks = 0
+        afterLook = { looks++ }
+        return { looks }
+    }
+
+    @Test fun aLookThatFindsNothingNewDoesNotEvenReadTheLibrary() = runBlocking {
+        val anna = phone("Anna")
+        val ben = phone("Ben")
+        val emma = anna.library.addBook(Book(title = "Emma"))
+        ben.library.addBook(Book(title = "Momo"))
+        anna.join(); ben.join()
+        befriend(anna, ben)
+        anna.server.sync(); ben.server.sync()
+        val tablet = secondDevice(anna, "Tablet")
+        anna.server.sync()
+        val looks = anna.looks()
+        repeat(3) { assertTrue(anna.server.sync() is SyncResult.Done) }
+        assertEquals(0, looks())
+
+        // Whatever belongs to the library is seen at once, wherever it is written: a star, a quote, an ornament, a list, a setting.
+        suspend fun changes(what: String, change: suspend () -> Unit) {
+            val before = looks()
+            val revision = server.revisionOf(anna.email)
+            change()
+            assertTrue(what, anna.server.sync() is SyncResult.Done)
+            assertTrue(what, looks() > before)
+            assertEquals(what, revision + 1, server.revisionOf(anna.email))
+            // And the next look is a quiet one again.
+            val after = looks()
+            anna.server.sync()
+            assertEquals(what, after, looks())
+        }
+        changes("a star") { anna.library.modify(emma) { it.copy(rating = 5f) } }
+        changes("a quote") { anna.library.saveQuote(Quote(bookId = emma, text = "It is a truth universally acknowledged.")) }
+        changes("a session") { anna.db.sessions().insert(ReadingSession(bookId = emma, startPage = 0, endPage = 20)) }
+        changes("a setting") { anna.settings.setTheme("midnight") }
+        changes("a book that goes") { anna.db.books().delete(emma) }
+
+        // Something that is written and is the same as before makes it look, and tells nobody.
+        val dune = anna.library.addBook(Book(title = "Dune"))
+        anna.server.sync()
+        val saved = server.revisionOf(anna.email)
+        val before = looks()
+        anna.db.books().update(anna.library.getBook(dune)!!)
+        anna.server.sync()
+        assertEquals(before + 1, looks())
+        assertEquals(saved, server.revisionOf(anna.email))
+        anna.server.sync()
+        assertEquals(before + 1, looks())
+
+        // What another device of the account does arrives all the same, and so does a loan.
+        tablet.server.sync()
+        tablet.library.modify(dune) { it.copy(rating = 4f) }
+        tablet.server.sync()
+        anna.server.sync()
+        assertEquals(4f, anna.library.getBook(dune)!!.rating)
+        ben.server.sync()
+        assertNull(ben.server.loanAsk(ben.onShelfOf(anna, "Dune"), ""))
+        assertEquals(1, (anna.server.sync() as SyncResult.Done).news.size)
+        assertNull(anna.server.loanAct(anna.loan().id, LoanAction.AGREE))
+        assertNull(anna.server.loanAct(anna.loan().id, LoanAction.HAND))
+        ben.server.sync()
+        assertNull(ben.server.loanAct(ben.loan().id, LoanAction.RECEIVE))
+        anna.server.sync()
+        assertEquals("Ben", anna.library.getBook(dune)!!.lentTo)
+    }
+
+    @Test fun whatTheReaderChangesWhileALookIsOnItsWayIsFoundByTheNextOne() = runBlocking {
+        val anna = phone("Anna")
+        val emma = anna.library.addBook(Book(title = "Emma"))
+        anna.join()
+        // After the library went to the account, and before the look is through.
+        anna.library.modify(emma) { it.copy(rating = 3f) }
+        anna.line.after("shelfmark_sync") { anna.library.modify(emma) { it.copy(rating = 5f) } }
+        anna.server.sync()
+        assertEquals(2L, server.revisionOf(anna.email))
+        anna.server.sync()
+        assertEquals(3L, server.revisionOf(anna.email))
+        // The same in a look that had nothing to do.
+        anna.server.sync()
+        anna.line.after("shelfmark_sync") { anna.library.modify(emma) { it.copy(rating = 1f) } }
+        anna.server.sync()
+        anna.server.sync()
+        assertEquals(4L, server.revisionOf(anna.email))
+        val tablet = secondDevice(anna, "Tablet")
+        assertEquals(1f, tablet.library.allBooks().single().rating)
+    }
+
+    @Test fun whatAnotherDeviceChangedIsWrittenRowByRow() = runBlocking {
+        val anna = phone("Anna")
+        val emma = anna.library.addBook(Book(title = "Emma"))
+        val dune = anna.library.addBook(Book(title = "Dune"))
+        repeat(200) { anna.library.addBook(Book(title = "Band $it")) }
+        anna.library.saveQuote(Quote(bookId = emma, text = "It is a truth universally acknowledged."))
+        anna.library.saveQuote(Quote(bookId = dune, text = "Fear is the mind-killer."))
+        anna.join()
+        val tablet = secondDevice(anna, "Tablet")
+        suspend fun writtenBy(change: suspend () -> Unit): Long {
+            change()
+            assertTrue(tablet.server.sync() is SyncResult.Done)
+            val before = anna.db.changes().library()!!
+            assertTrue(anna.server.sync() is SyncResult.Done)
+            val written = anna.db.changes().library()!! - before
+            assertEquals(tablet.backup.snapshot(at = 0), anna.backup.snapshot(at = 0))
+            return written
+        }
+        assertEquals("one star", 1, writtenBy { tablet.library.modify(emma) { it.copy(rating = 5f) } })
+        assertEquals("one quote", 1, writtenBy { tablet.library.saveQuote(Quote(bookId = dune, text = "I must not fear.")) })
+        assertEquals("a book with its quotes", 3, writtenBy { tablet.db.books().delete(dune) })
+        assertEquals("nothing", 0, writtenBy { })
     }
 
     @Test fun aPhotographedCoverIsSeenOnEveryDevice() = runBlocking {

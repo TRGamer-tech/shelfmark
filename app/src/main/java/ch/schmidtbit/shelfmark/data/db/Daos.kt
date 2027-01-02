@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.data.db
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -39,11 +40,24 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE isbn = :isbn AND isbn != '' LIMIT 1")
     suspend fun findByIsbn(isbn: String): Book?
 
+    /** The books whose cover the reader photographed or picked. */
+    @Query("SELECT * FROM books WHERE coverPath != '' ORDER BY id")
+    suspend fun withPhoto(): List<Book>
+
     @Insert
     suspend fun insert(book: Book): Long
 
+    @Insert
+    suspend fun insertAll(books: List<Book>)
+
     @Update
     suspend fun update(book: Book)
+
+    @Update
+    suspend fun updateAll(books: List<Book>)
+
+    @Delete
+    suspend fun deleteAll(books: List<Book>)
 
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
@@ -93,6 +107,21 @@ interface ShelfDao {
 
     @Query("DELETE FROM book_shelf WHERE bookId = :bookId AND shelfId = :shelfId")
     suspend fun unlink(bookId: Long, shelfId: Long)
+
+    @Insert
+    suspend fun insertAll(shelves: List<Shelf>)
+
+    @Update
+    suspend fun updateAll(shelves: List<Shelf>)
+
+    @Delete
+    suspend fun deleteAll(shelves: List<Shelf>)
+
+    @Insert
+    suspend fun linkAll(links: List<BookShelf>)
+
+    @Delete
+    suspend fun unlinkAll(links: List<BookShelf>)
 }
 
 @Dao
@@ -120,6 +149,15 @@ interface QuoteDao {
 
     @Query("DELETE FROM quotes WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Insert
+    suspend fun insertAll(quotes: List<Quote>)
+
+    @Update
+    suspend fun updateAll(quotes: List<Quote>)
+
+    @Delete
+    suspend fun deleteAll(quotes: List<Quote>)
 }
 
 @Dao
@@ -138,6 +176,15 @@ interface SessionDao {
 
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Insert
+    suspend fun insertAll(sessions: List<ReadingSession>)
+
+    @Update
+    suspend fun updateAll(sessions: List<ReadingSession>)
+
+    @Delete
+    suspend fun deleteAll(sessions: List<ReadingSession>)
 }
 
 @Dao
@@ -156,6 +203,15 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Insert
+    suspend fun insertAll(notes: List<Note>)
+
+    @Update
+    suspend fun updateAll(notes: List<Note>)
+
+    @Delete
+    suspend fun deleteAll(notes: List<Note>)
 }
 
 @Dao
@@ -177,6 +233,15 @@ interface GoalDao {
 
     @Query("DELETE FROM goals")
     suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(goals: List<Goal>)
+
+    @Update
+    suspend fun updateAll(goals: List<Goal>)
+
+    @Delete
+    suspend fun deleteAll(goals: List<Goal>)
 }
 
 @Dao
@@ -198,6 +263,15 @@ interface PurchaseDao {
 
     @Query("DELETE FROM purchases WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Insert
+    suspend fun insertAll(purchases: List<Purchase>)
+
+    @Update
+    suspend fun updateAll(purchases: List<Purchase>)
+
+    @Delete
+    suspend fun deleteAll(purchases: List<Purchase>)
 }
 
 @Dao
@@ -219,6 +293,15 @@ interface OrnamentDao {
 
     @Query("DELETE FROM ornaments")
     suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(ornaments: List<Ornament>)
+
+    @Update
+    suspend fun updateAll(ornaments: List<Ornament>)
+
+    @Delete
+    suspend fun deleteAll(ornaments: List<Ornament>)
 }
 
 @Dao

@@ -1,7 +1,9 @@
 package ch.schmidtbit.shelfmark.data.repo
 
 import androidx.room.withTransaction
+import ch.schmidtbit.shelfmark.BuildConfig
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
+import ch.schmidtbit.shelfmark.data.db.Change
 import ch.schmidtbit.shelfmark.data.model.Blocked
 import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendBook
@@ -32,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -361,19 +365,20 @@ class ServerSync(
         repeat(TRIES) {
             val remote = api.vaultPull(0)
             val theirs = read(remote, known = 0)
-            val local = snapshot()
+            val seen = look()
+            val local = seen.library
             try {
                 when {
                     // Nothing on the account to choose from or to put together with: what is here goes there.
                     theirs == null || keep == Keep.DEVICE -> {
                         if (theirs != null && !joined) putAside(theirs, BackupManager.OF_ACCOUNT)
-                        push(api, local, remote.revision)
+                        push(api, Document(local), remote.revision)
                     }
                     keep == Keep.ACCOUNT -> {
                         // Put aside first: a phone that is switched off in between has lost nothing.
                         val aside = putAside(local, BackupManager.OF_DEVICE)
                         try {
-                            adopt(theirs, remote.revision, seen = local)
+                            adopt(theirs, remote.revision, seen)
                         } catch (e: ChangedMeanwhile) {
                             aside?.delete()
                             throw e
@@ -383,13 +388,13 @@ class ServerSync(
                         // Both are put aside: neither is what it was afterwards.
                         val aside = if (joined) emptyList() else listOfNotNull(putAside(theirs, BackupManager.OF_ACCOUNT), putAside(local, BackupManager.OF_DEVICE))
                         try {
-                            replace(LibraryJoin.join(account = theirs, device = local), seen = local)
+                            replace(LibraryJoin.join(account = theirs, device = local), seen)
                         } catch (e: ChangedMeanwhile) {
                             aside.forEach { it.delete() }
                             throw e
                         }
                         joined = true
-                        push(api, snapshot(), remote.revision)
+                        push(api, Document(look().library), remote.revision)
                     }
                 }
                 return
@@ -451,18 +456,43 @@ class ServerSync(
         return (sync() as? SyncResult.Failed)?.reason
     }
 
+    /**
+     * How this device stands towards the server: how often its library and the loans it knows of have changed so far (see
+     * [ch.schmidtbit.shelfmark.data.db.Change]), the settings that travel with the library, and the version of the app, because
+     * another one may write the same library in other words.
+     */
+    private class Standing(val library: String, loans: Long) {
+        /** As long as this is what it was at the end of a look that left nothing undone, there is nothing here the server was not told. */
+        val mark = "$library.$loans"
+    }
+
+    /** Null where nobody counts: then every look is a close one. */
+    private suspend fun standing(): Standing? {
+        val times = db.changes().all().associate { it.what to it.times }
+        val library = times[Change.LIBRARY] ?: return null
+        val loans = times[Change.LOANS] ?: return null
+        return Standing("${BuildConfig.VERSION_CODE}.$library.${fingerprint(settings.current().vaultPrefs().toString())}", loans)
+    }
+
     private suspend fun exchange(config: ServerConfig): SyncResult {
         val token = token() ?: return SyncResult.Off
         val api = ServerApi(config, poster, token)
+        var s = settings.current()
+
+        // Most looks find nothing new, here or there, and there is one every minute while the app is open and every quarter of
+        // an hour while it is not. So they cost next to nothing: what has not changed since the last look is not read.
+        val settled = s.settled
+        val quiet = standing()?.takeIf { it.mark == settled }
 
         // 0. Covers photographed here get an address, so that they can be seen elsewhere.
-        uploadCovers(api, config)
+        val covered = quiet != null || uploadCovers(api, config)
 
         // 1. My own library, between this device and the account.
-        vault(api)?.let { return it }
+        var met = vault(api, quiet)
+        met.question?.let { return it }
 
         // 2. My profile for friends, whenever my name changed.
-        var s = settings.current()
+        s = settings.current()
         if (s.helloName != s.profileName || s.friendCode.isBlank()) {
             val profile = api.hello(s.profileName)
             settings.setHello(s.profileName, profile.code)
@@ -481,29 +511,34 @@ class ServerSync(
 
         // 4. The books follow the loans. That is a change to the library like any other,
         // and goes to the account so that the other devices do not have to work it out again.
-        if (followLoans()) vault(api)
+        if (standing().let { it == null || it.mark != settled } && followLoans()) met = vault(api, quiet = null)
 
         // 5. The part of the library friends may see, when it differs from what the server has.
         // After the loans, because a book that is promised to somebody cannot be asked for.
-        val shared = social.exportLibrary(s.shareStatus, s.shareRatings)
-        val fingerprint = fingerprint(ShareCodec.encode(shared.copy(library = shared.library?.copy(createdAt = 0))))
-        if (fingerprint != s.publishedHash) {
-            api.publish(ShareCodec.encodeElement(shared))
-            settings.setPublishedHash(fingerprint)
+        val now = standing()
+        if (now == null || now.mark != settled) {
+            val shared = social.exportLibrary(s.shareStatus, s.shareRatings)
+            val fingerprint = fingerprint(ShareCodec.encode(shared.copy(library = shared.library?.copy(createdAt = 0))))
+            if (fingerprint != s.publishedHash) {
+                api.publish(ShareCodec.encodeElement(shared))
+                settings.setPublishedHash(fingerprint)
+            }
         }
 
-        settings.setLastSync(now())
+        // What the reader changed while this was on its way was not told yet: then the next look is a close one again.
+        settings.setLooked(now(), now?.takeIf { covered && it.library == met.at }?.mark.orEmpty())
         return done
     }
 
     /**
      * A cover that was photographed is a file on this phone. Uploaded, it is a picture with
      * an address like any other cover, which the website, other devices and friends can show.
+     * False when the server could not take one just now, so that it is worth another try.
      */
-    private suspend fun uploadCovers(api: ServerApi, config: ServerConfig) {
+    private suspend fun uploadCovers(api: ServerApi, config: ServerConfig): Boolean {
         val me = settings.current().userId
-        for (book in db.books().all()) {
-            if (book.coverPath.isBlank()) continue
+        var all = true
+        for (book in db.books().withPhoto()) {
             val path = "$me/${book.coverPath}"
             val address = config.coverAddress(path)
             if (book.coverUrl == address) continue
@@ -514,6 +549,7 @@ class ServerSync(
             } catch (e: ServerException) {
                 // One picture that is refused must not keep the library from being saved.
                 if (e.reason == "expired") throw e
+                if (e.status >= 500 || e.status == TOO_MANY) all = false
                 continue
             }
             // Onto the book as it is now: the reader may have changed it while the picture was on its way.
@@ -522,17 +558,24 @@ class ServerSync(
                 if (current != null && current.coverPath == book.coverPath) db.books().update(current.copy(coverUrl = address, updatedAt = now()))
             }
         }
+        return all
     }
 
     /**
-     * Brings the library on this device and the one on the account together. Returns
-     * null when that is done, or a question for the user.
+     * How the library here and the one on the account met: with a [question] for the user, or in step, and then with the
+     * library of this device as it stood [at] that moment (see [Standing.library]).
      */
-    private suspend fun vault(api: ServerApi): SyncResult? {
+    private class Met(val at: String? = null, val question: SyncResult? = null)
+
+    /**
+     * Brings the library on this device and the one on the account together. [quiet] is how this
+     * device stands when nothing has changed here since the two were last in step.
+     */
+    private suspend fun vault(api: ServerApi, quiet: Standing?): Met {
         var conflict = false
-        repeat(TRIES) {
+        repeat(TRIES) { turn ->
             try {
-                return vaultOnce(api)
+                return vaultOnce(api, quiet.takeIf { turn == 0 })
             } catch (e: ServerException) {
                 // Somebody else saved between our look and our save. Look again.
                 if (e.reason != "conflict") throw e
@@ -544,58 +587,72 @@ class ServerSync(
         }
         if (conflict) throw ServerException("conflict", 400)
         // The library does not hold still. The next sync, a moment after the last change, finds it at rest.
-        return SyncResult.Done()
+        return Met(question = SyncResult.Done())
     }
 
     /** The library or the settings were changed between the look at them and the write over them. */
     private class ChangedMeanwhile : Exception()
 
-    private suspend fun vaultOnce(api: ServerApi): SyncResult? {
+    private suspend fun vaultOnce(api: ServerApi, quiet: Standing?): Met {
         val s = settings.current()
-        val local = snapshot()
+        val remote = api.vaultPull(s.vaultRevision)
+        val theirs = read(remote, known = s.vaultRevision)
 
         if (s.vaultRevision == 0L) {
             // This device and this account have never been in step.
-            val remote = api.vaultPull(0)
-            val theirs = read(remote, known = 0)
-            when {
-                theirs == null || theirs.isEmpty() -> push(api, local, remote.revision)
-                local.isEmpty() -> adopt(theirs, remote.revision, seen = local)
-                else -> return SyncResult.Choose(onAccount = theirs.books.size, onDevice = local.books.size)
+            val at = standing()?.library
+            val seen = look()
+            val local = seen.library
+            return when {
+                theirs == null || theirs.isEmpty() -> {
+                    push(api, Document(local), remote.revision)
+                    Met(at)
+                }
+                local.isEmpty() -> Met(adopt(theirs, remote.revision, seen))
+                else -> Met(question = SyncResult.Choose(onAccount = theirs.books.size, onDevice = local.books.size))
             }
-            return null
         }
 
-        val changedHere = fingerprint(local) != s.vaultHash
-        val remote = api.vaultPull(s.vaultRevision)
-        val theirs = read(remote, known = s.vaultRevision)
-        when {
+        // Nothing new there, and nothing here: that is all there is to it, nearly always.
+        if (quiet != null && theirs == null && remote.revision == s.vaultRevision) return Met(quiet.library)
+
+        val at = standing()?.library
+        val seen = look()
+        val local = Document(seen.library)
+        val changedHere = local.print != s.vaultHash
+        return when {
             // The server has what we last saw (or lost it altogether): only our own changes matter.
-            theirs == null -> if (changedHere || remote.revision != s.vaultRevision) push(api, local, remote.revision)
-            !changedHere -> adopt(theirs, remote.revision, seen = local)
+            theirs == null -> {
+                if (changedHere || remote.revision != s.vaultRevision) push(api, local, remote.revision)
+                Met(at)
+            }
+            !changedHere -> Met(adopt(theirs, remote.revision, seen))
             else -> {
-                replace(VaultMerge.merge(loadBase(), local, theirs), seen = local)
-                push(api, snapshot(), remote.revision, showed = listOf(local, theirs))
+                replace(VaultMerge.merge(loadBase(), local.library, theirs), seen)
+                val merged = standing()?.library
+                push(api, Document(look().library), remote.revision, showed = listOf(local.library, theirs))
+                Met(merged)
             }
         }
-        return null
     }
 
     /**
      * Puts [library] in the place of the one on this device, but only while that one is still
-     * the one that was looked at ([seen]): the look and the write are a second or two of
-     * network apart, and a star given or a session logged in between must not be run over.
-     * Returns the library as it stands here afterwards.
+     * the one that was looked at ([seen]): the look and the write are a moment
+     * apart, and a star given or a session logged in between must not be run over.
+     * Returns the library as it stands here afterwards, and how this device stands with it.
      */
-    private suspend fun replace(library: BackupPayload, seen: BackupPayload): BackupPayload {
-        var prefs = seen.prefs
+    private suspend fun replace(library: BackupPayload, seen: BackupManager.Seen): Pair<BackupPayload, String?> {
+        var prefs = seen.library.prefs
+        var at: String? = null
         val written = backup.restore(library, onlyIf = seen) {
             // The settings go the same way, and with the library or not at all.
-            val wanted = library.prefs ?: return@restore true
-            prefs = settings.applyPrefs(wanted, onlyIf = seen.prefs) ?: return@restore false
+            library.prefs?.let { wanted -> prefs = settings.applyPrefs(wanted, onlyIf = seen.library.prefs) ?: return@restore false }
+            // Before anybody else can write again.
+            at = standing()?.library
             true
         } ?: throw ChangedMeanwhile()
-        return written.copy(prefs = prefs)
+        return written.copy(prefs = prefs) to at
     }
 
     /**
@@ -614,54 +671,69 @@ class ServerSync(
         return ShareCodec.decodeVault(payload) ?: throw ServerException(UNREADABLE, 200)
     }
 
-    // The time of the snapshot is left at zero: the same library is the same document.
-    private suspend fun snapshot(): BackupPayload = backup.snapshot(settings.current().vaultPrefs(), at = 0)
+    /** The library of this device as it is now, with the settings that travel with it. */
+    private suspend fun look(): BackupManager.Seen = backup.look(settings.current().vaultPrefs())
+
+    /** A [library] as the document it becomes. The time of saving is left at zero in it: the same library is the same [text], and has the same [print]. */
+    private inner class Document(val library: BackupPayload) {
+        private val tree = ShareCodec.encodeVault(library.copy(exportedAt = 0)) as JsonObject
+        val text = tree.toString()
+        val print = fingerprint(text)
+
+        fun savedAt(moment: Long): JsonObject = JsonObject(LinkedHashMap(tree).also { it["exportedAt"] = JsonPrimitive(moment) })
+    }
 
     /**
      * Saves [local] to the account. [showed] are libraries that went into it besides the one
      * this device and the account last agreed on: what they showed and [local] does not is
      * a picture nobody shows any more.
      */
-    private suspend fun push(api: ServerApi, local: BackupPayload, expected: Long, showed: List<BackupPayload> = emptyList()) {
-        val before = listOfNotNull(loadBase()) + showed
-        val revision = api.vaultPush(ShareCodec.encodeVault(local.copy(exportedAt = now())), expected)
-        settings.setVault(revision, fingerprint(local))
-        saveBase(local)
-        removeCoversNobodyShows(api, before, local)
+    private suspend fun push(api: ServerApi, local: Document, expected: Long, showed: List<BackupPayload> = emptyList()) {
+        // Before the save: it takes the place of what the two agreed on until now.
+        val before = runCatching { baseFile.readText() }.getOrNull()
+        val revision = api.vaultPush(local.savedAt(now()), expected)
+        settings.setVault(revision, local.print)
+        saveBase(local.text)
+        removeCoversNobodyShows(api, before, showed, local.library)
     }
 
     /**
      * A cover photo has an address that anybody who knows it can open. Once no book shows it
      * any more (the book was deleted, or got another cover), it is taken off the storage.
-     * [before] is what showed pictures until this save, [saved] what the account holds now.
+     * [before] is the document the account held until this save and [showed] what else went into it, [saved] what it holds now.
      * Only pictures of the account's own folder are touched, and one that will not go is
      * left: the save has happened, and a picture is no reason to call it failed.
      */
-    private suspend fun removeCoversNobodyShows(api: ServerApi, before: List<BackupPayload>, saved: BackupPayload) {
+    private suspend fun removeCoversNobodyShows(api: ServerApi, before: String?, showed: List<BackupPayload>, saved: BackupPayload) {
         val config = config ?: return
         val mine = config.coverAddress(settings.current().userId + "/")
         val shown = saved.books.mapTo(HashSet()) { it.coverUrl }
-        before.flatMap { it.books }.map { it.coverUrl }.filter { it.startsWith(mine) && it !in shown }.distinct().forEach { address ->
+        // Most accounts have no photo of their own. Whether the address of one is in it shows before the document is taken apart.
+        val agreed = before?.takeIf { mine in it }?.let(::readBase)
+        (listOfNotNull(agreed) + showed).flatMap { it.books }.map { it.coverUrl }.filter { it.startsWith(mine) && it !in shown }.distinct().forEach { address ->
             quietly { api.deleteCover(address.removePrefix(config.coverAddress(""))) }
         }
     }
 
     /** Takes over the library of the account, unless the one here has changed since it was looked at ([seen]). */
-    private suspend fun adopt(theirs: BackupPayload, revision: Long, seen: BackupPayload) {
+    private suspend fun adopt(theirs: BackupPayload, revision: Long, seen: BackupManager.Seen): String? {
         // What is here now, as this app writes it, is what later changes are measured against.
-        val mine = replace(theirs, seen)
-        settings.setVault(revision, fingerprint(mine))
-        saveBase(mine)
+        val (library, at) = replace(theirs, seen)
+        val mine = Document(library)
+        settings.setVault(revision, mine.print)
+        saveBase(mine.text)
+        return at
     }
 
     private fun BackupPayload.isEmpty(): Boolean = books.isEmpty() && shelves.isEmpty() && quotes.isEmpty() && goals.isEmpty()
 
-    private fun saveBase(payload: BackupPayload) {
-        runCatching { baseFile.writeText(ShareCodec.encodeVault(payload).toString()) }
+    private fun saveBase(document: String) {
+        runCatching { baseFile.writeText(document) }
     }
 
-    private fun loadBase(): BackupPayload? =
-        runCatching { ShareCodec.decodeVault(Json.parseToJsonElement(baseFile.readText())) }.getOrNull()
+    private fun loadBase(): BackupPayload? = runCatching { baseFile.readText() }.getOrNull()?.let(::readBase)
+
+    private fun readBase(document: String): BackupPayload? = runCatching { ShareCodec.decodeVault(Json.parseToJsonElement(document)) }.getOrNull()
 
     private suspend fun take(answer: SyncAnswer, first: Boolean): SyncResult.Done {
         // Whoever is a friend through the server on this device already, before anything of this answer is taken in.
@@ -896,8 +968,6 @@ class ServerSync(
         return sync()
     }
 
-    private fun fingerprint(payload: BackupPayload): String = fingerprint(ShareCodec.encodeVault(payload.copy(exportedAt = 0)).toString())
-
     private fun fingerprint(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
@@ -913,6 +983,9 @@ class ServerSync(
 
         /** Something went wrong that nobody foresaw. The step is given up, the app goes on. */
         const val UNEXPECTED = "unexpected"
+
+        /** What a server answers that is asked too often. */
+        private const val TOO_MANY = 429
 
         /** How often a step is started over when the library, here or on the account, changed under it. */
         private const val TRIES = 4

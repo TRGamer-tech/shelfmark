@@ -23,7 +23,10 @@ import java.util.zip.ZipOutputStream
  * Full backup of the user's own library as a zip: one JSON file with all books,
  * lists and quotes, plus the cover photos the user took.
  */
-class BackupManager(private val db: AppDatabase, private val covers: CoverStore) {
+open class BackupManager(private val db: AppDatabase, private val covers: CoverStore) {
+
+    /** A [library] as somebody saw it, when it had changed so many times ([at], null where nobody counts). */
+    class Seen(val library: BackupPayload, val at: Long?)
 
     /**
      * The whole library as one document, in a fixed order, so that the same library
@@ -42,6 +45,12 @@ class BackupManager(private val db: AppDatabase, private val covers: CoverStore)
         ornaments = db.ornaments().all().sortedBy { it.id },
         prefs = prefs,
     )
+
+    /** The library as it is now, and how often it had changed by then. The count is read first: what changes while the tables are read makes it a newer one. */
+    open suspend fun look(prefs: VaultPrefs? = null): Seen {
+        val at = db.changes().library()
+        return Seen(snapshot(prefs, at = 0), at)
+    }
 
     /**
      * Writes a backup: the library as it is now, or [library] when one is given, with the
@@ -133,13 +142,13 @@ class BackupManager(private val db: AppDatabase, private val covers: CoverStore)
 
     /**
      * Replaces the library with [backup]. With [onlyIf] given, only while the library is
-     * still what it was when that snapshot was taken, looked at and written in one
+     * still what it was when that was seen, looked at and written in one
      * transaction: what the reader changed in the meantime is not run over. [together] is
      * what has to change along with the library (the settings, which live elsewhere): when
      * it says no, the library stays as it was. Returns the library as it stands afterwards,
      * or null when nothing was written.
      */
-    suspend fun restore(backup: BackupPayload, onlyIf: BackupPayload? = null, together: suspend () -> Boolean = { true }): BackupPayload? = try {
+    suspend fun restore(backup: BackupPayload, onlyIf: Seen? = null, together: suspend () -> Boolean = { true }): BackupPayload? = try {
         replace(backup, onlyIf, together)
     } catch (e: NotWritten) {
         null
@@ -148,29 +157,68 @@ class BackupManager(private val db: AppDatabase, private val covers: CoverStore)
     /** Leaves the transaction without keeping what it wrote. */
     private class NotWritten : Exception()
 
-    private suspend fun replace(backup: BackupPayload, onlyIf: BackupPayload?, together: suspend () -> Boolean): BackupPayload =
+    /** What has to be written so that the rows that are there [now] become the [wanted] ones. Rows that are the same are left alone. */
+    private class Difference<T, K>(now: List<T>, wanted: List<T>, key: (T) -> K) {
+        private val before = now.associateBy(key)
+        private val after = wanted.mapTo(HashSet(wanted.size * 2), key)
+        val new = wanted.filter { key(it) !in before }
+        val changed = wanted.filter { row -> before[key(row)].let { it != null && it != row } }
+        val gone = now.filter { key(it) !in after }
+        val nothing: Boolean get() = new.isEmpty() && changed.isEmpty() && gone.isEmpty()
+    }
+
+    /**
+     * Writes only what differs. A star given on another device is one row here, and not the whole library once more: that took
+     * a second, and every page of the app was told that everything had changed.
+     */
+    private suspend fun replace(backup: BackupPayload, onlyIf: Seen?, together: suspend () -> Boolean): BackupPayload =
         db.withTransaction {
-            if (onlyIf != null && !sameLibrary(snapshot(at = 0), onlyIf)) throw NotWritten()
-            // Deleting the books cascades to their quotes, sessions, notes and list memberships.
-            db.books().clear()
-            db.shelves().clear()
-            db.goals().clear()
-            db.ornaments().clear()
-            backup.shelves.forEach { db.shelves().insert(it) }
-            backup.books.forEach { db.books().insert(it) }
-            val bookIds = backup.books.map { it.id }.toSet()
-            val shelfIds = backup.shelves.map { it.id }.toSet()
-            backup.links.filter { it.bookId in bookIds && it.shelfId in shelfIds }.forEach { db.shelves().link(it) }
-            backup.quotes.filter { it.bookId in bookIds }.forEach { db.quotes().insert(it) }
-            backup.sessions.filter { it.bookId in bookIds }.forEach { db.sessions().insert(it) }
-            backup.notes.filter { it.bookId in bookIds }.forEach { db.notes().insert(it) }
-            backup.goals.forEach { db.goals().insert(it) }
-            backup.purchases.filter { it.bookId in bookIds }.forEach { db.purchases().insert(it) }
+            // As long as nobody has written since, the library is the one that was seen. Only a count that is the same says so.
+            val here = onlyIf?.takeIf { it.at != null && it.at == db.changes().library() }?.library ?: snapshot(at = 0)
+            if (onlyIf != null && !sameLibrary(here, onlyIf.library)) throw NotWritten()
+
+            val bookIds = backup.books.mapTo(HashSet()) { it.id }
+            val shelfIds = backup.shelves.mapTo(HashSet()) { it.id }
+            val books = Difference(here.books, backup.books) { it.id }
+            val shelves = Difference(here.shelves, backup.shelves) { it.id }
+            val links = Difference(here.links, backup.links.filter { it.bookId in bookIds && it.shelfId in shelfIds }) { it.bookId to it.shelfId }
+            val quotes = Difference(here.quotes, backup.quotes.filter { it.bookId in bookIds }) { it.id }
+            val sessions = Difference(here.sessions, backup.sessions.filter { it.bookId in bookIds }) { it.id }
+            val notes = Difference(here.notes, backup.notes.filter { it.bookId in bookIds }) { it.id }
+            val goals = Difference(here.goals, backup.goals) { it.id }
+            val purchases = Difference(here.purchases, backup.purchases.filter { it.bookId in bookIds }) { it.id }
             // Ornaments on a custom list only make sense if that list came along.
-            backup.ornaments.filter { o -> !o.shelfKey.startsWith("list_") || o.shelfKey.removePrefix("list_").toLongOrNull() in shelfIds }
-                .forEach { db.ornaments().insert(it) }
+            val ornaments = Difference(here.ornaments, backup.ornaments.filter { o -> !o.shelfKey.startsWith("list_") || o.shelfKey.removePrefix("list_").toLongOrNull() in shelfIds }) { it.id }
+
+            // First what others stand on, then those, and what goes last: with a book its quotes, sessions, notes and places on lists
+            // would go as well, and one of those may belong to another book by now.
+            if (!shelves.nothing) db.shelves().run { insertAll(shelves.new); updateAll(shelves.changed) }
+            if (!books.nothing) db.books().run { insertAll(books.new); updateAll(books.changed) }
+            if (!links.nothing) db.shelves().run { unlinkAll(links.gone); linkAll(links.new); updateLinks(links.changed) }
+            if (!quotes.nothing) db.quotes().run { deleteAll(quotes.gone); insertAll(quotes.new); updateAll(quotes.changed) }
+            if (!sessions.nothing) db.sessions().run { deleteAll(sessions.gone); insertAll(sessions.new); updateAll(sessions.changed) }
+            if (!notes.nothing) db.notes().run { deleteAll(notes.gone); insertAll(notes.new); updateAll(notes.changed) }
+            if (!goals.nothing) db.goals().run { deleteAll(goals.gone); insertAll(goals.new); updateAll(goals.changed) }
+            if (!purchases.nothing) db.purchases().run { deleteAll(purchases.gone); insertAll(purchases.new); updateAll(purchases.changed) }
+            if (!ornaments.nothing) db.ornaments().run { deleteAll(ornaments.gone); insertAll(ornaments.new); updateAll(ornaments.changed) }
+            if (books.gone.isNotEmpty()) db.books().deleteAll(books.gone)
+            if (shelves.gone.isNotEmpty()) db.shelves().deleteAll(shelves.gone)
+
             if (!together()) throw NotWritten()
-            snapshot(at = 0)
+            // What was written is read again, as the database has it. The tables nobody touched are known.
+            here.copy(
+                exportedAt = 0,
+                books = if (books.nothing) here.books else db.books().all().sortedBy { it.id },
+                shelves = if (shelves.nothing) here.shelves else db.shelves().all().sortedBy { it.id },
+                links = if (links.nothing) here.links else db.shelves().allLinks().sortedWith(compareBy({ it.bookId }, { it.shelfId })),
+                quotes = if (quotes.nothing) here.quotes else db.quotes().all().sortedBy { it.id },
+                sessions = if (sessions.nothing) here.sessions else db.sessions().all().sortedBy { it.id },
+                notes = if (notes.nothing) here.notes else db.notes().all().sortedBy { it.id },
+                goals = if (goals.nothing) here.goals else db.goals().all().sortedBy { it.id },
+                purchases = if (purchases.nothing) here.purchases else db.purchases().all().sortedBy { it.id },
+                ornaments = if (ornaments.nothing) here.ornaments else db.ornaments().all().sortedBy { it.id },
+                prefs = null,
+            )
         }
 
     /** Whether two snapshots hold the same books, lists, quotes and so on. When they were taken and the settings do not count. */

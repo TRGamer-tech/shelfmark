@@ -547,21 +547,21 @@ class PortedFeaturesTest {
     @Test fun aLibraryIsOnlyReplacedWhileItIsStillTheOneThatWasLookedAt() = runBlocking {
         val backup = BackupManager(db, covers)
         val emma = library.addBook(Book(title = "Emma"))
-        val seen = backup.snapshot(at = 0)
-        val other = seen.copy(books = listOf(Book(id = 99, title = "Dune", addedAt = 1, updatedAt = 1)))
+        val seen = backup.look()
+        val other = seen.library.copy(books = listOf(Book(id = 99, title = "Dune", addedAt = 1, updatedAt = 1)))
 
         // The reader gave Emma stars after the look. Nothing is written over that.
         library.modify(emma) { it.copy(rating = 5f) }
         assertNull(backup.restore(other, onlyIf = seen))
         assertEquals(5f, library.getBook(emma)!!.rating)
         // The same for something that belongs to the book, and for a list.
-        val now = backup.snapshot(at = 0)
+        val now = backup.look()
         library.saveQuote(Quote(bookId = emma, text = "It is a truth universally acknowledged."))
         assertNull(backup.restore(other, onlyIf = now))
         assertEquals(1, library.quotes.first().size)
 
         // What has to change along with the library and cannot leaves the library as it was.
-        val fresh = backup.snapshot(at = 0)
+        val fresh = backup.look()
         assertNull(backup.restore(other, onlyIf = fresh) { false })
         assertEquals(listOf("Emma"), library.allBooks().map { it.title })
         assertEquals(1, library.quotes.first().size)

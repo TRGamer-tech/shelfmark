@@ -143,7 +143,7 @@ abstract class PaperPageTest {
         container.launch { container.bulk { awaitCancellation() } }
         container.settings.setSession("token", "refresh", expiresAt = Long.MAX_VALUE / 2, email = "ivy@example.org", userId = "ivy")
         container.settings.setFriendCode("K7PQM3XTRA")
-        container.settings.setLastSync(moment(2026, 12, 26))
+        container.settings.setLooked(moment(2026, 12, 26), settled = "")
         if (friends) {
             befriend(anna, "Anna", since = moment(2026, 5, 3), books = 48)
             befriend(jonas, "Jonas", since = moment(2026, 11, 8), books = 131)

@@ -69,6 +69,8 @@ data class Settings(
     /** Fingerprint of the library as it was at that moment, to notice changes made here since. */
     val vaultHash: String = "",
     val lastSyncAt: Long = 0,
+    /** How this device stood at the end of the last look at the server that left nothing undone (see ServerSync.standing). Empty when one has to look closely. */
+    val settled: String = "",
     /** This device has looked at the loans of the account before, so a change to one can be told from one that was always there. */
     val loansSeen: Boolean = false,
     /**
@@ -183,6 +185,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             vaultRevision = p[VAULT_REVISION] ?: 0,
             vaultHash = p[VAULT_HASH].orEmpty(),
             lastSyncAt = p[LAST_SYNC] ?: 0,
+            settled = p[SETTLED].orEmpty(),
             loansSeen = p[LOANS_SEEN] ?: false,
             reports = p[REPORTS] ?: 0,
             lastPingDay = p[LAST_PING] ?: 0,
@@ -229,7 +232,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             if (refreshToken.isNotBlank()) p.remove(SIGNED_OUT_NOTICE)
             if (userId != null) {
                 p[USER_ID] = userId
-                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC).forEach { p.remove(it) }
+                listOf(FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, VAULT_HASH, LAST_SYNC, SETTLED).forEach { p.remove(it) }
                 p.remove(VAULT_REVISION)
                 p.remove(LOANS_SEEN)
                 p.remove(REPORTS)
@@ -243,7 +246,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
      */
     suspend fun clearSession() {
         store.edit { p ->
-            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH).forEach { p.remove(it) }
+            listOf(ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_EMAIL, FRIEND_CODE, HELLO_NAME, PUBLISHED_HASH, SETTLED).forEach { p.remove(it) }
             listOf(TOKEN_EXPIRES, LAST_SYNC).forEach { p.remove(it) }
             p.remove(LOANS_SEEN)
             p.remove(REPORTS)
@@ -263,6 +266,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { p ->
             p[VAULT_REVISION] = revision
             p[VAULT_HASH] = hash
+            p.remove(SETTLED)
         }
     }
 
@@ -317,7 +321,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setFriendCode(code: String) { store.edit { it[FRIEND_CODE] = code } }
     suspend fun setPublishedHash(hash: String) { store.edit { it[PUBLISHED_HASH] = hash } }
-    suspend fun setLastSync(at: Long) { store.edit { it[LAST_SYNC] = at } }
+
+    /** A look at the server went through. [settled] is how this device stood when it had nothing left to tell, or empty when something was left. */
+    suspend fun setLooked(at: Long, settled: String) {
+        store.edit { p ->
+            p[LAST_SYNC] = at
+            if (settled.isEmpty()) p.remove(SETTLED) else p[SETTLED] = settled
+        }
+    }
+
     suspend fun setLoansSeen() { store.edit { it[LOANS_SEEN] = true } }
     suspend fun setReports(waiting: Int) { store.edit { p -> if (waiting > 0) p[REPORTS] = waiting else p.remove(REPORTS) } }
     suspend fun setLastPingDay(day: Long) { store.edit { it[LAST_PING] = day } }
@@ -406,6 +418,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val VAULT_REVISION = longPreferencesKey("vault_revision")
         val VAULT_HASH = stringPreferencesKey("vault_hash")
         val LAST_SYNC = longPreferencesKey("last_sync")
+        val SETTLED = stringPreferencesKey("settled")
         val LOANS_SEEN = booleanPreferencesKey("loans_seen")
         val REPORTS = intPreferencesKey("reports_waiting")
         val LAST_PING = longPreferencesKey("last_ping_day")

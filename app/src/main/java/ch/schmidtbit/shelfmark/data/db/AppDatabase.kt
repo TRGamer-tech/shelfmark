@@ -26,10 +26,11 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
         Book::class, Shelf::class, BookShelf::class, Quote::class, ReadingSession::class, Note::class, Goal::class,
         Purchase::class, Ornament::class,
         Friend::class, FriendBook::class, Loan::class, Blocked::class,
+        Change::class,
     ],
     // Every change to the tables gets a new version and a migration, so an update of the
     // app keeps the library. The schema of each version is kept in app/schemas.
-    version = 6,
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -39,6 +40,8 @@ import ch.schmidtbit.shelfmark.data.model.Shelf
         // Version 6: it can on each of its shelves by itself, the people somebody blocked are remembered, and
         // since when a friend is one.
         AutoMigration(from = 5, to = 6),
+        // Version 7: the database counts how often the library changes (see Changes.kt).
+        AutoMigration(from = 6, to = 7),
     ],
     exportSchema = true,
 )
@@ -52,6 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun purchases(): PurchaseDao
     abstract fun ornaments(): OrnamentDao
     abstract fun social(): SocialDao
+    abstract fun changes(): ChangeDao
 
     /**
      * Version 4: loans between friends live on the server and are only remembered here.
@@ -63,11 +67,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "shelfmark.db").build()
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "shelfmark.db").addCallback(Counting).build()
 
         fun inMemory(context: Context): AppDatabase =
             Room.inMemoryDatabaseBuilder(context.applicationContext, AppDatabase::class.java)
                 .allowMainThreadQueries()
+                .addCallback(Counting)
                 .build()
     }
 }
