@@ -1,8 +1,12 @@
 package ch.schmidtbit.shelfmark.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -495,6 +499,15 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 if (result is SyncResult.Failed) Toast.makeText(context, context.getString(serverProblemRes(result.reason), result.reason), Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    // Somebody signed in: what a friend does to a loan should not have to wait until the app is opened.
+    val askForNews = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val justSignedIn by container.justSignedIn.collectAsState()
+    LaunchedEffect(justSignedIn) {
+        if (!justSignedIn) return@LaunchedEffect
+        container.justSignedIn.value = false
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) runCatching { askForNews.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
 
     // What could not be saved is said: whoever typed it takes it for done otherwise.

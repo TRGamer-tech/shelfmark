@@ -164,6 +164,9 @@ class AppContainer(
 
     val coverFinder: CoverFinder by lazy { CoverFinder(lookup, coverProbeOverride ?: OkHttpImageProbe(httpClient)) }
 
+    /** Somebody has just signed in. The form they did it in is gone by the time their account has answered: the page that is open then asks what is to be asked. */
+    val justSignedIn = MutableStateFlow(false)
+
     /** Something that was to be saved was not. For whatever screen is open to say so. */
     val problems = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 

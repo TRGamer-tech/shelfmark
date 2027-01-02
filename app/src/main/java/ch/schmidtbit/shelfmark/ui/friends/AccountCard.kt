@@ -1,10 +1,6 @@
 package ch.schmidtbit.shelfmark.ui.friends
 
-import android.Manifest
-import android.os.Build
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +56,6 @@ import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
-import ch.schmidtbit.shelfmark.work.Notifier
 import java.text.DateFormat
 import java.util.Date
 
@@ -138,6 +134,16 @@ class Asked : ViewModel() {
     var busy by mutableStateOf(false)
     var problem by mutableStateOf<String?>(null)
     var notice by mutableStateOf<Int?>(null)
+    private var form = 0L
+
+    /** A [form] that was not there before begins without what was said on the last one. Turning the phone makes no new one. */
+    fun on(form: Long) {
+        if (form == this.form) return
+        this.form = form
+        if (busy) return
+        problem = null
+        notice = null
+    }
 }
 
 /**
@@ -154,9 +160,10 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     val asked = viewModel<Asked>(key = "account")
+    val form = rememberSaveable { System.nanoTime() }
+    LaunchedEffect(form) { asked.on(form) }
     // A new account whose owner still has to open the link in the confirmation mail.
     var awaitingConfirmation by rememberSaveable { mutableStateOf(false) }
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /** [quiet] is the try the app makes by itself: it says nothing when it was too early. */
     suspend fun finish(result: SyncResult?, quiet: Boolean = false) {
@@ -173,10 +180,7 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
                 awaitingConfirmation = false
                 container.remember(result)
                 password = ""
-                // What a friend does to a loan should not have to wait until the app is opened.
-                if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) {
-                    runCatching { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                }
+                container.justSignedIn.value = true
                 onSignedIn?.invoke(result)
             }
         }

@@ -321,6 +321,19 @@ class AddingBooksTest : PageScreenTest() {
         assertFalse(node("searchField").config.getOrNull(SemanticsProperties.Focused) == true)
     }
 
+    @Test fun whatBecameOfASearchIsSaid() {
+        begin()
+        tap("addBook")
+        tap("addSearch")
+        waitFor { has("searchSaid") }
+        assertEquals(listOf(""), texts("searchSaid"))
+        second.slow = true
+        write("searchField", "momo")
+        waitFor { texts("searchSaid") == listOf("Die Kataloge werden durchsucht...") }
+        second.gate.complete(Unit)
+        waitFor { texts("searchSaid").single().endsWith(" Vorschläge") }
+    }
+
     @Test fun theCoversToChooseFromHaveNames() {
         begin()
         tap("addBook")

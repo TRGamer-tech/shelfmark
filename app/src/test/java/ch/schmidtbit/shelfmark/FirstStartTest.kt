@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -182,6 +183,16 @@ class FirstStartTest : PageScreenTest() {
         assertEquals("Ivy", appDoes { container.settings.current() }.profileName)
     }
 
+    @Test fun whoSignsInIsAskedWhetherNewsOfFriendsMayBeShown() {
+        accountWithBooks()
+        begin()
+        signIn()
+        waitFor { has("addBook") }
+        turn(12)
+        // By the page that is open now: the form they signed in with is gone, and could not ask any more.
+        scenario!!.onActivity { assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), shadowOf(it).lastRequestedPermission?.requestedPermissions?.toList()) }
+    }
+
     // ---- a new password ----
 
     private fun forgotten(): String {
@@ -225,6 +236,13 @@ class FirstStartTest : PageScreenTest() {
         assertEquals(listOf("E-Mail oder Passwort stimmt nicht."), texts("accountProblem"))
         scenario!!.recreate()
         waitFor { has("accountProblem") }
+        // Whoever goes on and comes back has a new form before them, and nothing that was said about the last one.
+        reach("onboardingNoAccount")
+        waitFor { has("onboardingName") }
+        back()
+        waitFor { has("accountEmail") }
+        turn(10)
+        assertFalse(has("accountProblem"))
     }
 
     // ---- the first quote ----
