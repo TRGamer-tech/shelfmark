@@ -40,8 +40,8 @@ class ShareCodecTest {
 
     @Test fun ownershipOnlyShareHidesEverythingPersonal() {
         val lib = build(status = false, ratings = false)
-        // The wishlist says nothing about ownership, so it is left out.
-        assertEquals(listOf(1L, 2L, 4L), lib.books.map { it.id })
+        // Only what stands on the shelf because it is theirs: a wish and a borrowed book say something about the reader.
+        assertEquals(listOf(1L, 2L), lib.books.map { it.id })
         lib.books.forEach {
             assertNull(it.status)
             assertTrue(it.shelves.isEmpty())
