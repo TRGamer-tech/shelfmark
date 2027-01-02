@@ -20,12 +20,20 @@ It is a Next.js app (App Router, React, TypeScript, plain CSS). Runtime dependen
   shelf for somebody who is signed in. A small script in the head decides which, before
   the first paint, from whether this browser remembers a sign-in (`src/lib/visitor.ts`),
   so that nobody sees the front page flash by on the way to their shelf.
-  `src/components/Providers.tsx` then keeps the two apart.
+  `src/components/Entrance.tsx` then keeps the two apart. Everything behind the sign-in
+  (`src/components/Providers.tsx`) is fetched from there, and only for somebody who is signed in
+  or about to be: who reads the front page or the imprint loads nothing of the library.
 - A script that gets lost on the way (a weak connection, a proxy that refuses it, a site that was
   published anew a moment ago) would leave the reader before a first screen that never ends. A
   watch in the head (`src/lib/arrival.ts`) loads such a page anew, once in five minutes at the
   most. If that does not help, a slip of paper says so, with a button (`src/components/Lost.tsx`);
-  the same slip stands on a page that could not be drawn (`src/app/error.tsx`).
+  the same slip stands on a page that could not be drawn (`src/app/error.tsx`). What the frame of
+  the site draws itself, the shelf above all, has nets of its own (`Providers.tsx`, `src/app/global-error.tsx`).
+- Without a connection the site is not left. The frames of the pages are fetched ahead and kept for a
+  day, and what was never fetched is waited for (`next.config.ts`).
+- A long shelf is drawn only around the screen (`src/components/nearby.tsx`). A compartment or a line far
+  from it has its height and a plain link for each book, so that the page is as long as all of it, and
+  keyboard, screen reader and the search of the browser find every book.
 - The pages before the sign-in (`src/components/landing/`, `FrontDesk.tsx`,
   `Confirmed.tsx`, `src/components/legal/`, `src/app/front.css`) look the same for
   everybody: the app's Cocoa theme as the room and its Paper theme for what is read or
@@ -231,7 +239,9 @@ pictures `same-*` and `wall-*` show the library of
 `../tools/render/reference/showcase-vault.json` in the frame of the app's own pictures of it
 (`same-*`, `160_wall_*` and `161_new_year_night_sky` among those its tests leave in
 `app/build/outputs/roborazzi`), to be laid side by side. What is new about a book, its timer, the
-quotes, the friends and the loans is tested in `e2e/paper.mjs`, which `run.mjs` runs last; its
+quotes, the friends and the loans is tested in `e2e/paper.mjs`, which `run.mjs` runs last. What a page
+does when something goes wrong (nothing is saved, no connection, an error), what it says to whoever
+hears it, and how much it loads is in `e2e/pages.mjs`. The
 pictures `paper-*` show `../tools/render/reference/showcase-pages.json` on 26 December 2026, like
 the app's `paper_*`.
 

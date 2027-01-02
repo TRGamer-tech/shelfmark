@@ -40,6 +40,7 @@ import {
   untilVault,
   vaultOf,
 } from "./lib.mjs";
+import { pageTests } from "./pages.mjs";
 import { paperTests } from "./paper.mjs";
 
 const { chromium } = loadPlaywright();
@@ -2968,7 +2969,7 @@ async function main() {
   );
 
   await test(
-    "the relief of the materials comes after the shelf is there, only where something shines, and weighs less than 1.4 MB; and a slow device gets less of the fireworks, for good",
+    "the relief of the materials comes after the shelf is there, only where something shines, and weighs less than 1.4 MB; the front page does without; and a slow device gets less of the fireworks, for good",
     async () => {
       const { context, page: its } = await settled("Mia", dressed({ theme: "paper", festive: true }), { keepUp: false, sharpness: 2 }, "2026-12-31T10:08:30Z");
       lp0 = its;
@@ -2982,23 +2983,42 @@ async function main() {
       equal(await moved(), before, "bursts that move after the shelf has stepped down");
       await context.close();
       const weight = {};
-      const visit = await newContext();
-      const other = await visit.newPage();
-      lp0 = other;
-      const shown = [];
-      visit.on("response", async (answer) => {
-        const name = new URL(answer.url()).pathname;
-        if (name.startsWith("/shelf/")) shown.push([name, Number((await answer.allHeaders())["content-length"] ?? 0)]);
-      });
-      await other.goto(`${WEB}/`);
-      await until(() => other.evaluate(() => document.querySelectorAll('[data-testid="hero-shelf"] .spine-body > .light').length > 0), "the light of the front page", 20);
-      weight.relief = shown.filter(([name]) => name.includes("-normal.webp")).reduce((sum, [, bytes]) => sum + bytes, 0);
-      weight.pictures = shown.filter(([name]) => !name.includes("-normal.webp")).reduce((sum, [, bytes]) => sum + bytes, 0);
-      console.log(`      the pictures of the front page's shelves: ${Math.round(weight.pictures / 1024)} KB, the relief: ${Math.round(weight.relief / 1024)} KB`);
+      /** Notes the pictures of the shelves a browser fetches. */
+      const watch = (browser) => {
+        const shown = [];
+        browser.on("response", async (answer) => {
+          const name = new URL(answer.url()).pathname;
+          if (name.startsWith("/shelf/")) shown.push([name, Number((await answer.allHeaders())["content-length"] ?? 0)]);
+        });
+        return shown;
+      };
+      const relief = (shown) => shown.filter(([name]) => name.includes("-normal.webp")).reduce((sum, [, bytes]) => sum + bytes, 0);
+      // The shelf of a reader with a lamp on it, which moves and shines.
+      const mia = account("Mia");
+      await signUpByApi(mia);
+      await rpc(mia.session.token, "shelfmark_vault_push", { p_payload: dressed({ theme: "paper", festive: false }), p_expected: 0 });
+      const lively = await newContext();
+      const fetched = watch(lively);
+      const hers = await lively.newPage();
+      lp0 = hers;
+      await signInOnPage(hers, mia);
+      await until(() => hers.evaluate(() => document.querySelectorAll(".spine-body > .light").length > 0), "the light of a shelf with a lamp", 20);
+      weight.relief = relief(fetched);
       assert(weight.relief > 0 && weight.relief < 1.4 * 1024 * 1024, `the relief weighs ${weight.relief} bytes`);
       // The page has long been painted when the first of it is asked for.
-      const when = await other.evaluate(() => ({ paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0, relief: Math.min(...performance.getEntriesByType("resource").filter((e) => e.name.includes("/shelf/timber-") && e.name.includes("-normal")).map((e) => e.startTime)) }));
+      const when = await hers.evaluate(() => ({ paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0, relief: Math.min(...performance.getEntriesByType("resource").filter((e) => e.name.includes("/shelf/timber-") && e.name.includes("-normal")).map((e) => e.startTime)) }));
       assert(when.relief === Infinity || when.relief >= when.paint, `the relief is asked for after ${Math.round(when.relief)} ms, the page was painted after ${Math.round(when.paint)} ms`);
+      await lively.close();
+      // On the front page three candles stand still. Their light falls on smooth wood.
+      const visit = await newContext();
+      const shown = watch(visit);
+      const other = await visit.newPage();
+      lp0 = other;
+      await other.goto(`${WEB}/`);
+      await until(() => other.evaluate(() => document.querySelectorAll('[data-testid="hero-shelf"] .spine-body > .light').length > 0), "the light of the front page", 20);
+      equal(relief(shown), 0, "bytes of relief for the front page");
+      weight.pictures = shown.filter(([name]) => !name.includes("-normal.webp")).reduce((sum, [, bytes]) => sum + bytes, 0);
+      console.log(`      the pictures of the front page's shelves: ${Math.round(weight.pictures / 1024)} KB, the relief of a shelf with lamps: ${Math.round(weight.relief / 1024)} KB`);
       await visit.close();
     },
     () => lp0,
@@ -9674,6 +9694,7 @@ async function main() {
     );
   }
 
+  await pageTests({ account, signUpByApi, signInOnPage, newContext, until, cardUp, search, lookNow, problems, shot });
   await paperTests({ account, signUpByApi, signInOnPage, newContext, shot, audit, deepAudit, until, lookNow, act, cardUp });
 
   await benContext.close();
