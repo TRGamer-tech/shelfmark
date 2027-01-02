@@ -91,7 +91,11 @@ internal fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
                     RuledField(
                         value = price,
                         // A key that would spoil the number is refused, as with the position in a series: else it would be kept as no price at all, without a word.
-                        onValueChange = { new -> if (Numbers.typablePrice(new) || new.length < price.length) price = new.take(12) },
+                        // Of a price that is pasted with its currency the number is taken.
+                        onValueChange = { new ->
+                            val plain = new.filter { it.isDigit() || it == '.' || it == ',' }
+                            if (Numbers.typablePrice(plain) || plain.length < price.length) price = plain.take(12)
+                        },
                         label = stringResource(R.string.purchase_price),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

@@ -7,12 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandIn
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -48,7 +42,6 @@ import ch.schmidtbit.shelfmark.data.repo.SyncResult
 import ch.schmidtbit.shelfmark.data.server.ServerException
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.WebsitePage
-import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
 import ch.schmidtbit.shelfmark.ui.paper.LibraryCard
@@ -91,6 +84,7 @@ fun serverProblemRes(reason: String): Int = when (reason) {
     // Both hold books, and nobody has said yet which count.
     "choose" -> R.string.server_error_choose
     "not_put_aside" -> R.string.server_error_not_put_aside
+    "no_room" -> R.string.save_failed
     "no_server" -> R.string.server_error_none
     "signed_out", "expired", "refresh_token_not_found" -> R.string.account_error_signed_out
     "invalid_credentials" -> R.string.account_error_credentials
@@ -214,8 +208,7 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
         // What it says while it goes away.
         var said by remember { mutableStateOf("") }
         problem?.let { said = it }
-        val moves = LocalMotion.current
-        AnimatedVisibility(visible = problem != null, enter = if (moves) fadeIn() + expandIn() else EnterTransition.None, exit = if (moves) shrinkOut() + fadeOut() else ExitTransition.None) {
+        AnimatedVisibility(visible = problem != null) {
             Text(
                 serverProblem(said), Modifier.padding(top = 10.dp).testTag("accountProblem").semantics { liveRegion = LiveRegionMode.Polite },
                 color = inks().red, style = Print(15f, 19f, weight = 600),

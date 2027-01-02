@@ -133,8 +133,11 @@ function LoadFailed() {
   );
 }
 
-/** The pages a reader goes to most, besides the tabs, which are fetched ahead because they can be seen. The shelf is one of them: whoever began there has never fetched it. */
-const AHEAD = ["/", "/book", "/add", "/settings"];
+/**
+ * The pages a reader goes to most, besides the tabs, which are fetched ahead because they can be seen. The shelf is one of them: whoever began there
+ * has never fetched it. And the sign-in page, for whoever signs out without a connection: it would be waited for, and nobody would say so.
+ */
+const AHEAD = ["/", "/book", "/add", "/settings", "/login"];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, plural } = useI18n();

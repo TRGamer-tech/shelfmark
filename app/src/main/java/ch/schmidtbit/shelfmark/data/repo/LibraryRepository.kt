@@ -103,6 +103,16 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
         return there
     }
 
+    /**
+     * Gives a book the cover that was looked up for it, unless it has one by now. The reader did nothing to it, so the moment of their last
+     * change stays: an older app on another device takes a book that was changed on two sides as a whole from the later one, and what
+     * somebody wrote on it there without a connection would be gone for a picture.
+     */
+    suspend fun coverFound(bookId: Long, url: String) = db.withTransaction {
+        val book = db.books().get(bookId) ?: return@withTransaction
+        if (book.coverUrl.isBlank() && book.coverPath.isBlank()) db.books().update(book.copy(coverUrl = url))
+    }
+
     /** Clears away the photos that no book has shown for a good while. [also] are names in use elsewhere, by the books on the cart. */
     suspend fun clearCovers(also: Collection<String> = emptyList()) {
         val shown = db.books().withPhoto().mapTo(also.toHashSet()) { it.coverPath }

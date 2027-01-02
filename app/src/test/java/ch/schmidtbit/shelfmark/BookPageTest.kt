@@ -315,6 +315,8 @@ class BookPageTest : PaperPageTest() {
         }
         assertEquals(12.9, paid("12,", ",", "90"), 0.0)
         assertEquals(1299.0, paid("1.299", ",00"), 0.0)
+        // Out of the mail of a shop it comes with its currency.
+        assertEquals(14.9, paid("14.90 CHF"), 0.0)
     }
 
     @Test fun aSessionIsOnlyDeletedAfterAQuestion() {

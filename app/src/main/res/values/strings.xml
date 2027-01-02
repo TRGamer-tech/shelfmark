@@ -634,7 +634,7 @@
     <string name="import_no_room">There is not enough room for this on your phone. Nothing was changed. Make some room and try again.</string>
     <string name="import_odd_names">This file holds names that lead out of its folder. Shelfmark never writes a file like that, so nothing of it was taken over.</string>
     <string name="import_too_large">This is too large to be a library or a list of books. Nothing was changed.</string>
-    <string name="isbn_invalid">This is no valid ISBN.</string>
+    <string name="isbn_invalid">This is not a valid ISBN.</string>
     <string name="library_show">Show</string>
     <string name="library_show_all">Show all books</string>
     <string name="lists_card_page">p. %1$d of %2$d</string>
@@ -667,6 +667,7 @@
     <string name="rules_read">Read the house rules</string>
     <string name="rules_title">House rules</string>
     <string name="save_failed">That could not be saved. Is the storage of this device full?</string>
+    <string name="scan_left">Not on the cart: ISBN %1$s</string>
     <string name="select_all">All</string>
     <string name="select_books">Select several</string>
     <string name="select_delete_text">They disappear from every list, with their quotes, notes and reading sessions. This cannot be undone.</string>

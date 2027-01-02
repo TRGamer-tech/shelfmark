@@ -175,6 +175,10 @@ test("friends are told what was changed here, and not once more what the phone t
   assert.equal(whatToTell(told, now("a", 90, 100)), "nothing");
   // The phone saved at 200 and told friends at 210.
   assert.equal(whatToTell(told, now("b", 200, 210)), "noted");
+  // A loan moved since, or just before: the phone may not have known, and then it is told once more.
+  const later = { print: "b", adoptedAt: 1_000_000, shared: 1_001_000 };
+  assert.equal(whatToTell(told, { ...later, lentAt: 800_000 }), "noted");
+  for (const lentAt of [990_000, 1_000_999, 1_300_000]) assert.equal(whatToTell(told, { ...later, lentAt }), "tell");
   // It saved, and has not told anybody yet.
   assert.equal(whatToTell(told, now("b", 200, 100)), "tell");
   // Something was saved from here.

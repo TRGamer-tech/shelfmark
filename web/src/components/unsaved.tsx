@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useAsked, useHeldBack } from "./asking";
 import { DiscardQuestion } from "./paper/slips";
 
 /** What happens after the answer. [stay] is done as well when the reader goes on writing. */
@@ -29,6 +30,11 @@ export function useUnsaved(dirty: boolean, home: string): { leave: (then: () => 
   const now = useRef({ dirty, home, router });
   now.current = { dirty, home, router };
   const lift = useRef<(then: () => void) => void>((then) => then());
+  // It was saved, or the reader has said that it may go. Then nobody asks a second time, not the browser either.
+  const mayGo = useRef(false);
+  useAsked(dirty, (go) => setAsked({ go: () => lift.current(go) }), mayGo);
+  // While the question is open Back takes nothing away. The step that was put there for it is used up by then.
+  useHeldBack(asked !== null, () => undefined, mayGo);
 
   useEffect(() => {
     if (!touched) return;
@@ -40,7 +46,7 @@ export function useUnsaved(dirty: boolean, home: string): { leave: (then: () => 
       placed = false;
       window.removeEventListener("popstate", back);
       const go = () => {
-        free = true;
+        free = mayGo.current = true;
         history.scrollRestoration = scrolls;
         // In a window of its own there is nothing to go back to.
         if (history.length > 2) history.back();
@@ -56,7 +62,7 @@ export function useUnsaved(dirty: boolean, home: string): { leave: (then: () => 
       window.addEventListener("popstate", back);
     };
     lift.current = (then) => {
-      free = true;
+      free = mayGo.current = true;
       if (!placed) return then();
       placed = false;
       window.removeEventListener("popstate", back);
@@ -86,13 +92,6 @@ export function useUnsaved(dirty: boolean, home: string): { leave: (then: () => 
       lift.current = (then) => then();
     };
   }, [touched]);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   const answer = (what: (() => void) | undefined) => {
     setAsked(null);

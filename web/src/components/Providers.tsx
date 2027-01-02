@@ -13,6 +13,7 @@ import { Caught } from "./Caught";
 import { CoverJobProvider } from "./coverJob";
 import { FrontDesk } from "./FrontDesk";
 import { useI18n } from "./i18n";
+import { useLeaving } from "./leaving";
 import { LibraryProvider } from "./library";
 import { Broken } from "./Lost";
 import { Slip } from "./paper/papers";
@@ -227,13 +228,16 @@ export function Providers({ home, children }: { home: boolean; children: ReactNo
   );
 }
 
-/** The shelf belongs to no page of its own, so its net is here. The card index around it stays, and leads on. */
+/** The shelf belongs to no page of its own, so its net is here. The card index around it stays, and leads on. Whoever signs out there is asked about what is not saved, as in the settings. */
 function Shelf() {
-  const { signOut } = useAuth();
+  const { leave, question } = useLeaving();
   return (
-    <Caught instead={(error) => <Broken as="div" error={error} onSignOut={() => void signOut()} />}>
-      <ShelfPage />
-    </Caught>
+    <>
+      <Caught instead={(error) => <Broken as="div" error={error} onSignOut={leave} />}>
+        <ShelfPage />
+      </Caught>
+      {question}
+    </>
   );
 }
 

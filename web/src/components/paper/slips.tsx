@@ -9,6 +9,7 @@ import type { ReactNode, RefObject } from "react";
 import type { IconName } from "../icons";
 import { Icon } from "../icons";
 import { useI18n } from "../i18n";
+import { useAsked, useHeldBack } from "../asking";
 import { IconButton } from "../ui";
 import { Tack } from "./papers";
 import { RuledField, Word } from "./press";
@@ -34,14 +35,21 @@ function useModal(dialog: RefObject<HTMLDialogElement | null>): void {
 
 /**
  * What closes it: its cross ([close]), Escape, and a click on the darkened page around it. With [keep] something was
- * written in it that would be lost: then the click does nothing, and the others ask first ([question]).
+ * written in it that would be lost: then the click does nothing, and the others ask first ([question]). So does Back,
+ * which belongs to the dialog as it does in the app, and whatever else would take the page away under it.
  */
 function useClosing(dialog: RefObject<HTMLDialogElement | null>, onClose: () => void, keep = false) {
-  const [asking, setAsking] = useState(false);
-  const close = () => (keep ? setAsking(true) : onClose());
+  const [asking, setAsking] = useState<{ then?: () => void } | null>(null);
+  const close = () => (keep ? setAsking({}) : onClose());
+  useHeldBack(keep, close);
+  useAsked(keep, (go) => setAsking({ then: go }));
+  const discard = () => {
+    onClose();
+    asking?.then?.();
+  };
   return {
     close,
-    question: asking ? <DiscardQuestion onKeep={() => setAsking(false)} onDiscard={onClose} /> : null,
+    question: asking ? <DiscardQuestion onKeep={() => setAsking(null)} onDiscard={discard} /> : null,
     handlers: {
       onCancel: (event: React.SyntheticEvent) => {
         event.preventDefault();

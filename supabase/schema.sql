@@ -930,7 +930,7 @@ begin
             select jsonb_agg(
                 case when parts.patches is null
                 then jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'payload', x.payload)
-                else jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'patches', parts.patches, 'holds', shelfmark.holds(x.payload -> 'library'))
+                else jsonb_build_object('owner', x.owner_id, 'at', shelfmark.millis(x.updated_at), 'patches', jsonb_build_array(shelfmark.condensed(x.payload -> 'library', parts.patches)), 'holds', shelfmark.holds(x.payload -> 'library'))
                 end order by x.owner_id
             )
             from (
@@ -1052,6 +1052,43 @@ begin
 end
 $$;
 
+-- One patch for many: whatever the changes in p_patches touched, as it stands in p_document now. So nobody is
+-- sent what was written and taken back in between, a review for instance, and a book that was changed ten times
+-- goes over the line once.
+create or replace function shelfmark.condensed(p_document jsonb, p_patches jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+    with touched as materialized (
+        select l.key as name, e.value -> 'id' as id
+        from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'set') l, jsonb_array_elements(l.value) e
+        union
+        select l.key, e.value
+        from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'gone') l, jsonb_array_elements(l.value) e
+    ), entries as materialized (
+        select n.name, d.value as entry, d.value -> 'id' as id, d.ordinality as place
+        from (select distinct name from touched) n,
+        jsonb_array_elements(case when jsonb_typeof(p_document -> n.name) = 'array' then p_document -> n.name else '[]'::jsonb end) with ordinality d
+    ), now as materialized (
+        select t.name, t.id, e.entry, e.place from touched t left join entries e on e.name = t.name and e.id = t.id
+    )
+    select jsonb_build_object(
+        'set', coalesce((select jsonb_object_agg(s.name, s.list) from (
+            select name, jsonb_agg(entry order by place) as list from now where entry is not null group by name
+        ) s), '{}'::jsonb),
+        'gone', coalesce((select jsonb_object_agg(g.name, g.list) from (
+            select name, jsonb_agg(id) as list from now where entry is null group by name
+        ) g), '{}'::jsonb),
+        'rest', coalesce((
+            select jsonb_object_agg(r.key, p_document -> r.key)
+            from (select distinct f.key from jsonb_array_elements(p_patches) p, jsonb_each(p.value -> 'rest') f) r
+            where p_document ? r.key
+        ), '{}'::jsonb)
+    )
+$$;
+
 -- How many entries each list of a document has. Whoever put a document together from patches sees by it that nothing is missing.
 create or replace function shelfmark.holds(p_document jsonb)
 returns jsonb
@@ -1140,7 +1177,7 @@ begin
         from shelfmark.vault_patches where owner_id = me and revision > p_known and revision <= vault.revision;
         if saves = vault.revision - p_known and weight < pg_column_size(vault.payload) then
             return jsonb_build_object(
-                'revision', vault.revision, 'at', shelfmark.millis(vault.updated_at), 'payload', null, 'patches', changes, 'holds', shelfmark.holds(vault.payload)
+                'revision', vault.revision, 'at', shelfmark.millis(vault.updated_at), 'payload', null, 'patches', jsonb_build_array(shelfmark.condensed(vault.payload, changes)), 'holds', shelfmark.holds(vault.payload)
             );
         end if;
     end if;

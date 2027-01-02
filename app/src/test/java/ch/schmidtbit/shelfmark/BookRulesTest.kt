@@ -8,6 +8,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.canTurn
+import ch.schmidtbit.shelfmark.data.model.finishedElsewhere
 import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.linksToSettle
 import ch.schmidtbit.shelfmark.data.model.outOnLoan
@@ -88,6 +89,31 @@ class BookRulesTest {
         val on = away.withStatus(ReadingStatus.READING, 200)
         assertEquals(100L to 9L, on.startedOn to on.finishedOn)
         assertEquals(250, on.currentPage)
+    }
+
+    @Test fun aBookThatWasReadOnADayNobodyKnowsBeginsOnItsFirstPageAgain() {
+        // As from a list of another app: read, with the bookmark at the end and without a day.
+        val brought = book.copy(status = ReadingStatus.READ, readCount = 1, currentPage = 600)
+        val again = brought.withStatus(ReadingStatus.READING, 200)
+        assertEquals(200L to null, again.startedOn to again.finishedOn)
+        assertEquals(0, again.currentPage)
+        // Put away in the middle it goes on there, and not from the beginning.
+        val on = again.copy(currentPage = 250).withStatus(ReadingStatus.ABANDONED, 210).withStatus(ReadingStatus.READING, 230)
+        assertEquals(200L to 250, on.startedOn to on.currentPage)
+        // Back to the unread ones first, as it came.
+        val later = brought.copy(startedOn = 100).withStatus(ReadingStatus.NONE, 150).withStatus(ReadingStatus.READING, 200)
+        assertEquals(200L to 0, later.startedOn to later.currentPage)
+    }
+
+    @Test fun aSecondReadingThatAnOlderAppFinishedGetsItsLastDay() {
+        val day = 24 * 60 * 60 * 1000L
+        // Begun again here on 2 January 2027. The older app counts it as read and leaves the day of the first reading.
+        val there = book.copy(startedOn = 20_570).withStatus(ReadingStatus.READ, 20_574).withStatus(ReadingStatus.READING, 20_820).copy(status = ReadingStatus.READ, readCount = 2, updatedAt = 20_838 * day + 1)
+        val mended = there.finishedElsewhere { it / day }
+        assertEquals(20_838L, mended.finishedOn)
+        assertEquals(mended, mended.finishedElsewhere { it / day })
+        // Everything else is left alone: one that is still read, one that was read once, and odd days from before there was this.
+        for (other in listOf(there.copy(status = ReadingStatus.READING), there.copy(readCount = 1), there.copy(updatedAt = 20_800 * day), there.copy(finishedOn = 20_821))) assertEquals(other, other.finishedElsewhere { it / day })
     }
 
     @Test fun readTakenBackOnTheSameDayWasNeverRead() {

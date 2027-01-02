@@ -252,6 +252,8 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     // number of that tab.
     var leavingFor by rememberSaveable { mutableStateOf<Int?>(null) }
     fun overAForm() = nav.previousBackStackEntry?.destination?.let { it.hasRoute(EditRoute::class) || it.hasRoute(QuoteRoute::class) } == true
+    // A book of a pile that no catalogue knows was typed in. The scanner goes on with the others, and with what it still has to ask about them.
+    fun fromThePile() = container.cart.straight.value && nav.previousBackStackEntry?.destination?.hasRoute(ScanRoute::class) == true
     // After adding a book the add screens are dropped, so Back leads to the shelf.
     fun openNewBook(id: Long) = nav.navigate(BookRoute(id)) { popUpTo<LibraryRoute>() }
     fun openEditor(draft: Book) {
@@ -396,7 +398,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
                 }
                 page<EditRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
                     val route = stackEntry.toRoute<EditRoute>()
-                    EditScreen(route.id, onBack = backFrom(stackEntry), onSaved = { id -> if (route.id != 0L) backFrom(stackEntry)() else if (isOpen(stackEntry)) openNewBook(id) }, onOpenCart = ::openCart)
+                    EditScreen(route.id, onBack = backFrom(stackEntry), onSaved = { id -> if (route.id != 0L || fromThePile()) backFrom(stackEntry)() else if (isOpen(stackEntry)) openNewBook(id) }, onOpenCart = ::openCart)
                 }
                 page<ScanRoute>(swipe, { Framed(Edge.CLOSED, it) }) { stackEntry -> ScanScreen(onBack = backFrom(stackEntry), onOpenBook = { if (isOpen(stackEntry)) openNewBook(it) }, onManual = ::openEditor, onOpenCart = ::openCart) }
                 page<SearchRoute>(swipe, { Framed(Edge.FREE, it) }) { stackEntry ->
@@ -480,10 +482,9 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     val choice by container.choice.collectAsState()
     choice?.let { open ->
         ChooseLibraryDialog(open) { keep ->
-            container.choice.value = null
             if (keep == null) container.decideLater()
             else container.launch {
-                val result = container.remember(container.server.choose(keep))
+                val result = container.choose(keep)
                 // Two libraries became one: how large it is now is the first thing anybody wants to know.
                 if (keep == Keep.BOTH && result is SyncResult.Done) {
                     Toast.makeText(context, context.getString(R.string.choose_merged, container.library.allBooks().size.let { context.resources.getQuantityString(R.plurals.book_count, it, it) }), Toast.LENGTH_LONG).show()

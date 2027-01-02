@@ -92,9 +92,10 @@ class SocialRepository(private val db: AppDatabase, private val settings: Settin
             val books = ShareCodec.toFriendBooks(library)
             db.withTransaction {
                 // Replacing the friend row cascades to the old snapshot of their books.
-                // Whether the friend is connected through the server, and since when, is not part of a library and stays.
+                // Whether the friend is connected through the server, and since when, is not part of a library and stays. A shelf out of a file is
+                // the reader's own from here on: it is not for the server to take it away again because it does not name that friend any more.
                 val before = db.social().getFriend(friend.id)
-                db.social().upsertFriend(friend.copy(online = before?.online ?: false, serverAt = before?.serverAt ?: 0, since = before?.since ?: 0))
+                db.social().upsertFriend(friend.copy(online = before?.online ?: false, serverAt = before?.serverAt ?: 0, since = if (fromServer) before?.since ?: 0 else 0))
                 db.social().clearFriendBooks(friend.id)
                 db.social().insertFriendBooks(books)
             }

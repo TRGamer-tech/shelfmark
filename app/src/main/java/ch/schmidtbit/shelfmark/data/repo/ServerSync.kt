@@ -13,6 +13,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanNews
 import ch.schmidtbit.shelfmark.data.model.LoanRules
 import ch.schmidtbit.shelfmark.data.model.Report
+import ch.schmidtbit.shelfmark.data.model.finishedElsewhere
 import ch.schmidtbit.shelfmark.data.server.AuthApi
 import ch.schmidtbit.shelfmark.data.server.AuthException
 import ch.schmidtbit.shelfmark.data.server.HttpPoster
@@ -29,18 +30,7 @@ import ch.schmidtbit.shelfmark.data.share.DocumentPatch
 import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.data.share.VaultPrefs
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.longOrNull
+import ch.schmidtbit.shelfmark.util.Dates
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -48,6 +38,18 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 sealed interface SyncResult {
     /** No server is built in, or nobody is signed in. */
@@ -265,13 +267,17 @@ class ServerSync(
         null
     }
 
-    /** Keeps the picture at [address] under [name] among the covers of this phone. False when there is none to be had. */
+    /** Keeps the picture at [address] under [name] among the covers of this phone. False when there is none to be had. Throws [NoRoom], and leaves nothing behind. */
     private suspend fun fetchCover(address: String, name: String): Boolean {
         if (!CoverName.matches(name)) return false
         val picture = poster.fetch(address)?.takeIf { it.isNotEmpty() } ?: return false
-        val fresh = File(covers.dir, "$name.new")
-        fresh.writeBytes(picture)
-        return fresh.renameTo(covers.file(name))
+        val file = covers.take(picture.inputStream())
+        try {
+            covers.keep(file, name)
+        } finally {
+            file.delete()
+        }
+        return true
     }
 
     /** Changes a book as it is now, whatever happened to it since it was looked at. Nothing the reader did: the moment of their last change stays. */
@@ -328,6 +334,7 @@ class ServerSync(
         is CancellationException -> throw e
         is ServerException -> e.reason
         is AuthException -> e.reason
+        is NoRoom -> NO_ROOM
         is IOException -> NETWORK
         else -> {
             runCatching { android.util.Log.w("Shelfmark", "The sync stopped on something unexpected", e) }
@@ -598,7 +605,7 @@ class ServerSync(
 
         // 4. The books follow the loans. That is a change to the library like any other,
         // and goes to the account so that the other devices do not have to work it out again.
-        if (standing().let { it == null || it.mark != marks.settled } && followLoans()) met = vault(api, quiet = null, there = null)
+        if (standing().let { it == null || it.mark != marks.settled } && (followLoans() or mendLastDays())) met = vault(api, quiet = null, there = null)
 
         // 5. The part of the library friends may see, when it differs from what the server has.
         // After the loans, because a book that is promised to somebody cannot be asked for.
@@ -633,17 +640,20 @@ class ServerSync(
     private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met) {
         var shared = social.exportLibrary(s.shareStatus, s.shareRatings)
         var shelf = handoutOf(shared)
-        if (shelf.text.length > SHELF_MOST) {
+        if (shelf.text.toByteArray().size > SHELF_MOST) {
             // Too much for the server, and nearly all of it are the texts from the backs of the books. Friends can do without those.
             shared = shared.copy(library = shared.library?.let { library -> library.copy(books = library.books.map { it.copy(description = "") }) })
             shelf = handoutOf(shared)
         }
         if (shelf.print == s.publishedHash || shelf.print in marks.refused) return
 
-        // The change came from another device of the account, and that one has handed it out already, after it had saved it.
-        if (met.adoptedAt in 1..news.shared) {
-            settings.setPublished(shelf.print, news.shared)
-            writeWhole(sharedFile, shelf.text)
+        // The change came from another device of the account, and that one has handed it out already, after it had saved it. Unless it was this one that
+        // handed something out since, or a book that is asked for or free again was none yet when the other one did: then friends have to be told.
+        val lent = db.social().loans().filter { it.lender }
+        if (met.adoptedAt in 1..news.shared && news.shared > marks.sharedAt && lent.none { it.updatedAt > news.shared - TWO_LOOKS_MS }) {
+            val kept = writeWhole(sharedFile, shelf.text)
+            // With loans under way the other one may have put it together a little differently. Then the next change of this device goes as a whole, and is the ground for the ones after it.
+            settings.setPublished(shelf.print, if (kept && lent.all { it.over }) news.shared else 0)
             return
         }
         val fields = shelf.tree["library"] as JsonObject
@@ -668,8 +678,9 @@ class ServerSync(
             settings.setRefused(shelf.print)
             return
         }
-        settings.setPublished(shelf.print, at)
-        writeWhole(sharedFile, shelf.text)
+        // The shelf first and then the mark, as in [agreeOn]: should the phone go off in between, the next look hands out all of it.
+        val kept = writeWhole(sharedFile, shelf.text)
+        settings.setPublished(shelf.print, if (kept) at else 0)
     }
 
     /** What friends get, as a document. The time it was made is left at zero in it, as with [Document]. */
@@ -694,17 +705,31 @@ class ServerSync(
         for (book in db.books().withCoverOfOthers(config.coverAddress(""), config.coverAddress("$me/"))) {
             if (book.coverUrl in outOfReach) continue
             val name = "${UUID.randomUUID()}.jpg"
-            if (fetchCover(book.coverUrl, name)) changeBook(book.id) { if (it.coverUrl == book.coverUrl && it.coverPath.isBlank()) it.copy(coverPath = name) else it }
+            // Without room for it the book keeps the address. Nothing else has to wait for that.
+            val fetched = try {
+                fetchCover(book.coverUrl, name)
+            } catch (e: NoRoom) {
+                false
+            }
+            if (fetched) changeBook(book.id) { if (it.coverUrl == book.coverUrl && it.coverPath.isBlank()) it.copy(coverPath = name) else it }
             else outOfReach += book.coverUrl
         }
         // An address is no proof that there is a picture at it: another device may have taken it off the storage, or the library
         // came out of a backup. What the account showed the last time is.
         val address = Regex(Regex.escape(config.coverAddress("$me/")) + "[^\"]+")
         val there by lazy { runCatching { baseFile.readText() }.getOrNull()?.let { text -> address.findAll(text).mapTo(HashSet()) { it.value } }.orEmpty() }
+        var lying: Set<String>? = null
         for (book in db.books().withPhoto()) {
+            if (refusals >= REFUSALS_MOST) break
             val path = "$me/${book.coverPath}"
             val address = config.coverAddress(path)
-            if (book.coverUrl == address && address in there) continue
+            if (book.coverPath in refusedPictures) continue
+            if (book.coverUrl == address) {
+                if (address in there) continue
+                // Sent by a look that did not get as far as the library, on a slow line or because the reader has to be asked first. The folder says what is there.
+                val names = lying ?: quietly { api.listCovers(me) }.orEmpty().toHashSet().also { lying = it }
+                if (book.coverPath in names) continue
+            }
             // Taken on another device: the file is not here, and its address came with the book.
             val file = covers.file(book.coverPath).takeIf { it.exists() } ?: continue
             try {
@@ -713,8 +738,13 @@ class ServerSync(
                 // One picture that is refused must not keep the library from being saved.
                 if (e.reason == "expired") throw e
                 if (e.status >= 500 || e.status == TOO_MANY) all = false
+                else {
+                    refusedPictures += book.coverPath
+                    refusals++
+                }
                 continue
             }
+            refusals = 0
             // Onto the book as it is now: the reader may have changed it while the picture was on its way. That the picture has an
             // address now is nothing the reader did, so the moment of their last change stays.
             db.withTransaction {
@@ -994,20 +1024,16 @@ class ServerSync(
     /** What the friends of this account were last handed out. It stands next to the document of the library. */
     private val sharedFile = File(baseFile.path + ".shared")
 
-    /** Writes a document so that there is always a whole one: under another name first, and that one takes its place once it is on the disk. */
-    private fun writeWhole(file: File, document: String) {
+    /** Writes a document so that there is always a whole one: under another name first, and that one takes its place once it is on the disk. False when there was no room for it. */
+    private fun writeWhole(file: File, document: String): Boolean =
         runCatching {
             val fresh = File(file.path + ".new")
             FileOutputStream(fresh).use { out ->
                 out.write(document.toByteArray())
                 out.fd.sync()
             }
-            if (!fresh.renameTo(file)) {
-                file.delete()
-                fresh.renameTo(file)
-            }
-        }
-    }
+            fresh.renameTo(file) || (file.delete() && fresh.renameTo(file))
+        }.getOrDefault(false)
 
     private fun readTree(file: File): JsonObject? = runCatching { Json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull()
 
@@ -1017,6 +1043,10 @@ class ServerSync(
 
     /** Covers of friends that could not be fetched. They are not asked for again until the app is started anew. */
     private val outOfReach = ConcurrentHashMap.newKeySet<String>()
+
+    /** Photos the server does not take, and how many of them in a row: then the folder is full, and no other is sent before the app is started the next time. */
+    private val refusedPictures = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var refusals = 0
 
     /** Friends the reader removed or blocked while a look was on its way. What it brings of them is not taken in. */
     private val removedWhile = ConcurrentHashMap.newKeySet<String>()
@@ -1124,6 +1154,13 @@ class ServerSync(
             changed.forEach { book -> if (db.books().get(book.id) == null) db.books().insert(book) else db.books().update(book) }
             changed.isNotEmpty()
         }
+    }
+
+    /** Gives books the last day of a reading that an older app finished (see [finishedElsewhere]). True when there was one. */
+    private suspend fun mendLastDays(): Boolean = db.withTransaction {
+        val mended = db.books().endingBeforeTheyBegin().mapNotNull { book -> book.finishedElsewhere { Dates.dayOf(it) }.takeIf { it != book } }
+        db.books().updateAll(mended)
+        mended.isNotEmpty()
     }
 
     // ---- loans ----
@@ -1306,6 +1343,15 @@ class ServerSync(
 
         /** The library, or the shelf for friends, is larger than the server takes. */
         const val TOO_LARGE = "too_large"
+
+        /** The phone is full. */
+        const val NO_ROOM = "no_room"
+
+        /** After so many photos that were refused one after the other no more are tried. */
+        private const val REFUSALS_MOST = 3
+
+        /** Every device that is open looks once a minute. What happened within two of them another one may not have known. */
+        private const val TWO_LOOKS_MS = 120_000L
         private const val BAD_REQUEST = "bad_request"
 
         /** Something went wrong that nobody foresaw. The step is given up, the app goes on. */

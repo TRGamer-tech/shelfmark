@@ -13,6 +13,7 @@ import { formatDay } from "@/lib/dates";
 import type { News, Words } from "@/lib/news";
 import type { Notice } from "@/lib/notices";
 import { stayOf, withNotice, withoutAbout, withoutNotice } from "@/lib/notices";
+import { leaveFor } from "./asking";
 import { useI18n } from "./i18n";
 
 /** Whether the reader put the card about notifications away, in this browser. Not tied to an account. */
@@ -117,7 +118,7 @@ export function useTelling(): Telling {
         // is about, and the page does not say the same once more.
         window.focus();
         setNotices((current) => withoutAbout(current, shown.about));
-        router.push(shown.href);
+        leaveFor(() => router.push(shown.href));
       }),
     [lang, router],
   );

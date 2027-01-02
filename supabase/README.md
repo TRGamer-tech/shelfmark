@@ -177,10 +177,12 @@ many entries each list has now. A client whose own library has other numbers tha
 empty list may be left out on one side) saves the whole library on top of the new revision:
 something differed that neither side knew of.
 
-`shelfmark_vault_pull(p_known, p_patches: true)` answers with `patches`, the oldest first,
-each `{set, gone, rest}`, when every save since `p_known` was made like that and all of them
-together weigh less than the library. They are put one after the other onto the library as it
-was at revision `p_known`. Otherwise `payload` is the whole library as always.
+`shelfmark_vault_pull(p_known, p_patches: true)` answers with `patches`, the oldest first, each
+`{set, gone, rest}`, when every save since `p_known` was made like that and all of them together
+weigh less than the library. They are put one after the other onto the library as it was at
+revision `p_known`. This server makes one patch of them: what was changed since, as it is now, so
+that nothing that was written and taken back in between goes out. Otherwise `payload` is the whole
+library as always.
 
 `shelfmark_publish_patch(p_at, ...)` does the same for what friends see. The lists and fields
 are those of `library` in the document, and `p_at` is what the last publish answered. It reaches

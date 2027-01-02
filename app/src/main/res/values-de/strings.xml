@@ -666,6 +666,7 @@
     <string name="rules_read">Hausregeln lesen</string>
     <string name="rules_title">Hausregeln</string>
     <string name="save_failed">Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?</string>
+    <string name="scan_left">Nicht auf dem Bücherwagen: ISBN %1$s</string>
     <string name="select_all">Alle</string>
     <string name="select_books">Mehrere auswählen</string>
     <string name="select_delete_text">Sie verschwinden aus allen Listen, mit ihren Zitaten, Notizen und Lesesitzungen. Das lässt sich nicht rückgängig machen.</string>

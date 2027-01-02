@@ -64,6 +64,10 @@ interface BookDao {
     @Update
     suspend fun updateAll(books: List<Book>)
 
+    /** Books that were read more than once and end before they begin. See [ch.schmidtbit.shelfmark.data.model.finishedElsewhere]. */
+    @Query("SELECT * FROM books WHERE status = 'READ' AND readCount > 1 AND finishedOn < startedOn")
+    suspend fun endingBeforeTheyBegin(): List<Book>
+
     @Delete
     suspend fun deleteAll(books: List<Book>)
 

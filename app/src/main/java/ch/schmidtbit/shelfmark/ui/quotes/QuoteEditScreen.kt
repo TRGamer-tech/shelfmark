@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -356,7 +357,12 @@ private fun BookPicker(books: List<Book>, onDismiss: () -> Unit, onPick: (Book) 
 /** Shows the recognised lines so the user can tick the ones that belong to the quote. After a blurry photo [onAgain] offers to take it once more. */
 @Composable
 internal fun LinePicker(lines: List<String>, onDismiss: () -> Unit, onAgain: (() -> Unit)? = null, onConfirm: (String) -> Unit) {
-    val selected = rememberSaveable(lines, saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { List(lines.size) { false }.toMutableStateList() }
+    // The ticks say which lines they belong to. When Android ends the app it keeps them, but not the lines: the next photo has others, and maybe more of them.
+    val ticks = listSaver<SnapshotStateList<Boolean>, Any>(
+        save = { listOf<Any>(lines.hashCode()) + it },
+        restore = { kept -> if (kept.first() == lines.hashCode()) kept.drop(1).map { it as Boolean }.toMutableStateList() else null },
+    )
+    val selected = rememberSaveable(lines, saver = ticks) { List(lines.size) { false }.toMutableStateList() }
     val chosen = lines.filterIndexed { index, _ -> selected[index] }
     val inks = inks()
     PaperDialog(

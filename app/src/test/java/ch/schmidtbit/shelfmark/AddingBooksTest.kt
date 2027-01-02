@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.model.Book
@@ -62,7 +63,8 @@ class AddingBooksTest : PageScreenTest() {
 
     private val momo = RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522202558")
     private val emma = RemoteBook("Emma", authors = listOf("Jane Austen"), isbn = "9780141439587")
-    private val first = Catalogue("first", listOf(momo, emma))
+    private val grown = listOf("9783453000018", "9783453000025").mapIndexed { i, isbn -> RemoteBook("Nacht $i", isbn = isbn, adult = true) }
+    private val first = Catalogue("first", listOf(momo, emma) + grown)
     private val second = Catalogue("second", listOf(RemoteBook("Momo", authors = listOf("Michael Ende"), pageCount = 304), RemoteBook("Momos Welt", authors = listOf("Michael Ende"), coverUrl = "https://covers.example/m.jpg")))
     override val catalogues: List<BookSource> = listOf(first, second)
 
@@ -187,6 +189,79 @@ class AddingBooksTest : PageScreenTest() {
         waitFor { scanner.state == ScanState.NotFound("9783257229530") }
         scanner.resume()
         assertEquals(ScanState.Scanning, scanner.state)
+    }
+
+    @Test fun aPileGoesOnAfterOneOfItsBooksWasTypedIn() {
+        val unknown = listOf("9783551354013", "9783551354020")
+        appDoes { container.cart.setStraight(true) }
+        first.slow = true
+        second.slow = true
+        begin()
+        tap("addBook")
+        tap("addScan")
+        unknown.forEach { isbn ->
+            write("isbnField", isbn)
+            tapAtOnce("isbnLookup", times = 1)
+            assertEquals("", typed("isbnField"))
+        }
+        // The beginning of the next number. It stays when the answers for the others come.
+        write("isbnField", "97835")
+        first.gate.complete(Unit)
+        second.gate.complete(Unit)
+        fun asks(isbn: String) = compose.onAllNodesWithText("Kein Katalog kennt die ISBN $isbn", substring = true).fetchSemanticsNodes().isNotEmpty()
+        waitFor { asks(unknown[0]) }
+        assertEquals("97835", typed("isbnField"))
+        compose.onAllNodesWithText("Manuell erfassen").onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor { has("fieldTitle") }
+        write("fieldTitle", "Ein altes Buch")
+        tapAtOnce("saveBook")
+        // Back at the scanner, which still has the other one to ask about.
+        waitFor { asks(unknown[1]) }
+        assertEquals(listOf("Ein altes Buch" to unknown[0]), books().map { it.title to it.isbn })
+    }
+
+    @Test fun whoLeavesTheScannerHearsWhichBooksAreNotOnTheCart() {
+        appDoes { container.cart.setStraight(true) }
+        val said = mutableListOf<List<String>>()
+        fun scanner(page: ViewModelStore) = ScanViewModel(container).also { page.put("scanner", it); it.onLeft = { isbns -> said += isbns } }
+        // Two are still to be asked about when the page goes, the one in front of the reader and the one behind it: that is one message.
+        val page = ViewModelStore()
+        val scanner = scanner(page)
+        val unknown = listOf("9783551354013", "9783551354020")
+        unknown.forEach { scanner.onIsbn(it) }
+        waitFor { scanner.looking.isEmpty() && scanner.state is ScanState.NotFound }
+        page.clear()
+        assertEquals(listOf(unknown.toSet()), said.map { it.toSet() })
+        // One that is still looked up is told about once that is known.
+        said.clear()
+        first.slow = true
+        second.slow = true
+        val other = ViewModelStore()
+        scanner(other).onIsbn("9783551354037")
+        other.clear()
+        assertEquals(emptyList<List<String>>(), said)
+        first.gate.complete(Unit)
+        second.gate.complete(Unit)
+        waitFor { said == listOf(listOf("9783551354037")) }
+    }
+
+    @Test fun oneYesHoldsForTheWholePile() {
+        appDoes { container.cart.setStraight(true) }
+        val scanner = ScanViewModel(container)
+        grown.forEach { scanner.onIsbn(it.isbn) }
+        waitFor { scanner.looking.isEmpty() && scanner.state is ScanState.ForAdults }
+        scanner.grownUp((scanner.state as ScanState.ForAdults).isbn)
+        waitFor { container.cart.cart.value.items.size == 2 }
+        turn(10)
+        assertEquals(ScanState.Scanning, scanner.state)
+    }
+
+    @Test fun anotherEditionCanBeAdded() {
+        appDoes { container.library.addBook(Book(title = "Momo", authors = "Michael Ende", isbn = "9783551354037")) }
+        val scanner = ScanViewModel(container)
+        scanner.onIsbn(momo.isbn)
+        waitFor { scanner.state is ScanState.Found }
+        assertNull((scanner.state as ScanState.Found).existingId)
     }
 
     @Test fun aBookThatStandsThereWithoutItsNumberIsRecognised() {

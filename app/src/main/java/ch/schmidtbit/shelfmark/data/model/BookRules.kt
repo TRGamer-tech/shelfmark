@@ -52,6 +52,20 @@ val Book.finishedOnce: Boolean get() = status == ReadingStatus.READ || readCount
  */
 fun Book.readAgainOn(day: Long): Boolean = finishedOn != null && startedOn != null && startedOn >= finishedOn && day > finishedOn
 
+/** On this day, 2 January 2027, the app and the website began to keep the last day of a reading while the book is read again. */
+private const val LAST_DAY_KEPT_SINCE = 20_820L
+
+/**
+ * A book that was begun again here and finished on a device with an older app. That one writes a last day only where there is none, and
+ * there was the one of the reading before: so the end lies before the beginning, which comes from nowhere else. The book was finished
+ * when it was changed there. [dayOf] says on which day a moment was.
+ */
+fun Book.finishedElsewhere(dayOf: (Long) -> Long): Book {
+    if (status != ReadingStatus.READ || readCount < 2 || finishedOn == null || startedOn == null || finishedOn >= startedOn) return this
+    val day = dayOf(updatedAt)
+    return if (day >= maxOf(startedOn, LAST_DAY_KEPT_SINCE)) copy(finishedOn = day) else this
+}
+
 /**
  * Takes back a move to another list. [before] is the book as it was when it was moved:
  * the list, the reading dates, the bookmark and the number of reads are what a move

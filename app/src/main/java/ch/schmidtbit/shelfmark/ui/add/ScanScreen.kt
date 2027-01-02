@@ -125,8 +125,9 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
     private val seen = HashMap<String, Long>()
     private var adding = false
 
-    /** Told what became of a book that nobody could be asked about, because the scanner was left before the answer came. */
-    var onLeft: (isbn: String) -> Unit = {}
+    /** Told which books of a pile did not get onto the cart without anybody having been asked about them, because the scanner was left before. */
+    var onLeft: (isbns: List<String>) -> Unit = {}
+    private val missed = ArrayList<String>()
     private var left = false
 
     fun setStraight(on: Boolean) {
@@ -171,8 +172,10 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
                 when {
                     found == null -> ScanState.NotFound(isbn)
                     leftOut(found) -> ScanState.ForAdults(isbn)
-                    // It may stand on the shelf without its number, as from a list of another app, or as another edition.
-                    else -> ScanState.Found(found, container.library.allBooks().let { books -> books.getOrNull(CsvImporter.Index(books).find(found.toBook()))?.id })
+                    // It may stand on the shelf without its number, as from a list of another app. One with another number is another edition, which can be added.
+                    else -> ScanState.Found(
+                        found, container.library.allBooks().let { books -> books.getOrNull(CsvImporter.Index(books).find(found.toBook())) }?.takeIf { it.isbn.isBlank() || it.isbn == isbn }?.id,
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -196,10 +199,16 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
                 looking -= isbn
             }
             if (question != null) {
-                if (left) onLeft(isbn) else questions += question
+                if (left) missed += isbn else questions += question
             }
-            askNext()
+            if (left) sayWhatIsMissing() else askNext()
         }
+    }
+
+    private fun sayWhatIsMissing() {
+        if (looking.isNotEmpty() || missed.isEmpty()) return
+        onLeft(missed.toList())
+        missed.clear()
     }
 
     private fun askNext() {
@@ -240,7 +249,17 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
 
     override fun onCleared() {
         left = true
-        questions.forEach { question -> (question as? ScanState.NotFound)?.let { onLeft(it.isbn) } }
+        // The one that is asked about now as well: with the cart in front of the scanner nobody has seen it.
+        val asked = if (straight.value) listOf(state) + questions else questions.toList()
+        asked.mapNotNullTo(missed) { question ->
+            when (question) {
+                is ScanState.NotFound -> question.isbn
+                is ScanState.Failed -> question.isbn
+                is ScanState.ForAdults -> question.isbn
+                else -> null
+            }
+        }
+        sayWhatIsMissing()
     }
 
     private suspend fun leftOut(book: RemoteBook) = book.adult && !container.settings.current().adultBooks
@@ -249,7 +268,11 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
     fun grownUp(isbn: String) {
         viewModelScope.launch {
             container.settings.setAdultBooks(true)
+            // That is an answer for all of the pile.
+            val others = questions.filterIsInstance<ScanState.ForAdults>()
+            questions.removeAll(others)
             retry(isbn)
+            others.forEach { onIsbn(it.isbn) }
         }
     }
 
@@ -329,7 +352,7 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
         IsbnAnalyzer { isbn -> if (viewModel.onSeen(isbn)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
     val app = LocalContext.current.applicationContext
-    SideEffect { viewModel.onLeft = { isbn -> Toast.makeText(app, app.getString(R.string.scan_not_found_text, isbn), Toast.LENGTH_LONG).show() } }
+    SideEffect { viewModel.onLeft = { isbns -> Toast.makeText(app, app.getString(R.string.scan_left, isbns.joinToString()), Toast.LENGTH_LONG).show() } }
     // Felt as well as seen, so that the eyes can stay on the next book: a short yes, or a no.
     // Once for each book, also when the screen is turned.
     var felt by rememberSaveable { mutableLongStateOf(0L) }
@@ -338,8 +361,11 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
         if (note.at == felt) return@LaunchedEffect
         felt = note.at
         haptics.performHapticFeedback(if (note.kind == CartNote.Kind.PUT) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
-        // A typed number is done with, whatever became of it: the field is ready for the next one.
-        typed = ""
+    }
+    // A typed number that goes onto the pile is done with: the field is ready for the next one, and what is typed meanwhile stays when the answer comes.
+    val lookUp = {
+        viewModel.onIsbn(typed)
+        if (straight && Isbn.to13(typed) != null) typed = ""
     }
 
     // What the camera sees fills the screen. Only the ribbon and slips of paper lie on it.
@@ -397,9 +423,9 @@ fun ScanScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, onManual: (Book) 
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IsbnField(
                             typed, { typed = it }, stringResource(R.string.scan_type_isbn), Modifier.weight(1f), "isbnField",
-                            KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search), KeyboardActions(onSearch = { viewModel.onIsbn(typed) }),
+                            KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search), KeyboardActions(onSearch = { lookUp() }),
                         )
-                        Word(onClick = { viewModel.onIsbn(typed) }, enabled = Isbn.to13(typed) != null, modifier = Modifier.offset(y = 10.dp).testTag("isbnLookup")) { Text(stringResource(R.string.scan_lookup)) }
+                        Word(onClick = lookUp, enabled = Isbn.to13(typed) != null, modifier = Modifier.offset(y = 10.dp).testTag("isbnLookup")) { Text(stringResource(R.string.scan_lookup)) }
                     }
                 }
             }

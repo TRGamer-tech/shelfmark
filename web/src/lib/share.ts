@@ -164,16 +164,21 @@ export function toldBefore(kept: string | null, text: string, print: string): To
   return kept === text ? { print, at: 0, refused: false } : { print: "another", at: Number.MAX_SAFE_INTEGER, refused: false };
 }
 
+/** Every device that is open looks at the server once a minute. What happened within two of these looks another one may not have known. */
+const TWO_LOOKS = 120_000;
+
 /**
  * What to do about a library whose fingerprint is [print]. [adoptedAt] says when the own library was saved, if another
  * device did that, and [shared] when friends were told last, by whichever device. Both are zero where nobody says.
+ * [lentAt] is when anything last happened to a loan of one of the own books.
  *
  * - "nothing": friends have it already, or the server refused this very one.
  * - "noted": the change came from another device of the account, the phone for instance, and that one has told
- *   friends already, after it had saved it. Doing it once more would only cost.
+ *   friends already, after it had saved it. Doing it once more would only cost. Unless a loan moved since, or just
+ *   before: the other one may not have known, and a book that is free again would be taken for friends for good.
  * - "tell": everything else. Something was changed here, or a loan has reserved a book.
  */
-export function whatToTell(told: Told | null, { print, adoptedAt, shared }: { print: string; adoptedAt: number; shared: number }): "nothing" | "noted" | "tell" {
+export function whatToTell(told: Told | null, { print, adoptedAt, shared, lentAt = 0 }: { print: string; adoptedAt: number; shared: number; lentAt?: number }): "nothing" | "noted" | "tell" {
   if (told?.print === print) return "nothing";
-  return adoptedAt > 0 && shared >= adoptedAt && shared > (told?.at ?? 0) ? "noted" : "tell";
+  return adoptedAt > 0 && shared >= adoptedAt && shared > (told?.at ?? 0) && (lentAt === 0 || lentAt <= shared - TWO_LOOKS) ? "noted" : "tell";
 }

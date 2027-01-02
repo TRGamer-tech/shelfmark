@@ -250,7 +250,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           const kept = remembered(publishKey);
           const last = readTold(kept) ?? told.current ?? toldBefore(kept, handout.text, print);
           const { shared } = server.current;
-          const todo = whatToTell(last, { print, adoptedAt: next.adoptedAt, shared });
+          const lentAt = Math.max(0, ...known.filter((loan) => loan.role === "lender").map((loan) => loan.updatedAt));
+          const todo = whatToTell(last, { print, adoptedAt: next.adoptedAt, shared, lentAt });
           if (todo === "tell") {
             try {
               const at = await handOut(handout);

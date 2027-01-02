@@ -138,6 +138,22 @@ class LibraryModelTest {
         assertEquals(listOf(2L, 3L, 1L, 4L), sorted.pick(emptyList(), LibraryFilter.All, "").map { it.id })
     }
 
+    @Test fun aLetterIsFoundWithAndWithoutItsMarkAndAnIsbnAsItIsPrinted() {
+        val books = listOf(
+            Book(id = 1, title = "Hundert Jahre Einsamkeit", authors = "Gabriel García Márquez", isbn = "9783462050219"), Book(id = 2, title = "\u0130nce Memed", authors = "Ya\u015Far Kemal"),
+            Book(id = 3, title = "Ähren", isbn = "9783257229530"), Book(id = 4, title = "1984", isbn = "9780451524935"),
+        )
+        val sorted = BookOrder().sort(books, SortOrder.TITLE)
+        fun found(query: String) = sorted.pick(emptyList(), LibraryFilter.All, query).map { it.id }
+        assertEquals(listOf(1L), found("marquez garcía"))
+        assertEquals(listOf(2L), found("ince yasar"))
+        assertEquals(listOf(3L), found("ahren"))
+        assertEquals(listOf(3L), found("978-3-257-22953-0"))
+        assertEquals(listOf(3L), found("3-257-22953-4"))
+        assertEquals(listOf(4L), found("1984"))
+        assertEquals(listOf(4L), found("451524935"))
+    }
+
     @Test fun whatABookIsSortedByIsWorkedOutOnce() {
         fill(300)
         val before = SortKeys.made.get()

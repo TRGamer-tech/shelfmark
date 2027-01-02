@@ -61,14 +61,26 @@ export function Entrance({ children }: { children: ReactNode }) {
   // The door stays open once somebody went through it: whoever signs out at their shelf is shown the front page by what is behind it.
   const [inside, setInside] = useState(!home);
   if (!inside && !legalLangOf(pathname) && (!home || (mounted && visitor !== "out"))) setInside(true);
-  // Whoever signs in in another window is signed in here as well.
+  // Whoever signs in in another window is signed in here as well. And so is whoever signed in on the next page and went back: many a browser
+  // brings this one back as it was left, without running anything of it again.
   useEffect(() => {
     if (!home || inside) return;
     const signedIn = (event: StorageEvent) => {
       if (event.key === AUTH_KEY && event.newValue) setVisitor("in");
     };
+    const again = (event: PageTransitionEvent) => {
+      try {
+        if (event.persisted && window.localStorage.getItem(AUTH_KEY)) setVisitor("in");
+      } catch {
+        // A browser that keeps nothing has nobody signed in.
+      }
+    };
     window.addEventListener("storage", signedIn);
-    return () => window.removeEventListener("storage", signedIn);
+    window.addEventListener("pageshow", again);
+    return () => {
+      window.removeEventListener("storage", signedIn);
+      window.removeEventListener("pageshow", again);
+    };
   }, [home, inside]);
   // The imprint and the privacy notice are plain pages the server drew. They need no
   // sign-in, no script and no server of their own, and they talk to nobody.

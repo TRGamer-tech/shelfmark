@@ -809,8 +809,15 @@ begin
     at_ := (public.shelfmark_publish_patch(at_, '{"books":[{"id":3,"title":"Momo"}]}', '{"books":[1]}', '{"createdAt":6}') ->> 'at')::bigint;
     perform pg_temp.sign_in(finn);
     r := public.shelfmark_sync(known, '{}', '', true) -> 'libraries' -> 0;
-    assert not r ? 'payload' and jsonb_array_length(r -> 'patches') = 2 and r -> 'holds' = '{"books":2}' and (r ->> 'at')::bigint = at_, 'a shelf in parts: ' || r::text;
-    assert r -> 'patches' -> 0 -> 'set' -> 'books' -> 0 ->> 'rating' = '5' and r -> 'patches' -> 1 -> 'gone' -> 'books' = '[1]', 'in their order';
+    assert not r ? 'payload' and jsonb_array_length(r -> 'patches') = 1 and r -> 'holds' = '{"books":2}' and (r ->> 'at')::bigint = at_, 'a shelf in parts: ' || r::text;
+    -- The two changes as one: what they touched, as it is now.
+    assert r -> 'patches' -> 0 = '{"set":{"books":[{"id":2,"title":"Dune","rating":5},{"id":3,"title":"Momo"}]},"gone":{"books":[1]},"rest":{"createdAt":6}}', 'both in one: ' || (r -> 'patches')::text;
+    -- A review that was taken back before the friend looked is in nothing they get.
+    perform pg_temp.sign_in(gina);
+    at_ := (public.shelfmark_publish_patch(at_, '{"books":[{"id":3,"title":"Momo","review":"Better not said"}]}', '{}', '{"createdAt":7}') ->> 'at')::bigint;
+    at_ := (public.shelfmark_publish_patch(at_, '{"books":[{"id":3,"title":"Momo"}]}', '{}', '{"createdAt":8}') ->> 'at')::bigint;
+    perform pg_temp.sign_in(finn);
+    assert public.shelfmark_sync(known, '{}', '', true)::text not like '%Better not said%', 'what was taken back is sent to nobody';
     assert public.shelfmark_sync(known) -> 'libraries' -> 0 ? 'payload', 'an older client gets the shelf';
     assert public.shelfmark_sync('{}', '{}', '', true) -> 'libraries' -> 0 ? 'payload', 'whoever has nothing gets all of it';
     known := jsonb_build_object(gina::text, at_);
@@ -880,7 +887,7 @@ begin
         perform public.shelfmark_vault_patch(i, jsonb_build_object('books', jsonb_build_array(jsonb_build_object('id', i))));
     end loop;
     assert (select count(*) from shelfmark.vault_patches where owner_id = ivy) = 50, 'fifty are enough';
-    assert jsonb_array_length(public.shelfmark_vault_pull(11, true) -> 'patches') = 50 and public.shelfmark_vault_pull(10, true) -> 'payload' ? 'books', 'who is further behind gets all of it';
+    assert jsonb_array_length(public.shelfmark_vault_pull(11, true) -> 'patches' -> 0 -> 'set' -> 'books') = 50 and public.shelfmark_vault_pull(10, true) -> 'payload' ? 'books', 'who is further behind gets all of it';
     for i in 61..66 loop
         perform public.shelfmark_vault_patch(i, jsonb_build_object('books', jsonb_build_array(jsonb_build_object('id', 1, 'text', i || heavy))));
     end loop;
@@ -895,6 +902,9 @@ do $$
 declare
     whole jsonb := '{"books":[],"quotes":[]}';
     parts jsonb := '{"books":[],"quotes":[]}';
+    -- Somebody who looked ten turns ago, and what was changed since.
+    behind jsonb := '{"books":[],"quotes":[]}';
+    since jsonb := '[]';
     fresh jsonb;
     gone jsonb;
 begin
@@ -913,6 +923,20 @@ begin
         ) y;
         assert (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(parts -> 'books')) is not distinct from (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(whole -> 'books'))
             and parts - 'books' = whole - 'books', 'turn ' || turn;
+        -- All changes since as one lead to the same library.
+        since := since || jsonb_build_object('set', jsonb_build_object('books', fresh), 'gone', jsonb_build_object('books', gone), 'rest', jsonb_build_object('exportedAt', turn));
+        since := jsonb_build_array(shelfmark.condensed(parts, since)) || case when turn % 3 = 0 then '[]'::jsonb else since - 0 end;
+        declare
+            one jsonb := shelfmark.condensed(parts, since);
+            there jsonb := shelfmark.patched(behind, one -> 'set', one -> 'gone', one -> 'rest');
+        begin
+            assert (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(there -> 'books')) is not distinct from (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(parts -> 'books'))
+                and there - 'books' = parts - 'books' and not (one -> 'set' -> 'books') @> '[{"n":0}]', 'condensed, turn ' || turn;
+        end;
+        if turn % 10 = 0 then
+            behind := parts;
+            since := '[]';
+        end if;
     end loop;
     assert (select count(*) from auth.users where email like '%@example.org') = 0 and (select count(*) from shelfmark.vault_patches) = 0 and (select count(*) from shelfmark.library_patches) = 0, 'something was left behind';
     raise notice 'a library in parts is the same library';

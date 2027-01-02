@@ -190,6 +190,10 @@ class FakeServer : HttpPoster {
     var mostShelf = 4_000_000
     /** The storage refuses to remove anything, as it does while it is down. */
     var storageStuck = false
+    /** So many pictures the folder of an account holds. What comes after that is refused. */
+    var mostPictures = Int.MAX_VALUE
+    /** The line breaks when so many pictures have gone up. */
+    var breaksAfter = Int.MAX_VALUE
 
     fun knows(email: String): Boolean = users[email.lowercase()]?.let { it.id in profiles } == true
     fun hasAccount(email: String): Boolean = email.lowercase() in users
@@ -288,6 +292,10 @@ class FakeServer : HttpPoster {
                 if (storageStuck) return@synchronized HttpAnswer(500, """{"message":"Internal Server Error"}""")
                 pictures.remove(path)
             } else {
+                val sent = (calls["storage_upload"] ?: 0) + 1
+                if (sent > breaksAfter) throw IOException("the line broke")
+                calls["storage_upload"] = sent
+                if (path !in pictures && pictures.keys.count { it.startsWith("$caller/") } >= mostPictures) return@synchronized HttpAnswer(400, """{"statusCode":"403","message":"new row violates row-level security policy"}""")
                 pictures[path] = body ?: ByteArray(0)
             }
             HttpAnswer(200, "{}")
@@ -2696,6 +2704,82 @@ class ServerSyncTest : ServerStory() {
         assertEquals("one quote", 1, writtenBy { tablet.library.saveQuote(Quote(bookId = dune, text = "I must not fear.")) })
         assertEquals("a book with its quotes", 3, writtenBy { tablet.db.books().delete(dune) })
         assertEquals("nothing", 0, writtenBy { })
+    }
+
+    private suspend fun Phone.photograph(count: Int) = repeat(count) { i ->
+        covers.file("photo$i.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        library.addBook(Book(title = "Buch $i", coverPath = "photo$i.jpg"))
+    }
+
+    @Test fun aFirstSyncGoesOnWithThePhotosWhereTheLineBroke() = runBlocking {
+        val anna = phone("Anna")
+        anna.photograph(5)
+        server.breaksAfter = 3
+        assertTrue(anna.join() is SyncResult.Failed)
+        server.breaksAfter = Int.MAX_VALUE
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        // The other two, and not all of them from the first one again.
+        assertEquals(5, server.calls["storage_upload"])
+        assertEquals(5, server.pictures.size)
+        // While the reader is asked which library counts they wait in the folder as well.
+        val other = phone("Zweites")
+        other.photograph(3)
+        assertTrue(other.server.signIn(anna.email, anna.password) is SyncResult.Choose)
+        other.library.addBook(Book(title = "Noch eins"))
+        assertTrue(other.server.sync() is SyncResult.Choose)
+        assertEquals(8, server.calls["storage_upload"])
+    }
+
+    @Test fun photosThatHaveNoPlaceAreNotSentWithEveryStar() = runBlocking {
+        server.mostPictures = 2
+        val anna = phone("Anna")
+        anna.photograph(8)
+        assertTrue(anna.join() is SyncResult.Done)
+        // Three in a row were refused: the folder is full, and the others are not tried.
+        assertEquals(2 + 3, server.calls["storage_upload"])
+        anna.library.modify(anna.library.allBooks().first().id) { it.copy(rating = 5f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        assertEquals(2 + 3, server.calls["storage_upload"])
+    }
+
+    @Test fun friendsAreToldThatABookIsFreeAgainAlsoWhenAnotherDeviceHandedOutTheShelf() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        anna.library.addBooks(listOf(Book(title = "Momo") to emptyList(), Book(title = "Emma") to emptyList()))
+        befriend(anna, ben)
+        val tablet = secondDevice(anna, "Tablet")
+        suspend fun free() = ben.social.friendBooks(anna.id).first().first { it.title == "Momo" }.available
+        assertNull(ben.server.loanAsk(ben.social.friendBooks(anna.id).first().first { it.title == "Momo" }, ""))
+        anna.server.sync()
+        val loan = anna.social.loans.first().single().id
+        assertNull(anna.server.loanAct(loan, LoanAction.AGREE))
+        // The tablet sees the yes, gives a star and hands out the shelf with it. Then Ben takes his question back.
+        tablet.server.sync()
+        tablet.library.modify(tablet.library.allBooks().first { it.title == "Emma" }.id) { it.copy(rating = 5f) }
+        assertTrue(tablet.server.sync() is SyncResult.Done)
+        ben.server.sync()
+        assertFalse(free())
+        assertNull(ben.server.loanAct(loan, LoanAction.WITHDRAW))
+        // The phone hears of the star and of that at once. The tablet has told friends of the star, and not that the book is free.
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        ben.server.sync()
+        assertTrue(free())
+        assertEquals(5f, ben.social.friendBooks(anna.id).first().first { it.title == "Emma" }.rating)
+    }
+
+    @Test fun aShelfOutOfAFileStaysWhenTheServerNamesThatFriendNoMore() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        ben.library.addBook(Book(title = "Bens Buch"))
+        befriend(anna, ben)
+        anna.server.sync()
+        anna.server.signOut()
+        // Ben gives up his account and sends his shelf as a file.
+        val file = ShareCodec.encode(ben.social.exportLibrary(includeStatus = true, includeRatings = true))
+        val id = ben.id
+        assertNull(ben.server.deleteAccount())
+        assertTrue(anna.social.import(file) is ImportResult.LibraryImported)
+        assertTrue(anna.server.signIn(anna.email, anna.password) is SyncResult.Done)
+        anna.server.sync()
+        assertEquals(listOf("Bens Buch"), anna.social.friendBooks(id).first().map { it.title })
     }
 
     @Test fun aPhotographedCoverIsSeenOnEveryDevice() = runBlocking {

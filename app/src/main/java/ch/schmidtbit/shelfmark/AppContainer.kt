@@ -64,6 +64,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicInteger
+import ch.schmidtbit.shelfmark.data.repo.Keep
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = unreadableSettings)
 
@@ -239,10 +240,25 @@ class AppContainer(
         }
     }
 
+    /** The reader has said which library counts, and that is being done. */
+    private var answering = false
+
     /** Keeps a question the sync could not answer by itself, for the screen to ask. */
     fun remember(result: SyncResult): SyncResult {
-        if (result is SyncResult.Choose && !later) choice.value = result
+        if (result is SyncResult.Choose && !later && !answering) choice.value = result
         return result
+    }
+
+    /** The answer to that question. A look that was on its way may still end with it while this waits for its turn, and nobody is asked twice. */
+    suspend fun choose(keep: Keep): SyncResult {
+        choice.value = null
+        answering = true
+        val result = try {
+            server.choose(keep)
+        } finally {
+            answering = false
+        }
+        return remember(result)
     }
 
     /** The question which library counts is put off. */
@@ -308,7 +324,7 @@ class AppContainer(
     fun findCoverLater(bookId: Long) {
         launch {
             val url = coverFor(bookId) ?: return@launch
-            library.modify(bookId) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it }
+            library.coverFound(bookId, url)
         }
     }
 
@@ -323,7 +339,7 @@ class AppContainer(
             bookIds.chunked(COVERS_A_SAVE).forEach { some ->
                 val found = coroutineScope { some.map { id -> async { coverTurn.withPermit { coverFor(id) }?.let { id to it } } }.awaitAll() }.filterNotNull()
                 if (found.isNotEmpty()) bulk {
-                    found.forEach { (id, url) -> library.modify(id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it } }
+                    found.forEach { (id, url) -> library.coverFound(id, url) }
                 }
             }
         }
@@ -394,7 +410,7 @@ class AppContainer(
                             launch {
                                 try {
                                     val url = bestCover(book)
-                                    if (url != null) library.modify(book.id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it }
+                                    if (url != null) library.coverFound(book.id, url)
                                     coversAskedFor.edit().putLong(book.id.toString(), System.currentTimeMillis()).apply()
                                 } finally {
                                     coverTurn.release()

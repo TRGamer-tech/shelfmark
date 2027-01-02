@@ -206,6 +206,16 @@ class FriendShelfTest : PaperPageTest() {
         assertFalse(has("friendWish"))
     }
 
+    @Test fun theNextVolumeOfASeriesCanBeWishedFor() {
+        // As the catalogues gave them to an older version: one name for all volumes, and only the numbers tell them apart.
+        appDoes { listOf("9783551354013", "9783551354020").forEach { container.library.addBook(Book(title = "Die Tribute von Panem", authors = "Suzanne Collins", isbn = it)) } }
+        theirs(FriendBook(friendId = anna, remoteId = 1, title = "Die Tribute von Panem", authors = "Suzanne Collins", isbn = "9783551354037"))
+        shelfOf(anna)
+        open("Die Tribute von Panem")
+        waitFor { has("friendWish") && SemanticsProperties.Disabled !in node("friendWish").config }
+        assertFalse(has("friendWished"))
+    }
+
     @Test fun aBookOfOnesOwnIsNoWish() {
         // Another edition: the title and the author say it.
         theirs(FriendBook(friendId = anna, remoteId = 1, title = "Dune", authors = "Frank Herbert", isbn = "9780441013593"))

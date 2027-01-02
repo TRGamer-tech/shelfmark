@@ -1,17 +1,15 @@
 package ch.schmidtbit.shelfmark
 
-import ch.schmidtbit.shelfmark.ui.camera.WithCameraPermission
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.core.app.ActivityOptionsCompat
-import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.ActivityResultRegistry
 import android.Manifest
 import android.app.Application
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,14 +18,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.camera.FocusRing
 import ch.schmidtbit.shelfmark.ui.camera.LightSwitch
 import ch.schmidtbit.shelfmark.ui.camera.PhotoCapture
 import ch.schmidtbit.shelfmark.ui.camera.PicturePage
 import ch.schmidtbit.shelfmark.ui.camera.Touch
+import ch.schmidtbit.shelfmark.ui.camera.WithCameraPermission
+import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import ch.schmidtbit.shelfmark.ui.quotes.LinePicker
+import ch.schmidtbit.shelfmark.ui.theme.ShelfmarkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +79,27 @@ class PhotoPageTest : PaperPageTest() {
         shot("paper_pick_lines_blurry_day")
         tap("photoAgain")
         assertEquals(1, again)
+    }
+
+    @Test fun theTicksOfAPhotoThatIsGoneAreNotPutOnTheNextOne() {
+        // Android ended the app while the lines were open. It keeps the ticks, and the lines are gone: the next photo has others, and more.
+        val photo = mutableStateOf(List(3) { "Zeile $it" })
+        val phone = StateRestorationTester(compose)
+        var taken = ""
+        phone.setContent {
+            CompositionLocalProvider(LocalContainer provides container, LocalMotion provides false) { ShelfmarkTheme("paper") { LinePicker(photo.value, onDismiss = { }) { taken = it } } }
+        }
+        rest()
+        compose.onNodeWithText("Zeile 1").performClick()
+        rest()
+        photo.value = List(5) { "Satz $it" }
+        phone.emulateSavedInstanceStateRestore()
+        rest()
+        compose.onNodeWithText("Satz 4").assertIsDisplayed().performClick()
+        rest()
+        compose.onNodeWithText("Übernehmen").performClick()
+        rest()
+        assertEquals("Satz 4", taken)
     }
 
     @Test fun whoeverRefusedTheCameraForGoodIsLedToTheSettingsOfThePhone() {
