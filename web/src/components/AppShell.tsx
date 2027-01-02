@@ -4,7 +4,7 @@
 // index is the way around, and there are no bars. What the bars held stands on the card of each page, which the
 // page lays there itself (IndexCard in components/paper/frame.tsx).
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { waitingCount } from "@/lib/loans";
@@ -12,13 +12,14 @@ import { serverProblemKey } from "@/lib/supabase/errors";
 import { useAuth } from "./auth";
 import { useCart } from "./cart";
 import { useI18n } from "./i18n";
+import { useLeaving } from "./leaving";
 import { useLibrary } from "./library";
 import { useReducedMotion } from "./motion";
 import type { IndexTab } from "./paper/frame";
 import { CardIndex, DeskPage } from "./paper/frame";
 import { TitleSlip } from "./paper/papers";
 import { LeatherButton, Word } from "./paper/press";
-import { Splash } from "./Providers";
+import { Splash } from "./Splash";
 import { TimerLine, useTimedBook } from "./timer";
 
 /** Paths that belong to a tab besides its own. The settings belong to none: every card leads to them. */
@@ -51,7 +52,10 @@ export function SaveState() {
         <span>{t("web_saving")}</span>
       ) : state === "error" ? (
         <>
-          <span title={problem ? t(serverProblemKey(problem), problem) : undefined}>{t("web_save_failed")}</span>
+          <span>
+            {t("web_save_failed")}
+            {problem ? <span className="save-why">{t(serverProblemKey(problem), problem)}</span> : null}
+          </span>
           <Word onClick={retry}>{t("action_retry")}</Word>
         </>
       ) : (
@@ -108,7 +112,7 @@ function usePeep(wanted: boolean): boolean {
 /** Fetched but not understood is another matter than not fetched: the library is not opened, and nothing is written over it until it can be read. */
 function LoadFailed() {
   const { t } = useI18n();
-  const { signOut } = useAuth();
+  const { leave, busy, question } = useLeaving();
   const { problem, retry } = useLibrary();
   const title = t(problem === "newer" || problem === "unreadable" ? "web_library_closed" : "web_load_failed");
   return (
@@ -117,17 +121,26 @@ function LoadFailed() {
         <TitleSlip title={title}>
           <p data-testid="load-problem">{t(serverProblemKey(problem ?? ""), problem ?? "")}</p>
           <div className="deeds">
-            <Word onClick={() => void signOut()}>{t("account_sign_out")}</Word>
+            <Word disabled={busy} onClick={leave}>
+              {t("account_sign_out")}
+            </Word>
             <LeatherButton onClick={retry}>{t("action_retry")}</LeatherButton>
           </div>
         </TitleSlip>
       </DeskPage>
+      {question}
     </main>
   );
 }
 
+/** The pages a reader goes to most, besides the tabs, which are fetched ahead because they can be seen. The shelf is one of them: whoever began there has never fetched it. */
+const AHEAD = ["/", "/book", "/add", "/settings"];
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, plural } = useI18n();
+  const router = useRouter();
+  // So they open at once, and without a connection as well (next.config.ts).
+  useEffect(() => AHEAD.forEach((path) => router.prefetch(path)), [router]);
   const { status, loans, prefs } = useLibrary();
   const { count: carted } = useCart();
   const pathname = usePathname().replace(/(.)\/+$/, "$1");

@@ -31,6 +31,7 @@ import { Choice, Choices, LeatherButton, RuledArea, RuledField, TickWord, Word }
 import { PaperDialog } from "./paper/slips";
 import { Waiting } from "./paper/Waiting";
 import { digits } from "./ui";
+import { useUnsaved } from "./unsaved";
 
 const FORMATS: BookFormat[] = ["HARDCOVER", "PAPERBACK", "EBOOK", "AUDIOBOOK", "OTHER"];
 export const ADD_STATUSES: ReadingStatus[] = ["NONE", "WISHLIST", "READING", "READ", "ABANDONED"];
@@ -149,6 +150,19 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
   const [uploading, setUploading] = useState(false);
   const [coverProblem, setCoverProblem] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // What the form holds, and what it began with: whoever leaves it with something else in it is asked.
+  const written = JSON.stringify([book, seriesPosition, status, listIds]);
+  const [began] = useState(written);
+  const { leave, question } = useUnsaved(written !== began, backHref);
+  // The form stays until the next page is there, which takes a while on a slow connection. What it holds is saved once.
+  const [done, setDone] = useState(false);
+  const finished = useRef(false);
+  const finish = () => {
+    if (finished.current) return false;
+    finished.current = true;
+    setDone(true);
+    return true;
+  };
 
   const set = (patch: Partial<Book>) => setBook((current) => ({ ...current, ...patch }));
   // Every way of giving the book another cover goes through here, so none forgets the photo on the phone.
@@ -180,12 +194,14 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
   };
   const cover = coverAddressOf(book);
   // Leaving the form without saving.
-  useEffect(
-    () => () => {
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       if (unsaved.current) takeOff.current(unsaved.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const upload = async (file: File | undefined) => {
     if (!file || !user) return;
@@ -197,9 +213,12 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
       const token = data.session?.access_token;
       if (!picture || !token) throw new Error("no picture");
       const url = await uploadCover(config, token, user.id, picture);
+      const own = ownCoverFile(config, user.id, url);
+      // The reader has left the form meanwhile: no book will ever show it.
+      if (gone.current && own) return takeOff.current(own);
       // Only the cover changes. Everything else in the form stays.
       setCover(url);
-      unsaved.current = ownCoverFile(config, user.id, url);
+      unsaved.current = own;
     } catch {
       setCoverProblem(t("web_cover_upload_failed"));
     } finally {
@@ -231,7 +250,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    if (book.title.trim() === "") return;
+    if (book.title.trim() === "" || !finish()) return;
     const fields = fieldsOf();
     const coverUrl = book.coverUrl.trim();
     const now = Date.now();
@@ -247,19 +266,19 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
           if (found[0]) void mutate(fillCover(id, found[0], Date.now()));
         });
       }
-      onSaved(id);
+      leave(() => onSaved(id));
     } else {
       // The picture the book showed before, if this account uploaded it, is taken off the
       // server once the save went through and no other book shows it (components/library.tsx).
       void mutate(editBook(book.id, fields, coverTouched ? coverUrl : null, now, opened));
-      onSaved(book.id);
+      leave(() => onSaved(book.id));
     }
   };
 
   // The same book on the cart already, by ISBN or by title and first author.
   const carted = isNew ? entryOf({ title: book.title.trim(), authors: book.authors.trim(), isbn: Isbn.to13(book.isbn) ?? Isbn.clean(book.isbn) }) : undefined;
   const toCart = () => {
-    if (book.title.trim() === "" || carted) return;
+    if (book.title.trim() === "" || carted || !finish()) return;
     // A picture uploaded here goes with the book onto the cart. The cart takes it off the
     // server again if the book leaves the cart without being shelved (components/cart.tsx).
     unsaved.current = null;
@@ -267,7 +286,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
     put(withCover({ ...book, ...fieldsOf() }, book.coverUrl.trim()), chosenWhereFound(status, listIds));
     // The form closes, so it is said where the book went, as the app says it.
     notify(t("cart_put_done", book.title.trim()));
-    onCarted?.();
+    leave(() => onCarted?.());
   };
 
   const nameless = book.title.trim() === "";
@@ -278,7 +297,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
         {t("action_cancel")}
       </Word>
       {isNew && onCarted ? (
-        <Word icon={carted ? "check" : "cart"} disabled={nameless || uploading || carted !== undefined} onClick={toCart} data-testid="manual-cart">
+        <Word icon={carted ? "check" : "cart"} disabled={nameless || uploading || done || carted !== undefined} onClick={toCart} data-testid="manual-cart">
           {t(carted ? "cart_on" : "cart_put")}
         </Word>
       ) : null}
@@ -295,8 +314,9 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
         title={t(isNew ? "edit_title_new" : "edit_title")}
         titled
         back={backHref}
+        actionLast
         action={
-          <LeatherButton type="submit" disabled={nameless || uploading} data-testid="save-book">
+          <LeatherButton type="submit" disabled={nameless || uploading || done} data-testid="save-book">
             {t("action_save")}
           </LeatherButton>
         }
@@ -367,7 +387,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
               />
               <RuledField label={t("field_year")} inputMode="numeric" value={book.publishedYear} onChange={(event) => set({ publishedYear: event.target.value.slice(0, 10) })} data-testid="field-year" />
             </div>
-            <RuledField label={t("field_isbn")} inputMode="numeric" value={book.isbn} onChange={(event) => set({ isbn: event.target.value.slice(0, 17) })} data-testid="field-isbn" />
+            <RuledField label={t("field_isbn")} autoCapitalize="characters" value={book.isbn} onChange={(event) => set({ isbn: event.target.value.slice(0, 17) })} data-testid="field-isbn" />
             <RuledField label={t("field_publisher")} value={book.publisher} onChange={(event) => set({ publisher: event.target.value })} data-testid="field-publisher" />
             <RuledField label={t("field_language")} value={book.language} onChange={(event) => set({ language: event.target.value })} data-testid="field-language" />
             <div className="field-row field-row-3">
@@ -401,6 +421,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
           }}
         />
       ) : null}
+      {question}
     </form>
   );
 }

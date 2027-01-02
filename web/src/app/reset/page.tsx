@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth";
 import { FrontDesk } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
+import { usePageTitle } from "@/components/pageTitle";
 import { LibraryCard } from "@/components/paper/librarycard";
 import { Print } from "@/components/paper/light";
 import { LeatherButton, RuledField, Word } from "@/components/paper/press";
@@ -15,6 +16,7 @@ import { authProblem } from "@/lib/supabase/errors";
 
 export default function ResetPage() {
   const { t } = useI18n();
+  usePageTitle(t("web_reset_title"));
   const { client, status, user, doneRecovering } = useAuth();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);

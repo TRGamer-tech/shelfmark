@@ -33,6 +33,8 @@ export function mapsFor(order: LightOrder, wall: string | null): Partial<Record<
   return maps;
 }
 
+const mapsOf = (asked: Asked, order: LightOrder) => (asked.relief ? mapsFor(order, asked.wall) : {});
+
 /** The light of a compartment, and those of its pictures that are painted into elements, as files. */
 export interface Lit extends LitRoom {
   prints: Prints;
@@ -41,6 +43,8 @@ export interface Lit extends LitRoom {
 interface Asked {
   order: () => LightOrder;
   wall: string | null;
+  /** Whether the relief of the materials is seen in it. Without it the light falls on smooth wood, and no map is fetched. */
+  relief: boolean;
   /** How far from what the reader sees; the lowest comes first. Asked when its turn comes. */
   rank: () => number;
   /** Null when nobody wants it any more. */
@@ -125,7 +129,7 @@ async function work(asked: Asked): Promise<LitRoom | null> {
   const order = asked.order();
   const reliefs: Reliefs = {};
   await Promise.all(
-    Object.entries(mapsFor(order, asked.wall)).map(async ([name, address]) => {
+    Object.entries(mapsOf(asked, order)).map(async ([name, address]) => {
       let map = here.get(address);
       if (!map) here.set(address, (map = readHere(address)));
       const relief = await map;
@@ -156,7 +160,7 @@ function next(): void {
   if (worker === undefined) worker = typeof Worker === "undefined" ? null : start();
   if (worker) {
     const order = asked.order();
-    worker.postMessage({ id: ++count, order, maps: mapsFor(order, asked.wall) } satisfies LightRequest);
+    worker.postMessage({ id: ++count, order, maps: mapsOf(asked, order) } satisfies LightRequest);
   } else void work(asked).then((lit) => finish(lit));
 }
 

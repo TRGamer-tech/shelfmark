@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth";
 import { FrontDesk, LangButtons } from "@/components/FrontDesk";
 import { useI18n } from "@/components/i18n";
 import { RulesLine } from "@/components/LegalLinks";
+import { usePageTitle } from "@/components/pageTitle";
 import { LibraryCard } from "@/components/paper/librarycard";
 import { Print } from "@/components/paper/light";
 import { Choice, Choices, LeatherButton, RuledField, Word } from "@/components/paper/press";
@@ -23,6 +24,8 @@ export default function LoginPage() {
   const { t, lang } = useI18n();
   const { client } = useAuth();
   const [mode, setMode] = useState<Mode>("in");
+  const title = t(mode === "up" ? "account_sign_up" : mode === "forgot" ? "account_forgot" : "account_sign_in");
+  usePageTitle(title);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -135,7 +138,7 @@ export default function LoginPage() {
       {/* The form for a library card: whoever has one signs in with it, everybody else fills one in. */}
       <LibraryCard read className="sign-card" inside={0}>
         <form className="sign-form" onSubmit={submit} data-testid="login-form" noValidate>
-          <h1 className="page-title">{t(mode === "up" ? "account_sign_up" : mode === "forgot" ? "account_forgot" : "account_sign_in")}</h1>
+          <h1 className="page-title">{title}</h1>
           <Print ink="soft">{t(mode === "forgot" ? "web_forgot_text" : "web_login_intro")}</Print>
           {mode !== "forgot" ? (
             <Choices label={t("account_title")}>

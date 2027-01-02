@@ -22,6 +22,9 @@ function useModal(dialog: RefObject<HTMLDialogElement | null>): void {
     const element = dialog.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (element && !element.open) element.showModal();
+    // The browser puts the keyboard on the first thing it finds, which is the cross. Where something is to be written it belongs there.
+    // React's autoFocus comes too early for that: the dialog is not open yet when it is drawn.
+    element?.querySelector<HTMLElement>("[data-first]")?.focus();
     return () => {
       if (element?.open) element.close();
       if (opener && opener.isConnected && !opener.closest("dialog:not([open])")) opener.focus();
@@ -29,24 +32,35 @@ function useModal(dialog: RefObject<HTMLDialogElement | null>): void {
   }, [dialog]);
 }
 
-/** What closes it: Escape, and a click on the darkened page around it. */
-function closing(dialog: RefObject<HTMLDialogElement | null>, onClose: () => void, keep = false) {
+/**
+ * What closes it: its cross ([close]), Escape, and a click on the darkened page around it. With [keep] something was
+ * written in it that would be lost: then the click does nothing, and the others ask first ([question]).
+ */
+function useClosing(dialog: RefObject<HTMLDialogElement | null>, onClose: () => void, keep = false) {
+  const [asking, setAsking] = useState(false);
+  const close = () => (keep ? setAsking(true) : onClose());
   return {
-    onCancel: (event: React.SyntheticEvent) => {
-      event.preventDefault();
-      // React hands on what happens in a dialog that was opened from this one. Escape closes that one alone.
-      if (event.target === dialog.current) onClose();
-    },
-    onClose: (event: React.SyntheticEvent) => {
-      // Pressed again and again, Escape closes a dialog without asking it. One that has to stay for now comes back.
-      if (event.target !== dialog.current || dialog.current?.open) return;
-      onClose();
-      requestAnimationFrame(() => {
-        if (dialog.current && !dialog.current.open) dialog.current.showModal();
-      });
-    },
-    onClick: (event: React.MouseEvent) => {
-      if (event.target === dialog.current && !keep) onClose();
+    close,
+    question: asking ? <DiscardQuestion onKeep={() => setAsking(false)} onDiscard={onClose} /> : null,
+    handlers: {
+      onCancel: (event: React.SyntheticEvent) => {
+        event.preventDefault();
+        // React hands on what happens in a dialog that was opened from this one. Escape closes that one alone.
+        if (event.target === dialog.current) close();
+      },
+      onClose: (event: React.SyntheticEvent) => {
+        // Pressed again and again, Escape closes a dialog without asking it. One that has to stay for now comes back.
+        if (event.target !== dialog.current || dialog.current?.open) return;
+        // Before the question, which has to lie over it.
+        if (keep) dialog.current?.showModal();
+        close();
+        requestAnimationFrame(() => {
+          if (dialog.current && !dialog.current.open) dialog.current.showModal();
+        });
+      },
+      onClick: (event: React.MouseEvent) => {
+        if (event.target === dialog.current && !keep) onClose();
+      },
     },
   };
 }
@@ -58,7 +72,7 @@ export interface PaperDialogProps {
   /** Words at the lower right, the one that goes ahead last. */
   actions?: ReactNode;
   wide?: boolean;
-  /** Something was written in it that would be lost: a click beside it does not close it. */
+  /** Something was written in it that would be lost: a click beside it does not close it, and Escape and the cross ask first. */
   keep?: boolean;
   testId?: string;
 }
@@ -69,17 +83,19 @@ export function PaperDialog({ title, onClose, children, actions, wide, keep, tes
   const id = useId();
   const { t } = useI18n();
   useModal(ref);
+  const { close, question, handlers } = useClosing(ref, onClose, keep);
   return (
-    <dialog ref={ref} className={wide ? "paper-dialog paper-dialog-wide" : "paper-dialog"} aria-labelledby={id} data-testid={testId} {...closing(ref, onClose, keep)}>
+    <dialog ref={ref} className={wide ? "paper-dialog paper-dialog-wide" : "paper-dialog"} aria-labelledby={id} data-testid={testId} {...handlers}>
       <div className="paper-slip slip-read on-paper paper-dialog-inside">
         <header className="paper-dialog-head">
           <h2 id={id}>{title}</h2>
-          <IconButton icon="close" size={20} label={t("action_close")} onClick={onClose} />
+          <IconButton icon="close" size={20} label={t("action_close")} onClick={close} />
         </header>
         <div className="paper-dialog-body">{children}</div>
         {actions ? <footer className="paper-dialog-actions">{actions}</footer> : null}
         <Tack />
       </div>
+      {question}
     </dialog>
   );
 }
@@ -88,6 +104,8 @@ interface PaperConfirmProps {
   title: string;
   text?: string;
   confirm: string;
+  /** What the word says that leaves everything as it is: "Cancel" if nothing else is said. */
+  cancel?: string;
   /** It cannot be taken back. All that goes ahead is in red already. */
   danger?: boolean;
   onConfirm: () => void;
@@ -96,7 +114,7 @@ interface PaperConfirmProps {
 }
 
 /** Asks before something is done. */
-export function PaperConfirm({ title, text, confirm, onConfirm, onClose, testId }: PaperConfirmProps) {
+export function PaperConfirm({ title, text, confirm, cancel, onConfirm, onClose, testId }: PaperConfirmProps) {
   const { t } = useI18n();
   return (
     <PaperDialog
@@ -106,7 +124,7 @@ export function PaperConfirm({ title, text, confirm, onConfirm, onClose, testId 
       actions={
         <>
           <Word quiet onClick={onClose}>
-            {t("action_cancel")}
+            {cancel ?? t("action_cancel")}
           </Word>
           <Word onClick={onConfirm} data-testid="confirm">
             {confirm}
@@ -119,6 +137,12 @@ export function PaperConfirm({ title, text, confirm, onConfirm, onClose, testId 
   );
 }
 
+/** Asked before something is thrown away that was written and not saved, as in the app (DiscardDialog in ui/components/Bits.kt). */
+export function DiscardQuestion({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const { t } = useI18n();
+  return <PaperConfirm title={t("discard_title")} text={t("discard_text")} confirm={t("action_discard")} cancel={t("action_keep_editing")} danger onConfirm={onDiscard} onClose={onKeep} testId="discard-dialog" />;
+}
+
 /** Asks for one line of text: the name of a list, of a person, and so on. */
 export function PaperNameDialog({ title, label, initial, onSave, onClose, maxLength = 60 }: { title: string; label: string; initial: string; onSave: (name: string) => void; onClose: () => void; maxLength?: number }) {
   const { t } = useI18n();
@@ -129,6 +153,7 @@ export function PaperNameDialog({ title, label, initial, onSave, onClose, maxLen
     <PaperDialog
       title={title}
       onClose={onClose}
+      keep={name.trim() !== initial.trim()}
       actions={
         <>
           <Word quiet onClick={onClose}>
@@ -147,7 +172,7 @@ export function PaperNameDialog({ title, label, initial, onSave, onClose, maxLen
           if (valid) onSave(name.trim());
         }}
       >
-        <RuledField byHand label={label} value={name} onChange={(event) => setName(event.target.value.slice(0, maxLength))} autoFocus data-testid="name-field" />
+        <RuledField byHand label={label} value={name} onChange={(event) => setName(event.target.value.slice(0, maxLength))} data-first="" data-testid="name-field" />
       </form>
     </PaperDialog>
   );
@@ -159,6 +184,7 @@ export function PulledCard({ title, onClose, children, keep, testId }: { title: 
   const id = useId();
   const { t } = useI18n();
   useModal(ref);
+  const { close, question, handlers } = useClosing(ref, onClose, keep);
   const head = usePull({
     begin: (by) => {
       if (by < 0 || !ref.current) return false;
@@ -168,19 +194,23 @@ export function PulledCard({ title, onClose, children, keep, testId }: { title: 
     end: (by, speed) => {
       const card = ref.current;
       if (!card) return;
-      if (speed !== null && (speed > THROWN || by > card.offsetHeight / 3)) return onClose();
+      if (speed !== null && (speed > THROWN || by > card.offsetHeight / 3)) {
+        if (!keep) return onClose();
+        close();
+      }
       card.style.removeProperty("translate");
     },
   });
   return (
-    <dialog ref={ref} className="pulled-card on-paper" aria-labelledby={id} data-testid={testId} {...closing(ref, onClose, keep)}>
+    <dialog ref={ref} className="pulled-card on-paper" aria-labelledby={id} data-testid={testId} {...handlers}>
       <div className="pulled-card-inside">
         <header className="pulled-card-head" onPointerDown={head.onPointerDown}>
           <h2 id={id}>{title}</h2>
-          <IconButton icon="close" size={20} label={t("action_close")} onClick={onClose} />
+          <IconButton icon="close" size={20} label={t("action_close")} onClick={close} />
         </header>
         <div className="pulled-card-body">{children}</div>
       </div>
+      {question}
     </dialog>
   );
 }
@@ -202,7 +232,10 @@ export function PaperMenu({ label, items, icon = "more", size, testId, className
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !wrap.current?.contains(event.target as Node)) setOpen(false);
+      if (event instanceof KeyboardEvent ? event.key !== "Escape" : wrap.current?.contains(event.target as Node)) return;
+      // A line of it that had the keyboard is gone with it. The button it was opened with is still there.
+      if (menu.current?.contains(document.activeElement)) button()?.focus();
+      setOpen(false);
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);

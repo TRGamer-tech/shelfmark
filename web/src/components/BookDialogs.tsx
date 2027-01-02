@@ -9,6 +9,7 @@ import { newId } from "@/lib/ids";
 import type { Book, Note, Purchase, Quote } from "@/lib/model";
 import { noteCodec, purchaseCodec, quoteCodec, sessionCodec } from "@/lib/model";
 import { deleteNote, deletePurchase, deleteQuote, logSession, saveNote, savePurchase, saveQuote } from "@/lib/mutations";
+import { readPrice } from "@/lib/price";
 import { isAudio } from "@/lib/rules";
 import { useI18n } from "./i18n";
 import { useLibrary } from "./library";
@@ -91,7 +92,7 @@ export function LogSessionDialog({ book, onClose, presetMinutes, startedAt, onSa
       >
         <div className="field-row">
           <RuledField label={t("session_from", unit)} inputMode="numeric" value={from} onChange={(event) => setFrom(digits(event.target.value))} data-testid="session-from" />
-          <RuledField label={t("session_to", unit)} inputMode="numeric" value={to} onChange={(event) => setTo(digits(event.target.value))} autoFocus data-testid="session-to" />
+          <RuledField label={t("session_to", unit)} inputMode="numeric" value={to} onChange={(event) => setTo(digits(event.target.value))} data-first="" data-testid="session-to" />
         </div>
         <RuledField label={t("session_minutes")} inputMode="numeric" value={minutes} onChange={(event) => setMinutes(digits(event.target.value, 4))} data-testid="session-minutes" />
         <RuledField byHand label={t("web_session_note")} value={note} onChange={(event) => setNote(event.target.value.slice(0, 200))} />
@@ -162,7 +163,7 @@ export function QuoteDialog({ quote, bookId, books, onClose }: { quote: Quote | 
         </RuledSelect>
       ) : null}
       {/* A passage out of a book is no handwriting. */}
-      <RuledArea byHand={false} label={t("quote_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} autoFocus data-testid="quote-text" />
+      <RuledArea byHand={false} label={t("quote_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} data-first="" data-testid="quote-text" />
       <Word icon="paste" className="paste" onClick={() => void paste()}>
         {t("quote_paste")}
       </Word>
@@ -223,7 +224,7 @@ export function NoteDialog({ note, bookId, onClose }: { note: Note | null; bookI
       }
     >
       <RuledField byHand label={t("note_title")} value={title} onChange={(event) => setTitle(event.target.value)} data-testid="note-title" />
-      <RuledArea label={t("note_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} autoFocus data-testid="note-text" />
+      <RuledArea label={t("note_text")} value={text} onChange={(event) => setText(event.target.value)} rows={4} data-first="" data-testid="note-text" />
       <RuledField label={t("web_note_page")} inputMode="numeric" value={page} onChange={(event) => setPage(digits(event.target.value, 5))} />
       {confirming && note ? (
         <DeleteLine
@@ -258,14 +259,15 @@ export function PurchaseDialog({ purchase, bookId, onClose }: { purchase: Purcha
   const [note, setNote] = useState(purchase?.note ?? "");
   const [day, setDay] = useState(toIsoDate(purchase?.day ?? today()));
   const [confirming, setConfirming] = useState(false);
+  const written = [price, currency, store, note, day].join("\n");
+  const [began] = useState(written);
 
   const save = () => {
     const base = purchase ?? { ...purchaseCodec.read({}), id: newId(), bookId };
-    const amount = Number(price.replace(",", "."));
     void mutate(
       savePurchase({
         ...base,
-        price: Number.isFinite(amount) && amount > 0 ? amount : 0,
+        price: readPrice(price),
         currency: currency.trim(),
         store: store.trim(),
         note: note.trim(),
@@ -279,6 +281,7 @@ export function PurchaseDialog({ purchase, bookId, onClose }: { purchase: Purcha
     <PaperDialog
       title={t(purchase ? "purchase_edit" : "purchase_add")}
       onClose={onClose}
+      keep={written !== began}
       testId="purchase-dialog"
       actions={
         <>
@@ -297,7 +300,7 @@ export function PurchaseDialog({ purchase, bookId, onClose }: { purchase: Purcha
       }
     >
       <div className="field-row field-row-3">
-        <RuledField label={t("purchase_price")} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value.replace(/[^\d.,]/g, "").slice(0, 9))} autoFocus data-testid="purchase-price" />
+        <RuledField label={t("purchase_price")} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value.replace(/[^\d.,]/g, "").slice(0, 9))} data-first="" data-testid="purchase-price" />
         <RuledField label={t("purchase_currency")} value={currency} onChange={(event) => setCurrency(event.target.value.slice(0, 4).toUpperCase())} data-testid="purchase-currency" />
       </div>
       <RuledField label={t("purchase_store")} value={store} onChange={(event) => setStore(event.target.value.slice(0, 60))} data-testid="purchase-store" />

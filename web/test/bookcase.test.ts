@@ -569,7 +569,7 @@ test("what is written on the wall and the bookcase stands on paper or on a label
   for (const name of ["GreetingNote", "FoundNote"]) assert.match(note.slice(note.indexOf(`export function ${name}`)), /return \(\s*<WallNote /, name);
   assert.match(page, /<WallNote className="wall-note-empty">[\s\S]*library_empty_title/);
   // The books of the list stand on one sheet, the names of the shelves on labels, the words of an empty shelf on a slip.
-  assert.match(page, /<BookSheet testId="book-list">/);
+  assert.match(page, /<BookSheet testId="book-list"/);
   assert.match(shelves, /<BrassLabel \{\.\.\.label\}/);
   assert.match(shelves, /<Slip as="p"[^>]*testId=\{`empty-shelf-\$\{section\.key\}`\}>/);
   // The paper of a label as it was rendered (public/library/holder-*.webp), where it is darkest, and the inks on it.

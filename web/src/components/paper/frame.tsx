@@ -14,6 +14,7 @@ import { KEEP } from "@/lib/paper";
 import type { IconName } from "../icons";
 import { Icon } from "../icons";
 import { useI18n } from "../i18n";
+import { usePageTitle } from "../pageTitle";
 import type { TypeProps } from "./light";
 import { Fitted, SmallHeading } from "./light";
 import { Press, Ribbon } from "./press";
@@ -609,20 +610,26 @@ interface PageProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
   back?: string;
   /** The main action. It hangs over the lower right corner of the window. */
   action?: ReactNode;
+  /** It belongs after the content, for whoever goes through the page with the keyboard: a form is saved once it is filled in. */
+  actionLast?: boolean;
   /** How wide its content may get, 460 if nothing else is said. */
   width?: number;
   testId?: string;
 }
 
-function ScenePage({ scene, lamp = true, title, titled = false, back, action, width, testId, className, style, children, ...rest }: PageProps & { scene: string; lamp?: boolean }) {
+function ScenePage({ scene, lamp = true, title, titled = false, back, action, actionLast = false, width, testId, className, style, children, ...rest }: PageProps & { scene: string; lamp?: boolean }) {
   const { t } = useI18n();
+  usePageTitle(title);
+  const corner = action ? <div className="page-action">{action}</div> : null;
   return (
     <div className={["scene-page", scene, back ? "scene-behind" : "", className ?? ""].filter(Boolean).join(" ")} style={{ ...(width === undefined ? {} : { "--page-width": `${width}px` }), ...style } as CSSProperties} data-testid={testId} {...rest}>
       {back ? <Ribbon href={back} label={t("action_back")} data-testid="back" /> : null}
       {titled ? null : <h1 className="sr-only">{title}</h1>}
+      {/* On the screen it has its corner wherever it stands here. Behind the content it would come after every single book of a library. */}
+      {actionLast ? null : corner}
       <div className="scene-content">{children}</div>
       {lamp ? <div className="page-lamp" aria-hidden="true" /> : null}
-      {action ? <div className="page-action">{action}</div> : null}
+      {actionLast ? corner : null}
     </div>
   );
 }

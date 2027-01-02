@@ -1,6 +1,9 @@
 // Texts that only the website needs, in German. See web-en.ts.
 
+import { LOST } from "./lost.ts";
+
 export const strings: Record<string, string> = {
+  ...LOST.de,
   account_delete_text: "Dein Konto, deine Bibliothek auf dem Server (Bücher, Listen, Zitate, Notizen, Lesesitzungen und Ziele), was du mit Freunden teilst, deine Ausleihen mit ihnen und deine Verbindungen zu ihnen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Eine Kopie auf einem Handy bleibt auf diesem Handy.",
   account_everywhere: "Deine Bibliothek wird mit deinem Konto abgeglichen. Mit derselben Anmeldung ist sie auf deinem Handy dieselbe, in der Shelfmark-App.",
   book_delete_text: "«%1$s» wird mit allen Zitaten, Notizen, Käufen und Lesesitzungen entfernt.",
@@ -9,7 +12,7 @@ export const strings: Record<string, string> = {
   friends_empty: "Noch keine Freunde. Gib jemandem deinen Code, oder gib einen Code ein, den du bekommen hast.",
   library_empty_text: "Suche nach Titel oder Autor, schlage ein Buch über die ISBN nach oder erfasse es von Hand.",
   quote_empty: "Noch keine Zitate. Tippe eine Textstelle ein oder füge eine aus einem E-Book ein.",
-  settings_about_text: "Buchdaten stammen von Open Library, Google Books, Apple Books, lobid, der Deutschen Nationalbibliothek, K10plus und swisscovery. Schriften: Playfair Display und Lato (SIL Open Font License).",
+  settings_about_text: "Buchdaten stammen von Open Library, Google Books, Apple Books, lobid, der Deutschen Nationalbibliothek, K10plus und swisscovery. Schriften: Playfair Display, Lato, EB Garamond, Caveat, Courier Prime und Reenie Beanie (SIL Open Font License).",
   settings_backup_text: "Deine Bibliothek liegt auf dem Server. Ein Backup ist eine Datei mit allem darin, zum sicheren Aufbewahren oder zum Mitnehmen.",
   web_about_app: "Shelfmark ist Open Source. Dieselbe Bibliothek öffnet sich in der Android-App.",
   web_account_delete_check: "Ich verstehe, dass sich das nicht rückgängig machen lässt",
@@ -83,9 +86,6 @@ export const strings: Record<string, string> = {
   web_load_failed: "Deine Bibliothek konnte nicht geladen werden.",
   web_loading: "Deine Bibliothek wird geöffnet ...",
   web_login_intro: "Deine Bücher, deine Regale, deine Zitate. Dieselbe Bibliothek hier und auf deinem Handy.",
-  web_lost: "Diese Seite ist nicht ganz angekommen. Vielleicht ist die Verbindung schwach.",
-  web_lost_again: "Nochmals laden",
-  web_without_scripts: "Diese Seite braucht JavaScript. Schalte es im Browser ein und lade die Seite nochmals.",
   web_menu: "Menü",
   web_missing_home: "Zum Eingang",
   web_missing_spines: "Diese Seite ist gerade ausgeliehen",
@@ -134,6 +134,8 @@ export const strings: Record<string, string> = {
   web_theme_delete: "Design löschen",
   web_to_shelf: "Zum Regal",
   web_unsaved_leave: "Einige Änderungen sind noch nicht gespeichert.",
+  web_unsaved_leave_anyway: "Trotzdem abmelden",
+  web_unsaved_leave_text: "Es gibt sie nur auf dieser Seite, und sie gingen verloren. Sobald eine Verbindung da ist, werden sie von selbst gespeichert.",
   web_welcome_email_changed: "Deine neue E-Mail-Adresse ist bestätigt.",
   web_welcome_link_used: "Dieser Link wurde schon benutzt oder ist zu alt. Angemeldet bist du trotzdem.",
   web_welcome_signed_in: "Du bist angemeldet.",
@@ -143,6 +145,8 @@ export const plurals: Record<string, { one: string; other: string }> = {
   web_cart_left_out: { one: "%d Buch steht schon in deinem Regal und wird ausgelassen", other: "%d Bücher stehen schon in deinem Regal und werden ausgelassen" },
   web_covers_found: { one: "%d Cover gefunden", other: "%d Cover gefunden" },
   web_friend_books: { one: "%d Buch", other: "%d Bücher" },
+  web_hits: { one: "%d Buch gefunden", other: "%d Bücher gefunden" },
+  web_hits_suggested: { one: "%d Vorschlag", other: "%d Vorschläge" },
   web_import_found: { one: "%d Buch in der Datei gefunden", other: "%d Bücher in der Datei gefunden" },
   web_import_unread_dates: { one: "%d Datum war nicht zu lesen und fehlt dann.", other: "%d Daten waren nicht zu lesen und fehlen dann." },
   web_loans_waiting: { one: "%d Ausleihe wartet auf dich", other: "%d Ausleihen warten auf dich" },

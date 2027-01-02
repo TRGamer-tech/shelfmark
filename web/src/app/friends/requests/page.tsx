@@ -4,7 +4,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Splash } from "@/components/Providers";
+import { Splash } from "@/components/Splash";
 
 export default function OldRequestsPage() {
   const router = useRouter();

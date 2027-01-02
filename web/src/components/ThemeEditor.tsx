@@ -101,6 +101,8 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
   // The theme's own wallpaper. Until one is chosen it is the one its colours call for
   // (supabase/README.md, "The wall"), and a word a newer app stored stays as it was.
   const [wallpaper, setWallpaper] = useState(existing?.wallpaper ?? "");
+  const made = JSON.stringify([name, colours, wallpaper]);
+  const [began] = useState(made);
 
   const save = () => {
     if (name.trim() === "") return;
@@ -112,7 +114,7 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
     <PaperDialog
       title={t(existing ? "theme_edit" : "theme_new")}
       onClose={onClose}
-      keep
+      keep={made !== began}
       testId="theme-editor"
       actions={
         <>
@@ -130,7 +132,7 @@ export function ThemeEditor({ existing, onSave, onDelete, onClose }: Props) {
         </>
       }
     >
-      <RuledField byHand label={t("lists_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 24))} autoFocus data-testid="theme-name" />
+      <RuledField byHand label={t("lists_name")} value={name} onChange={(event) => setName(event.target.value.slice(0, 24))} data-first="" data-testid="theme-name" />
       {/* A small preview of how the four colours work together. */}
       <div className="theme-sample" style={{ background: hexOf(colours.background) }} data-testid="theme-preview">
         <div className="theme-sample-card" style={{ background: hexOf(colours.card), color: hexOf(colours.text) }}>

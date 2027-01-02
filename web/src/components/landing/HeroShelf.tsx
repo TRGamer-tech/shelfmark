@@ -6,16 +6,16 @@
 
 import { useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { Lang } from "@/i18n/index";
-import { format } from "@/i18n/index";
+import type { Lang } from "@/i18n/lang";
+import { format } from "@/i18n/lang";
 import type { Feature, LandingTexts } from "@/i18n/landing";
-import { I18nProvider } from "../i18n";
 import type { ShelfItem } from "../Shelves";
 import { FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
 import { Fireworks } from "../Fireworks";
 import { BrassPlate } from "../paper/press";
 import { ShelfSpace, ShelfWall } from "../Space";
 import { wallLook } from "@/lib/walls";
+import { FrontTexts } from "./FrontTexts";
 import { Scaled } from "./Scaled";
 
 // What stands between the books: a candle, a sleeping cat and a globe, each after so many books.
@@ -34,9 +34,11 @@ interface Props {
   texts: LandingTexts["shelf"];
   /** What a shelfmark is, for the margin. */
   note: string;
+  /** What the shelf says by itself, in this language (FrontTexts). */
+  words: Record<string, string>;
 }
 
-export function HeroShelf({ lang, features, texts, note }: Props) {
+export function HeroShelf({ lang, features, texts, note, words }: Props) {
   const [open, setOpen] = useState(0);
   const phase = useFestivePhase();
 
@@ -70,7 +72,7 @@ export function HeroShelf({ lang, features, texts, note }: Props) {
   const turn = (step: number) => setOpen((current) => (current + step + features.length) % features.length);
 
   return (
-    <I18nProvider fixed={lang}>
+    <FrontTexts lang={lang} texts={words}>
       <div className="shelf-intro">
         <p className="shelf-hint">{texts.hint}</p>
         <p className="hero-note">{note}</p>
@@ -124,6 +126,6 @@ export function HeroShelf({ lang, features, texts, note }: Props) {
           </BrassPlate>
         </div>
       </div>
-    </I18nProvider>
+    </FrontTexts>
   );
 }

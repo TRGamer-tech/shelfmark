@@ -123,7 +123,7 @@ export default function TimerPage() {
           onClose={() => setLogging(false)}
           onSaved={() => {
             setTimer(null);
-            router.push(back);
+            router.replace(back);
           }}
         />
       ) : null}

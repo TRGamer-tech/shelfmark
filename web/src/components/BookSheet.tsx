@@ -2,7 +2,7 @@
 
 // Books as a list: they are written one below the other on one long ruled sheet that is pinned to the wall.
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { bookColor } from "@/lib/shelf";
 import { BookCover } from "./BookCover";
 import { useI18n } from "./i18n";
@@ -10,10 +10,10 @@ import { PageBar, Stars } from "./paper/marks";
 import { Slip } from "./paper/papers";
 
 /** The sheet. Its lines are list items with a [BookLine] in each. */
-export function BookSheet({ children, testId }: { children: ReactNode; testId?: string }) {
+export function BookSheet({ children, testId, lines }: { children: ReactNode; testId?: string; lines?: Ref<HTMLUListElement> }) {
   return (
     <Slip as="div" read tack="two" inside={0} className="book-sheet">
-      <ul className="book-list" data-testid={testId}>
+      <ul ref={lines} className="book-list" data-testid={testId}>
         {children}
       </ul>
     </Slip>

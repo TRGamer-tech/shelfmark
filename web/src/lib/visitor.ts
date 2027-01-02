@@ -11,6 +11,9 @@ import { LEGAL_PATHS } from "./legal.ts";
 
 export type Visitor = "in" | "out";
 
+/** Under this name the sign-in is remembered in the browser (lib/supabase/api.ts). */
+export const AUTH_KEY = "shelfmark.auth";
+
 /** The two addresses of the front page: English, and German. */
 export function isHome(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "");
@@ -64,4 +67,4 @@ const FRONT = ["/login", "/reset", "/confirmed", ...ENGLISH, ...GERMAN];
  *   German one, unless they chose English, or a sign-in is on its way in.
  * - The imprint and the privacy notice are in the language of their address.
  */
-export const VISITOR_SCRIPT = `try{var d=document.documentElement,l=location,p=l.pathname.replace(/\\/+$/,"")||"/";d.classList.add("js");var h=p==="/"||p==="/de",s=!1,g=null;try{s=!!localStorage.getItem("shelfmark.auth");g=localStorage.getItem("shelfmark.lang")}catch(e){}var k=/(^#|&)(access_token|error|error_code|error_description|message)=/.test(l.hash)||/[?&](error|error_code|error_description)=/.test(l.search),i=s||k;if(g!=="en"&&g!=="de")g=/^de/i.test(navigator.language||"")?"de":"en";if(${JSON.stringify(ENGLISH)}.indexOf(p)>=0)g="en";if(${JSON.stringify(GERMAN)}.indexOf(p)>=0)g="de";if(h){d.setAttribute("data-visitor",i?"in":"out");if(!i){if(p==="/"&&g==="de")l.replace("/de"+l.search+l.hash);g=p==="/de"?"de":"en"}}d.setAttribute("data-world",(h&&!i)||k||${JSON.stringify(FRONT)}.indexOf(p)>=0?"front":"app");d.lang=g}catch(e){}`;
+export const VISITOR_SCRIPT = `try{var d=document.documentElement,l=location,p=l.pathname.replace(/\\/+$/,"")||"/";d.classList.add("js");var h=p==="/"||p==="/de",s=!1,g=null;try{s=!!localStorage.getItem(${JSON.stringify(AUTH_KEY)});g=localStorage.getItem("shelfmark.lang")}catch(e){}var k=/(^#|&)(access_token|error|error_code|error_description|message)=/.test(l.hash)||/[?&](error|error_code|error_description)=/.test(l.search),i=s||k;if(g!=="en"&&g!=="de")g=/^de/i.test(navigator.language||"")?"de":"en";if(${JSON.stringify(ENGLISH)}.indexOf(p)>=0)g="en";if(${JSON.stringify(GERMAN)}.indexOf(p)>=0)g="de";if(h){d.setAttribute("data-visitor",i?"in":"out");if(!i){if(p==="/"&&g==="de")l.replace("/de"+l.search+l.hash);g=p==="/de"?"de":"en"}}d.setAttribute("data-world",(h&&!i)||k||${JSON.stringify(FRONT)}.indexOf(p)>=0?"front":"app");d.lang=g}catch(e){}`;

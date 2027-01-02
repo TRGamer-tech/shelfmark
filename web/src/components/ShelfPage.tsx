@@ -3,8 +3,8 @@
 // The shelf: the home of the site, as LibraryScreen in the app.
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { BookLine, BookSheet } from "@/components/BookSheet";
 import { ChoosingShelves, ChosenMark, useChoose, useChosen } from "@/components/choosing";
@@ -13,6 +13,8 @@ import { DecorateView, PANEL_FROM, SHEET_SHARE } from "@/components/DecorateView
 import { useI18n } from "@/components/i18n";
 import { sortKeyOf, statusKey, viewKey } from "@/components/labels";
 import { useCart } from "@/components/cart";
+import { keepHere, keptHere } from "@/components/kept";
+import { NearbyArea, useNearLine } from "@/components/nearby";
 import { useLibrary } from "@/components/library";
 import { CardHeading, CardLine, CardLines, CardSearch, IndexCard, WallPage, useIndexCard } from "@/components/paper/frame";
 import { Hand, Print } from "@/components/paper/light";
@@ -70,6 +72,24 @@ function addressOf(filter: LibraryFilter, over: Over): string {
 
 /** The tab the view to decorate the shelf was at last, for as long as the page is open. It begins with the wall. */
 let lastTab: DecorateTab = "wall";
+
+/** The words of the search, as they are kept with the page (components/kept.ts). */
+const WORDS = "shelf.words";
+
+/** The hour on the reader's clock. A tab stays open over night, and nobody is to be wished a good evening in the morning. */
+function useHour(): number {
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const look = () => setHour(new Date().getHours());
+    const timer = window.setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
+  return hour;
+}
 
 /** The views in the order they stand on the card. */
 const VIEWS: ViewMode[] = ["SPINES", "COVERS", "LIST"];
@@ -150,23 +170,54 @@ function useAwayWords(): (book: Book) => string | null {
   };
 }
 
-function BookRow({ book }: { book: Book }) {
+/** A line of the list. Far from the screen it has the words that make it as high as it is, and neither its cover nor its stars (globals.css, .far-row). */
+function BookRow({ book, at }: { book: Book; at: number }) {
   const { t } = useI18n();
   const away = useAwayWords()(book);
   const { chosen, box } = useChosen(book.id);
+  const near = useNearLine(at);
   return (
-    <Link href={`/book?id=${book.id}`} prefetch={false} className={`book-row${away ? " away" : ""}${chosen ? " chosen" : ""}`} data-testid="book-row" data-away={away ?? undefined} {...box}>
-      <BookLine
-        title={book.title}
-        authors={book.authors}
-        cover={coverAddressOf(book)}
-        status={t(statusKey(book.status))}
-        rating={book.rating}
-        progress={book.status === "READING" ? progressOf(book) : null}
-        away={away}
-        mark={chosen ? <ChosenMark bookId={book.id} /> : null}
-      />
+    <Link href={`/book?id=${book.id}`} prefetch={false} className={`book-row${near ? "" : " far-row"}${away ? " away" : ""}${chosen ? " chosen" : ""}`} data-testid="book-row" data-away={away ?? undefined} {...box}>
+      {near ? (
+        <BookLine
+          title={book.title}
+          authors={book.authors}
+          cover={coverAddressOf(book)}
+          status={t(statusKey(book.status))}
+          rating={book.rating}
+          progress={book.status === "READING" ? progressOf(book) : null}
+          away={away}
+          mark={chosen ? <ChosenMark bookId={book.id} /> : null}
+        />
+      ) : (
+        <>
+          <span className="book-row-text">
+            <span className="book-row-title">{book.title}</span>
+            {book.authors.trim() !== "" ? <span className="book-row-authors">{book.authors}</span> : null}
+            {away ? <span className="away-words">{away}</span> : null}
+          </span>
+          <span className="book-row-end status-word">{t(statusKey(book.status))}</span>
+        </>
+      )}
     </Link>
+  );
+}
+
+/** From so many lines on the list is long (components/nearby.tsx). */
+const LONG = 120;
+
+function BookList({ books }: { books: Book[] }) {
+  const lines = useRef<HTMLUListElement>(null);
+  return (
+    <NearbyArea whole={lines} long={books.length > LONG} list>
+      <BookSheet testId="book-list" lines={lines}>
+        {books.map((book, at) => (
+          <li key={book.id}>
+            <BookRow book={book} at={at} />
+          </li>
+        ))}
+      </BookSheet>
+    </NearbyArea>
   );
 }
 
@@ -262,15 +313,7 @@ const ShelvedBooks = memo(function ShelvedBooks({
 
   if (viewMode === "SPINES") return <SpineShelf sections={sections} grouped={grouped} lively={lively} onTurn={(shelved) => asks.current.turn(shelved)} />;
   if (viewMode === "COVERS") return <CoverShelf sections={sections} grouped={grouped} />;
-  return (
-    <BookSheet testId="book-list">
-      {visible.map((book) => (
-        <li key={book.id}>
-          <BookRow book={book} />
-        </li>
-      ))}
-    </BookSheet>
-  );
+  return <BookList books={visible} />;
 });
 
 /** The library on its shelves. Several books of it can be chosen at once (Selecting.tsx). */
@@ -286,11 +329,13 @@ function TheLibrary() {
   const { t, plural } = useI18n();
   const { vault, prefs, mutate, notify } = useLibrary();
   const { count: carted } = useCart();
-  const router = useRouter();
   const params = useSearchParams();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => String(keptHere(WORDS) ?? ""));
+  // The line answers at once, and the shelf follows as soon as it can. What was asked for in between is never drawn.
+  const asked = useDeferredValue(query);
+  const words = asked.trim();
   const card = useIndexCard();
-  const hour = useMemo(() => new Date().getHours(), []);
+  const hour = useHour();
 
   // Decorating the shelf and choosing books both go on when another list is shown behind them.
   const decorating = params.has("decorate");
@@ -323,10 +368,15 @@ function TheLibrary() {
     if (Object.entries(view).some(([key, value]) => prefs[key as keyof typeof view] !== value)) void mutate(setPrefs(view));
     showing();
   };
-  const visible = useMemo(() => applyFilter(vault.books, vault.links, filter, query, sort), [vault.books, vault.links, filter, query, sort]);
+  const visible = useMemo(() => applyFilter(vault.books, vault.links, filter, asked, sort), [vault.books, vault.links, filter, asked, sort]);
 
-  // The page of a book is fetched once, not by every book on the shelf for itself.
-  useEffect(() => router.prefetch("/book"), [router]);
+  // Whoever comes back from a book finds what they searched for. While the card is up it has a step of its own in the history, that
+  // goes with it, so the words are kept once it is down; on the card for several books, which has none, after a pause.
+  useEffect(() => {
+    if (card.up && !selecting) return;
+    const timer = window.setTimeout(() => card.push(() => keepHere(WORDS, query)), card.up ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [query, card.up, card.push, selecting]);
 
   // ---- what goes on over the shelf ----
   /** The address it was begun over, if it was begun here. */
@@ -431,12 +481,12 @@ function TheLibrary() {
   // What the page shows: an empty library, nothing that matches, or the books. The bookcase stands in
   // front of a painted wall, and the sheet of the list view is pinned to it.
   const empty = vault.books.length === 0;
-  const nothing = !empty && visible.length === 0 && !(filter.kind === "shelf" && query.trim() === "");
+  const nothing = !empty && visible.length === 0 && !(filter.kind === "shelf" && words === "");
   const systemDark = useSystemDark();
   const look = wallLookFor(prefs, systemDark);
 
   // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
-  const grouped = filter.kind === "all" && query.trim() === "";
+  const grouped = filter.kind === "all" && words === "";
   // The book that was last read in, to pick up where one left off.
   const current = vault.books.filter((b) => b.status === "READING").sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const name = prefs.profileName.trim();
@@ -513,7 +563,7 @@ function TheLibrary() {
     <FoundNote
       name={filter.kind === "all" ? null : (chips.find((chip) => sameFilter(chip.filter, filter))?.label ?? null)}
       own={filter.kind === "shelf"}
-      words={query.trim()}
+      words={words}
       found={visible.length}
       onAll={() => {
         setQuery("");
@@ -538,6 +588,10 @@ function TheLibrary() {
         )
       }
     >
+      {/* Whoever hears the page is told how many books a search leaves. It is there from the start: a change is only read out in something that was there before. */}
+      <p className="sr-only" role="status" data-testid="search-status">
+        {words === "" ? "" : visible.length === 0 ? t("library_nothing_matches") : plural("book_count", visible.length)}
+      </p>
       {/* The shelf is the one place that lives: lamplight, dust in it, a candle that flickers. The
           bookcase stands in front of a wall, and is seen from where the reader stands as the page
           scrolls (Space.tsx). At New Year it is night. */}
@@ -573,7 +627,7 @@ function TheLibrary() {
                     links={vault.links}
                     ornaments={vault.ornaments}
                     filter={filter}
-                    searched={query.trim() !== ""}
+                    searched={words !== ""}
                     viewMode={viewMode}
                     faceOutReading={prefs.faceOutReading}
                     lively={prefs.motion}

@@ -10,6 +10,7 @@ import { useAuth } from "@/components/auth";
 import { AutoSaveField } from "@/components/AutoSave";
 import { HistoryCard } from "@/components/HistoryCard";
 import { useI18n } from "@/components/i18n";
+import { useLeaving } from "@/components/leaving";
 import { ImportCard, ImportFlow } from "@/components/ImportCard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { useLibrary } from "@/components/library";
@@ -103,7 +104,8 @@ function backupOf(text: string): Vault | "newer" | "old_request" | null {
 export default function SettingsPage() {
   const { t, lang, setLang, locale } = useI18n();
   const { api, client, config, user, signOut } = useAuth();
-  const { vault, prefs, mutate, notify, settled } = useLibrary();
+  const { vault, prefs, mutate, notify } = useLibrary();
+  const { leave, busy: saving, question } = useLeaving();
   const [editing, setEditing] = useState<CustomTheme | "new" | null>(null);
   const [removing, setRemoving] = useState<CustomTheme | null>(null);
   const [adults, wantAdults] = useAdultBooks();
@@ -121,12 +123,21 @@ export default function SettingsPage() {
 
   // The speed arrives from the library, and from the phone when it changes there.
   useEffect(() => setSpeed(prefs.minutesPerPage), [prefs.minutesPerPage]);
-  // Dragging the slider would otherwise save on every step.
+  /** Where the slider stands that was not saved yet. Dragging it would otherwise save on every step. */
+  const pushed = useRef<(() => void) | null>(null);
   useEffect(() => {
+    pushed.current = null;
     if (speed === prefs.minutesPerPage) return;
-    const timer = window.setTimeout(() => void mutate(setPrefs({ minutesPerPage: speed })), 500);
+    const save = () => {
+      pushed.current = null;
+      void mutate(setPrefs({ minutesPerPage: speed }));
+    };
+    pushed.current = save;
+    const timer = window.setTimeout(save, 500);
     return () => window.clearTimeout(timer);
   }, [speed, prefs.minutesPerPage, mutate]);
+  // Leaving the page must not lose it.
+  useEffect(() => () => pushed.current?.(), []);
 
   const pickTheme = (key: string) => {
     if (key !== prefs.theme) void mutate(setPrefs({ theme: key }));
@@ -206,10 +217,9 @@ export default function SettingsPage() {
     }
   };
 
-  const leave = async () => {
-    // What is still on its way to the server goes first, so signing out loses nothing.
-    await settled();
-    await signOut();
+  // Once it has begun it cannot be stopped any more: first all covers go, and then the account. So the dialog stays and says how it went.
+  const closeDeleting = () => {
+    if (!busy) setDeletingAccount(false);
   };
 
   return (
@@ -309,7 +319,15 @@ export default function SettingsPage() {
               {t("account_everywhere")}
             </Print>
             <div className="words">
-              <Word icon="logout" onClick={() => void leave()} data-testid="sign-out">
+              <Word
+                icon="logout"
+                disabled={saving}
+                onClick={() => {
+                  pushed.current?.();
+                  leave();
+                }}
+                data-testid="sign-out"
+              >
                 {t("account_sign_out")}
               </Word>
               <Word
@@ -398,11 +416,11 @@ export default function SettingsPage() {
       {deletingAccount ? (
         <PaperDialog
           title={t("account_delete")}
-          onClose={() => setDeletingAccount(false)}
+          onClose={closeDeleting}
           testId="delete-account-dialog"
           actions={
             <>
-              <Word quiet onClick={() => setDeletingAccount(false)}>
+              <Word quiet disabled={busy} onClick={closeDeleting}>
                 {t("action_cancel")}
               </Word>
               <Word disabled={!understood || busy} onClick={() => void deleteAccount()} data-testid="delete-account-confirm">
@@ -415,7 +433,7 @@ export default function SettingsPage() {
           <Typed as="p" size={14} weight={700}>
             {user?.email}
           </Typed>
-          <TickLine label={t("web_account_delete_check")} checked={understood} onChange={setUnderstood} testId="delete-account-check" />
+          <TickLine label={t("web_account_delete_check")} checked={understood} disabled={busy} onChange={setUnderstood} testId="delete-account-check" />
           {accountProblem ? (
             <p className="problem" role="alert">
               {accountProblem}
@@ -423,6 +441,7 @@ export default function SettingsPage() {
           ) : null}
         </PaperDialog>
       ) : null}
+      {question}
     </DeskPage>
   );
 }

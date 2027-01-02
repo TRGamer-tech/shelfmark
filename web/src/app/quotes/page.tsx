@@ -3,7 +3,7 @@
 // Every quote of the library, cut out of the pages of its book (ui/quotes/QuotesScreen.kt in the app).
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { QuoteDialog } from "@/components/BookDialogs";
 import { useI18n } from "@/components/i18n";
@@ -23,10 +23,9 @@ import type { Book, Quote } from "@/lib/model";
 import { deleteQuote } from "@/lib/mutations";
 import { highlighterOf, tiltOf } from "@/lib/paper";
 
-/** A quote as a piece of the page it stood on: marked with a highlighter, with the reader's note in pencil and a flag at its edge. */
-function Cutting({ quote, book, onEdit, onDelete }: { quote: Quote; book: Book | undefined; onEdit: () => void; onDelete: () => void }) {
+/** A quote as a piece of the page it stood on: marked with a highlighter, with the reader's note in pencil and a flag at its edge. There can be a thousand of them, so each is drawn again only when it is another one. */
+const Cutting = memo(function Cutting({ quote, book, onEdit, onDelete, notify }: { quote: Quote; book: Book | undefined; onEdit: (quote: Quote) => void; onDelete: (quote: Quote) => void; notify: (text: string) => void }) {
   const { t, lang } = useI18n();
-  const { notify } = useLibrary();
   const router = useRouter();
   const { left, right, flag } = cuttingOf(quote.id);
   const pen = highlighterOf(quote.id);
@@ -57,10 +56,10 @@ function Cutting({ quote, book, onEdit, onDelete }: { quote: Quote; book: Book |
               label={`${t("action_more")}: ${quote.text.slice(0, 40)}`}
               testId="quote-menu"
               items={[
-                { label: t("action_edit"), icon: "edit", onPick: onEdit, testId: "quote-edit" },
+                { label: t("action_edit"), icon: "edit", onPick: () => onEdit(quote), testId: "quote-edit" },
                 ...(book ? [{ label: t("loan_open_book"), icon: "book" as const, onPick: () => router.push(`/book?id=${book.id}`), testId: "quote-open-book" }] : []),
                 { label: t("action_share"), icon: "share", onPick: () => void share(), testId: "quote-share" },
-                { label: t("action_delete"), icon: "delete", onPick: onDelete, testId: "quote-remove" },
+                { label: t("action_delete"), icon: "delete", onPick: () => onDelete(quote), testId: "quote-remove" },
               ]}
             />
           </>
@@ -69,7 +68,7 @@ function Cutting({ quote, book, onEdit, onDelete }: { quote: Quote; book: Book |
         <Print as="div" className="scrap scrap-above" aria-hidden="true">
           <span>{above}</span>
         </Print>
-        <button type="button" className="cutting-open" onClick={onEdit}>
+        <button type="button" className="cutting-open" onClick={() => onEdit(quote)}>
           <span className="sr-only">{`${t("quote_edit")}: `}</span>
           <span className="running-head" data-side={quote.page > 0 ? outerSide(quote.page) : undefined}>
             {quote.page > 0 ? <span className="running-head-page">{quote.page}</span> : null}
@@ -86,29 +85,34 @@ function Cutting({ quote, book, onEdit, onDelete }: { quote: Quote; book: Book |
       </Slip>
     </div>
   );
-}
+});
 
 export default function QuotesPage() {
   const { t, plural } = useI18n();
-  const { vault, mutate } = useLibrary();
+  const { vault, mutate, notify } = useLibrary();
   const { push } = useIndexCard();
   const columns = useColumns(1100);
   const [editing, setEditing] = useState<Quote | "new" | null>(null);
   const [deleting, setDeleting] = useState<Quote | null>(null);
   const [query, setQuery] = useState("");
-  const byId = new Map(vault.books.map((b) => [b.id, b]));
-  const words = query
-    .toLowerCase()
-    .split(" ")
-    .filter((w) => w.trim() !== "");
-  const quotes = vault.quotes
-    .slice()
-    .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
-    .filter((quote) => {
-      const book = byId.get(quote.bookId);
-      const hay = `${quote.text} ${quote.note} ${book?.title ?? ""} ${book?.authors ?? ""}`.toLowerCase();
-      return words.every((word) => hay.includes(word));
-    });
+  // The line to search in answers at once, and the quotes follow as soon as they can.
+  const asked = useDeferredValue(query);
+  const byId = useMemo(() => new Map(vault.books.map((b) => [b.id, b])), [vault.books]);
+  const quotes = useMemo(() => {
+    const words = asked
+      .toLowerCase()
+      .split(" ")
+      .filter((w) => w.trim() !== "");
+    return vault.quotes
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
+      .filter((quote) => {
+        const book = byId.get(quote.bookId);
+        const hay = `${quote.text} ${quote.note} ${book?.title ?? ""} ${book?.authors ?? ""}`.toLowerCase();
+        return words.every((word) => hay.includes(word));
+      });
+  }, [vault.quotes, byId, asked]);
+  const laid = useMemo(() => inColumns(quotes, columns, cuttingHeight), [quotes, columns]);
   const noBooks = vault.books.length === 0;
 
   return (
@@ -143,9 +147,9 @@ export default function QuotesPage() {
         </CardLines>
       </IndexCard>
 
-      {words.length > 0 ? (
+      {asked.trim() !== "" ? (
         <Slip as="div" tack className="searched" testId="quotes-searched">
-          <Hand size={23}>{query.trim()}</Hand>
+          <Hand size={23}>{asked.trim()}</Hand>
           <Typed size={12.5} ink="soft" role="status">
             {plural("quote_count", quotes.length)}
           </Typed>
@@ -159,10 +163,10 @@ export default function QuotesPage() {
       ) : null}
 
       <div className="cuttings">
-        {inColumns(quotes, columns, cuttingHeight).map((column, i) => (
+        {laid.map((column, i) => (
           <div key={i} className="cuttings-column">
             {column.map((quote) => (
-              <Cutting key={quote.id} quote={quote} book={byId.get(quote.bookId)} onEdit={() => setEditing(quote)} onDelete={() => setDeleting(quote)} />
+              <Cutting key={quote.id} quote={quote} book={byId.get(quote.bookId)} onEdit={setEditing} onDelete={setDeleting} notify={notify} />
             ))}
           </div>
         ))}

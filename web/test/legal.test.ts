@@ -292,7 +292,7 @@ test("the notice says what the server keeps of earlier versions and of who joine
 
 test("what the notice says about the browser is what the code keeps there", () => {
   // Every key the website writes into the storage of the browser, found in its own code.
-  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx"];
+  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/lib/palette.ts", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx"];
   const keys = new Set<string>();
   for (const path of sources) for (const match of read(path).matchAll(/["`](shelfmark\.[a-z]+)/g)) keys.add(match[1]);
   // One entry of the notice for each of them. A new key means a new sentence there.

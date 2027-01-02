@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Providers } from "@/components/Providers";
+import { Entrance } from "@/components/Entrance";
 import { siteAddress } from "@/components/landing/meta";
-import { THEME_SCRIPT } from "@/components/theme";
 import { ARRIVAL_SCRIPT } from "@/lib/arrival";
+import { THEME_SCRIPT } from "@/lib/palette";
 import { VISITOR_SCRIPT } from "@/lib/visitor";
 import "./globals.css";
 import "./front.css";
@@ -45,7 +45,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: VISITOR_SCRIPT }} />
       </head>
       <body>
-        <Providers>{children}</Providers>
+        <Entrance>{children}</Entrance>
       </body>
     </html>
   );

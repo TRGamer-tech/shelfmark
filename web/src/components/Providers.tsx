@@ -1,45 +1,26 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect } from "react";
 import type { ReactNode } from "react";
-import { arrived, notStuck } from "@/lib/arrival";
 import { today } from "@/lib/dates";
-import { legalLangOf } from "@/lib/legal";
 import { serverConfig } from "@/lib/supabase/config";
-import { getVisitor, isHome, setVisitor, setWorld, subscribeVisitor } from "@/lib/visitor";
+import { setVisitor, setWorld } from "@/lib/visitor";
 import { AppShell } from "./AppShell";
 import { AuthProvider, useAuth } from "./auth";
 import { CartProvider } from "./cart";
+import { Caught } from "./Caught";
 import { CoverJobProvider } from "./coverJob";
 import { FrontDesk } from "./FrontDesk";
-import { I18nProvider, useI18n } from "./i18n";
+import { useI18n } from "./i18n";
 import { LibraryProvider } from "./library";
-import { LostOnTheWay, WithoutScripts } from "./Lost";
+import { Broken } from "./Lost";
 import { Slip } from "./paper/papers";
 import { Word } from "./paper/press";
-import { Waiting } from "./paper/Waiting";
 import { ShelfPage } from "./ShelfPage";
+import { Splash } from "./Splash";
+import { I18nProvider } from "./texts";
 import { TimerProvider } from "./timer";
-
-/**
- * What is shown while the browser finds out who is here. No words, so no language is
- * needed yet. On the front page it is in the document from the start and the
- * stylesheet shows it only to somebody this browser remembers as signed in. If the page
- * gets stuck here (lib/arrival.ts), a slip of paper takes the place of the turning pages.
- */
-export function Splash({ text, home = false }: { text?: string; home?: boolean }) {
-  // It goes when there is something to show.
-  useEffect(() => notStuck, []);
-  return (
-    <div className={home ? "splash splash-home" : "splash"} aria-busy="true" data-working={text ? "" : undefined}>
-      <p className="splash-name">Shelfmark</p>
-      <Waiting text={text} />
-      <LostOnTheWay />
-      <WithoutScripts />
-    </div>
-  );
-}
 
 function NotConfigured() {
   const { t } = useI18n();
@@ -51,6 +32,9 @@ function NotConfigured() {
     </FrontDesk>
   );
 }
+
+// What draws the shelf (Space.tsx) is sent for now, so that it is there once the library is.
+if (typeof window !== "undefined") void import("./scene").catch(() => undefined);
 
 const PING_KEY = "shelfmark.ping";
 
@@ -210,59 +194,42 @@ function Gate({ home, children }: { home: boolean; children: ReactNode }) {
   );
 }
 
-/**
- * The front page as the server drew it. It stays in the document for a visitor and is
- * taken out for somebody who is signed in, whose shelf stands at the same address.
- */
-function LandingSlot({ children }: { children: ReactNode }) {
-  // The server cannot know who is here, so it draws the page. The browser knows before
-  // the first paint, and the stylesheet hides the page until this has caught up.
-  const visitor = useSyncExternalStore(subscribeVisitor, getVisitor, () => null);
-  if (visitor === "in") return null;
-  return <>{children}</>;
+/** The last net of the library: whatever throws below it leaves a slip behind, and the ways that are left. A page of its own has one already (app/error.tsx), the shelf has one below. */
+function Net({ children }: { children: ReactNode }) {
+  const { signOut } = useAuth();
+  const leave = () => void signOut().then(() => window.location.assign("/login"));
+  return <Caught instead={(error) => <Broken error={error} onSignOut={leave} />}>{children}</Caught>;
 }
 
-/**
- * Who is signed in, the language, the theme and the library itself are only known in
- * the browser. So for the pages of the library the server sends a quiet first screen
- * and the real one is drawn once the browser has taken over. The front page is the
- * exception: it is the same for everybody, the server draws all of it, and it is what a
- * visitor sees at the address of the site while the library waits behind it. The
- * imprint and the privacy notice are drawn by the server as well.
- */
-export function Providers({ children }: { children: ReactNode }) {
-  const [mounted, setMounted] = useState(false);
-  const pathname = usePathname();
-  const home = isHome(pathname);
-  useEffect(() => {
-    arrived();
-    setMounted(true);
-  }, []);
+/** Everything behind the door (Entrance.tsx): the texts, who is signed in, and the library. At [home] that is the shelf, everywhere else the page itself. */
+export function Providers({ home, children }: { home: boolean; children: ReactNode }) {
   const config = serverConfig();
-  // The imprint and the privacy notice are plain pages the server drew. They need no
-  // sign-in, no script and no server of their own, and they talk to nobody.
-  if (legalLangOf(pathname)) return <>{children}</>;
   return (
-    <>
-      {home ? <LandingSlot>{children}</LandingSlot> : null}
-      {!mounted ? (
-        <Splash home={home} />
+    <I18nProvider>
+      {config ? (
+        <AuthProvider config={config}>
+          <Net>
+            <Gate home={home}>
+              <Suspense fallback={<Splash />}>{home ? <Shelf /> : children}</Suspense>
+            </Gate>
+          </Net>
+        </AuthProvider>
+      ) : home ? (
+        <Unconfigured />
       ) : (
-        <I18nProvider>
-          {config ? (
-            <AuthProvider config={config}>
-              <Gate home={home}>
-                <Suspense fallback={<Splash />}>{home ? <ShelfPage /> : children}</Suspense>
-              </Gate>
-            </AuthProvider>
-          ) : home ? (
-            <Unconfigured />
-          ) : (
-            <NotConfigured />
-          )}
-        </I18nProvider>
+        <NotConfigured />
       )}
-    </>
+    </I18nProvider>
+  );
+}
+
+/** The shelf belongs to no page of its own, so its net is here. The card index around it stays, and leads on. */
+function Shelf() {
+  const { signOut } = useAuth();
+  return (
+    <Caught instead={(error) => <Broken as="div" error={error} onSignOut={() => void signOut()} />}>
+      <ShelfPage />
+    </Caught>
   );
 }
 

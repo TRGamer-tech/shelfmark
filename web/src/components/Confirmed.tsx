@@ -5,38 +5,14 @@
 // of reader with the same words: those who made their account here, and those who made
 // it in the Android app and opened the mail on whatever device was at hand.
 
-import { useEffect } from "react";
 import { useAuth } from "./auth";
 import { FrontDesk, LangButtons } from "./FrontDesk";
 import { useI18n } from "./i18n";
+import { usePageTitle } from "./pageTitle";
 import { Print } from "./paper/light";
 import { Stamp } from "./paper/marks";
 import { Slip } from "./paper/papers";
 import { LeatherButton } from "./paper/press";
-
-/**
- * Puts what happened into the title of the page, in the reader's language, for as long
- * as this page is shown. The title the server wrote is the same for everybody, and the
- * framework writes it once more when it takes the page over, which can be after this has
- * run. So the title is watched and put back, and handed back on leaving.
- */
-function usePageTitle(title: string) {
-  useEffect(() => {
-    const before = document.title;
-    const wanted = `${title} - Shelfmark`;
-    const apply = () => {
-      if (document.title !== wanted) document.title = wanted;
-    };
-    apply();
-    const watcher = new MutationObserver(apply);
-    watcher.observe(document.head, { subtree: true, childList: true, characterData: true });
-    return () => {
-      watcher.disconnect();
-      // Only if nobody has written a title for the next page in the meantime.
-      if (document.title === wanted) document.title = before;
-    };
-  }, [title]);
-}
 
 /**
  * A sentence that names the account by its address. An address has no place to break

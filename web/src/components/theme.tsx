@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CustomTheme } from "@/lib/model";
 import { THEME_SYSTEM, customThemeCodec } from "@/lib/model";
+import { PALETTE_KEY } from "@/lib/palette";
 import { paletteOf, presetFor, wallLookFor } from "@/lib/theme";
 
-const PALETTE_KEY = "shelfmark.palette";
 const CHOICE_KEY = "shelfmark.theme";
 
 /** Whether the browser asks for dark colours, kept up to date. */
@@ -20,12 +20,21 @@ export function useSystemDark(): boolean {
   return dark;
 }
 
+/** The colour of the browser's own frame on a phone, as the theme that is on has it. */
+let frame = "";
+
+/** The framework makes the head of the document anew for every page, and the colour it writes there is that of the first visit. So ours is put back whenever that happens. */
+function colourFrame(): void {
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) if (frame !== "" && meta.getAttribute("content") !== frame) meta.setAttribute("content", frame);
+}
+
 function apply(palette: Record<string, string>): void {
   const style = document.documentElement.style;
   for (const [name, value] of Object.entries(palette)) style.setProperty(name, value);
   // Paper, wood and brass come in two lights, and a dark theme is the night (paper.css).
   document.documentElement.dataset.light = palette["color-scheme"] === "dark" ? "night" : "day";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette["--bg"]);
+  frame = palette["--bg"];
+  colourFrame();
 }
 
 /** Waits for the picture of another wall than the one that hangs, though never long: until it is there the page would show no wall at all. */
@@ -72,6 +81,11 @@ export function useAppliedTheme({ theme, customThemes, wallpaper, wall }: Choice
   const applied = useRef(false);
   const [worn, setWorn] = useState(false);
   useEffect(() => {
+    const watch = new MutationObserver(colourFrame);
+    watch.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["content"] });
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
     if (waiting) return;
     const look = wallLookFor({ theme, customThemes, wallpaper, wall }, systemDark);
     const palette = paletteOf(presetFor(theme, systemDark, customThemes), look);
@@ -101,10 +115,3 @@ export function RememberedTheme() {
   useAppliedTheme(choice, false);
   return null;
 }
-
-/**
- * Runs before the page is painted and puts the remembered colours in place, so that a
- * dark shelf does not open with a white flash. Kept tiny and free of anything that
- * could fail loudly.
- */
-export const THEME_SCRIPT = `try{var r=document.documentElement,p=JSON.parse(localStorage.getItem(${JSON.stringify(PALETTE_KEY)})||"null");if(p){for(var k in p)r.style.setProperty(k,p[k])}r.dataset.light=(p?p["color-scheme"]=="dark":matchMedia("(prefers-color-scheme: dark)").matches)?"night":"day"}catch(e){}`;

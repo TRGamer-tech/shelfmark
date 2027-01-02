@@ -28,5 +28,5 @@ export default function EditBookPage() {
     );
   }
   // The form starts from the book as it is now and is not disturbed while it is being filled in.
-  return <BookForm key={book.id} initial={book} isNew={false} backHref={`/book?id=${book.id}`} onSaved={(saved) => router.push(`/book?id=${saved}`)} />;
+  return <BookForm key={book.id} initial={book} isNew={false} backHref={`/book?id=${book.id}`} onSaved={(saved) => router.replace(`/book?id=${saved}`)} />;
 }

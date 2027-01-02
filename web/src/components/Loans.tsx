@@ -106,6 +106,7 @@ function ReasonDialog({ title, confirm, testId, onClose, onChosen }: { title: st
     <PaperDialog
       title={title}
       onClose={onClose}
+      keep={reason.trim() !== ""}
       testId={testId}
       actions={
         <>
@@ -125,7 +126,7 @@ function ReasonDialog({ title, confirm, testId, onClose, onChosen }: { title: st
           onChosen(reason.trim());
         }}
       >
-        <RuledField byHand label={t("loan_no_reason")} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 200))} autoFocus data-testid="reason-field" />
+        <RuledField byHand label={t("loan_no_reason")} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 200))} data-first="" data-testid="reason-field" />
       </form>
     </PaperDialog>
   );
