@@ -515,6 +515,9 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             container.pendingQuoteText = text
             nav.navigate(QuoteRoute())
         }
+        // Up to Android 12 the first look at what was sent along unpacks all of it, and fails at a thing only the other app knows. What lay before that is there at the second look.
+        var odd = false
+        fun <T> sent(look: () -> T?): T? = try { look() } catch (e: RuntimeException) { odd = true; runCatching(look).getOrNull() }
         when (received.action) {
             Notifier.ACTION_OPEN_LOANS -> open(LoansRoute)
             // Somebody joined: the list of friends is where they stand, and where they can be removed. In front of a page that is no tab, which may be a form half filled in, it is
@@ -522,16 +525,20 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             Notifier.ACTION_OPEN_FRIENDS -> if (rightOnTheShelf() && TopTabs.any { nav.currentDestination?.hasRoute(it.type) == true }) openTab(FriendsRoute) else open(FriendsRoute)
             Intent.ACTION_VIEW -> received.data?.let(importer::open)
             Intent.ACTION_SEND -> {
-                val stream = IntentCompat.getParcelableExtra(received, Intent.EXTRA_STREAM, Uri::class.java)
+                val stream = sent { IntentCompat.getParcelableExtra(received, Intent.EXTRA_STREAM, Uri::class.java) }
                 // It may be styled, and then it is no String.
-                val text = received.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val text = sent { received.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }
                 when {
                     stream != null -> importer.open(stream)
                     // Plain text that is not Shelfmark data is meant as a quote.
                     !text.isNullOrBlank() -> container.launch { if (!importer.openText(text, reportUnknown = false)) asQuote(text) }
+                    odd -> importer.outcome = ImportOutcome.Unreadable()
                 }
             }
-            Intent.ACTION_PROCESS_TEXT -> received.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let(::asQuote)
+            Intent.ACTION_PROCESS_TEXT -> {
+                val text = sent { received.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() }
+                if (!text.isNullOrBlank()) asQuote(text) else if (odd) importer.outcome = ImportOutcome.Unreadable()
+            }
         }
     }
 }

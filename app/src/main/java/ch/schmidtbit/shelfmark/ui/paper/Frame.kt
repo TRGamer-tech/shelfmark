@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Matrix
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -801,6 +802,9 @@ internal fun StatusSigns(dark: Boolean, darkWood: Boolean) {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !darkWood
         }
+        // Up to Android 9 the bar has a ground of its own, which goes by the phone and not by the page: white signs would stand on white. Later versions see to it themselves.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 29) window.navigationBarColor = (if (darkWood) 0x801B1B1B else 0xE6FFFFFF).toInt()
     }
 }
 
