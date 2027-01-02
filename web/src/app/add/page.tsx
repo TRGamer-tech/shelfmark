@@ -36,6 +36,7 @@ import { newBook } from "@/lib/model";
 import { addBook, fillCover } from "@/lib/mutations";
 import { withDefaultsFor } from "@/lib/rules";
 import { indexOf } from "@/lib/sameBook";
+import { within } from "@/lib/within";
 
 const MIN_CHARS = 3;
 const TYPING_PAUSE_MS = 450;
@@ -230,7 +231,7 @@ export default function AddPage() {
     setStatus("NONE");
     setListIds([]);
     if (book.isbn.trim() === "" || book.description.trim() !== "") return;
-    byIsbn(book.isbn, lang, withAdults, AbortSignal.timeout(8000))
+    byIsbn(book.isbn, lang, withAdults, within(8000))
       .then(({ book: detail, hidden: left }) => {
         // Closed in the meantime, or another book is open.
         if (inHand.current !== book) return;

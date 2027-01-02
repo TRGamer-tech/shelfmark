@@ -350,6 +350,12 @@ test("a refused upload, or no connection, is an error and gives no address", asy
   await assert.rejects(uploadCover(config, "token-1", ME, picture), (error: unknown) => error instanceof ServerError && error.reason === "network");
 });
 
+test("an upload on a line that answers nothing comes to an end, so that the form can be saved", async () => {
+  globalThis.fetch = ((_address: unknown, init?: RequestInit) => new Promise((_answer, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))))) as typeof fetch;
+  const picture = new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" });
+  await assert.rejects(uploadCover(config, "token-1", ME, picture, 30), (error: unknown) => error instanceof ServerError && error.reason === "network");
+});
+
 test("the form writes what the reader changed in it, and not what somebody else did in the meantime", () => {
   const opened = makeBook({ id: 7, title: "Ema", authors: "Jane Austen", genres: "Fiction", pageCount: 120, seriesPosition: 1.5 });
   // While the form was open the phone set the genres and the pages, and gave it stars.
