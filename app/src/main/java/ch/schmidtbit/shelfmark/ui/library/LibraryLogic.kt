@@ -6,6 +6,7 @@ import ch.schmidtbit.shelfmark.data.model.BookShelf
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
+import ch.schmidtbit.shelfmark.util.Isbn
 import ch.schmidtbit.shelfmark.util.SortKeys
 import java.text.Normalizer
 
@@ -102,8 +103,8 @@ object LibraryLogic {
 internal class BookOrder {
     /** A book with what is known of it. */
     class Known(val book: Book) {
-        val title by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofTitle(book.title) }
-        val author by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofAuthor(book.authors) }
+        val title by lazy(LazyThreadSafetyMode.PUBLICATION) { SortKeys.ofTitle(book.title) }
+        val author by lazy(LazyThreadSafetyMode.PUBLICATION) { SortKeys.ofAuthor(book.authors) }
 
         /** Each on a line of its own, so that nothing is found from the end of one into the next. */
         val words = soughtFor("${book.title}\n${book.subtitle}\n${book.authors}\n${book.isbn}")
@@ -114,16 +115,29 @@ internal class BookOrder {
         /** The books that [filter] and the words of [query] let through, in the order they stand in. */
         fun pick(links: List<BookShelf>, filter: LibraryFilter, query: String): List<Book> {
             val words = soughtFor(query).split(' ').filter { it.isNotBlank() }
+            // A whole ISBN finds its book with its hyphens and in the old form of ten digits as well.
+            val isbn = if (NUMBER.matches(query)) Isbn.to13(query) else null
             val members = if (filter is LibraryFilter.OnShelf) links.filter { it.shelfId == filter.shelfId }.mapTo(HashSet()) { it.bookId } else emptySet()
-            return inOrder.mapNotNull { known -> known.book.takeIf { LibraryLogic.matches(it, filter, members) && words.all { word -> word in known.words } } }
+            return inOrder.mapNotNull { known -> known.book.takeIf { LibraryLogic.matches(it, filter, members) && if (isbn != null) it.isbn == isbn else words.all { word -> word in known.words } } }
         }
     }
 
     private var known = emptyMap<Long, Known>()
 
     private companion object {
-        /** A text as it is compared with what is looked for: in small letters, and every umlaut as one sign. Some catalogues send it as two, the letter and its dots. */
-        fun soughtFor(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
+        private val MARKS = Regex("\\p{M}+")
+
+        /** Nothing but a number, as it is printed on a book or typed from it. */
+        private val NUMBER = Regex("[0-9Xx\\s-]+")
+
+        /**
+         * A text as it is compared with what is looked for: in small letters and without the marks above and below them, so that "marquez" finds "García Márquez".
+         * Catalogues write a letter with its mark as one sign or as two, which comes to the same here. The website searches like that, too.
+         */
+        fun soughtFor(text: String): String {
+            val small = text.lowercase()
+            return if (small.all { it.code < 128 }) small else Normalizer.normalize(small, Normalizer.Form.NFD).replace(MARKS, "")
+        }
     }
 
     fun sort(books: List<Book>, order: SortOrder): Sorted {

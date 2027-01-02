@@ -501,9 +501,9 @@ test("books without a cover get the ones that were found, in one change", () => 
     { bookId: 3, url: "https://covers.example/emma.jpg" },
     { bookId: 99, url: "https://covers.example/gone.jpg" },
   ];
-  const after = fillCovers(found, 500)(vault);
+  const after = fillCovers(found)(vault);
   assert.equal(after.books[0].coverUrl, "https://covers.example/momo.jpg");
-  assert.equal(after.books[0].updatedAt, 500);
+  assert.equal(after.books[0].updatedAt, vault.books[0].updatedAt);
   // A cover the reader chose, and a photo on a phone, are not replaced. Those books are not touched at all.
   assert.equal(after.books[1], withAddress);
   assert.equal(after.books[2], onPhone);
@@ -513,8 +513,8 @@ test("books without a cover get the ones that were found, in one change", () => 
     ["Nobody Knows This One"],
   );
   // Nothing found is nothing to save.
-  assert.equal(fillCovers([], 600)(after), after);
-  assert.equal(fillCovers(found, 600)(after), after);
+  assert.equal(fillCovers([])(after), after);
+  assert.equal(fillCovers(found)(after), after);
 });
 
 test("a single quote sign in a title is a sign, and the rows behind it are read", () => {

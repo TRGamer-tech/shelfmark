@@ -51,7 +51,8 @@ export function cleanTitle(raw: string): string {
   return trimEnd(cleaned.trim(), "/:;=").trim();
 }
 
-const subs = (field: XmlElement, code: string) => field.children.filter((c) => c.name === "subfield" && c.attributes.code === code).map((c) => c.text.trim());
+// The German National Library writes an umlaut as two signs, the letter and its dots. Nobody types it like that, so they become one here.
+const subs = (field: XmlElement, code: string) => field.children.filter((c) => c.name === "subfield" && c.attributes.code === code).map((c) => c.text.trim().normalize("NFC"));
 const sub = (field: XmlElement | undefined, code: string) => (field ? (subs(field, code)[0] ?? "") : "");
 
 function toBook(record: XmlElement, source: string, wantedIsbn: string | null): RemoteBook | null {

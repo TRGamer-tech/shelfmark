@@ -272,3 +272,15 @@ test("a review keeps what only looks like a tag", () => {
   assert.equal(stripHtml('<p>It&#8217;s &uuml;ber &ldquo;good&rdquo; &amp; cheap&hellip;</p><p class="x">Really&#x2e;</p>'), "It\u2019s \u00FCber \u201Cgood\u201D & cheap\u2026\n\nReally.");
   assert.equal(stripHtml("&amp;lt;b&gt; and &unknown;"), "&lt;b> and &unknown;");
 });
+
+test("an answer says whether a catalogue is missing in it", async () => {
+  const momo = knowing({ title: "Momo", isbn: "9783522202558" });
+  const down: BookSource = { ...momo, search: () => Promise.reject(new Error("down")), byIsbn: () => Promise.reject(new Error("down")) };
+  const slow: BookSource = { ...momo, search: async () => (await wait(200), []), byIsbn: async () => (await wait(200), null) };
+  const silent = knowing({ title: "Momo", isbn: "9783522202558" });
+  for (const [others, complete] of [[[silent], true], [[down], false], [[slow], false]] as [BookSource[], boolean][]) {
+    const lookup = new BookLookup([momo, ...others], { graceMs: 20 });
+    assert.equal((await lookup.one("9783522202558")).complete, complete);
+    assert.equal((await lookup.find("momo", 10, "de", false, false)).complete, complete);
+  }
+});

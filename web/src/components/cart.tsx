@@ -175,7 +175,7 @@ export function CartProvider({ userId, children }: { userId: string; children: R
         };
         await Promise.all(Array.from({ length: Math.min(COVER_SEARCHES, bare.length) }, worker));
         // A book that got a cover in the meantime keeps it: the change looks again.
-        if (found.length > 0 && open.current) void latest.current.mutate(fillCovers(found, Date.now()));
+        if (found.length > 0 && open.current) void latest.current.mutate(fillCovers(found));
       })();
     }
     return books.length;

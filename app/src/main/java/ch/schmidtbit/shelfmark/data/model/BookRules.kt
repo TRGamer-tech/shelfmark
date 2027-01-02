@@ -13,11 +13,11 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
         // between. The day it was finished on stays until it is finished again: what was read in a year was read in it,
         // whatever one does with the book afterwards.
         ReadingStatus.READING -> {
-            val finished = finishedOn.takeIf { finishedOnce }
+            // The re-read began already, and the book was only put away for a while. Where nobody knows on what day it was finished, the bookmark tells.
+            val goesOn = status != ReadingStatus.READ && startedOn != null && (if (finishedOn != null) startedOn > finishedOn else pageCount !in 1..currentPage)
             when {
-                finished == null -> moved.copy(startedOn = startedOn ?: today, finishedOn = null)
-                // The re-read began already, and the book was only put away for a while.
-                status != ReadingStatus.READ && startedOn != null && startedOn > finished -> moved
+                !finishedOnce -> moved.copy(startedOn = startedOn ?: today, finishedOn = null)
+                goesOn -> moved
                 else -> moved.copy(startedOn = today, currentPage = 0)
             }
         }

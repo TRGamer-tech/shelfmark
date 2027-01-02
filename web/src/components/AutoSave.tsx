@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RuledArea, RuledField } from "./paper/press";
 
 interface Props {
@@ -48,8 +48,8 @@ export function AutoSaveField({ value, label, rows = 1, onSave, testId, ...rest 
     return () => window.clearTimeout(timer);
   }, [text]);
 
-  // Leaving the page must not lose the last few words.
-  useEffect(() => flush, []);
+  // Leaving the page must not lose the last few words. Said before the page around it goes: what keeps the library ends with that one, and takes nothing afterwards.
+  useLayoutEffect(() => flush, []);
 
   const field = { ...rest, label, value: text, onBlur: flush, "data-testid": testId };
   if (rows > 1) return <RuledArea rows={rows} onChange={(event) => setText(event.target.value)} {...field} />;

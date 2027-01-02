@@ -264,7 +264,7 @@ export default function AddPage() {
     void mutate(addBook(book, listIds, now));
     if (book.coverUrl.trim() === "") {
       void findCovers(book.title, book.authors, book.isbn, lang, adults).then((found) => {
-        if (found[0]) void mutate(fillCover(id, found[0], Date.now()));
+        if (found[0]) void mutate(fillCover(id, found[0]));
       });
     }
     show(null);

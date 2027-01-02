@@ -27,6 +27,8 @@ export interface LookupOptions {
 export interface Found {
   books: RemoteBook[];
   hidden: number;
+  /** Whether every catalogue that was asked has answered. One that was down or slow may have known more. */
+  complete: boolean;
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -142,11 +144,11 @@ export class BookLookup {
   /** With [adults] the books that are meant for them are among the others (adult.ts). */
   async find(query: string, limit: number, lang: string, partial: boolean, adults: boolean): Promise<Found> {
     const trimmed = query.trim();
-    if (trimmed === "") return { books: [], hidden: 0 };
+    if (trimmed === "") return { books: [], hidden: 0, complete: true };
     const asked = partial ? this.sources.filter((s) => s.suggests) : this.sources;
     // Suggestions have to feel instant. A search the user asked for may take its time to be complete.
     const grace = partial ? this.graceMs / 2 : this.graceMs * 2;
-    const perSource = await this.askAll<RemoteBook[]>(
+    const { values: perSource, complete } = await this.askAll<RemoteBook[]>(
       asked,
       grace,
       (value) => value === null || value.length === 0,
@@ -154,26 +156,31 @@ export class BookLookup {
     );
     const found = rank(trimmed, sameForAll(merge(perSource.map((list) => list ?? []))));
     const books = adults ? found : found.filter((book) => !book.adult);
-    return { books: books.slice(0, limit), hidden: found.length - books.length };
+    return { books: books.slice(0, limit), hidden: found.length - books.length, complete };
   }
 
   /** One book, whoever it is meant for: [RemoteBook.adult] says so, and whoever asks has to look at it. */
   async byIsbn(isbn: string, lang = "en"): Promise<RemoteBook | null> {
-    const answers = await this.askAll<RemoteBook | null>(
+    return (await this.one(isbn, lang)).book;
+  }
+
+  /** The same, and whether every catalogue has answered. */
+  async one(isbn: string, lang = "en"): Promise<{ book: RemoteBook | null; complete: boolean }> {
+    const { values: answers, complete } = await this.askAll<RemoteBook | null>(
       this.sources,
       this.graceMs,
       (value) => value === null,
       (source, signal) => source.byIsbn(isbn, lang, signal),
     );
     const found = answers.filter((book): book is RemoteBook => book !== null);
-    if (found.length === 0) return null;
+    if (found.length === 0) return { book: null, complete };
     // The first catalogue that knows the book sets the base, the others fill the gaps. What only knows another edition of it
     // comes last, and says nothing about binding, pages and year.
     const others = found.filter((book) => book.isbn !== isbn).map((book): RemoteBook => ({ ...book, publisher: "", year: "", pageCount: 0, format: "UNKNOWN" }));
     const known = [...found.filter((book) => book.isbn === isbn), ...others];
     const merged = known.slice(1).reduce((acc, other) => fillFrom(acc, other), known[0]);
     // The number is the one on the book in the hand, whatever else the catalogues know it by.
-    return { ...merged, title: known.find((book) => saysWhichVolume(merged.title, book.title))?.title ?? merged.title, isbn };
+    return { book: { ...merged, title: known.find((book) => saysWhichVolume(merged.title, book.title))?.title ?? merged.title, isbn }, complete };
   }
 
   private askAll<T>(
@@ -181,7 +188,7 @@ export class BookLookup {
     grace: number,
     isEmpty: (value: T | null) => boolean,
     block: (source: BookSource, signal: AbortSignal) => Promise<T>,
-  ): Promise<(T | null)[]> {
+  ): Promise<{ values: (T | null)[]; complete: boolean }> {
     return new Promise((resolve, reject) => {
       const outcomes: (Outcome<T> | null)[] = asked.map(() => null);
       const controllers = asked.map(() => new AbortController());
@@ -203,7 +210,7 @@ export class BookLookup {
           reject(new CataloguesFailed(first && !first.ok ? first.error : undefined));
           return;
         }
-        resolve(outcomes.map((o) => (o && o.ok ? o.value : null)));
+        resolve({ values: outcomes.map((o) => (o && o.ok ? o.value : null)), complete: outcomes.every((o) => o !== null && o.ok) });
       };
 
       if (open === 0) {

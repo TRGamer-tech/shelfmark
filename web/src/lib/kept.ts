@@ -196,8 +196,8 @@ export async function forgetKept({ onlyWhereKnown = false, factory = browserData
   emptied++;
   if (!factory) return;
   try {
-    if (factory.databases ? !(await factory.databases()).some(({ name }) => name === NAME) : onlyWhereKnown) return;
-    await within(factory, "readwrite", async (kept) => void kept.clear());
+    if (factory.databases ? !(await patiently(factory.databases(), [])).some(({ name }) => name === NAME) : onlyWhereKnown) return;
+    await patiently(within(factory, "readwrite", async (kept) => void kept.clear()), undefined);
   } catch {
     // Then there is nothing either, or nobody can get at it.
   }

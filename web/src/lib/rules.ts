@@ -24,10 +24,10 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
   switch (newStatus) {
     case "READING": {
       // Picking up a finished book again is a re-read: it starts from the first page, whichever list the book was on in between.
-      const finished = finishedOnce(book) ? book.finishedOn : null;
-      if (finished === null) return { ...moved, startedOn: book.startedOn ?? today, finishedOn: null };
-      // The re-read began already, and the book was only put away for a while.
-      if (book.status !== "READ" && book.startedOn !== null && book.startedOn > finished) return moved;
+      if (!finishedOnce(book)) return { ...moved, startedOn: book.startedOn ?? today, finishedOn: null };
+      // The re-read began already, and the book was only put away for a while. Where nobody knows on what day it was finished, the bookmark tells.
+      const begun = book.finishedOn !== null ? (book.startedOn ?? 0) > book.finishedOn : !(book.pageCount > 0 && book.currentPage >= book.pageCount);
+      if (book.status !== "READ" && book.startedOn !== null && begun) return moved;
       return { ...moved, startedOn: today, currentPage: 0 };
     }
     case "READ": {
@@ -50,6 +50,20 @@ export function withStatus(book: Book, newStatus: ReadingStatus, today: number):
     default:
       return moved;
   }
+}
+
+/** On this day, 2 January 2027, the website and the app began to keep the last day of a reading while the book is read again. */
+const LAST_DAY_KEPT_SINCE = 20_820;
+
+/**
+ * A book that was begun again here and finished on a phone with an older app. That one writes a last day only where there
+ * is none, and there was the one of the reading before: so the end lies before the beginning, which comes from nowhere
+ * else. The book was finished when it was changed there.
+ */
+export function finishedElsewhere(book: Book, dayOf: (moment: number) => number): Book {
+  if (book.status !== "READ" || book.readCount < 2 || book.finishedOn === null || book.startedOn === null || book.finishedOn >= book.startedOn) return book;
+  const day = dayOf(book.updatedAt);
+  return day >= Math.max(book.startedOn, LAST_DAY_KEPT_SINCE) ? { ...book, finishedOn: day } : book;
 }
 
 /**

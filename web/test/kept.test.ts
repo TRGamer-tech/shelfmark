@@ -92,7 +92,8 @@ test("a browser that keeps nothing, says no or never answers is no obstacle", as
   silent.hangs = true;
   const waiting = new Keeper("anna", silent.factory());
   const started = Date.now();
-  assert.deepEqual(await Promise.all([waiting.read(), waiting.readShelves()]), [null, []]);
+  // Signing out takes all of it away first, and must not wait for ever either.
+  assert.deepEqual(await Promise.all([waiting.read(), waiting.readShelves(), forgetKept({ factory: silent.factory() })]), [null, [], undefined]);
   assert.ok(Date.now() - started < 3_000);
 });
 

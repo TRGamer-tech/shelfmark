@@ -23,7 +23,6 @@ import { CoverShelf } from "@/components/Shelves";
 import { ShelfSpace, ShelfWall } from "@/components/Space";
 import { useSystemDark } from "@/components/theme";
 import { IconButton } from "@/components/ui";
-import { sameBook } from "@/lib/csvImport";
 import { formatDay, today } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { inOrder, inOrderOfTitles } from "@/lib/libraryLogic";
@@ -32,6 +31,7 @@ import type { ReadingStatus, SharedBook, SharedLibrary } from "@/lib/model";
 import { newBook } from "@/lib/model";
 import { addBook } from "@/lib/mutations";
 import { withDefaultsFor } from "@/lib/rules";
+import { indexOf } from "@/lib/sameBook";
 import { coverAddressOf } from "@/lib/shelf";
 import type { ServerFriend } from "@/lib/social";
 import { loanProblemKey } from "@/lib/supabase/errors";
@@ -77,7 +77,8 @@ function FriendBookDialog({ friendId, friendName, library, book, onClose, onBloc
   // Once the book is with me, it stands on my own shelf as well.
   const copy = open ? vault.books.find((mine) => mine.loanId === open.id) : undefined;
   // The same book may stand in my library already, bought or wished for. Then it says so, and no second one is added.
-  const own = useMemo(() => vault.books.find((mine) => sameBook(mine, book)), [vault.books, book]);
+  // The whole library is asked: two books of one name in it say that this is a series, and then another ISBN is a volume that is not there.
+  const own = useMemo(() => indexOf(vault.books).find(book), [vault.books, book]);
 
   const ask = async () => {
     if (busy) return;

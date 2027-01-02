@@ -18,9 +18,9 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const { country, shared } = askedCountry(url, request.headers.get("accept-language"));
     const lookup = makeLookup(country);
-    const { books, hidden } = await lookup.find(query, limit, cleanLang(url.searchParams.get("lang")), partial, url.searchParams.get("adults") === "1");
-    // Nothing found may also mean that a catalogue was down. That is not handed on to everybody.
-    return Response.json({ results: books, hidden }, { headers: keptFor(300, 3600, shared && books.length > 0) });
+    const { books, hidden, complete } = await lookup.find(query, limit, cleanLang(url.searchParams.get("lang")), partial, url.searchParams.get("adults") === "1");
+    // What a catalogue that was down or slow would have known is missing here. That is not handed on to everybody.
+    return Response.json({ results: books, hidden }, { headers: keptFor(300, 3600, shared && complete && books.length > 0) });
   } catch (error) {
     if (error instanceof CataloguesFailed) return Response.json({ results: [], error: "catalogues_unreachable" }, { status: 502 });
     return Response.json({ results: [], error: "failed" }, { status: 500 });

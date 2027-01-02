@@ -652,6 +652,10 @@ test("my copy is the book that carries the loan, else the one with the loan's id
   const two = library(book({ id: 60, title: "Emma", authors: "Jane Austen", ownership: "NOT_OWNED" }), book({ id: 40, title: "Emma", authors: "Jane Austen", ownership: "NOT_OWNED" }));
   after = follow([borrowed("on_loan")], two);
   assert.deepEqual(after.books.map((b) => [b.id, b.ownership]), [[60, "NOT_OWNED"], [40, "BORROWED"]]);
+  // Two wishes of one name with numbers of their own are two volumes, and this is neither of them.
+  const volumes = library(book({ id: 61, title: "Emma", authors: "Jane Austen", isbn: "9783551354013", ownership: "NOT_OWNED" }), book({ id: 62, title: "Emma", authors: "Jane Austen", isbn: "9783551354037", ownership: "NOT_OWNED" }));
+  after = follow([borrowed("on_loan")], volumes);
+  assert.deepEqual(after.books.map((b) => [b.id, b.ownership]), [[61, "NOT_OWNED"], [62, "NOT_OWNED"], [loanBookId(L1), "BORROWED"]]);
   // Or by title and first author, whatever the case and the punctuation.
   const byName = library(book({ id: 41, title: "EMMA!", authors: "jane austen, Fiona Stafford", ownership: "NOT_OWNED" }));
   assert.equal(follow([borrowed("on_loan")], byName).books[0].id, 41);

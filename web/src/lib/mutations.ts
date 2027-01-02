@@ -10,7 +10,9 @@ import type { Book, BookShelf, CustomTheme, Goal, Note, Ornament, OrnamentKind, 
 import { CUSTOM_THEME_PREFIX, THEME_SYSTEM, emptyVault, newLink, prefsOf } from "./model.ts";
 import type { ImportIds, ImportPlan } from "./csvImport.ts";
 import { applyImport } from "./csvImport.ts";
-import { withStatus } from "./rules.ts";
+import type { Zone } from "./dates.ts";
+import { dayOf } from "./dates.ts";
+import { finishedElsewhere, withStatus } from "./rules.ts";
 import { facesOut } from "./shelf.ts";
 
 export type Change = (vault: Vault) => Vault;
@@ -73,12 +75,16 @@ export function editBook(bookId: number, fields: BookFields, cover: string | nul
 }
 
 /** Gives a book the cover that was looked up for it, unless it got one in the meantime. */
-export function fillCover(bookId: number, url: string, now: number): Change {
-  return fillCovers([{ bookId, url }], now);
+export function fillCover(bookId: number, url: string): Change {
+  return fillCovers([{ bookId, url }]);
 }
 
-/** The same for several books at once, as one change. Books that have a cover or a photo by now are left alone. */
-export function fillCovers(found: { bookId: number; url: string }[], now: number): Change {
+/**
+ * The same for several books at once, as one change. Books that have a cover or a photo by now are left alone. The reader
+ * did nothing to them, so the moment of their last change stays: an older app takes a book that was changed on two sides as a whole from
+ * the later one, and what somebody wrote on it without a connection would be gone for a picture.
+ */
+export function fillCovers(found: { bookId: number; url: string }[]): Change {
   return (vault) => {
     const urls = new Map(found.map((cover) => [cover.bookId, cover.url]));
     let changed = false;
@@ -86,17 +92,30 @@ export function fillCovers(found: { bookId: number; url: string }[], now: number
       const url = urls.get(book.id);
       if (!url || book.coverUrl.trim() !== "" || book.coverPath.trim() !== "") return book;
       changed = true;
-      return { ...withCover(book, url), updatedAt: now };
+      return withCover(book, url);
     });
     return changed ? { ...vault, books } : vault;
   };
 }
 
-/** Puts another address in the place of one, for the same picture. A book that shows another cover by now is left alone. */
-export function moveCovers(moved: ReadonlyMap<string, string>, now: number): Change {
+/** Puts another address in the place of one, for the same picture. A book that shows another cover by now is left alone. The moment of the last change stays, as in [fillCovers]. */
+export function moveCovers(moved: ReadonlyMap<string, string>): Change {
   return (vault) => {
     if (!vault.books.some((book) => moved.has(book.coverUrl))) return vault;
-    return { ...vault, books: vault.books.map((book) => (moved.has(book.coverUrl) ? { ...book, coverUrl: moved.get(book.coverUrl)!, updatedAt: now } : book)) };
+    return { ...vault, books: vault.books.map((book) => (moved.has(book.coverUrl) ? { ...book, coverUrl: moved.get(book.coverUrl)! } : book)) };
+  };
+}
+
+/** Gives books the last day of a reading that an older app on a phone finished (see [finishedElsewhere]). */
+export function mendLastDays(zone: Zone): Change {
+  return (vault) => {
+    let mended = false;
+    const books = vault.books.map((book) => {
+      const whole = finishedElsewhere(book, (moment) => dayOf(moment, zone));
+      if (whole !== book) mended = true;
+      return whole;
+    });
+    return mended ? { ...vault, books } : vault;
   };
 }
 

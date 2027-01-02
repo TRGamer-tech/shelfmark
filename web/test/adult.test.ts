@@ -104,8 +104,8 @@ test("a search leaves them out and says how many, unless they are wanted", async
   const all = await lookup.find("nights", 20, "en", false, true);
   assert.deepEqual([all.books.length, all.hidden], [3, 0]);
   // They are counted before the list is cut, and they do not take the place of others.
-  assert.deepEqual(await lookup.find("nights", 1, "en", false, false), { books: everybody.books, hidden: 2 });
-  assert.deepEqual(await lookup.find("  ", 20, "en", false, false), { books: [], hidden: 0 });
+  assert.deepEqual(await lookup.find("nights", 1, "en", false, false), { books: everybody.books, hidden: 2, complete: true });
+  assert.deepEqual(await lookup.find("  ", 20, "en", false, false), { books: [], hidden: 0, complete: true });
   // One book is always said to be there: whoever asks looks at what it is.
   assert.equal((await lookup.byIsbn("9783257229530"))?.adult, true);
 });

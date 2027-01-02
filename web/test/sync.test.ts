@@ -384,16 +384,16 @@ test("a change that changes nothing is not saved", async () => {
   let told = 0;
   store.subscribe(() => told++);
   // A cover that was looked up for a book that has one by now.
-  await store.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/2.jpg" }], 2));
+  await store.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/2.jpg" }]));
   assert.equal(server.pushes, pushes);
   assert.equal(told, 0);
   assert.equal(store.getState().status, "saved");
 
   // The same when it turns out on the way: the phone gave the book its cover first.
   await store.mutate(addBook(dune, [], 3));
-  server.beforePush = () => server.saveFromElsewhere((v) => fillCovers([{ bookId: 2, url: "https://covers.example.org/phone.jpg" }], 4)(v));
+  server.beforePush = () => server.saveFromElsewhere((v) => fillCovers([{ bookId: 2, url: "https://covers.example.org/phone.jpg" }])(v));
   const revision = server.revision;
-  await store.mutate(fillCovers([{ bookId: 2, url: "https://covers.example.org/3.jpg" }], 5));
+  await store.mutate(fillCovers([{ bookId: 2, url: "https://covers.example.org/3.jpg" }]));
   // One more revision, the one of the phone. None of ours on top of it.
   assert.equal(server.revision, revision + 1);
   assert.equal(store.getState().status, "saved");
@@ -406,7 +406,7 @@ test("before the library is open a change is kept, whatever it does to an empty 
   server.saveFromElsewhere((v) => addBook(emma, [], 1)(v));
   const store = new VaultStore(server);
   const loading = store.load();
-  await store.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/1.jpg" }], 2));
+  await store.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/1.jpg" }]));
   await loading;
   await store.settled();
   assert.equal(readVault(server.payload).books[0].coverUrl, "https://covers.example.org/1.jpg");
@@ -469,7 +469,7 @@ test("a library that was closed saves nothing more, whoever is signed in by now"
   server.payload = writeVault(ofBen);
   const pushes = server.pushes;
   const pulls = server.pulls;
-  await ofAnna.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/1.jpg" }], 2));
+  await ofAnna.mutate(fillCovers([{ bookId: 1, url: "https://covers.example.org/1.jpg" }]));
   await ofAnna.flush();
   await ofAnna.refresh();
   assert.equal(server.pushes, pushes);
@@ -664,6 +664,26 @@ once("a library no phone can open is saved as a whole once, and can be opened ag
   await store.mutate(modifyBook(8, (b) => ({ ...b, rating: 5 }), 2));
   assert.deepEqual(server.log, ["save all", "save changes"]);
   assert.equal(readVault(server.payload).books[2].pageCount, 0);
+});
+
+once("a library no phone can open is mended at whichever visit something is changed", async () => {
+  const keeper = pocket();
+  const server = new FakeServer();
+  server.saveFromElsewhere((v) => ({ ...v, books: shelf(50) }), true);
+  server.payload = { ...server.payload!, books: (server.payload!.books as Record<string, unknown>[]).map((b) => (b.id === 3 ? { ...b, pageCount: 9_780_140_449_136 } : b)) };
+  // Only looked at. What the browser kept of it would be without the number, and the next visit would see nothing wrong.
+  const first = new Store(server, { keeper });
+  first.speaks(6);
+  await first.load();
+  assert.equal(keeper.content, null);
+  const second = new Store(server, { keeper });
+  second.speaks(6);
+  await second.load();
+  server.log = [];
+  await second.mutate(modifyBook(7, (b) => ({ ...b, rating: 5 }), 4));
+  assert.deepEqual(server.log, ["save all"]);
+  assert.equal(readVault(server.payload).books[2].pageCount, 0);
+  assert.equal(keeper.content!.revision, server.revision);
 });
 
 once("a look at everything says whether the library is another one, and only then is it fetched", async () => {

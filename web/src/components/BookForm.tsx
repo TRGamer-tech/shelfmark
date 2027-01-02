@@ -263,7 +263,7 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
       // A book that came without a cover gets one looked up in the background.
       if (coverUrl === "") {
         void findCovers(fields.title, fields.authors, fields.isbn, lang, adults).then((found) => {
-          if (found[0]) void mutate(fillCover(id, found[0], Date.now()));
+          if (found[0]) void mutate(fillCover(id, found[0]));
         });
       }
       leave(() => onSaved(id));

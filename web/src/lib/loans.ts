@@ -10,7 +10,7 @@ import type { Zone } from "./dates.ts";
 import { dayOf } from "./dates.ts";
 import type { Book, BookFormat, Ownership, SharedBook, Vault } from "./model.ts";
 import { newBook } from "./model.ts";
-import { sameBook } from "./sameBook.ts";
+import { BookIndex, sameBook } from "./sameBook.ts";
 
 /**
  * - asked: the borrower asked.
@@ -515,6 +515,8 @@ export function followLoans(loans: Loan[], friendBooks: FriendBooks, zone: Zone,
     const change = (fits: (book: Book) => boolean, patch: Partial<Book>) => {
       books = books.map((book) => (fits(book) ? { ...book, ...patch, updatedAt: now } : book));
     };
+    // The wish a loan fulfils. The whole library is asked: where two of its books have one name and two numbers, these are the volumes of a series, and only the same ISBN counts.
+    const wished = (loan: Loan) => new BookIndex(books.filter((book) => book.ownership === "NOT_OWNED").sort((a, b) => a.id - b.id), books).find(loan.book);
     // The first book that fits, going by id.
     const first = (fits: (book: Book) => boolean) => books.filter(fits).reduce<Book | undefined>((lowest, book) => (lowest === undefined || book.id < lowest.id ? book : lowest), undefined);
     for (const loan of loans) {
@@ -527,7 +529,7 @@ export function followLoans(loans: Loan[], friendBooks: FriendBooks, zone: Zone,
           change((book) => book.loanId === loan.id, { lentTo: "", lentSince: null, loanId: "" });
         }
       } else if (isOut(loan)) {
-        const copy = first((book) => book.loanId === loan.id) ?? books.find((book) => book.id === loanBookId(loan.id)) ?? first((book) => book.ownership === "NOT_OWNED" && sameAsLoaned(loan.book, book));
+        const copy = first((book) => book.loanId === loan.id) ?? books.find((book) => book.id === loanBookId(loan.id)) ?? wished(loan);
         if (!copy) {
           books = [...books, borrowedCopy(loan, friendBooks(loan.peer, loan.bookId), now)];
         } else if (copy.ownership !== "BORROWED" || copy.borrowedFrom !== who || copy.loanId !== loan.id) {

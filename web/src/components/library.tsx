@@ -13,7 +13,7 @@ import { followLoans, heldBookIds } from "@/lib/loans";
 import type { SharedBook, Vault, VaultPrefs } from "@/lib/model";
 import { prefsOf, writeEnvelope } from "@/lib/model";
 import type { Change } from "@/lib/mutations";
-import { setPrefs } from "@/lib/mutations";
+import { mendLastDays, setPrefs } from "@/lib/mutations";
 import type { NewsMemory } from "@/lib/news";
 import { aboutDue, aboutLoan, laterMemory, newsOf, readNewsMemory, rememberFriend, rememberNewsStep, takeAnswer, unsaidOf } from "@/lib/news";
 import type { Report } from "@/lib/report";
@@ -335,7 +335,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const status = store.getState().status;
       if (status === "loading" || status === "failed") return;
       const lookUp = (peer: string, bookId: number) => librariesRef.current.get(peer)?.library.books.find((book) => book.id === bookId);
-      const follow = followLoans(next, lookUp, localZone, Date.now());
+      const [lent, mended] = [followLoans(next, lookUp, localZone, Date.now()), mendLastDays(localZone)];
+      const follow = (vault: Vault) => lent(mended(vault));
       // Through the one way in, like any edit: saved, and applied again should the phone have saved in between.
       if (follow(store.getState().vault) !== store.getState().vault) void store.mutate(follow);
       // What is not saved yet is published once it is.

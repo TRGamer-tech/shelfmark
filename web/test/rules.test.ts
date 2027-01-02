@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyVault } from "../src/lib/model.ts";
 import { logSession } from "../src/lib/mutations.ts";
-import { availableToLend, progressOf, withDefaultsFor, withStatus } from "../src/lib/rules.ts";
+import { availableToLend, finishedElsewhere, progressOf, withDefaultsFor, withStatus } from "../src/lib/rules.ts";
 import { book as makeBook, session } from "./helpers.ts";
 
 const book = makeBook({ title: "Dune", pageCount: 600 });
@@ -142,6 +142,19 @@ test("a book is read again from whichever list it was on in between", () => {
   const away = withStatus({ ...withStatus(first, "READING", 100), currentPage: 250 }, "ABANDONED", 120);
   const on = withStatus(away, "READING", 200);
   assert.deepEqual([on.startedOn, on.finishedOn, on.currentPage], [100, 9, 250]);
+});
+
+test("a second reading that an older app finished gets its last day", () => {
+  const today = 20_838;
+  const day = (moment: number) => Math.floor(moment / 86_400_000);
+  // Begun again here on 2 January, with the end of the first reading. The phone counts it as read and leaves that day.
+  const phone = { ...withStatus(withStatus({ ...book, startedOn: 20_570 }, "READ", 20_574), "READING", 20_820), status: "READ" as const, readCount: 2, updatedAt: today * 86_400_000 + 1 };
+  assert.deepEqual([phone.startedOn, phone.finishedOn], [20_820, 20_574]);
+  const mended = finishedElsewhere(phone, day);
+  assert.equal(mended.finishedOn, today);
+  assert.equal(finishedElsewhere(mended, day), mended);
+  // Everything else is left alone: a book that is still read, one that was read once, and odd days from before there was this.
+  for (const other of [{ ...phone, status: "READING" as const }, { ...phone, readCount: 1 }, { ...phone, updatedAt: 20_800 * 86_400_000 }, { ...phone, finishedOn: 20_821 }]) assert.equal(finishedElsewhere(other, day), other);
 });
 
 test("read by a slip of the finger is not read", () => {

@@ -230,9 +230,9 @@ export class VaultStore {
     this.applied = this.pending.reduce((doc, change) => change(doc), base);
   }
 
-  /** Has the browser keep the library as the server holds it now. */
+  /** Has the browser keep the library as the server holds it now. One that has to be mended is not kept: it is written down without what is wrong, and the next visit would see nothing of it. */
   private keep(): void {
-    this.options.keeper?.write(() => (this.revision === 0 ? null : { revision: this.revision, at: this.at, schema: this.schema, text: JSON.stringify(writeVault(this.base)) }));
+    this.options.keeper?.write(() => (this.revision === 0 || this.mending ? null : { revision: this.revision, at: this.at, schema: this.schema, text: JSON.stringify(writeVault(this.base)) }));
   }
 
   /**
@@ -294,7 +294,8 @@ export class VaultStore {
         this.problem = read.why;
         return false;
       }
-      this.mending = read.mended;
+      // What came as changes alone says nothing about the rest.
+      this.mending = read.mended || (this.mending && answer.patches !== undefined);
       this.stand(read.vault, answer.revision, answer.at);
       this.keep();
     } else if (answer.revision === 0) {

@@ -62,7 +62,7 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
     if (limited.size === 0) return;
     void askForLasting(Array.from(new Set(limited.values()))).then((found) => {
       const addresses = new Map(Array.from(limited).flatMap(([from, isbn]) => (found[isbn] ? [[from, found[isbn]] as const] : [])));
-      if (open.current && addresses.size > 0) void latest.current.mutate(moveCovers(addresses, Date.now()));
+      if (open.current && addresses.size > 0) void latest.current.mutate(moveCovers(addresses));
     });
   }, [opened]);
 
@@ -77,7 +77,7 @@ export function CoverJobProvider({ children }: { children: ReactNode }) {
       const save = () => {
         if (waiting.length === 0) return;
         // A book that got a cover or a photo in the meantime keeps it, the change looks again.
-        void latest.current.mutate(fillCovers(waiting, Date.now()));
+        void latest.current.mutate(fillCovers(waiting));
         waiting = [];
       };
       try {

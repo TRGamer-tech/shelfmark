@@ -92,12 +92,14 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.Dates
+import ch.schmidtbit.shelfmark.util.SortKey
 import ch.schmidtbit.shelfmark.util.SortKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** What a friend chose to show of their library. */
 private sealed interface FriendFilter {
@@ -135,6 +137,9 @@ private sealed interface FriendFilter {
     }
 }
 
+/** Sorted by what [key] makes of each, which is worked out once for each and not for each comparison. */
+private fun <T> inOrder(things: List<T>, key: (T) -> SortKey): List<T> = things.map { key(it) to it }.sortedBy { it.first }.map { it.second }
+
 private fun FriendBook.listNames(): List<String> = shelves.split('\n').filter { it.isNotBlank() }
 
 /** How many of a friend's [books] every filter shows, counted in one go: the lists a book is on are words in a text of its own, which is taken apart once for each book. */
@@ -145,7 +150,7 @@ private class FriendCounts(books: List<FriendBook>) {
     val byStatus: Map<ReadingStatus?, Int> = books.groupingBy { it.status }.eachCount()
 
     /** The names of the lists in order, each with its number of books. */
-    val byList: List<Pair<String, Int>> = books.flatMap { it.listNames().distinct() }.groupingBy { it }.eachCount().toList().sortedBy { SortKeys.of(it.first) }
+    val byList: List<Pair<String, Int>> = books.flatMap { it.listNames().distinct() }.groupingBy { it }.eachCount().toList().let { lists -> inOrder(lists) { SortKeys.of(it.first) } }
 }
 
 /** What the database says about a friend: they, or that there is nobody of this name any more. */
@@ -168,7 +173,7 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
     // Both are null until they are read for the first time: before that nobody is gone, and no shelf is empty.
     val known by remember(friendId) { container.social.friend(friendId).map { Known(it) } }.collectAsStateWithLifecycle(initialValue = null)
     // In the order of one's own shelf, and worked out beside the thread that draws.
-    val read by remember(friendId) { container.social.friendBooks(friendId).map { books -> books.sortedBy { SortKeys.ofTitle(it.title) } }.flowOn(Dispatchers.Default) }
+    val read by remember(friendId) { container.social.friendBooks(friendId).map { books -> inOrder(books) { SortKeys.ofTitle(it.title) } }.flowOn(Dispatchers.Default) }
         .collectAsStateWithLifecycle(initialValue = null)
     val friend = known?.friend
     val books = read.orEmpty()
@@ -334,10 +339,15 @@ private fun FriendNote(name: String, count: Int?, shown: FriendShown?, onAll: ()
 /** How a friend's book stands in the reader's own library. */
 private enum class Here { NOWHERE, WISHED, ON_SHELF }
 
-/** What [library] says to a book: the same one is there when the ISBN matches, or the title and the first author do. */
+/**
+ * What [library] says to a book: the same one is there when the ISBN matches, or the title and the first author do. The whole library is asked, for
+ * two books of one name in it say that this is the name of a series, and then another ISBN is a volume that is not there.
+ */
 private fun standsHere(book: Book, library: List<Book>): Here {
-    val asked = CsvImporter.Index(listOf(book))
-    val same = library.filter { asked.find(it) >= 0 }
+    val known = CsvImporter.Index(library)
+    val at = HashSet<Int>()
+    while (true) at += known.find(book, but = at).takeIf { it >= 0 } ?: break
+    val same = at.map { library[it] }
     return when {
         same.isEmpty() -> Here.NOWHERE
         same.all { it.status == ReadingStatus.WISHLIST } -> Here.WISHED
@@ -371,7 +381,7 @@ private fun Wish(book: FriendBook, modifier: Modifier) {
                 container.launch {
                     try {
                         // Looked up once more: the last tap can have been a moment ago.
-                        if (standsHere(wish, container.library.allBooks()) == Here.NOWHERE) container.library.addBook(wish)
+                        if (withContext(Dispatchers.Default) { standsHere(wish, container.library.allBooks()) } == Here.NOWHERE) container.library.addBook(wish)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

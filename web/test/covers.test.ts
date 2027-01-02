@@ -91,12 +91,12 @@ test("other changes to a book never touch its photo", () => {
 test("a cover that was looked up fills a gap and never replaces a cover or a photo", () => {
   const found = "https://covers.openlibrary.org/b/id/9-L.jpg";
   const bare = makeBook({ id: 1, title: "Momo" });
-  assert.equal(fillCover(1, found, 5)(vaultWith(bare)).books[0].coverUrl, found);
+  assert.equal(fillCover(1, found)(vaultWith(bare)).books[0].coverUrl, found);
   const withAddress = makeBook({ id: 1, title: "Momo", coverUrl: "https://example.org/momo.jpg" });
-  assert.equal(fillCover(1, found, 5)(vaultWith(withAddress)).books[0].coverUrl, "https://example.org/momo.jpg");
+  assert.equal(fillCover(1, found)(vaultWith(withAddress)).books[0].coverUrl, "https://example.org/momo.jpg");
   // A photo that only exists on a phone so far: the phone will upload it, the lookup must not win.
   const onPhone = makeBook({ id: 1, title: "Momo", coverPath: "only-here.jpg" });
-  const kept = fillCover(1, found, 5)(vaultWith(onPhone)).books[0];
+  const kept = fillCover(1, found)(vaultWith(onPhone)).books[0];
   assert.equal(kept.coverUrl, "");
   assert.equal(kept.coverPath, "only-here.jpg");
 });
@@ -370,8 +370,9 @@ test("covers that were kept by ISBN are moved to the address that is always answ
   assert.deepEqual(await lastingCovers(async () => null, ["9783257229530"]), {});
 
   const vault = vaultWith(makeBook({ id: 1, title: "Der Vorleser", coverUrl: limited("9783257229530") }), makeBook({ id: 2, title: "Emma", coverUrl: limited("9780141439587") }), photographed);
-  const moved = moveCovers(new Map([[limited("9783257229530"), found["9783257229530"]]]), 500)(vault);
-  assert.deepEqual(moved.books.map((b) => [b.coverUrl, b.updatedAt]), [["https://covers.openlibrary.org/b/id/77-L.jpg", 500], [limited("9780141439587"), vault.books[1].updatedAt], [photographed.coverUrl, 10]]);
+  const moved = moveCovers(new Map([[limited("9783257229530"), found["9783257229530"]]]))(vault);
+  // Nobody did anything to the book. An older app on a phone takes the side that was changed last as a whole, and what was written there without a connection would be gone.
+  assert.deepEqual(moved.books.map((b) => [b.coverUrl, b.updatedAt]), [["https://covers.openlibrary.org/b/id/77-L.jpg", vault.books[0].updatedAt], [limited("9780141439587"), vault.books[1].updatedAt], [photographed.coverUrl, 10]]);
   // Done already, by the phone for instance: nothing is saved.
-  assert.equal(moveCovers(new Map([[limited("9783257229530"), "https://covers.openlibrary.org/b/id/77-L.jpg"]]), 600)(moved), moved);
+  assert.equal(moveCovers(new Map([[limited("9783257229530"), "https://covers.openlibrary.org/b/id/77-L.jpg"]]))(moved), moved);
 });
