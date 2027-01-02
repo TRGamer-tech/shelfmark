@@ -182,6 +182,8 @@ class FakeServer : HttpPoster {
     private val patches = HashMap<String, MutableMap<Long, JsonObject>>()
     /** What changed on the shelves for friends: when it was published, when the one before was, and the change. */
     private val shelfPatches = HashMap<String, MutableList<Triple<Long, Long, JsonObject>>>()
+    /** Takes no single changes, whatever is in them. */
+    var refusesParts = false
     private val inParts: Boolean get() = !beforePatches && !beforeLoans && !beforeHistory && !beforeBlocking
     /** What the server would not take for its size. */
     var mostBytes = 12_000_000
@@ -502,6 +504,7 @@ class FakeServer : HttpPoster {
                 buildJsonObject { put("at", libraries.getValue(me).first) }
             }
             "shelfmark_publish_patch" -> {
+                if (refusesParts) refuse("bad_request")
                 val (at, library) = libraries[me] ?: refuse("conflict")
                 if (at != args["p_at"]?.jsonPrimitive?.longOrNull) refuse("conflict")
                 val patch = patchOf(args)
@@ -631,6 +634,7 @@ class FakeServer : HttpPoster {
                 }
             }
             "shelfmark_vault_patch" -> {
+                if (refusesParts) refuse("bad_request")
                 val vault = vaults[me] ?: refuse("conflict")
                 if (vault.revision != (args["p_expected"] as? JsonPrimitive)?.longOrNull) refuse("conflict")
                 val patch = patchOf(args)
@@ -2259,6 +2263,24 @@ class ServerSyncTest : ServerStory() {
     /** A library with as many books as somebody has who reads a lot, and a friend and a second device that want to hear of it. */
     private fun shelfOf(count: Int): List<Pair<Book, List<Long>>> = (1..count).map { i ->
         Book(title = "Band $i", authors = "Autor ${i % 40}", pageCount = 200 + i, coverUrl = "https://covers.openlibrary.org/b/id/$i-L.jpg", description = "Ein Mann geht durch den Regen und findet ein Buch. ".repeat(12)) to emptyList()
+    }
+
+    @Test fun aServerThatCannotReadTheChangesGetsAllOfIt() = runBlocking {
+        val anna = phone("Anna")
+        anna.library.addBooks(shelfOf(40))
+        anna.join()
+        val tablet = secondDevice(anna, "Tablet")
+        val ben = phone("Ben")
+        befriend(anna, ben)
+        repeat(2) { anna.server.sync(); tablet.server.sync(); ben.server.sync() }
+        server.refusesParts = true
+        val book = anna.library.allBooks().first { it.title == "Band 20" }.id
+        anna.library.modify(book) { it.copy(rating = 5f) }
+        assertTrue(anna.server.sync() is SyncResult.Done)
+        tablet.server.sync()
+        ben.server.sync()
+        assertEquals(5f, tablet.library.allBooks().first { it.title == "Band 20" }.rating)
+        assertEquals(5f, ben.social.friendBooks(anna.id).first().first { it.title == "Band 20" }.rating)
     }
 
     @Test fun oneStarIsOneBookAndNotTheWholeLibrary() = runBlocking {
