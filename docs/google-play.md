@@ -215,6 +215,17 @@ Die erste Version bei Google Play: ein richtiges Regal mit Licht und Schatten, u
 </de-DE>
 ```
 
+Release notes for 2.1.0:
+
+```text
+<en-US>
+Everything was gone through. Two devices at once both keep what they did. Backups come back whatever their size. Lists from other apps keep umlauts, dates and volumes. What you typed is still there when you turn the phone. A book you read again stays in the year you finished it in. The scanner goes on while books are looked up, and the shelf scrolls smoother and saves battery.
+</en-US>
+<de-DE>
+Alles wurde durchgesehen. Zwei Geräte gleichzeitig: Beide Änderungen bleiben. Backups kommen in jeder Grösse zurück. Listen aus anderen Apps behalten Umlaute, Daten und Bände. Getipptes ist noch da, wenn du das Handy drehst. Ein Buch, das du nochmals liest, bleibt in seinem Jahr. Der Scanner macht weiter, während Bücher gesucht werden, und das Regal scrollt ruhiger und braucht weniger Strom.
+</de-DE>
+```
+
 ## What Google may ask about
 
 Friends see each other's reviews and can send a note with a loan request. For content by users the

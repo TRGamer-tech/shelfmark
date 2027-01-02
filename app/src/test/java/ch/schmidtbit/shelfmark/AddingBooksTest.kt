@@ -154,7 +154,8 @@ class AddingBooksTest : PageScreenTest() {
         val scanner = ScanViewModel(container)
         fun titles() = container.cart.cart.value.items.map { it.book.title }
         repeat(5) { scanner.onSeen(momo.isbn); turn() }
-        waitFor { titles() == listOf("Momo") && scanner.looking.isEmpty() }
+        // It lies there while it is looked up, however long that takes.
+        waitFor { scanner.onSeen(momo.isbn); titles() == listOf("Momo") && scanner.looking.isEmpty() }
         repeat(20) { scanner.onSeen(momo.isbn); turn() }
         assertEquals(CartNote.Kind.PUT, scanner.cartNote!!.kind)
         // Another one beside it, and back: still the same pile.
