@@ -52,7 +52,7 @@ private data class LibraryData(val books: BookOrder.Sorted, val shelves: List<Sh
 
 /** These settings without what the app writes down about the server by itself, once a minute while it is open: nothing on the shelf has to do with that. */
 private fun Settings.withoutTheServer(): Settings = copy(
-    accessToken = "", refreshToken = "", tokenExpiresAt = 0, helloName = null, publishedHash = "", vaultRevision = 0, vaultHash = "", lastSyncAt = 0, settled = "",
+    accessToken = "", refreshToken = "", tokenExpiresAt = 0, helloName = null, publishedHash = "", vaultRevision = 0, vaultHash = "", lastSyncAt = 0,
     loansSeen = false, reports = 0, lastPingDay = 0,
 )
 

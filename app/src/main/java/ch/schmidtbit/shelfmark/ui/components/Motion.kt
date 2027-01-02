@@ -97,10 +97,10 @@ internal class ShelfClock {
 internal val LocalShelfClock = staticCompositionLocalOf<ShelfClock?> { null }
 
 /**
- * After a tick the clock waits for the next frame, so a rest is a little shorter than the time between two ticks: twelve a second, which is how many pictures
- * a flame has. Dust, steam and the breath of the cat go less than two pixels in that time.
+ * After a tick the clock waits for the next frame, so a rest is a little shorter than the time between two ticks: twenty to twenty-four a second, as in a film.
+ * Dust, steam and the breath of the cat go about a pixel in that time and seem to glide. A flame has twelve pictures a second and would need no more.
  */
-private const val CALM_REST_MS = 72L
+private const val CALM_REST_MS = 40L
 
 /** About thirty ticks a second. Snow falls up to thirty dp in one. */
 internal const val SNOW_REST_MS = 25L

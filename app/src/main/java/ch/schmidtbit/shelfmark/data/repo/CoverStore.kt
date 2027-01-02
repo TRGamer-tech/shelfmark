@@ -25,14 +25,9 @@ open class CoverStore(private val context: Context) {
     /** The file of a cover. Names also come from backups and from the account: one that leads out of the folder is the name of no file. */
     fun file(name: String): File = File(dir, if (isPlain(name)) name else NO_FILE)
 
-    /** Null when that is no picture, and when the phone has no room for it. */
+    /** Null when that is no picture. Throws [NoRoom] like [saveBitmap]. */
     suspend fun saveFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
-        val picture = runCatching { Pictures.decode(context, uri, MAX_EDGE) }.getOrNull() ?: return@withContext null
-        try {
-            saveBitmap(picture)
-        } catch (e: NoRoom) {
-            null
-        }
+        runCatching { Pictures.decode(context, uri, MAX_EDGE) }.getOrNull()?.let { saveBitmap(it) }
     }
 
     /** Returns the name the picture goes by. Throws [NoRoom] on a phone that is full: half a picture is no cover. */

@@ -204,9 +204,9 @@ class ShelfSpeedTest {
         assertEquals("composed", 0, before.composedSince)
         assertEquals("worked out", 0, before.workedSince)
         assertEquals("light drawn", 0, before.drawnSince)
-        // It does flicker: the strength of its light, and of what it does to the ornaments beside it, follows the flame, twelve times a second. There are
-        // sixty frames or more in one, and the shelf asks for no other: what is not asked for is not drawn, all over the screen, for hours.
-        assertTrue("${before.ticksSince}", before.ticksSince in 50..70)
+        // It does flicker: the strength of its light, and of what it does to the ornaments beside it, follows the flame, twelve times a second. Dust drifts at
+        // twenty. There are sixty frames or more in one, and the shelf asks for no other: what is not asked for is not drawn, all over the screen, for hours.
+        assertTrue("${before.ticksSince}", before.ticksSince in 90..125)
         assertTrue("${before.setSince}", before.setSince in 80..160)
     }
 
@@ -224,7 +224,7 @@ class ShelfSpeedTest {
         play(640)
         val dust = Counts()
         play(5000)
-        assertTrue("${dust.ticksSince}", dust.ticksSince in 50..70)
+        assertTrue("${dust.ticksSince}", dust.ticksSince in 90..125)
         // To wait for the next tick is not to be slow: nothing was taken from the light for it, or it would have been worked out again.
         assertEquals("worked out", 0, dust.workedSince)
     }

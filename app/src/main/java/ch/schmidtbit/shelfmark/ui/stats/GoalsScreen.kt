@@ -287,6 +287,6 @@ private fun GoalDialog(goal: Goal, onDismiss: () -> Unit, onSave: (Goal) -> Unit
         dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
     // A goal always has both days. Cleared, one of them is again what it was when the dialog came up.
-    if (picking == 1) DayPickerDialog(start, { picking = 0 }) { picking = 0; start = it ?: goal.startDay }
-    if (picking == 2) DayPickerDialog(end, { picking = 0 }) { picking = 0; end = it ?: goal.endDay }
+    if (picking == 1) DayPickerDialog(start, { picking = 0 }, clearable = false) { picking = 0; start = it ?: start }
+    if (picking == 2) DayPickerDialog(end, { picking = 0 }, clearable = false) { picking = 0; end = it ?: end }
 }

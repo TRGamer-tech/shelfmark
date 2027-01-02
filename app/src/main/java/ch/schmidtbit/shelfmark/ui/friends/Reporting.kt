@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -362,7 +363,7 @@ fun BlockedPeople(people: List<Blocked>, modifier: Modifier = Modifier) {
                     },
                     // With more than one of these it is heard whose it is.
                     modifier = Modifier.testTag("unblock_${person.id}").semantics { contentDescription = "$unblock: $name" },
-                ) { Text(unblock) }
+                ) { Text(unblock, Modifier.clearAndSetSemantics { }) }
             }
         }
     }

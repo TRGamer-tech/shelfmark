@@ -123,5 +123,5 @@ internal fun PurchaseDialog(purchase: Purchase, onClose: () -> Unit) {
             Word(onClick = onClose) { Text(stringResource(R.string.action_cancel)) }
         },
     )
-    if (pickingDay) DayPickerDialog(day, { pickingDay = false }) { picked -> pickingDay = false; if (picked != null) day = picked }
+    if (pickingDay) DayPickerDialog(day, { pickingDay = false }, clearable = false) { picked -> pickingDay = false; if (picked != null) day = picked }
 }

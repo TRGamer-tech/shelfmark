@@ -264,7 +264,7 @@ class AddingBooksTest : PageScreenTest() {
         tap("addBook")
         tap("addCart")
         tapAtOnce("shelveCart", times = 1)
-        waitFor { ShadowToast.getTextOfLatestToast() == "Das liess sich nicht speichern. Ist auf dem Handy noch Platz?" }
+        waitFor { ShadowToast.getTextOfLatestToast() == "Das liess sich nicht speichern. Ist der Speicher dieses Geräts voll?" }
         waitFor { !isOff("shelveCart") }
         container.database.openHelper.writableDatabase.execSQL("DROP TRIGGER no_room")
         tapAtOnce("shelveCart")

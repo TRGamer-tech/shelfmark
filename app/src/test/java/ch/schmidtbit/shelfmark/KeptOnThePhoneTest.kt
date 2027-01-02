@@ -3,6 +3,7 @@ package ch.schmidtbit.shelfmark
 import android.app.Application
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.core.app.AppLocalesStorageHelper
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -120,6 +121,12 @@ class KeptOnThePhoneTest {
     @Test fun halfAPhotoIsNoCover() = runBlocking {
         val picture = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888)
         assertThrows(NoRoom::class.java) { runBlocking { Full(room = 0).saveBitmap(picture) } }
+        assertEquals(emptyList<String>(), covers.dir.list()!!.toList())
+        // A picture out of the gallery as well: that the phone is full is said, and not taken for a picture that cannot be read.
+        val picked = File(folder.root, "picked.png").apply { outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        assertThrows(NoRoom::class.java) { runBlocking { Full(room = 0).saveFromUri(Uri.fromFile(picked)) } }
+        picked.writeText("no picture")
+        assertNull(covers.saveFromUri(Uri.fromFile(picked)))
         assertEquals(emptyList<String>(), covers.dir.list()!!.toList())
         val name = Full(room = 1).saveBitmap(picture)
         assertEquals(listOf(name), covers.dir.list()!!.toList())

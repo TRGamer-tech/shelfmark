@@ -84,9 +84,10 @@ private class NewCover(private val container: AppContainer) : ViewModel() {
     var file by mutableStateOf<String?>(null)
     private var left = false
 
-    fun store(picture: suspend () -> String?) {
+    /** A phone without room for the [picture] says so by itself ([AppContainer.problems]). [onNone] is told when there is no picture to be had. */
+    fun store(onNone: () -> Unit = { }, picture: suspend () -> String?) {
         container.launch {
-            val name = picture() ?: return@launch
+            val name = picture() ?: return@launch onNone()
             file?.let(container.covers::delete)
             if (left) container.covers.delete(name) else file = name
         }
@@ -150,7 +151,7 @@ fun EditScreen(bookId: Long, onBack: () -> Unit, onSaved: (Long) -> Unit, onOpen
     }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) newCover.store { container.covers.saveFromUri(uri) }
+        if (uri != null) newCover.store(onNone = { Toast.makeText(context, R.string.import_unreadable, Toast.LENGTH_LONG).show() }) { container.covers.saveFromUri(uri) }
     }
 
     if (takingPhoto) {
