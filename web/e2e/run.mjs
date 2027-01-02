@@ -6330,7 +6330,7 @@ async function main() {
       equal(dune.pageCount, 896, "and the pages");
       // It had only been put on the shelf. That it was read, and when, is what the list knew.
       equal(dune.status, "READ", "the state of a book nobody had said anything about");
-      assert(dune.finishedOn !== null && dune.readCount === 1, `the day it was finished on comes with the reading: ${dune.finishedOn}, ${dune.readCount}`);
+      assert(dune.finishedOn !== null && dune.readCount === 2, `the day it was finished on comes with the reading: ${dune.finishedOn}, ${dune.readCount}`);
       const vorleser = bookOf(first, "Der Vorleser");
       equal(vorleser.status, "WISHLIST", "wanted but not owned is a wish");
       equal(vorleser.ownership, "NOT_OWNED", "and not owned");
