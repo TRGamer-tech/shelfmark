@@ -23,11 +23,18 @@ import type { Goal, GoalKind, GoalRepeat } from "@/lib/model";
 import { GOAL_KINDS, GOAL_REPEATS, goalCodec } from "@/lib/model";
 import { deleteGoal, saveGoal } from "@/lib/mutations";
 import type { GoalProgress } from "@/lib/stats";
-import { goalProgress } from "@/lib/stats";
+import { goalHint, goalProgress } from "@/lib/stats";
 
-/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. */
+/** How a goal stands, as a rubber stamp: blue where all is well, red where it is not. None for a goal that has not begun: it says when it will. */
 function GoalStamp({ progress }: { progress: GoalProgress }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  if (!progress.begun && !progress.reached) {
+    return (
+      <Print as="span" size={15} italic ink="soft" data-testid="goal-begins">
+        {t("web_goal_begins", formatDay(progress.start, locale))}
+      </Print>
+    );
+  }
   const [words, ink] = progress.reached
     ? (["goal_reached", "violet"] as const)
     : progress.daysLeft <= 0
@@ -45,20 +52,19 @@ function GoalStamp({ progress }: { progress: GoalProgress }) {
 /** A goal: what it is, how far one is, and stamped on it whether that is enough. All of the card opens it. */
 function GoalCard({ progress, onEdit, onDelete }: { progress: GoalProgress; onEdit: () => void; onDelete: () => void }) {
   const { t, plural, locale } = useI18n();
-  const { goal, done, fraction, perDay, daysLeft, remaining } = progress;
+  const { goal, done, fraction, daysLeft } = progress;
   const title = useGoalTitle()(goal);
   const unit = (count: number) => plural(goalUnitKey(goal.kind), count);
   const mark = goalMark(progress);
-  let hint: string | null = null;
-  if (perDay !== null) {
-    if (goal.kind === "BOOKS" && perDay < 1) {
-      // "A book every N days" reads better than "0.07 books a day".
-      hint = t("goal_hint_book_every", Math.max(1, Math.floor(daysLeft / Math.max(1, remaining))));
-    } else {
-      const amount = Math.ceil(perDay);
-      hint = t("goal_hint_per_day", amount, unit(amount));
-    }
-  }
+  const way = goalHint(progress);
+  const hint =
+    way === null
+      ? null
+      : way.kind === "book_every"
+        ? t("goal_hint_book_every", way.days)
+        : way.kind === "book_daily"
+          ? t("web_goal_hint_book_daily")
+          : t(way.amount === 1 ? "web_goal_hint_one_a_day" : "goal_hint_per_day", way.amount, unit(way.amount));
   return (
     <Slip read kind="card" inside="12px 18px 16px" className="goal-paper" testId="goal-card">
       <Print as="h2" size={19} weight={600} className="goal-name">
