@@ -9378,10 +9378,10 @@ async function main() {
         await page.waitForTimeout(800);
         equal(await page.locator(".bookcase").count(), 0, "Udo's shelf");
         equal(await page.getByTestId("friendMenu").count(), 0, "a menu for somebody who is no friend");
-        // The question nobody answered is over, the book that is out stays a loan, and nothing Udo wrote is to be read.
+        // The question nobody answered is over and gone from her list, the book that is out stays a loan, and nothing Udo wrote is to be read.
         await page.goto(`${WEB}/friends/loans`);
         await page.getByTestId("loans-lent").locator(`[data-loan="${out.id}"][data-state="on_loan"]`).waitFor();
-        await page.getByTestId("loans-past").locator(`[data-loan="${open.id}"][data-state="declined"]`).waitFor();
+        equal(await page.locator(`[data-loan="${open.id}"]`).count(), 0, "a question of his that is over");
         assert((await page.getByTestId("loans-lent").innerText()).includes("Udo"), "his name on the loan that goes on");
         equal(`${await page.getByTestId("loan-note").count()} ${await page.getByTestId("friendReport").count()}`, "0 0", "words of his, and buttons to report them");
         // Neither can add the other. Udo is not told, Ida is.

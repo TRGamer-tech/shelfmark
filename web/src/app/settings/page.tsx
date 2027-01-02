@@ -31,7 +31,7 @@ import type { CustomTheme, Vault } from "@/lib/model";
 import { CUSTOM_THEME_PREFIX, ENVELOPE_VERSION, THEME_SYSTEM, inspectVault, isOldRequestFile, looksLikeVault, makeEnvelope, writeEnvelope } from "@/lib/model";
 import { deleteCustomTheme, restoreBackup, saveCustomTheme, setPrefs } from "@/lib/mutations";
 import { removeAllCovers } from "@/lib/supabase/covers";
-import { serverProblemKey } from "@/lib/supabase/errors";
+import { insistently, serverProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
 import type { ThemePreset } from "@/lib/theme";
 import { THEME_PRESETS, cssOf, presetFor, presetOfCustom } from "@/lib/theme";
@@ -192,6 +192,9 @@ export default function SettingsPage() {
     try {
       // The cover pictures go first: once the account is gone, nobody may remove them any more.
       // All of them, also those of books that were removed long ago: the folder is asked what it holds.
+      // An account that stays must not be left without its covers. So nothing goes before the server has
+      // answered, and should the connection drop out in the middle, it is asked for the rest more than once.
+      await api.hello();
       if (user) {
         const token = await client.auth.getSession().then(
           ({ data }) => data.session?.access_token,
@@ -199,7 +202,7 @@ export default function SettingsPage() {
         );
         if (token) await removeAllCovers(config, token, user.id, vault.books);
       }
-      const { loginKept } = await api.deleteAccount();
+      const { loginKept } = await insistently(() => api.deleteAccount());
       try {
         window.sessionStorage.setItem("shelfmark.notice", loginKept ? "login_kept" : "deleted");
         if (user) window.localStorage.removeItem(`shelfmark.published.${user.id}`);

@@ -1,7 +1,7 @@
 // Says in plain reasons why the server did not do what was asked. The pages turn a
 // reason into a sentence in the reader's language.
 
-import { ServerError } from "../sync.ts";
+import { ServerError, reasonOf } from "../sync.ts";
 
 interface RpcFailure {
   message?: string | null;
@@ -39,6 +39,22 @@ export function renewalRefused(error: AuthFailure): boolean {
 
 export function rpcError(error: RpcFailure, status: number): ServerError {
   return new ServerError(rpcReason(error, status), error.message ?? undefined);
+}
+
+/**
+ * For what has to go through because something else was given up for it. When the server is not
+ * reached it is asked again after each of the [pauses]. What the server itself refuses stays refused.
+ */
+export async function insistently<T>(ask: () => Promise<T>, pauses: readonly number[] = [1_000, 3_000, 6_000]): Promise<T> {
+  for (const pause of pauses) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (reasonOf(error) !== "network") throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+  return ask();
 }
 
 interface AuthFailure {

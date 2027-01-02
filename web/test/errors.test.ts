@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { authProblem, loanProblemKey, rpcReason, serverProblemKey } from "../src/lib/supabase/errors.ts";
+import { authProblem, insistently, loanProblemKey, rpcReason, serverProblemKey } from "../src/lib/supabase/errors.ts";
 import { reasonOf, ServerError } from "../src/lib/sync.ts";
 
 test("a refusal of the server is told by its reason", () => {
@@ -74,4 +74,25 @@ test("what the server says about a loan is told in the app's words", () => {
   // And a client from before the loans is told that it is too old.
   assert.equal(rpcReason({ code: "P0001", message: "shelfmark:outdated" }, 400), "outdated");
   assert.equal(serverProblemKey("outdated"), "server_error_outdated");
+});
+
+test("the last step of something is asked for until the server is reached, and no longer once it refused", async () => {
+  let asked = 0;
+  const answers = (...says: (string | Error)[]) => {
+    asked = 0;
+    return async () => {
+      const answer = says[asked++];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+  };
+  const lost = new ServerError("network");
+  assert.equal(await insistently(answers("gone"), [0, 0]), "gone");
+  assert.equal(asked, 1);
+  assert.equal(await insistently(answers(lost, new TypeError("Failed to fetch"), "gone"), [0, 0]), "gone");
+  assert.equal(asked, 3);
+  await assert.rejects(insistently(answers(lost, lost, lost), [0, 0]), { reason: "network" });
+  assert.equal(asked, 3);
+  await assert.rejects(insistently(answers(new ServerError("signed_out"), "gone"), [0, 0]), { reason: "signed_out" });
+  assert.equal(asked, 1);
 });

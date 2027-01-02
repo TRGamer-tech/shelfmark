@@ -619,6 +619,21 @@ once("a server that went back to an older version is spoken to as one, and nothi
   assert.equal(looking.store.getState().vault.books[8].rating, 4);
 });
 
+once("a server that can make nothing of a change alone gets the whole library", async () => {
+  const { server, store } = await opened(50, 6);
+  const patch = server.patch.bind(server);
+  server.patch = async () => {
+    throw new ServerError("bad_request");
+  };
+  await store.mutate(modifyBook(7, (b) => ({ ...b, rating: 5 }), 1));
+  assert.deepEqual([server.log, store.getState().status, store.getState().pending], [["save all"], "saved", 0]);
+  // That was these parts, and not every one: the next change goes alone again.
+  server.patch = patch;
+  await store.mutate(modifyBook(8, (b) => ({ ...b, rating: 4 }), 2));
+  assert.deepEqual(server.log, ["save all", "save changes"]);
+  assert.deepEqual(readVault(server.payload).books.slice(6, 8).map((b) => b.rating), [5, 4]);
+});
+
 once("when the numbers do not fit, all of it is saved once, or fetched once", async () => {
   const { server, store } = await opened(50, 6);
   // The server has a book this page knows nothing of, and neither side noticed.
