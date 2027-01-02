@@ -94,6 +94,21 @@ open class CoverStore(private val context: Context) {
         if (name.isNotBlank()) file(name).delete()
     }
 
+    /**
+     * Clears away pictures that nothing shows any more. [shown] are the names that are in use. A library
+     * from before can be brought back, and then its pictures have to be here, so none goes before it was of no use for
+     * a good while: a picture that is in use is stamped anew every now and then, and the stamp says since when it is not.
+     */
+    fun clear(shown: Set<String>, now: Long = System.currentTimeMillis()) {
+        dir.listFiles().orEmpty().forEach { file ->
+            val age = now - file.lastModified()
+            when {
+                file.name in shown -> if (age > STAMP_MS) file.setLastModified(now)
+                age > KEEP_MS || (age > DAY_MS && file.name.endsWith(UNFINISHED)) -> file.delete()
+            }
+        }
+    }
+
     private fun scaleDown(bitmap: Bitmap, maxEdge: Int): Bitmap {
         val longest = max(bitmap.width, bitmap.height)
         if (longest <= maxEdge) return bitmap
@@ -110,6 +125,11 @@ open class CoverStore(private val context: Context) {
         private const val MAX_EDGE = 1000
         private const val UNFINISHED = ".part"
         private const val NO_FILE = ".none"
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+        /** How long a picture stays that nothing shows. */
+        private const val KEEP_MS = 30 * DAY_MS
+        private const val STAMP_MS = 7 * DAY_MS
 
         /** Whether [name] is the name of a file and nothing else, no way to another folder. */
         fun isPlain(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }

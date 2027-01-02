@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -211,6 +212,14 @@ class AppContainer(
         }
     }
 
+    init {
+        // Once the app is up and nobody waits for it any more, and only where somebody uses it.
+        if (showsAround) scope.launch {
+            delay(CLEAR_MS)
+            withContext(Dispatchers.IO) { library.clearCovers(cart.cart.value.items.map { it.book.coverPath }) }
+        }
+    }
+
     /** Keeps a question the sync could not answer by itself, for the screen to ask. */
     fun remember(result: SyncResult): SyncResult {
         if (result is SyncResult.Choose) choice.value = result
@@ -353,6 +362,9 @@ class AppContainer(
 
     companion object {
         private const val WATCH_MS = 60_000L
+
+        /** How long after the start pictures that nothing shows are cleared away. */
+        private const val CLEAR_MS = 30_000L
 
         /** How long after the last change the library goes to the account. */
         const val AUTO_SYNC_MS = 4_000L

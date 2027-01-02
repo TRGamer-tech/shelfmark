@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.Note
+import ch.schmidtbit.shelfmark.data.model.OrnamentKind
+import ch.schmidtbit.shelfmark.data.model.Quote
 import ch.schmidtbit.shelfmark.data.repo.BackupManager
 import ch.schmidtbit.shelfmark.data.repo.CoverStore
 import ch.schmidtbit.shelfmark.data.repo.LibraryRepository
@@ -23,9 +26,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -115,6 +120,58 @@ class KeptOnThePhoneTest {
         val name = Full(room = 1).saveBitmap(picture)
         assertEquals(listOf(name), covers.dir.list()!!.toList())
         assertTrue(covers.file(name).length() > 0)
+    }
+
+    @Test fun aPhotoNobodyShowsGoesAfterAGoodWhile() = runBlocking {
+        val day = 24 * 60 * 60 * 1000L
+        fun put(name: String, days: Int) = covers.file(name).apply { writeBytes(byteArrayOf(1)); setLastModified(System.currentTimeMillis() - days * day) }
+        put("shown.jpg", 400); put("onTheCart.jpg", 400); put("late.jpg", 20); put("gone.jpg", 31); put("torn.part", 2); put("now.part", 0)
+        library.addBook(Book(title = "Momo", coverPath = "shown.jpg"))
+        library.clearCovers(also = listOf("onTheCart.jpg", ""))
+        assertEquals(setOf("shown.jpg", "onTheCart.jpg", "late.jpg", "now.part"), covers.dir.list()!!.toSet())
+        // One that is in use is stamped anew, so that it has all of that time once its book is deleted on another device.
+        assertTrue(System.currentTimeMillis() - covers.file("shown.jpg").lastModified() < day)
+        db.books().clear()
+        library.clearCovers()
+        assertEquals(setOf("shown.jpg", "onTheCart.jpg", "late.jpg", "now.part"), covers.dir.list()!!.toSet())
+    }
+
+    @Test fun aChangeThatChangesNothingIsNone() = runBlocking {
+        val id = library.addBook(Book(title = "Momo", rating = 4f))
+        db.books().update(library.getBook(id)!!.copy(updatedAt = 7))
+        assertTrue(library.modify(id) { it })
+        assertTrue(library.modify(id) { it.copy(rating = 4f, updatedAt = 99) })
+        assertTrue(library.updateBook(library.getBook(id)!!))
+        assertEquals(7L, library.getBook(id)!!.updatedAt)
+        assertTrue(library.modify(id) { it.copy(rating = 5f) })
+        assertTrue(library.getBook(id)!!.updatedAt > 7)
+        // A book that another device deleted cannot be changed, and whoever wants to hears that.
+        library.deleteBook(id)
+        assertFalse(library.modify(id) { it.copy(rating = 1f) })
+    }
+
+    @Test fun aListThatIsGoneTakesNothingElseWithIt() = runBlocking {
+        val (fantasy, holiday) = listOf("Fantasy", "Ferien").map { library.createShelf(it) }
+        library.addOrnament("list_$fantasy", OrnamentKind.PLANT, 1)
+        library.addOrnament("list_$holiday", OrnamentKind.MUG, 1)
+        library.addOrnament("READ", OrnamentKind.PLANT, 1)
+        library.deleteShelf(fantasy)
+        assertEquals(setOf("list_$holiday", "READ"), library.ornaments.first().map { it.shelfKey }.toSet())
+        // A new book that was to go on it is added all the same, with the list that is left.
+        val momo = library.addBook(Book(title = "Momo"), listOf(fantasy, holiday))
+        assertEquals(listOf(holiday), library.linksOf(momo).first().map { it.shelfId })
+    }
+
+    @Test fun whatWasDeletedElsewhereWhileSomebodyWroteIsKept() = runBlocking {
+        val momo = library.addBook(Book(title = "Momo"))
+        val quote = library.saveQuote(Quote(bookId = momo, text = "Zeit ist Leben."))
+        val note = library.saveNote(Note(bookId = momo, text = "Kapitel 6"))
+        library.deleteQuote(quote)
+        library.deleteNote(note)
+        assertEquals(quote, library.saveQuote(Quote(id = quote, bookId = momo, text = "Zeit ist Leben. Und das Leben wohnt im Herzen.")))
+        assertEquals(note, library.saveNote(Note(id = note, bookId = momo, text = "Kapitel 6, die Grauen Herren")))
+        assertEquals("Zeit ist Leben. Und das Leben wohnt im Herzen.", library.getQuote(quote)!!.text)
+        assertEquals("Kapitel 6, die Grauen Herren", library.notesOf(momo).first().single().text)
     }
 
     @Test fun aSettingsFileThatCannotBeReadBeginsAnew() = runBlocking {

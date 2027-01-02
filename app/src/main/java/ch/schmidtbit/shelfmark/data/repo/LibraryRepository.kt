@@ -58,12 +58,8 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     suspend fun allBooks(): List<Book> = db.books().all()
     suspend fun findByIsbn(isbn: String): Book? = if (isbn.isBlank()) null else db.books().findByIsbn(isbn)
 
-    suspend fun addBook(book: Book, shelfIds: Collection<Long> = emptyList()): Long = db.withTransaction {
-        val now = System.currentTimeMillis()
-        val id = db.books().insert(book.copy(id = Ids.next(), addedAt = now, updatedAt = now))
-        shelfIds.forEach { db.shelves().link(newLink(id, it)) }
-        id
-    }
+    /** Adds a book with the lists of the reader's own it goes on, and returns its id. A list that is gone in the meantime is left out ([addBooks]). */
+    suspend fun addBook(book: Book, shelfIds: Collection<Long> = emptyList()): Long = addBooks(listOf(book to shelfIds)).single()
 
     /**
      * Adds several books in one go, each with the lists of the reader's own it goes on, and
@@ -79,28 +75,35 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
         }
     }
 
-    suspend fun updateBook(book: Book) {
-        val previous = db.books().get(book.id)
-        db.books().update(book.copy(updatedAt = System.currentTimeMillis()))
-        if (previous != null && previous.coverPath != book.coverPath) covers.delete(previous.coverPath)
-    }
+    suspend fun updateBook(book: Book): Boolean = modify(book.id) { book }
 
     /**
      * Applies [change] to the stored book in one transaction. Edits made in quick succession
-     * (list, stars, spice) each start from the latest state, so none of them is lost.
+     * (list, stars, spice) each start from the latest state, so none of them is lost. A change that
+     * changes nothing is none: the book keeps its day, or it would win over what another device really did to it.
+     * Returns false when the book is not there any more, because another device deleted it: then nothing was written.
      */
-    suspend fun modify(bookId: Long, change: (Book) -> Book) {
+    suspend fun modify(bookId: Long, change: (Book) -> Book): Boolean {
         var replacedCover: String? = null
-        db.withTransaction {
-            val current = db.books().get(bookId) ?: return@withTransaction
-            val updated = change(current).copy(id = current.id, updatedAt = System.currentTimeMillis())
-            db.books().update(updated)
+        val there = db.withTransaction {
+            val current = db.books().get(bookId) ?: return@withTransaction false
+            val updated = change(current).copy(id = current.id, updatedAt = current.updatedAt)
+            if (updated == current) return@withTransaction true
+            db.books().update(updated.copy(updatedAt = System.currentTimeMillis()))
             if (current.coverPath != updated.coverPath) replacedCover = current.coverPath
+            true
         }
         replacedCover?.let(covers::delete)
+        return there
     }
 
-    suspend fun setStatus(bookId: Long, status: ReadingStatus) = modify(bookId) { it.withStatus(status, Dates.today()) }
+    /** Clears away the photos that no book has shown for a good while. [also] are names in use elsewhere, by the books on the cart. */
+    suspend fun clearCovers(also: Collection<String> = emptyList()) {
+        val shown = db.books().withPhoto().mapTo(also.toHashSet()) { it.coverPath }
+        withContext(Dispatchers.IO) { covers.clear(shown) }
+    }
+
+    suspend fun setStatus(bookId: Long, status: ReadingStatus): Boolean = modify(bookId) { it.withStatus(status, Dates.today()) }
 
     suspend fun deleteBook(id: Long) {
         val book = db.books().get(id) ?: return
@@ -199,7 +202,12 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     suspend fun createShelf(name: String): Long = db.shelves().insert(Shelf(id = Ids.next(), name = name.trim(), position = nextPosition()))
 
     suspend fun renameShelf(shelf: Shelf, name: String) = db.shelves().update(shelf.copy(name = name.trim()))
-    suspend fun deleteShelf(id: Long) = db.shelves().delete(id)
+
+    /** Deletes a list, and with it what stood on it between the books. Those only know it by its name, so the database does not take them along. */
+    suspend fun deleteShelf(id: Long) = db.withTransaction {
+        db.ornaments().run { deleteAll(all().filter { it.shelfKey == "list_$id" }) }
+        db.shelves().delete(id)
+    }
 
     suspend fun setOnShelf(bookId: Long, shelfId: Long, member: Boolean) {
         if (member) db.shelves().link(newLink(bookId, shelfId)) else db.shelves().unlink(bookId, shelfId)
@@ -228,8 +236,16 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
 
     suspend fun getQuote(id: Long): Quote? = db.quotes().get(id)
 
-    suspend fun saveQuote(quote: Quote): Long =
-        if (quote.id == 0L) db.quotes().insert(quote.copy(id = Ids.next())) else quote.id.also { db.quotes().update(quote) }
+    // What is saved here may have been deleted on another device while it stood open on this one. Somebody has just
+    // worked on it, so it is written down again. Only when its book is gone as well there is no place for it, and that is thrown.
+
+    suspend fun saveQuote(quote: Quote): Long = db.withTransaction {
+        when {
+            quote.id == 0L -> db.quotes().insert(quote.copy(id = Ids.next()))
+            db.quotes().get(quote.id) == null -> db.quotes().insert(quote)
+            else -> quote.id.also { db.quotes().update(quote) }
+        }
+    }
 
     suspend fun deleteQuote(id: Long) = db.quotes().delete(id)
 
@@ -254,18 +270,33 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
 
     suspend fun deleteSession(id: Long) = db.sessions().delete(id)
 
-    suspend fun saveNote(note: Note): Long =
-        if (note.id == 0L) db.notes().insert(note.copy(id = Ids.next())) else note.id.also { db.notes().update(note) }
+    suspend fun saveNote(note: Note): Long = db.withTransaction {
+        when {
+            note.id == 0L -> db.notes().insert(note.copy(id = Ids.next()))
+            db.notes().all().none { it.id == note.id } -> db.notes().insert(note)
+            else -> note.id.also { db.notes().update(note) }
+        }
+    }
 
     suspend fun deleteNote(id: Long) = db.notes().delete(id)
 
-    suspend fun saveGoal(goal: Goal): Long =
-        if (goal.id == 0L) db.goals().insert(goal.copy(id = Ids.next())) else goal.id.also { db.goals().update(goal) }
+    suspend fun saveGoal(goal: Goal): Long = db.withTransaction {
+        when {
+            goal.id == 0L -> db.goals().insert(goal.copy(id = Ids.next()))
+            db.goals().all().none { it.id == goal.id } -> db.goals().insert(goal)
+            else -> goal.id.also { db.goals().update(goal) }
+        }
+    }
 
     suspend fun deleteGoal(id: Long) = db.goals().delete(id)
 
-    suspend fun savePurchase(purchase: Purchase): Long =
-        if (purchase.id == 0L) db.purchases().insert(purchase.copy(id = Ids.next())) else purchase.id.also { db.purchases().update(purchase) }
+    suspend fun savePurchase(purchase: Purchase): Long = db.withTransaction {
+        when {
+            purchase.id == 0L -> db.purchases().insert(purchase.copy(id = Ids.next()))
+            db.purchases().all().none { it.id == purchase.id } -> db.purchases().insert(purchase)
+            else -> purchase.id.also { db.purchases().update(purchase) }
+        }
+    }
 
     suspend fun deletePurchase(id: Long) = db.purchases().delete(id)
 
