@@ -270,6 +270,8 @@ class FirstStartTest : PageScreenTest() {
         tap("saveBook")
         waitFor { has("quoteText") }
         assertEquals("Zeit ist Leben.", node("quoteText").config.getOrNull(SemanticsProperties.EditableText)?.text)
+        // The book that was just added is the one it is from.
+        waitFor { SemanticsProperties.Disabled !in node("saveQuote").config }
         tap("saveQuote")
         waitFor { appDoes { container.library.quotes.first() }.isNotEmpty() }
         val momo: Book = books().single()

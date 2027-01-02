@@ -270,8 +270,8 @@ class FilesFromOutsideTest {
         val goodreads = "Title,Author,ISBN13,Exclusive Shelf\n\"Dune (Dune, #1)\",Autorin,9780441172719,read\n\"Der Stein der Weisen (Harry Potter, #1)\",Autorin,9783551551672,read\nEmma,Autorin,9780141439587,read\nMomo,Autorin,9783522202558,read"
         val asked = app.opens(file("goodreads.csv", goodreads.toByteArray())) as ImportOutcome.ConfirmImport
         assertEquals(1 to 3, asked.newBooks to asked.known)
-        // Two of them learn their series and their place in it. About Emma the list knows nothing new.
-        assertEquals(ImportOutcome.Imported(1, 2), app.says { app.importer.confirmImport(asked) })
+        // Two of them learn their series and their place in it, and all three that they were read.
+        assertEquals(ImportOutcome.Imported(1, 3), app.says { app.importer.confirmImport(asked) })
         // The same list a year later: by now they know their series, and are still the same books.
         val again = app.opens(file("goodreads.csv", goodreads.toByteArray())) as ImportOutcome.ConfirmImport
         assertEquals(0 to 4, again.newBooks to again.known)
