@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { today } from "@/lib/dates";
 import { serverConfig } from "@/lib/supabase/config";
@@ -184,6 +184,10 @@ function Net({ children }: { children: ReactNode }) {
 /** Everything behind the door (Entrance.tsx): the texts, who is signed in, and the library. At [home] that is the shelf, everywhere else the page itself. */
 export function Providers({ home, children }: { home: boolean; children: ReactNode }) {
   const config = serverConfig();
+  // The server draws the first screen, and only the browser knows more. On the front page this is not drawn before the browser asks for it.
+  const [mounted, setMounted] = useState(home);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return <Splash />;
   return (
     <I18nProvider>
       {config ? (

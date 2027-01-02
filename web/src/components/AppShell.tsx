@@ -139,14 +139,18 @@ const AHEAD = ["/", "/book", "/add", "/settings"];
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, plural } = useI18n();
   const router = useRouter();
-  // So they open at once, and without a connection as well (next.config.ts).
-  useEffect(() => AHEAD.forEach((path) => router.prefetch(path)), [router]);
   const { status, loans, prefs } = useLibrary();
   const { count: carted } = useCart();
   const pathname = usePathname().replace(/(.)\/+$/, "$1");
   const timed = useTimedBook() !== null;
   const still = useReducedMotion() || !prefs.motion;
   const opened = status !== "loading" && status !== "failed";
+  // So they open at once, and without a connection as well (next.config.ts). Not before the library is there: it comes first on a slow connection.
+  useEffect(() => {
+    if (!opened) return;
+    const timer = window.setTimeout(() => AHEAD.forEach((path) => router.prefetch(path)), 2000);
+    return () => window.clearTimeout(timer);
+  }, [opened, router]);
   const peeps = usePeep(opened && !still && pathname === "/");
 
   if (status === "loading") return <Splash text={t("web_loading")} />;

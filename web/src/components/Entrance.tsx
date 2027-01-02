@@ -4,8 +4,9 @@
 // the front page and the plain pages around it are drawn by the server, and somebody who only reads them does not load the
 // library for it. Everything behind the door (the sign-in, the library, its texts) is in Providers.tsx.
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { arrived } from "@/lib/arrival";
 import { legalLangOf } from "@/lib/legal";
@@ -15,12 +16,15 @@ import { Broken } from "./Lost";
 import { Splash } from "./Splash";
 
 const open = () => import("./Providers");
-const Providers = lazy(() => open().then((module) => ({ default: module.Providers })));
+// Where the server knows already that it is needed, everywhere but on the front page, the document names its scripts from the
+// start, and they come together with the others.
+const Providers = dynamic(() => open().then((module) => module.Providers));
 
 /** Whether somebody at this address has to do with what is behind the door: everybody but the readers of a plain page, and of the front page whoever this browser remembers as signed in (lib/visitor.ts). */
 const goesIn = (pathname: string) => !legalLangOf(pathname) && (!isHome(pathname) || getVisitor() !== "out");
 
-// It is sent for at once and not only when React has come as far as asking for it: nobody waits longer for their shelf than they have to.
+// It is sent for at once and not only when React has come as far as asking for it: nobody waits longer for their shelf than they have to. On the
+// front page this is the first moment to do so, as the server cannot know who will be there.
 if (typeof window !== "undefined" && goesIn(window.location.pathname)) void open().catch(() => undefined);
 
 const useVisitor = () => useSyncExternalStore(subscribeVisitor, getVisitor, () => null);
@@ -51,11 +55,12 @@ export function Entrance({ children }: { children: ReactNode }) {
   const visitor = useVisitor();
   useEffect(() => {
     arrived();
-    setMounted(true);
-  }, []);
+    // Elsewhere nothing waits for it, and what the server drew behind the door is not to be drawn anew before its scripts are there.
+    if (home) setMounted(true);
+  }, [home]);
   // The door stays open once somebody went through it: whoever signs out at their shelf is shown the front page by what is behind it.
-  const [inside, setInside] = useState(false);
-  if (mounted && !inside && !legalLangOf(pathname) && (!home || visitor !== "out")) setInside(true);
+  const [inside, setInside] = useState(!home);
+  if (!inside && !legalLangOf(pathname) && (!home || (mounted && visitor !== "out"))) setInside(true);
   // Whoever signs in in another window is signed in here as well.
   useEffect(() => {
     if (!home || inside) return;
