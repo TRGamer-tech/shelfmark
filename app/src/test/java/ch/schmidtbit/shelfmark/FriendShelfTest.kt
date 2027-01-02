@@ -66,12 +66,14 @@ class FriendShelfTest : PaperPageTest() {
     private fun friends() {
         show(tab = 4) { FriendsScreen(onOpenFriend = { }, onLoans = { }) }
         waitForTag("friends")
+        if (appDoes { container.social.friends.first() }.isNotEmpty()) waitForTag("friendCard")
         rest()
     }
 
     private fun shelfOf(id: String) {
         show { FriendLibraryScreen(id, onBack = { backs++ }) }
-        waitForTag("friendNote")
+        // Once it says whose it is and how many books there are, both were read.
+        waitFor { wordsIn("friendNote").split(" | ").let { it.size > 1 && it.first().isNotBlank() && it.last().isNotBlank() } }
         rest()
     }
 
@@ -194,7 +196,7 @@ class FriendShelfTest : PaperPageTest() {
         theirs(FriendBook(friendId = anna, remoteId = 1, title = "Das Versprechen", authors = "Friedrich Dürrenmatt"))
         shelfOf(anna)
         open("Das Versprechen")
-        compose.onNodeWithTag("friendWish").assertIsEnabled()
+        waitFor { SemanticsProperties.Disabled !in node("friendWish").config }
         // Twice as fast as the library can say that it is there.
         compose.onNodeWithTag("friendWish").performClick()
         compose.onNodeWithTag("friendWish").performClick()
@@ -274,6 +276,7 @@ class FriendShelfTest : PaperPageTest() {
         waitForTag("friendTab")
         for ((choice, count) in listOf("Klassiker" to "2 Bücher", "Ausleihbar" to "1 Buch", "Am Lesen" to "1 Buch")) {
             tap("friendTab")
+            waitForText(choice)
             compose.onAllNodesWithText(choice).onFirst().performClick()
             rest()
             phone.turnThePhone()
