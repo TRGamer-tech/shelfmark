@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.schmidtbit.shelfmark.ui.components.ShelfStats
 import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.wrap
 import ch.schmidtbit.shelfmark.ui.theme.LocalWall
@@ -64,6 +66,8 @@ import ch.schmidtbit.shelfmark.ui.theme.WallFace
 import kotlin.math.absoluteValue
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Papers, and what they lie on. A paper is a grey texture multiplied with its colour, light from the
 // upper left over it, and three shadows under it. The shadows of all papers with the same corners are
@@ -179,6 +183,9 @@ internal class ShadowPicture(val shades: Shades, corners: Corners, w: Float, h: 
             val key = Key(shades, corners, w.roundToInt().coerceAtMost(LARGE), h.roundToInt().coerceAtMost(LARGE), density)
             return kept[key] ?: ShadowPicture(shades, corners, if (key.w == LARGE) w else key.w.toFloat(), if (key.h == LARGE) h else key.h.toFloat(), density).also { kept.put(key, it) }
         }
+
+        /** Lets them go. What is on the screen has its own by itself. */
+        fun forget() = kept.evictAll()
 
         /** From this size on the shadows of a paper only get longer. */
         private const val LARGE = 90
@@ -556,15 +563,28 @@ fun PlainWall(modifier: Modifier = Modifier, wall: WallFace = LocalWall.current,
     Scene(modifier, wall.tile * density, scrolled) { drawWithCache { onDrawBehind { drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) } } } }
 }
 
+/** The picture of a wall is read away from the main thread, unless it is there already, as it is for who comes from another page. Until then it is the wall before it, or its plain colour. */
 @Composable
 private fun rememberWallPaint(wall: WallFace, density: Float): Paint {
     val resources = LocalContext.current.resources
-    return remember(resources, wall, density) {
+    fun paint(): Paint {
         val picture = WallTiles.get(resources, wall.picture).asAndroidBitmap()
-        Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        return Paint(Paint.FILTER_BITMAP_FLAG).apply {
             shader = BitmapShader(picture, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(wall.tile * density / picture.width, wall.tile * density / picture.width) }) }
         }
     }
+    var painted by remember { mutableStateOf<Pair<Any, Paint>?>(null) }
+    val asked: Any = Triple(resources, wall, density)
+    val known = remember(asked) { if (wall.picture in WallTiles.kept) paint() else null }
+    LaunchedEffect(asked) {
+        ShelfStats.working.incrementAndGet()
+        try {
+            painted = asked to (known ?: withContext(Dispatchers.Default) { paint() })
+        } finally {
+            ShelfStats.working.decrementAndGet()
+        }
+    }
+    return known ?: painted?.second ?: remember(wall) { Paint().apply { color = wall.plain.toArgb() } }
 }
 
 /** Something that repeats every [tile] pixels downwards, drawn once a tile higher than the place it is seen in and then only moved. */

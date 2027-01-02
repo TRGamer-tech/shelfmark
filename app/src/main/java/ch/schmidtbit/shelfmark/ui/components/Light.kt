@@ -371,6 +371,15 @@ internal object ShelfStats {
     @Volatile var lightsDrawn = 0
     @Volatile var strengthsSet = 0
 
+    /** How many compartments had their shades blurred. */
+    val shaded = AtomicInteger()
+
+    /** How often a picture of a whole wall was read where frames are drawn: never. */
+    @Volatile var wallsOnMain = 0
+
+    /** How often the clock of the shelf has ticked. */
+    @Volatile var ticks = 0
+
     /** How often a compartment, a spine, a cover or an ornament was composed. */
     @Volatile var composed = 0
 

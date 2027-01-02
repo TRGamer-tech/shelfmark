@@ -14,6 +14,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -105,6 +106,9 @@ internal class Stack(heights: List<Int>) {
         add()
         changes++
     }
+
+    /** How high piece [number] is. */
+    fun high(number: Int): Int = heights[number]
 
     /** How far below the crown piece [number] begins. */
     fun below(number: Int): Int {
@@ -251,8 +255,11 @@ internal enum class WoodSheet(@param:DrawableRes val picture: Int, val strips: I
 private const val WOOD_FINE = 3f
 
 /** Decoded once for the whole app and kept: the bookcase is on nearly every screen that has books. */
-private object Timber {
+internal object Timber {
     private val sheets = arrayOfNulls<Bitmap>(WoodSheet.entries.size)
+
+    /** All of it, before the first board is drawn: that one waits for what is being read then, and reads nothing itself. */
+    fun prepare(resources: Resources) = WoodSheet.entries.forEach { get(resources, it) }
 
     fun get(resources: Resources, sheet: WoodSheet): Bitmap = synchronized(sheets) {
         sheets[sheet.ordinal] ?: BitmapFactory.decodeResource(resources, sheet.picture, BitmapFactory.Options().apply { inScaled = false }).also { sheets[sheet.ordinal] = it }
@@ -447,6 +454,37 @@ private fun floorShade(row: LitRow?, wide: Float): Bitmap? {
     return shadePicture(across, deep, left)
 }
 
+/** The shades of a compartment: on its wall, where it has one, and on its floor, where something stands. */
+internal class CaseShades(val wall: Bitmap?, val floor: Bitmap?) {
+    val bytes: Int get() = (wall?.allocationByteCount ?: 0) + (floor?.allocationByteCount ?: 0)
+}
+
+/**
+ * The shades of the compartments that were seen last, and of those that come next (see [Bookcase]). They are blurred point by point, which takes longer than all
+ * the rest of a compartment, and the frame it comes into sight with waits for it. So that is done once, and where it can be away from the main thread.
+ */
+internal object SoftShades {
+    /** Some thirty compartments on a phone. */
+    private const val KEEP_BYTES = 5 * 1024 * 1024
+
+    private data class Key(val row: LitRow?, val wide: Float, val floor: Float, val room: Float, val open: Boolean)
+
+    private val kept = object : LruCache<Key, CaseShades>(KEEP_BYTES) {
+        override fun sizeOf(key: Key, value: CaseShades) = value.bytes.coerceAtLeast(1)
+    }
+
+    /** The shades of a compartment with this [row], [wide] between its sides and with its [floor] so far down, in a [room] so bright. Nothing shades an [open] wall. */
+    fun of(row: LitRow?, wide: Float, floor: Float, room: Float, open: Boolean): CaseShades {
+        val key = Key(row, wide, floor, room, open)
+        return kept[key] ?: CaseShades(if (open) null else wallShade(row, wide, floor, room), floorShade(row, wide)).also {
+            ShelfStats.shaded.incrementAndGet()
+            kept.put(key, it)
+        }
+    }
+
+    fun clear() = kept.evictAll()
+}
+
 // ---- drawing a compartment ----
 
 /**
@@ -470,8 +508,9 @@ internal class CaseDrawing(look: CaseLook, row: LitRow?, number: Int, below: Flo
     private val rightWood = look.side(sideCut(number, false))
     private val rightShade = shaded(across(0f, CASE_DEPTH, 0f to look.lit(255, 236, 205, 0.06f), 1f to look.dark(0.42f)))
     private val seam = Paint().apply { color = look.seam }
-    private val wallShade = if (open) null else wallShade(row, wide, floor, look.room)
-    private val floorShadows = floorShade(row, wide)
+    private val shades = SoftShades.of(row, wide, floor, look.room, open)
+    private val wallShade = shades.wall
+    private val floorShadows = shades.floor
     private val panels = Panels(look, below)
 
     private fun opening(canvas: Canvas) = canvas.clipRect(BOARD_INSET_DP, 0f, width - BOARD_INSET_DP, floor)

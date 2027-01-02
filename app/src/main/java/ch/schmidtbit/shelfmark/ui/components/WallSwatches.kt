@@ -76,6 +76,8 @@ internal object WallSwatches {
 
     fun get(resources: Resources, @DrawableRes picture: Int): ImageBitmap? = kept[picture]
         ?: BitmapFactory.decodeResource(resources, picture, BitmapFactory.Options().apply { inScaled = false })?.asImageBitmap()?.also { kept.put(picture, it) }
+
+    fun forget() = kept.evictAll()
 }
 
 /**

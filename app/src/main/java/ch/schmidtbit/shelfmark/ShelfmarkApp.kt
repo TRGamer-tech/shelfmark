@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark
 
 import android.app.Application
+import ch.schmidtbit.shelfmark.ui.components.letPicturesGo
 import ch.schmidtbit.shelfmark.work.DailyCheckWorker
 import ch.schmidtbit.shelfmark.work.Notifier
 
@@ -15,5 +16,10 @@ class ShelfmarkApp : Application() {
         runCatching { Notifier.prepare(this) }
         // A build that comes with a server looks at it in the background, for news from friends.
         if (BuildConfig.SERVER_URL.isNotBlank()) runCatching { DailyCheckWorker.schedule(this) }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        letPicturesGo(level)
     }
 }

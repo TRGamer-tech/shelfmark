@@ -435,6 +435,11 @@ class PaperKitTest {
         assertEquals(4, opened)
         assertEquals(listOf("Freunde, 2"), config("tabFriends")[SemanticsProperties.ContentDescription])
         compose.onNodeWithTag("loansBadge", useUnmergedTree = true).assertExists()
+        // A tab says how many are waiting, once.
+        compose.onNodeWithTag("tabFriends").fetchSemanticsNode().config.let {
+            assertEquals(listOf("Freunde, 2"), it[SemanticsProperties.ContentDescription])
+            assertTrue("$it", SemanticsProperties.Text !in it)
+        }
     }
 
     // ---- what they cost ----

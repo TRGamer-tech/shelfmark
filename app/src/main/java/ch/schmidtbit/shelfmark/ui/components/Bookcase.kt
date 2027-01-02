@@ -2,6 +2,7 @@ package ch.schmidtbit.shelfmark.ui.components
 
 import android.content.res.Resources
 import android.graphics.Matrix
+import android.os.Looper
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -148,16 +149,19 @@ internal object WallTiles {
     private const val KEEP = 2
     private val decoded = LinkedHashMap<Int, ImageBitmap>()
 
-    /** What is kept, for the tests. */
+    /** What is kept. */
     val kept: Set<Int> get() = synchronized(decoded) { decoded.keys.toSet() }
 
-    /** The wall whose picture is [picture]. */
+    /** The wall whose picture is [picture]. Not to be asked where frames are drawn unless it is [kept]. */
     fun get(resources: Resources, @DrawableRes picture: Int): ImageBitmap = synchronized(decoded) {
-        val tile = decoded.remove(picture) ?: ImageBitmap.imageResource(resources, picture)
+        val tile = decoded.remove(picture) ?: ImageBitmap.imageResource(resources, picture).also { if (Looper.myLooper() == Looper.getMainLooper()) ShelfStats.wallsOnMain++ }
         decoded[picture] = tile
-        while (decoded.size > KEEP) decoded.remove(decoded.keys.first())
+        keep(KEEP)
         tile
     }
+
+    /** Keeps only the last [many]. */
+    fun keep(many: Int) = synchronized(decoded) { while (decoded.size > many) decoded.remove(decoded.keys.first()) }
 }
 
 /**
@@ -197,8 +201,14 @@ internal fun ShelfWall(modifier: Modifier = Modifier) {
                     }
                     if (night && !paper.wall.open) drawRect(Night.copy(alpha = nightOnWall(paper.wall.dark)), alpha = alpha)
                 }
-                hung.before?.let { hang(it, 1f) }
-                hang(hung.now, if (hung.before == null) 1f else hung.fade.value)
+                val comesUp = hung.fade.value
+                val before = hung.before
+                // Before the first one is there, and while it comes up, its plain colour is what is seen.
+                if (before != null) hang(before, 1f) else if (comesUp < 1f) {
+                    drawRect(wall.plain)
+                    if (night && !wall.open) drawRect(Night.copy(alpha = nightOnWall(wall.dark)))
+                }
+                hung.now?.let { hang(it, comesUp) }
             },
     )
 }
@@ -209,15 +219,18 @@ private class Hung(val wall: WallFace, val brush: ShaderBrush, val tile: Float)
 /** A new wall takes this long to come up over the one before it. */
 private const val WALL_FADE_MS = 200
 
-/** The wall that hangs, and until it has come up the one [before] it. */
+/** The wall that hangs, and until it has come up the one [before] it. In a room that was entered just now there may be neither. */
 @Stable
-private class HungWalls(first: Hung) {
+private class HungWalls(first: Hung?) {
     var now by mutableStateOf(first)
     var before by mutableStateOf<Hung?>(null)
-    val fade = Animatable(1f)
+    val fade = Animatable(if (first == null) 0f else 1f)
 }
 
-/** The first wall is there with the screen; the picture of a new one is decoded away from the main thread, and then it fades in. */
+/**
+ * A wall that was seen before is there with the screen. The picture of another one is decoded away from the main thread, and then it fades in: a wall has a
+ * million points, the night sky four, and when the app starts the first frame would wait for them.
+ */
 @Composable
 private fun rememberHungWalls(wall: WallFace, density: Float): HungWalls {
     val resources = LocalContext.current.resources
@@ -226,9 +239,11 @@ private fun rememberHungWalls(wall: WallFace, density: Float): HungWalls {
         val tile = wall.tile * density
         return Hung(wall, ShaderBrush(ImageShader(picture, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(tile / picture.width, tile / picture.width) }) }), tile)
     }
-    val walls = remember(resources, density) { HungWalls(hung()) }
+    val walls = remember(resources, density) { HungWalls(if (wall.picture in WallTiles.kept) hung() else null) }
+    // The timber of the bookcase is read while the books are. Who comes first waits for the other, and that is never the one who draws for long.
+    LaunchedEffect(resources) { withContext(Dispatchers.Default) { Timber.prepare(resources) } }
     LaunchedEffect(walls, wall) {
-        if (walls.now.wall == wall && walls.before == null) return@LaunchedEffect
+        if (walls.now?.wall == wall && walls.before == null && walls.fade.value == 1f) return@LaunchedEffect
         ShelfStats.working.incrementAndGet()
         val next = try {
             withContext(Dispatchers.Default) { hung() }
