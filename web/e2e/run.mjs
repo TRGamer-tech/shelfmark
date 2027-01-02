@@ -6403,11 +6403,11 @@ async function main() {
       equal(saves.length, 2, "saves after the StoryGraph list came again");
       equal((await vaultOf(gina)).vault.books.length, 7, "books after the StoryGraph list came again");
 
-      // On the shelf: a shelf for every state the lists brought, and the two lists.
+      // On the shelf: a shelf for every state the lists brought, and the two lists. Nothing is unread any more: Dune was read, says the list.
       await gp.goto(`${WEB}/`);
       await gp.getByTestId("greeting").waitFor();
       assert((await text("greeting")).includes("7 books on your shelves"), `the greeting: ${await text("greeting")}`);
-      for (const shelf of ["READING", "NONE", "READ", "WISHLIST", "ABANDONED", "list_21", `list_${third.shelves.find((s) => s.name === "favorites").id}`]) await gp.getByTestId(`shelf-${shelf}`).waitFor();
+      for (const shelf of ["READING", "READ", "WISHLIST", "ABANDONED", "list_21", `list_${third.shelves.find((s) => s.name === "favorites").id}`]) await gp.getByTestId(`shelf-${shelf}`).waitFor();
       for (const title of ["Dune", "Der Vorleser", "Momo", "The Hobbit", "Project Hail Mary", "Piranesi", "Babel"]) {
         // A wish is not the reader's, so it stands there away, and its name says so after the title.
         assert((await gp.locator(`.bookcase [aria-label="${title}"], .bookcase [aria-label^="${title}, "]`).count()) >= 1, `${title} stands on a shelf`);
