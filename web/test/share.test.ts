@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { makeEnvelope, prefsOf, readVault, writeEnvelope } from "../src/lib/model.ts";
 import type { Vault } from "../src/lib/model.ts";
 import { emptyVault } from "../src/lib/model.ts";
-import { buildLibrary, fingerprintOf, libraryEnvelope, libraryText, publishable, readTold, whatToTell, writeTold } from "../src/lib/share.ts";
+import { SHELF_LISTS, between } from "../src/lib/patches.ts";
+import { buildLibrary, fingerprintOf, handoutOf, libraryEnvelope, publishable, readTold, shelfOf, toldBefore, whatToTell, wholeOf, writeTold } from "../src/lib/share.ts";
 import { book, sample } from "./helpers.ts";
 
 const ANNA = "11111111-1111-4111-8111-111111111111";
@@ -11,6 +12,9 @@ const BEN = "22222222-2222-4222-8222-222222222222";
 const MOMENT = 1795400000000;
 
 const vault = readVault(JSON.parse(sample("vault.json")));
+
+/** The library as a text, which is the same for the same library. */
+const libraryText = (envelope: ReturnType<typeof libraryEnvelope>) => handoutOf(envelope).text;
 
 function library(includeStatus: boolean, includeRatings: boolean) {
   return writeEnvelope(makeEnvelope("library", { library: buildLibrary(ANNA, "Anna", vault.books, vault.shelves, vault.links, includeStatus, includeRatings, MOMENT) }));
@@ -139,13 +143,14 @@ test("what the browser remembers of the shared library is a hash and not the lib
 test("a shelf that is too large for the server is published with shorter blurbs", () => {
   const large = (blurb: string, count: number): Vault => ({ ...emptyVault(), books: Array.from({ length: count }, (_, i) => book({ id: i + 1, title: `Book ${i}`, description: blurb })) });
   const bytes = (vault: Vault) => {
-    const { envelope, text } = publishable(libraryEnvelope(vault, ANNA, MOMENT));
+    const handout = publishable(libraryEnvelope(vault, ANNA, MOMENT));
     // The server counts with a blank after every colon and comma.
-    return { spaced: Buffer.byteLength(JSON.stringify(writeEnvelope(envelope)).replaceAll('":', '": ').replaceAll(',"', ', "')), text, books: envelope.library!.books };
+    const spaced = Buffer.byteLength(JSON.stringify(wholeOf(handout, MOMENT)).replaceAll('":', '": ').replaceAll(',"', ', "'));
+    return { spaced, text: handout.text, books: shelfOf(handout).books as { description: string }[] };
   };
   // What fits is sent as it is.
   const small = libraryEnvelope(large("A blurb. ".repeat(100), 500), ANNA, MOMENT);
-  assert.equal(publishable(small).envelope, small);
+  assert.deepEqual(wholeOf(publishable(small), MOMENT), writeEnvelope(small));
   // 2,000 books with blurbs of 2,000 characters made 4.7 million bytes, and friends were shown nothing new any more.
   const cut = bytes(large("word ".repeat(440), 2_000));
   assert.ok(cut.spaced < 4_000_000, String(cut.spaced));
@@ -157,29 +162,46 @@ test("a shelf that is too large for the server is published with shorter blurbs"
   // And with very many books none is left. The same library always comes to the same.
   const many = bytes(large("word ".repeat(200), 20_000));
   assert.ok(many.spaced < 4_000_000, String(many.spaced));
-  assert.equal(many.books[0].description, "");
+  assert.equal(many.books[0].description, undefined);
   assert.equal(many.text, bytes(large("word ".repeat(200), 20_000)).text);
 });
 
 test("friends are told what was changed here, and not once more what the phone told them", () => {
-  const told = { print: "a", revision: 7, owes: false, refused: false };
-  // A browser that never told anything tells once.
-  assert.equal(whatToTell(null, "a", 7), "tell");
-  assert.equal(whatToTell(told, "a", 7), "nothing");
-  // The phone saved: the library moved on, and nothing of it came from here.
-  assert.equal(whatToTell(told, "b", 8), "noted");
-  // The same revision with another shelf: a loan has reserved a book.
-  assert.equal(whatToTell(told, "b", 7), "tell");
-  // Something was saved from here and not told yet, whatever the phone did after that.
-  assert.equal(whatToTell({ ...told, owes: true }, "b", 8), "tell");
-  assert.equal(whatToTell({ ...told, owes: true }, "b", 9), "tell");
-  // A note in a diary changes nothing for friends.
-  assert.equal(whatToTell({ ...told, owes: true }, "a", 8), "nothing");
+  const told = { print: "a", at: 100, refused: false };
+  const now = (print: string, adoptedAt: number, shared: number) => ({ print, adoptedAt, shared });
+  // A browser that never told anything tells once, unless another device did after the library was saved.
+  assert.equal(whatToTell(null, now("a", 90, 0)), "tell");
+  assert.equal(whatToTell(null, now("a", 90, 95)), "noted");
+  assert.equal(whatToTell(told, now("a", 90, 100)), "nothing");
+  // The phone saved at 200 and told friends at 210.
+  assert.equal(whatToTell(told, now("b", 200, 210)), "noted");
+  // It saved, and has not told anybody yet.
+  assert.equal(whatToTell(told, now("b", 200, 100)), "tell");
+  // Something was saved from here.
+  assert.equal(whatToTell(told, now("b", 0, 210)), "tell");
+  // The library is the same, and friends were told last by this browser: a loan has reserved a book, or the rules are others.
+  assert.equal(whatToTell(told, now("b", 90, 100)), "tell");
+  // An older server does not say when. Then it is as it always was.
+  assert.equal(whatToTell(told, now("b", 200, 0)), "tell");
   // What was refused is not sent again, what differs from it is.
-  assert.equal(whatToTell({ ...told, refused: true }, "a", 9), "nothing");
-  assert.equal(whatToTell({ ...told, refused: true, owes: true }, "b", 9), "tell");
+  assert.equal(whatToTell({ ...told, refused: true }, now("a", 0, 100)), "nothing");
+  assert.equal(whatToTell({ ...told, refused: true }, now("b", 0, 100)), "tell");
 
-  for (const owes of [false, true]) for (const refused of [false, true]) assert.deepEqual(readTold(writeTold({ print: "0af", revision: 12, owes, refused })), { print: "0af", revision: 12, owes, refused });
-  // The whole library as a text, as it was kept until now, or anything else.
-  for (const other of [null, "", libraryText(libraryEnvelope(vault, ANNA, 1)), "0af", "0af x", "0af 1 owes it"]) assert.equal(readTold(other), null);
+  for (const refused of [false, true]) assert.deepEqual(readTold(writeTold({ print: "0af", at: 12, refused })), { print: "0af", at: 12, refused });
+  const text = libraryText(libraryEnvelope(vault, ANNA, 1));
+  for (const other of [null, "", text, "0af", "0af x", "0af 1 refused it"]) assert.equal(readTold(other), null);
+  // Until now the whole library stood there as a text. The same one is not told once more, another one is, whatever the times say.
+  assert.equal(whatToTell(toldBefore(text, text, "a"), now("a", 90, 95)), "nothing");
+  assert.equal(whatToTell(toldBefore("{}", text, "a"), now("a", 90, 95)), "tell");
+  assert.equal(toldBefore(null, text, "a"), null);
+});
+
+test("a star is not a whole shelf for friends either", () => {
+  const books = Array.from({ length: 300 }, (_, i) => book({ id: i + 1, title: `Book ${i}`, description: "word ".repeat(150) }));
+  const handout = (books: Vault["books"]) => publishable(libraryEnvelope({ ...emptyVault(), books }, ANNA, MOMENT));
+  const [before, after] = [handout(books), handout(books.map((each) => (each.id === 7 ? { ...each, rating: 4 } : each)))];
+  const patch = between(shelfOf(before), shelfOf(after), SHELF_LISTS)!;
+  assert.deepEqual([Object.keys(patch.set), patch.set.books.length, patch.gone, patch.rest], [["books"], 1, {}, {}]);
+  assert.ok(JSON.stringify(patch).length < 1_500);
+  assert.ok(after.text.length > 200_000);
 });

@@ -23,8 +23,8 @@ test("two volumes of a series are two books, also where they share a name", () =
   const volume = (seriesPosition: number, isbn = "") => book({ title: "One Piece", authors: "Eiichiro Oda", series: "One Piece", seriesPosition, isbn });
   assert.equal(sameBook(volume(1), volume(2)), false);
   assert.equal(sameBook(volume(1), volume(1)), true);
-  // The place is not known, but the numbers differ.
-  assert.equal(sameBook(volume(0, "9783551756114"), volume(2, "9783551756121")), false);
+  // Where a place is not known the name decides, and another number may be another edition.
+  assert.equal(sameBook(volume(0, "9783551756114"), volume(2, "9783551756121")), true);
   assert.equal(sameBook(volume(0, "9783551756114"), volume(2)), true);
 });
 

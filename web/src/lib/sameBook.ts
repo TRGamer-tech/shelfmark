@@ -5,7 +5,7 @@ import { normalise } from "./catalogue/remoteBook.ts";
 import type { Book } from "./model.ts";
 
 /** What a book is known by. A record from a catalogue knows nothing of a series. */
-export type Named = Pick<Book, "title" | "authors" | "isbn"> & Partial<Pick<Book, "series" | "seriesPosition">>;
+export type Named = Pick<Book, "title" | "authors" | "isbn"> & Partial<Pick<Book, "seriesPosition">>;
 
 const blank = (text: string) => text.trim() === "";
 
@@ -23,12 +23,10 @@ function nameOf(book: Named): string {
   return name;
 }
 
-/** Two volumes of a series that go by the same name: they stand at different places in it, or at least one place is not known and they have different numbers. */
+/** Two volumes of a series that go by the same name: both have a place in it, and it is not the same one. */
 function otherVolume(a: Named, b: Named): boolean {
   const [first, second] = [a.seriesPosition ?? 0, b.seriesPosition ?? 0];
-  if (first > 0 && second > 0) return first !== second;
-  const inSeries = !blank(a.series ?? "") && !blank(b.series ?? "");
-  return inSeries && !blank(a.isbn) && !blank(b.isbn) && a.isbn !== b.isbn;
+  return first > 0 && second > 0 && first !== second;
 }
 
 /** Two records describe the same book when the ISBN matches, or else when title and first author do and they are not two volumes of a series. */

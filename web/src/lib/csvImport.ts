@@ -472,10 +472,11 @@ export function fillGaps(existing: Book, incoming: Book): Book {
     genres: text(existing.genres, incoming.genres),
     tags: text(existing.tags, incoming.tags),
     series: text(existing.series, incoming.series),
+    seriesPosition: existing.seriesPosition > 0 ? existing.seriesPosition : incoming.seriesPosition,
   };
 }
 
-const FILLED: (keyof Book)[] = ["isbn", "publisher", "publishedYear", "pageCount", "format", "description", "coverUrl", "rating", "review", "startedOn", "finishedOn", "genres", "tags", "series"];
+const FILLED: (keyof Book)[] = ["isbn", "publisher", "publishedYear", "pageCount", "format", "description", "coverUrl", "rating", "review", "startedOn", "finishedOn", "genres", "tags", "series", "seriesPosition"];
 
 /**
  * The ids an import may need, made before anything is changed: one per book of the

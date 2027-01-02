@@ -39,7 +39,20 @@ export interface SyncAnswer {
   blocked: BlockedPerson[];
   /** How many reports are waiting, for whoever runs the server. Null for everybody else: they are not told that there is such a thing. */
   reports: number | null;
+  /** Nothing is new since the answer whose [tag] was named. There is nothing else in this one. */
+  same: boolean;
+  /** A mark of this very answer, to be named the next time. Empty from a server that has none. */
+  tag: string;
+  /** The revision the reader's own library has there. Null from a server that does not say. */
+  vault: number | null;
+  /** When the part of it that friends see was published last, by whichever device. Zero when never, or when nobody says. */
+  shared: number;
+  /** What the server can do (SAVES_IN_PARTS in lib/patches.ts). Zero from one that does not say. */
+  schema: number;
 }
+
+/** So many shelves of friends come at once. Whoever gets as many asks again for the rest. */
+export const SHELVES_AT_ONCE = 20;
 
 export interface FriendLibrary {
   owner: string;
@@ -68,6 +81,11 @@ export function readSyncAnswer(raw: unknown): SyncAnswer {
     loans: readLoans(source.loans),
     blocked: items(source.blocked).map((p) => ({ id: text(p.id), name: text(p.name), at: number(p.at) })),
     reports: typeof source.reports === "number" && source.reports >= 0 ? source.reports : null,
+    same: source.same === true,
+    tag: text(source.tag),
+    vault: typeof source.vault === "number" ? source.vault : null,
+    shared: number(source.shared),
+    schema: number(source.schema),
   };
 }
 

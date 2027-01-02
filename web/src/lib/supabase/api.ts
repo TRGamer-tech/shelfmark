@@ -8,6 +8,8 @@ import { readVersions } from "../history.ts";
 import type { Loan, LoanAction, LoanBook } from "../loans.ts";
 import { readLoan } from "../loans.ts";
 import type { Report } from "../report.ts";
+import type { Patch, Tree } from "../patches.ts";
+import { readPatch } from "../patches.ts";
 import type { PullAnswer, VaultApi } from "../sync.ts";
 import { ServerError } from "../sync.ts";
 import { writableAll } from "../text.ts";
@@ -97,13 +99,22 @@ export function makeApi(client: SupabaseClient, userId?: string) {
   // What a reader typed for somebody else. A library is written so that it can be kept already (codec in lib/model.ts).
   const ask = (name: string, args: Record<string, unknown> = {}) => send(name, writableAll(args));
   const vault: VaultApi = {
-    async pull(known: number): Promise<PullAnswer> {
-      const answer = await ask("shelfmark_vault_pull", { p_known: known });
-      return { revision: number(answer.revision), payload: answer.payload ?? null };
+    async pull(known: number, parts = false): Promise<PullAnswer> {
+      // An older server refuses what it does not know, so it is only asked for parts once it said that it can.
+      const answer = await ask("shelfmark_vault_pull", { p_known: known, ...(parts ? { p_patches: true } : {}) });
+      const said = { revision: number(answer.revision), at: number(answer.at), payload: answer.payload ?? null };
+      if (!Array.isArray(answer.patches)) return said;
+      const patches = answer.patches.map(readPatch);
+      // One that cannot be read counts as none that fits: then the whole library is fetched.
+      return { ...said, patches: patches.every((patch) => patch !== null) ? patches : [], holds: patches.includes(null) ? null : answer.holds };
     },
     async push(payload, expected) {
       const answer = await send("shelfmark_vault_push", { p_payload: payload, p_expected: expected });
-      return { revision: number(answer.revision) };
+      return { revision: number(answer.revision), at: number(answer.at) };
+    },
+    async patch({ set, gone, rest }, expected) {
+      const answer = await send("shelfmark_vault_patch", { p_expected: expected, p_set: set, p_gone: gone, p_rest: rest });
+      return { revision: number(answer.revision), at: number(answer.at), holds: answer.holds };
     },
   };
   return {
@@ -141,11 +152,24 @@ export function makeApi(client: SupabaseClient, userId?: string) {
     async report({ person, reason, words, bookId, loanId }: Report): Promise<void> {
       await ask("shelfmark_report", { p_person: person, p_reason: reason, p_words: words, ...(bookId === undefined ? {} : { p_book: bookId }), ...(loanId === undefined ? {} : { p_loan: loanId }) });
     },
-    async publish(library: Record<string, unknown>): Promise<void> {
-      await send("shelfmark_publish", { p_library: library });
+    /** Hands the library friends see to the server, and says when it was published. */
+    async publish(library: Tree): Promise<number> {
+      return number((await send("shelfmark_publish", { p_library: library })).at);
     },
-    async sync(known: Record<string, number>): Promise<Record<string, unknown>> {
-      return ask("shelfmark_sync", { p_known: known });
+    /** Only what changed in it since it was published at [at]. Refused with "conflict" when something else was published since. */
+    async publishPatch({ set, gone, rest }: Patch, at: number): Promise<{ at: number; holds: unknown }> {
+      const answer = await send("shelfmark_publish_patch", { p_at: at, p_set: set, p_gone: gone, p_rest: rest });
+      return { at: number(answer.at), holds: answer.holds };
+    },
+    /** Asks for everything that is new. [tag] is the one of the last answer: as long as nothing is, that is all there is to say. */
+    async sync(known: Record<string, number>, tag = ""): Promise<Record<string, unknown>> {
+      return ask("shelfmark_sync", { p_known: known, ...(tag === "" ? {} : { p_tag: tag }) });
+    },
+    /** The names of the pictures in the reader's own folder that the library shows, or one of the earlier versions that are kept. Refused with "setup" by a server that cannot say. */
+    async coversShown(): Promise<string[]> {
+      const { names } = await ask("shelfmark_covers_shown");
+      if (!Array.isArray(names)) throw new ServerError("setup");
+      return names.filter((name): name is string => typeof name === "string");
     },
     /**
      * Asks a friend for a book. [bookId] is the id of the book in the friend's library,

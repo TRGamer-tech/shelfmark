@@ -4,20 +4,57 @@
 // from, and the server refuses it with "conflict" when somebody else, the phone for
 // instance, saved in the meantime. Then the fresh document is fetched, the same changes
 // are applied to it again, and the save is tried once more.
+//
+// A server that can (SAVES_IN_PARTS) is only told what changed, and only tells what changed
+// (lib/patches.ts). Whatever does not come out as both sides expect ends in the whole library
+// going over the line once, as it always does with an older server.
 
 import type { Vault } from "./model.ts";
 import { emptyVault, inspectVault, writeVault } from "./model.ts";
 import type { Change } from "./mutations.ts";
+import type { Patch, Tree } from "./patches.ts";
+import { SAVES_IN_PARTS, VAULT_LISTS, applied, between, holdsAsSaid, isLight } from "./patches.ts";
 
 export interface PullAnswer {
   revision: number;
+  /** When that revision was saved. Missing or zero from whoever does not say. */
+  at?: number;
   payload: unknown;
+  /** In place of the payload: what changed since the revision that was asked with, the oldest first. */
+  patches?: Patch[];
+  /** How many entries each list has after that. */
+  holds?: unknown;
 }
 
-/** The two server functions the store needs. A refusal is thrown as a ServerError. */
+export interface Saved {
+  revision: number;
+  at?: number;
+}
+
+/** The server functions the store needs. A refusal is thrown as a ServerError. */
 export interface VaultApi {
-  pull(known: number): Promise<PullAnswer>;
-  push(payload: Record<string, unknown>, expected: number): Promise<{ revision: number }>;
+  /** With [parts] the answer may say what changed since [known], and not all of it. Only for a server that can. */
+  pull(known: number, parts?: boolean): Promise<PullAnswer>;
+  push(payload: Tree, expected: number): Promise<Saved>;
+  /** Saves what changed and nothing else. Only for a server that can. */
+  patch?(patch: Patch, expected: number): Promise<Saved & { holds: unknown }>;
+}
+
+/** A library as a browser keeps it from one visit to the next, as a text. */
+export interface KeptVault {
+  revision: number;
+  at: number;
+  /** What the server could do then. */
+  schema: number;
+  text: string;
+}
+
+/** Where it is kept (lib/kept.ts). */
+export interface VaultKeeper {
+  /** Null for nothing, and for everything that cannot be had. */
+  read(): Promise<KeptVault | null>;
+  /** [kept] is asked for what to write a moment later, once for many changes. Null takes away what is there. */
+  write(kept: () => KeptVault | null): void;
 }
 
 /** Why the server (or the way to it) did not do what was asked. */
@@ -45,6 +82,8 @@ export interface VaultState {
   failures: number;
   /** When this tab last asked the server and was told what it holds, or made it hold something. Zero before the first answer. */
   asOf: number;
+  /** When this revision was saved, by the clock of the server, if it was not saved by this tab. Zero once something was, and from a server that does not say. */
+  adoptedAt: number;
 }
 
 interface Options {
@@ -56,6 +95,8 @@ interface Options {
   /** How often a save is tried again right away when somebody else keeps saving in between. */
   maxConflicts?: number;
   now?: () => number;
+  /** Keeps the library in the browser, so that the next visit only has to ask whether it is still the newest. */
+  keeper?: VaultKeeper;
 }
 
 /** A save that failed is tried again by itself after this long, then after twice as long each time, but at least every five minutes. */
@@ -93,6 +134,14 @@ export class VaultStore {
   private problem: string | null = null;
   private failures = 0;
   private asOf = 0;
+  /** When the revision was saved, and the same as long as it was not saved from here. */
+  private at = 0;
+  private adoptedAt = 0;
+  /** What the server can do, as it said itself. */
+  private schema = 0;
+  /** Something in the library was none any phone can read. It is not written again, but only a whole save takes it out. */
+  private mending = false;
+  private recalled = false;
   private closed = false;
   private loading: Promise<void> | null = null;
   private looking: Promise<void> | null = null;
@@ -126,7 +175,17 @@ export class VaultStore {
       pending: this.pending.length,
       failures: this.failures,
       asOf: this.asOf,
+      adoptedAt: this.adoptedAt,
     };
+  }
+
+  /** What the server said that it can do. One that says nothing is an older one, and is spoken to as ever. */
+  speaks(schema: number): void {
+    this.schema = schema;
+  }
+
+  private inParts(): boolean {
+    return this.schema >= SAVES_IN_PARTS && this.api.patch !== undefined;
   }
 
   private publish(): void {
@@ -162,10 +221,61 @@ export class VaultStore {
   }
 
   /** Puts a document of the server below the changes that wait, which are made to it again. */
-  private stand(base: Vault, revision: number): void {
+  private stand(base: Vault, revision: number, at = 0): void {
     this.base = base;
     this.revision = revision;
+    this.at = at;
+    this.adoptedAt = at;
     this.applied = this.pending.reduce((doc, change) => change(doc), base);
+  }
+
+  /** Has the browser keep the library as the server holds it now. */
+  private keep(): void {
+    this.options.keeper?.write(() => (this.revision === 0 ? null : { revision: this.revision, at: this.at, schema: this.schema, text: JSON.stringify(writeVault(this.base)) }));
+  }
+
+  /**
+   * What the browser kept of the library at an earlier visit becomes the ground for the first
+   * question, which then is "is there anything newer than this?". Nobody sees it before that is
+   * answered. Anything that cannot be read is not there.
+   */
+  private async recall(): Promise<void> {
+    if (this.recalled || this.revision > 0 || !this.options.keeper) return;
+    this.recalled = true;
+    try {
+      const kept = await this.options.keeper.read();
+      if (!kept || !(kept.revision > 0)) return;
+      const read = inspectVault(JSON.parse(kept.text));
+      if (!read.ok || read.mended) return;
+      if (this.schema === 0) this.schema = kept.schema;
+      this.stand(read.vault, kept.revision, kept.at);
+    } catch {
+      // Then the whole library is fetched, as on a first visit.
+    }
+  }
+
+  /** Asks for the library, and where the server can do that only for what is new since [known]. */
+  private async ask(known: number): Promise<PullAnswer> {
+    if (known > 0 && this.inParts()) {
+      try {
+        return await this.api.pull(known, true);
+      } catch (error) {
+        // An older server is there again: it does not know the question.
+        if (reasonOf(error) !== "setup") throw error;
+        this.schema = 0;
+      }
+    }
+    return this.api.pull(known);
+  }
+
+  /**
+   * An answer with the whole library in it: what changed is put onto the library as this tab had
+   * it when it asked ([ground]). Should that not come out as the server has it, all of it is fetched.
+   */
+  private async inFull(answer: PullAnswer, ground: Vault): Promise<PullAnswer> {
+    if (!answer.patches) return answer;
+    const document = answer.patches.reduce(applied, writeVault(ground));
+    return holdsAsSaid(document, answer.holds, VAULT_LISTS) ? { ...answer, payload: document } : this.api.pull(0);
   }
 
   /**
@@ -183,11 +293,14 @@ export class VaultStore {
         this.problem = read.why;
         return false;
       }
-      this.stand(read.vault, answer.revision);
+      this.mending = read.mended;
+      this.stand(read.vault, answer.revision, answer.at);
+      this.keep();
     } else if (answer.revision === 0) {
       // An account that never saved anything starts with an empty library. This is the
       // one case in which the website writes without having read.
       this.stand(emptyVault(), 0);
+      this.keep();
     } else if (answer.revision !== this.revision) {
       // The server holds a library and did not hand it over. What was not read is not
       // written over either.
@@ -220,8 +333,12 @@ export class VaultStore {
   private async fetchLibrary(): Promise<void> {
     const asked = this.now();
     try {
-      const answer = await this.api.pull(0);
-      if (this.take(answer)) {
+      await this.recall();
+      const [known, at, ground] = [this.revision, this.at, this.base];
+      let answer = await this.ask(known);
+      // The same number on another library: the account was emptied and began anew since.
+      if (known > 0 && answer.revision === known && at > 0 && answer.at && answer.at !== at) answer = await this.api.pull(0);
+      if (this.take(await this.inFull(answer, ground))) {
         this.status = "idle";
         this.problem = null;
         this.asOf = asked;
@@ -250,10 +367,10 @@ export class VaultStore {
   }
 
   private async look(): Promise<void> {
-    const known = this.revision;
+    const [known, ground] = [this.revision, this.base];
     const asked = this.now();
     try {
-      const answer = await this.api.pull(known);
+      const answer = await this.inFull(await this.ask(known), ground);
       // A save that started or finished meanwhile knows more than this answer does.
       if (this.closed || this.flushing || this.revision !== known) return;
       if (answer.revision !== known) {
@@ -262,17 +379,36 @@ export class VaultStore {
         this.publish();
         // Another device left something this website cannot read. Nothing goes over it.
         if (!understood) return;
+        this.reached();
       } else {
-        // Nobody is told that there is nothing new. Whoever asks when this tab last looked finds it here.
-        this.asOf = asked;
-        this.snapshot = this.makeSnapshot();
+        this.nothingNew(asked);
       }
-      // The way to the server is open again. What only waited for that goes now. What the server
-      // itself refused waits for its time (retryAfter).
-      if (this.pending.length > 0 && (this.problem === null || this.problem === "network")) void this.flush();
     } catch {
       // No connection right now. The next look, or the next change, tries again.
     }
+  }
+
+  /** Nobody is told that there is nothing new. Whoever wants to know when this tab last looked finds it in the state. */
+  private nothingNew(asked: number): void {
+    this.asOf = asked;
+    this.snapshot = this.makeSnapshot();
+    this.reached();
+  }
+
+  /** The way to the server is open. What only waited for that goes now. What the server itself refused waits for its time (retryAfter). */
+  private reached(): void {
+    if (this.pending.length > 0 && (this.problem === null || this.problem === "network")) void this.flush();
+  }
+
+  /**
+   * A look at everything that is new (shelfmark_sync), asked at [asked], says that the library is at
+   * [revision] there. Only when this tab has another one is there anything to fetch. Null from a
+   * server that does not say: then it is asked.
+   */
+  hear(revision: number | null, asked: number): Promise<void> {
+    if (revision === null || revision !== this.revision) return this.refresh();
+    if (!this.closed && !this.flushing && this.status !== "loading" && this.status !== "failed") this.nothingNew(asked);
+    return Promise.resolve();
   }
 
   /**
@@ -285,6 +421,8 @@ export class VaultStore {
     while (this.flushing) await this.flushing;
     const asked = this.now();
     const understood = this.take(await this.api.pull(0));
+    // Brought back from here: friends were not told of it by anybody else.
+    this.adoptedAt = 0;
     if (understood) this.asOf = asked;
     if (understood && this.pending.length === 0 && this.status !== "loading") this.status = "idle";
     this.publish();
@@ -331,6 +469,29 @@ export class VaultStore {
     this.publish();
   }
 
+  /** Saves a library on top of the one this tab stands on: what changed where that is enough, else all of it. */
+  private async save(document: Vault): Promise<Saved> {
+    const after = writeVault(document);
+    if (this.inParts() && this.revision > 0 && !this.mending) {
+      const patch = between(writeVault(this.base), after, VAULT_LISTS);
+      if (patch && isLight(patch, after)) {
+        try {
+          const saved = await this.api.patch!(patch, this.revision);
+          if (holdsAsSaid(after, saved.holds, VAULT_LISTS)) return saved;
+          // Something differed that neither side knew of. All of it, once, and both have the same again.
+          return await this.api.push(after, saved.revision);
+        } catch (error) {
+          // An older server is there again, which does not know this.
+          if (reasonOf(error) !== "setup") throw error;
+          this.schema = 0;
+        }
+      }
+    }
+    const saved = await this.api.push(after, this.revision);
+    this.mending = false;
+    return saved;
+  }
+
   private async run(): Promise<void> {
     const maxConflicts = this.options.maxConflicts ?? 5;
     let conflicts = 0;
@@ -352,10 +513,13 @@ export class VaultStore {
       const document: Vault = { ...this.applied, exportedAt: asked };
       try {
         const before = this.base;
-        const answer = await this.api.push(writeVault(document), this.revision);
+        const answer = await this.save(document);
         if (this.closed) return;
         this.base = document;
         this.revision = answer.revision;
+        this.at = answer.at ?? 0;
+        this.adoptedAt = 0;
+        this.keep();
         // What was changed while this was on its way is in the library that is shown already.
         this.pending = this.pending.slice(count);
         this.asOf = asked;
@@ -371,7 +535,7 @@ export class VaultStore {
           conflicts++;
           try {
             // Somebody else saved first. Their document is the new ground the changes are applied to.
-            const understood = this.take(await this.api.pull(0));
+            const understood = this.take(await this.inFull(await this.ask(this.revision), this.base));
             this.publish();
             // Unless it cannot be read: then the changes stay here and nothing is written over it.
             if (!understood) return;

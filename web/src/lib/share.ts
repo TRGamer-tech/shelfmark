@@ -2,6 +2,7 @@
 
 import type { Book, BookShelf, Envelope, Shelf, SharedBook, SharedLibrary, Vault } from "./model.ts";
 import { TYPE_LIBRARY, makeEnvelope, prefsOf, sharedBookCodec, writeEnvelope } from "./model.ts";
+import type { Tree } from "./patches.ts";
 import { availableToLend } from "./rules.ts";
 import { javaHash } from "./shelf.ts";
 import { cut } from "./text.ts";
@@ -70,10 +71,26 @@ export function libraryEnvelope(vault: Vault, ownerId: string, now: number, held
   });
 }
 
-/** The library as a text that is the same for the same library: the time it was built is left out. */
-export function libraryText(envelope: Envelope): string {
-  const stable: Envelope = { ...envelope, library: envelope.library ? { ...envelope.library, createdAt: 0 } : null };
-  return JSON.stringify(writeEnvelope(stable));
+/** The library as it goes to the server for friends. */
+export interface Handout {
+  /** The document. The time it was built is left at zero in it, so that the same shelf is the same document and the same text. */
+  tree: Tree;
+  text: string;
+}
+
+export function handoutOf(envelope: Envelope): Handout {
+  const tree = writeEnvelope({ ...envelope, library: envelope.library ? { ...envelope.library, createdAt: 0 } : null });
+  return { tree, text: JSON.stringify(tree) };
+}
+
+/** What a later handout is held against, to send only what changed: the shelf inside of the document. */
+export function shelfOf(handout: Handout): Tree {
+  return handout.tree.library as Tree;
+}
+
+/** The whole document, built [now]. */
+export function wholeOf(handout: Handout, now: number): Tree {
+  return { ...handout.tree, library: { ...shelfOf(handout), createdAt: now } };
 }
 
 /**
@@ -108,15 +125,14 @@ function withShorterBlurbs(envelope: Envelope, most: number): Envelope {
   return { ...envelope, library: { ...library, books } };
 }
 
-/** The library as it is published, with its text: as it is where the server takes it, else with shorter blurbs. */
-export function publishable(envelope: Envelope): { envelope: Envelope; text: string } {
-  let sent = { envelope, text: libraryText(envelope) };
+/** The library as it is published: as it is where the server takes it, else with shorter blurbs. */
+export function publishable(envelope: Envelope): Handout {
+  let handout = handoutOf(envelope);
   for (const most of SHORTER_BLURBS) {
-    if (bytesOf(sent.text) <= SHARE_MOST) break;
-    const shorter = withShorterBlurbs(envelope, most);
-    sent = { envelope: shorter, text: libraryText(shorter) };
+    if (bytesOf(handout.text) <= SHARE_MOST) break;
+    handout = handoutOf(withShorterBlurbs(envelope, most));
   }
-  return sent;
+  return handout;
 }
 
 // ---- what friends were told ----
@@ -125,35 +141,39 @@ export function publishable(envelope: Envelope): { envelope: Envelope; text: str
 export interface Told {
   /** The fingerprint of what was published last. */
   print: string;
-  /** The revision of the own library it was made of. */
-  revision: number;
-  /** Something was saved from here since, and friends were not told yet. */
-  owes: boolean;
+  /** When that was, by the clock of the server. */
+  at: number;
   /** The server did not take it. The same one is not sent a second time. */
   refused: boolean;
 }
 
-export function writeTold({ print, revision, owes, refused }: Told): string {
-  return [print, revision, ...(owes ? ["owes"] : []), ...(refused ? ["refused"] : [])].join(" ");
+export function writeTold({ print, at, refused }: Told): string {
+  return `${print} ${at}${refused ? " refused" : ""}`;
 }
 
-/** Reads what [writeTold] wrote. Until version 2.0.2 the whole library stood there as a text, which is read as nothing. */
+/** Reads what [writeTold] wrote. Null for anything else. */
 export function readTold(text: string | null): Told | null {
-  const match = /^(\S{1,80}) (\d+)( owes)?( refused)?$/.exec(text ?? "");
-  return match ? { print: match[1], revision: Number(match[2]), owes: match[3] !== undefined, refused: match[4] !== undefined } : null;
+  const match = /^(\S{1,80}) (\d+)( refused)?$/.exec(text ?? "");
+  return match ? { print: match[1], at: Number(match[2]), refused: match[3] !== undefined } : null;
+}
+
+/** What stands in the browser from before version 2.0.3, when it kept all of the library as a text: that this very [text] was published, or another one. */
+export function toldBefore(kept: string | null, text: string, print: string): Told | null {
+  if (kept === null) return null;
+  // Another one: nobody else has told friends of what differs, whatever the times say.
+  return kept === text ? { print, at: 0, refused: false } : { print: "another", at: Number.MAX_SAFE_INTEGER, refused: false };
 }
 
 /**
- * What to do about a library whose fingerprint is [print], made of [revision] of the own library.
+ * What to do about a library whose fingerprint is [print]. [adoptedAt] says when the own library was saved, if another
+ * device did that, and [shared] when friends were told last, by whichever device. Both are zero where nobody says.
  *
  * - "nothing": friends have it already, or the server refused this very one.
- * - "noted": the own library moved on since friends were told something, and not from here. Then whoever saved it,
- *   the phone for instance, has told them. Publishing the same once more would only make every friend load the
- *   whole shelf a second time.
+ * - "noted": the change came from another device of the account, the phone for instance, and that one has told
+ *   friends already, after it had saved it. Doing it once more would only cost.
  * - "tell": everything else. Something was changed here, or a loan has reserved a book.
  */
-export function whatToTell(told: Told | null, print: string, revision: number): "nothing" | "noted" | "tell" {
-  if (!told) return "tell";
-  if (told.print === print) return "nothing";
-  return !told.owes && revision > told.revision ? "noted" : "tell";
+export function whatToTell(told: Told | null, { print, adoptedAt, shared }: { print: string; adoptedAt: number; shared: number }): "nothing" | "noted" | "tell" {
+  if (told?.print === print) return "nothing";
+  return adoptedAt > 0 && shared >= adoptedAt && shared > (told?.at ?? 0) ? "noted" : "tell";
 }

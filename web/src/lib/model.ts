@@ -475,6 +475,29 @@ function codec<T>(fields: Field[], gone: string[] = []): Codec<T> {
   };
 }
 
+/**
+ * Entries of the library are never changed in place, so one is written once, and what was written is read back as
+ * the entry it was. Two versions of a library then share every entry that is the same in both: what was changed is
+ * found by looking at those that are not, without comparing thousands of books word by word for every star.
+ */
+function remembering<T extends object>(inner: Codec<T>): Codec<T> {
+  const written = new WeakMap<object, Record<string, unknown>>();
+  const entries = new WeakMap<object, T>();
+  return {
+    fields: inner.fields,
+    read: (raw) => (isObject(raw) ? entries.get(raw) : undefined) ?? inner.read(raw),
+    write(value) {
+      let out = written.get(value);
+      if (!out) {
+        out = inner.write(value);
+        written.set(value, out);
+        entries.set(out, value);
+      }
+      return out;
+    },
+  };
+}
+
 const req = (key: string, type: Field["type"]): Field => ({ key, type, required: true });
 const opt = (key: string, type: Primitive, def: unknown): Field => ({ key, type, def });
 const maybe = (key: string, type: Field["type"]): Field => ({ key, type, nullable: true });
@@ -612,15 +635,15 @@ export const prefsCodec = codec<VaultPrefs>([
 export const vaultCodec = codec<Vault>(
   [
     long(req("exportedAt", "number")),
-    list("books", bookCodec, true),
-    list("shelves", shelfCodec, true),
-    list("links", linkCodec, true),
-    list("quotes", quoteCodec, true),
-    list("sessions", sessionCodec),
-    list("notes", noteCodec),
-    list("goals", goalCodec),
-    list("purchases", purchaseCodec),
-    list("ornaments", ornamentCodec),
+    list("books", remembering(bookCodec), true),
+    list("shelves", remembering(shelfCodec), true),
+    list("links", remembering(linkCodec), true),
+    list("quotes", remembering(quoteCodec), true),
+    list("sessions", remembering(sessionCodec)),
+    list("notes", remembering(noteCodec)),
+    list("goals", remembering(goalCodec)),
+    list("purchases", remembering(purchaseCodec)),
+    list("ornaments", remembering(ornamentCodec)),
     maybe("prefs", prefsCodec as Codec<unknown>),
   ],
   // Borrow requests lived here before loans were kept on the server.
@@ -708,7 +731,19 @@ export const VAULT_FORMAT = 1;
  */
 export type Unread = "newer" | "unreadable";
 
-export type VaultCheck = { ok: true; vault: Vault } | { ok: false; why: Unread; where: string };
+export type VaultCheck =
+  /** [mended]: a number in it was none any phone can read, and is not written back. Until all of it is saved anew no phone opens this library. */
+  { ok: true; vault: Vault; mended: boolean } | { ok: false; why: Unread; where: string };
+
+/** Whether a number of the library is one that is not written (writableNumber). */
+function holdsUnwritable(vault: Record<string, unknown>): boolean {
+  return vaultCodec.fields.some(({ key, type }) => {
+    const entries = vault[key];
+    if (typeof type !== "object" || !("list" in type) || typeof type.list === "string" || !Array.isArray(entries)) return false;
+    const sized = type.list.fields.filter((field) => field.most !== undefined);
+    return entries.some((entry: Record<string, unknown>) => sized.some((field) => typeof entry[field.key] === "number" && writableNumber(entry[field.key], field) !== entry[field.key]));
+  });
+}
 
 /**
  * Reads the library of an account, or says why it cannot be read. A library that cannot
@@ -724,7 +759,7 @@ export function inspectVault(raw: unknown): VaultCheck {
   }
   const fault = faultIn(vaultCodec.fields, raw, "");
   if (fault) return { ok: false, why: "unreadable", where: fault };
-  return { ok: true, vault: vaultCodec.read(raw) };
+  return { ok: true, vault: vaultCodec.read(raw), mended: holdsUnwritable(raw) };
 }
 
 export function writeVault(vault: Vault): Record<string, unknown> {

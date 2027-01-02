@@ -4,9 +4,11 @@ import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { adultsKey } from "@/lib/adults";
+import { forgetKept } from "@/lib/kept";
 import type { Api } from "@/lib/supabase/api";
 import { makeApi, makeClient } from "@/lib/supabase/api";
 import type { ServerConfig } from "@/lib/supabase/config";
+import { renewalRefused } from "@/lib/supabase/errors";
 import type { LinkSession, MailLink } from "@/lib/supabase/links";
 import { mailLinkOf, noticeFor, outcomeOf, sessionOf, wantsPassword, withoutLink } from "@/lib/supabase/links";
 
@@ -14,8 +16,14 @@ interface Auth {
   config: ServerConfig;
   client: SupabaseClient;
   api: Api;
-  /** "loading" until the browser has looked for a sign-in it remembers. */
-  status: "loading" | "out" | "in";
+  /**
+   * "loading" until the browser has looked for a sign-in it remembers. "unreachable" when it
+   * remembers one that has to be renewed first, and the server could not be reached for that:
+   * then nobody is signed out.
+   */
+  status: "loading" | "out" | "in" | "unreachable";
+  /** Looks once more for somebody who is signed in, after "unreachable". */
+  askAgain: () => void;
   session: Session | null;
   user: User | null;
   /** True after the link of a "forgot password" mail was opened: a new password is due. */
@@ -66,6 +74,18 @@ function leaveNotice(word: string): void {
   }
 }
 
+/** Whether this browser remembers a sign-in, whatever it is worth by now. */
+function remembersSignIn(): boolean {
+  try {
+    return window.localStorage.getItem("shelfmark.auth") !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The client tries for half a minute to renew a sign-in without a connection. Nobody should look at turning pages for so long without a word. */
+const WITHOUT_A_WORD_MS = 6_000;
+
 interface Arrival {
   link: MailLink;
   tokens: LinkSession | null;
@@ -104,6 +124,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
   const leaving = useRef(false);
   /** Whether somebody is signed in, for what has to know it before the next drawing. */
   const here = useRef(false);
+  const again = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     // Whatever stood behind the "#" has been read. It is wiped from the address before
@@ -152,16 +173,40 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
             break;
         }
       }
+      // What was kept of the library for the next visit belongs to somebody who is signed in.
+      if (!next && (here.current || !remembersSignIn())) void forgetKept({ onlyWhereKnown: !here.current });
       here.current = next !== null;
       if (next) leaving.current = false;
       setSession(next);
       setStatus(next ? "in" : "out");
     };
-    const ask = () =>
-      client.auth
-        .getSession()
-        .then(({ data }) => take(data.session))
-        .catch(() => take(null));
+    const unreachable = () => {
+      if (alive) setStatus((current) => (current === "loading" ? "unreachable" : current));
+    };
+    let patience: number | undefined;
+    const ask = async () => {
+      window.clearTimeout(patience);
+      if (remembersSignIn()) patience = window.setTimeout(unreachable, WITHOUT_A_WORD_MS);
+      try {
+        const { data, error } = await client.auth.getSession();
+        // The sign-in is still there. It only could not be renewed without a connection.
+        if (!data.session && error && !renewalRefused(error) && remembersSignIn()) unreachable();
+        else take(data.session);
+      } catch {
+        take(null);
+      } finally {
+        window.clearTimeout(patience);
+      }
+    };
+    again.current = () => {
+      if (!alive) return;
+      setStatus((current) => (current === "unreachable" ? "loading" : current));
+      void ask();
+    };
+    const online = () => {
+      if (!here.current) again.current();
+    };
+    window.addEventListener("online", online);
     if (settled) void ask();
     else {
       void takeSignIn(client, arrival.tokens).then(() => {
@@ -170,9 +215,14 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       });
     }
     // Only state is set in here: calling the server from inside this callback can lock the client up.
-    const { data } = client.auth.onAuthStateChange((_event, next) => take(next));
+    // That nobody is signed in at the very beginning may only mean that the server was not reached: that is for the question above to tell.
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      if (next || event !== "INITIAL_SESSION") take(next);
+    });
     return () => {
       alive = false;
+      window.clearTimeout(patience);
+      window.removeEventListener("online", online);
       data.subscription.unsubscribe();
     };
   }, [client, arrival]);
@@ -181,8 +231,8 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
     leaving.current = true;
     // What the site kept in this browser for the account goes with the sign-in: the copy
     // of what was last shared with friends, a timer that is running, how the loans stood,
-    // the books on the cart, and that somebody said to be 18. The next reader at this computer
-    // should find nothing of it.
+    // the books on the cart, that somebody said to be 18, and the library itself with the
+    // shelves of friends (lib/kept.ts). The next reader at this computer should find nothing of it.
     const id = (await client.auth.getSession().catch(() => null))?.data.session?.user.id;
     if (id) {
       try {
@@ -195,9 +245,12 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
         // A browser that keeps nothing has nothing to remove.
       }
     }
+    await forgetKept();
     // Signing out of this browser has to work without a connection too.
     await client.auth.signOut({ scope: "local" }).catch(() => undefined);
   }, [client]);
+
+  const askAgain = useCallback(() => again.current(), []);
 
   const sessionEnded = useCallback(async () => {
     leaveNotice("signed_out");
@@ -223,6 +276,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       client,
       api,
       status,
+      askAgain,
       session,
       user: session?.user ?? null,
       recovering,
@@ -239,7 +293,7 @@ export function AuthProvider({ config, children }: { config: ServerConfig; child
       sessionEnded,
       leftUnsaved,
     }),
-    [config, client, api, status, session, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut, sessionEnded, leftUnsaved],
+    [config, client, api, status, askAgain, session, recovering, doneRecovering, welcome, dismissWelcome, turnedAway, arrivedAtDesk, confirmation, dueAtConfirmation, arrivedAtConfirmation, signOut, sessionEnded, leftUnsaved],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
