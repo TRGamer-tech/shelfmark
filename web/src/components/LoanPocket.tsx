@@ -91,7 +91,8 @@ export function LoanPocket() {
         <p id={`${id}-due`} className="sr-only">
           {slip.lines
             .map((line) => {
-              const due = dueLine(line.loan, today());
+              // What I gave back has a date on its loan still, and none on the slip.
+              const due = line.due === null && line.loan.dueOn !== null ? null : dueLine(line.loan, today());
               return [t(line.mine ? "loan_line_borrower" : "loan_line_lender", line.loan.book.title, nameOf(line)), due ? (due.day === null ? t(due.key) : t(due.key, formatDay(due.day, locale))) : ""].filter((part) => part !== "").join(": ");
             })
             .join(". ")}

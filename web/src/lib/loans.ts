@@ -197,9 +197,15 @@ export function waitingCount(loans: Loan[]): number {
   return loans.filter(waitsForMe).length;
 }
 
+/** The day the book is still to be brought back by. Whoever said that they gave it back has done their part: from then on it is up to the lender. */
+export function stillDue(loan: Loan): number | null {
+  return loan.role === "borrower" && loan.state === "given_back" ? null : loan.dueOn;
+}
+
 /** The book is out and the day it was wanted back by has come. */
 export function isDue(loan: Loan, today: number): boolean {
-  return isOut(loan) && loan.dueOn !== null && loan.dueOn <= today;
+  const day = stillDue(loan);
+  return isOut(loan) && day !== null && day <= today;
 }
 
 export type LoanSection = "todo" | "open" | "lent" | "borrowed" | "past";
@@ -249,13 +255,13 @@ export type DueLine = { key: "loan_due_by" | "loan_due_over"; day: number; late:
 /**
  * What to say about the day the book is wanted back by. Null while that is no question,
  * before the yes and after the end. Late, and written in the warning colour, is a book
- * whose day has passed: on the day itself it is due, not late.
+ * whose day has passed: on the day itself it is due, not late. And never one the reader
+ * says they gave back.
  */
 export function dueLine(loan: Loan, today: number): DueLine {
   if (!holdsBook(loan)) return null;
   if (loan.dueOn === null) return { key: "loan_due_open", day: null, late: false };
-  if (isOut(loan) && loan.dueOn === today) return { key: "loan_due_today", day: null, late: false };
-  if (isOut(loan) && loan.dueOn < today) return { key: "loan_due_over", day: loan.dueOn, late: true };
+  if (isDue(loan, today)) return loan.dueOn === today ? { key: "loan_due_today", day: null, late: false } : { key: "loan_due_over", day: loan.dueOn, late: true };
   return { key: "loan_due_by", day: loan.dueOn, late: false };
 }
 

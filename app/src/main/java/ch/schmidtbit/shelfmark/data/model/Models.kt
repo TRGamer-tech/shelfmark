@@ -362,8 +362,11 @@ data class Loan(
     /** Somebody else got the book. */
     val taken: Boolean get() = state == LoanState.DECLINED && reason == LoanRules.TAKEN
 
+    /** The day the book is still to be brought back by. Whoever said that they gave it back has done their part: from then on it is up to the lender. */
+    val stillDue: Long? get() = dueOn.takeIf { lender || state != LoanState.GIVEN_BACK }
+
     /** The book is out and the day it was wanted back by has come. */
-    fun dueBy(today: Long): Boolean = state.out && dueOn != null && dueOn <= today
+    fun dueBy(today: Long): Boolean = state.out && stillDue.let { it != null && it <= today }
 }
 
 /**

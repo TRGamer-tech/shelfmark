@@ -101,7 +101,7 @@ test("the due-date slip has the books that are out, the next one to go back firs
       lines,
       about,
     );
-    for (const line of slip.lines) assert.equal(line.due, line.loan.dueOn, about);
+    for (const line of slip.lines) assert.equal(line.due, line.mine && line.loan.state === "given_back" ? null : line.loan.dueOn, about);
     assert.deepEqual([slip.here, slip.away, slip.waiting], [here, away, waiting], about);
     assert.ok(slip.lines.length <= SLIP_LINES, about);
   }

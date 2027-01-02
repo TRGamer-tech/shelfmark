@@ -1189,7 +1189,11 @@ class ServerSync(
         // another device, and when there is no such loan any more.
         val current = loans.associateBy { it.id }
         val answered = if (first) emptyList() else before.values.filter { was -> current[was.id].let { it == null || (it.byMe && it.updatedAt > was.updatedAt) } }.map { it.id }
-        val back = before.values.filter { was -> was.state.out && current[was.id]?.state?.out != true }.map { it.id }
+        // A reminder goes when the book is back, and when the reader says that they gave it back.
+        val back = before.values.filter { was ->
+            val loan = current[was.id]
+            was.state.out && (loan?.state?.out != true || (was.stillDue != null && loan.dueOn != null && loan.stillDue == null))
+        }.map { it.id }
         val due = dueNow(loans)
         // Somebody who typed in the reader's code is a friend at once, and nobody asked the reader.
         // So they are told, once: from now on this device knows the friend. Whoever typed in a
@@ -1269,7 +1273,7 @@ class ServerSync(
                 followLoans()
                 if (putAway) db.social().deleteLoan(loan.id)
             }
-            if (mine) announce(SyncResult.Done(answered = listOf(loan.id), back = if (loan.state.out) emptyList() else listOf(loan.id)))
+            if (mine) announce(SyncResult.Done(answered = listOf(loan.id), back = if (loan.state.out && loan.stillDue == loan.dueOn) emptyList() else listOf(loan.id)))
             null
         } catch (e: Exception) {
             reasonOf(e)

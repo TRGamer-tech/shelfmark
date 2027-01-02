@@ -117,7 +117,7 @@ class PaperPagesTest {
             val slip = dueSlip(case["loans"].jsonArray.map(::loanOf), today = case["today"].id())
             val expected = case["lines"].jsonArray.map { Triple(it["id"].words(), it["mine"].jsonPrimitive.boolean, it["late"].jsonPrimitive.boolean) }
             assertEquals(about, expected, slip.lines.map { Triple(it.loan.id, it.mine, it.late) })
-            slip.lines.forEach { assertEquals(about, it.loan.dueOn, it.due) }
+            slip.lines.forEach { assertEquals(about, if (it.mine && it.loan.state == LoanState.GIVEN_BACK) null else it.loan.dueOn, it.due) }
             assertEquals(about, listOf("here", "away", "waiting").map { case[it].whole() }, listOf(slip.here, slip.away, slip.waiting))
             assertTrue(about, slip.lines.size <= SLIP_LINES)
         }

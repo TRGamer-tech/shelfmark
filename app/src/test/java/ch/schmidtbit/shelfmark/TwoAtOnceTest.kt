@@ -3,6 +3,7 @@ package ch.schmidtbit.shelfmark
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.data.model.Book
+import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanNewsKind
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
@@ -157,5 +158,25 @@ class TwoAtOnceTest {
                 assertFalse(call, anna.settings.current().signedIn)
             }
         }
+    }
+
+    @Test fun theReminderGoesFromEveryDeviceOnceTheBookWasGivenBack() = runBlocking {
+        val (anna, ben) = phone("Anna") to phone("Ben")
+        anna.library.addBook(Book(title = "Emma"))
+        friends(anna, ben)
+        ben.server.sync()
+        assertNull(ben.server.loanAsk(ben.social.friendBooks(anna.id).first().single(), ""))
+        val id = ben.social.loans.first().single().id
+        assertNull(anna.server.loanAct(id, LoanAction.AGREE, due = 20_000))
+        assertNull(anna.server.loanAct(id, LoanAction.HAND))
+        assertNull(ben.server.loanAct(id, LoanAction.RECEIVE))
+        // Due today, and both devices of Ben have said so.
+        val tablet = phone("Tablet")
+        assertEquals(listOf(id), (tablet.server.signIn(ben.email, ben.password) as SyncResult.Done).due.map { it.id })
+        // What he says on the phone takes the reminder off the tablet as well, and once is enough.
+        assertNull(ben.server.loanAct(id, LoanAction.GIVE_BACK))
+        assertEquals(listOf(id), (tablet.server.sync() as SyncResult.Done).back)
+        assertEquals(emptyList<String>(), (tablet.server.sync() as SyncResult.Done).back)
+        assertEquals(emptyList<String>(), (anna.server.sync() as SyncResult.Done).back)
     }
 }

@@ -212,7 +212,9 @@ test("waiting for my own word are a question and a return as lender, and a hand-
 
 test("a loan is due when the book is out and its day is today or past", () => {
   assert.equal(isDue(lent("on_loan", { dueOn: DAY }), DAY), true);
-  assert.equal(isDue(borrowed("given_back", { dueOn: DAY - 3 }), DAY), true);
+  // Whoever said that they gave it back is not reminded any more. The lender is, as long as the book is not confirmed as back.
+  assert.equal(isDue(borrowed("given_back", { dueOn: DAY - 3 }), DAY), false);
+  assert.equal(isDue(lent("given_back", { dueOn: DAY - 3 }), DAY), true);
   assert.equal(isDue(lent("on_loan", { dueOn: DAY + 1 }), DAY), false);
   // No fixed date is never due.
   assert.equal(isDue(lent("on_loan", { dueOn: null }), DAY), false);
@@ -227,7 +229,8 @@ test("the day a book is wanted back by is said as it stands", () => {
   assert.deepEqual(dueLine(lent("on_loan", { dueOn: DAY + 5 }), DAY), { key: "loan_due_by", day: DAY + 5, late: false });
   // On the day itself the book is due, not late.
   assert.deepEqual(dueLine(lent("on_loan", { dueOn: DAY }), DAY), { key: "loan_due_today", day: null, late: false });
-  assert.deepEqual(dueLine(borrowed("given_back", { dueOn: DAY - 2 }), DAY), { key: "loan_due_over", day: DAY - 2, late: true });
+  assert.deepEqual(dueLine(lent("given_back", { dueOn: DAY - 2 }), DAY), { key: "loan_due_over", day: DAY - 2, late: true });
+  assert.deepEqual(dueLine(borrowed("given_back", { dueOn: DAY - 2 }), DAY), { key: "loan_due_by", day: DAY - 2, late: false });
   assert.deepEqual(dueLine(lent("agreed", { dueOn: null }), DAY), { key: "loan_due_open", day: null, late: false });
   // Before the book is out a day that has passed is only a day.
   assert.deepEqual(dueLine(lent("handed", { dueOn: DAY - 2 }), DAY), { key: "loan_due_by", day: DAY - 2, late: false });
