@@ -1,7 +1,7 @@
 package ch.schmidtbit.shelfmark.ui.stats
 
 import ch.schmidtbit.shelfmark.data.model.Book
-import ch.schmidtbit.shelfmark.data.model.ReadingStatus
+import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.ui.components.SpineLook
 import ch.schmidtbit.shelfmark.ui.components.SpineStyle
 import ch.schmidtbit.shelfmark.ui.components.bookColor
@@ -34,13 +34,12 @@ internal const val LYING_SIZES = 6
  */
 internal fun finishedByMonth(books: List<Book>, year: Int): List<List<Book>> {
     val months = List(12) { ArrayList<Book>() }
-    books.filter { it.finishedOn != null && (it.status == ReadingStatus.READ || it.readCount > 0) }
+    val first = LocalDate.of(year, 1, 1)
+    val last = first.withDayOfYear(first.lengthOfYear())
+    books.filter { it.finishedOn != null && it.finishedOnce && it.finishedOn in first.toEpochDay()..last.toEpochDay() }
         // Two that were finished on the same day lie the same way round on every device.
         .sortedWith(compareBy<Book> { it.finishedOn }.thenBy { it.id })
-        .forEach { book ->
-            val day = LocalDate.ofEpochDay(book.finishedOn!!)
-            if (day.year == year) months[day.monthValue - 1] += book
-        }
+        .forEach { months[LocalDate.ofEpochDay(it.finishedOn!!).monthValue - 1] += it }
     return months
 }
 

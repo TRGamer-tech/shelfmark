@@ -53,7 +53,6 @@ import ch.schmidtbit.shelfmark.data.model.Report
 import ch.schmidtbit.shelfmark.data.model.ReportReason
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.WebsitePage
-import ch.schmidtbit.shelfmark.ui.components.ConfirmDelete
 import ch.schmidtbit.shelfmark.ui.openWebsite
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
 import ch.schmidtbit.shelfmark.ui.paper.Choice
@@ -66,6 +65,7 @@ import ch.schmidtbit.shelfmark.ui.paper.RuledField
 import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.TickLine
 import ch.schmidtbit.shelfmark.ui.paper.Word
+import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 
 // Friends read each other's words: names, the names of lists, reviews, the note of a question for a
@@ -117,41 +117,48 @@ fun FriendMenu(friend: Friend, onGone: () -> Unit = {}) {
     AskingAbout(friend, asking, onDone = { asking = null }, onGone)
 }
 
-/** The same as lines on the card of a friend's library. */
+/**
+ * The same as lines on the card of a friend's library. [onSure] hears when the reader has said yes, before the answer of the server is there, and false when
+ * it did not work after all: the friend goes from this device somewhere in between.
+ */
 @Composable
-fun FriendLines(friend: Friend, onGone: () -> Unit = {}) {
+fun FriendLines(friend: Friend, onSure: (Boolean) -> Unit = {}, onGone: () -> Unit = {}) {
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     deedsFor(friend).forEach { deed -> CardLine(deed.icon, stringResource(deed.label), { asking = deed.asks }, Modifier.testTag(deed.tag)) }
-    AskingAbout(friend, asking, onDone = { asking = null }, onGone)
+    AskingAbout(friend, asking, onDone = { asking = null }, onGone, onSure)
 }
 
 @Composable
-private fun AskingAbout(friend: Friend, asking: Asking?, onDone: () -> Unit, onGone: () -> Unit) {
+private fun AskingAbout(friend: Friend, asking: Asking?, onDone: () -> Unit, onGone: () -> Unit, onSure: (Boolean) -> Unit = {}) {
     val container = LocalContainer.current
     val context = LocalContext.current
     when (asking) {
-        Asking.REMOVE -> ConfirmDelete(
+        Asking.REMOVE -> EndDialog(
             title = stringResource(R.string.friends_remove_title, friend.name),
             text = stringResource(R.string.friends_remove_text),
             confirm = stringResource(R.string.friends_remove),
-            onDismiss = onDone,
-        ) {
-            onDone()
-            container.launch {
-                val failed = container.server.removeFriend(friend.id)
-                if (failed != null) return@launch say(context, serverProblemRes(failed), failed)
-                onGone()
-                // The open questions between the two ended with the friendship.
-                container.launch { container.remember(container.server.sync()) }
-            }
-        }
-        Asking.BLOCK -> BlockDialog(friend.id, friend.name, onDismiss = onDone, onBlocked = { onDone(); onGone() })
+            tag = "confirmDelete", confirmTag = "confirmDeleteYes", onDismiss = onDone, onSure = onSure, onEnded = { onDone(); onGone() },
+        ) { removed(container, friend.id) }
+        Asking.BLOCK -> EndDialog(
+            title = stringResource(R.string.friends_block_title, friend.name),
+            text = stringResource(R.string.friends_block_text, friend.name),
+            confirm = stringResource(R.string.friends_block),
+            tag = "blockDialog", confirmTag = "blockConfirm", onDismiss = onDone, onSure = onSure, onEnded = { onDone(); onGone() },
+        ) { blockAndSay(container, context, friend.id, friend.name) }
         Asking.REPORT -> ReportDialog(ReportAbout(friend.id, friend.name), onDismiss = onDone, onReported = { blocked -> onDone(); if (blocked) onGone() })
         null -> Unit
     }
 }
 
 private fun say(context: Context, @StringRes text: Int, vararg words: Any) = Toast.makeText(context, context.getString(text, *words), Toast.LENGTH_LONG).show()
+
+/** Ends a friendship. Returns null when it is done, otherwise the reason it is not. */
+private suspend fun removed(container: AppContainer, id: String): String? {
+    container.server.removeFriend(id)?.let { return it }
+    // The open questions between the two ended with the friendship.
+    container.launch { container.remember(container.server.sync()) }
+    return null
+}
 
 /** Blocks somebody and says so. Returns null when it is done, otherwise the reason it is not. */
 private suspend fun blockAndSay(container: AppContainer, context: Context, id: String, name: String): String? {
@@ -162,19 +169,25 @@ private suspend fun blockAndSay(container: AppContainer, context: Context, id: S
     return null
 }
 
-/** Asks before somebody is blocked. Until that is done it stays, and says why when it is not. */
+/**
+ * Asks before a friendship ends. Until [act] is through it stays, and says why when it did not work: the answer can take
+ * its time, and whoever had gone on in the meantime would be sent back by it from wherever they are. [act] returns null
+ * when it is done, otherwise the reason it is not.
+ */
 @Composable
-private fun BlockDialog(id: String, name: String, onDismiss: () -> Unit, onBlocked: () -> Unit) {
+private fun EndDialog(
+    title: String, text: String, confirm: String, tag: String, confirmTag: String,
+    onDismiss: () -> Unit, onSure: (Boolean) -> Unit, onEnded: () -> Unit, act: suspend () -> String?,
+) {
     val container = LocalContainer.current
-    val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     PaperDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.friends_block_title, name)) },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.friends_block_text, name))
+                Text(text)
                 Problem(problem)
             }
         },
@@ -184,17 +197,19 @@ private fun BlockDialog(id: String, name: String, onDismiss: () -> Unit, onBlock
                 onClick = {
                     busy = true
                     problem = null
+                    onSure(true)
                     container.launch {
-                        problem = blockAndSay(container, context, id, name)
+                        val failed = act()
+                        problem = failed
                         busy = false
-                        if (problem == null) onBlocked()
+                        if (failed == null) onEnded() else onSure(false)
                     }
                 },
-                modifier = Modifier.testTag("blockConfirm"),
-            ) { Text(stringResource(R.string.friends_block)) }
+                modifier = Modifier.testTag(confirmTag),
+            ) { Text(confirm) }
         },
         dismissButton = { Word(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
-        modifier = Modifier.testTag("blockDialog"),
+        modifier = Modifier.testTag(tag),
     )
 }
 
@@ -226,6 +241,9 @@ private fun titleOf(resources: Resources, about: ReportAbout): String = when {
     else -> resources.getString(R.string.report_title_person, about.name)
 }
 
+/** The circle around a reason is one line high. In large letters a long one is set smaller instead of being cut: what is reported has to be read to the end. */
+private const val REASON_SMALLEST = 0.55f
+
 /**
  * Reports somebody, or one thing of theirs. What it is about has to be said, everything else can be.
  * First the report goes out, then, if that is wanted too, the person is blocked. While that is on its
@@ -255,7 +273,8 @@ fun ReportDialog(about: ReportAbout, onDismiss: () -> Unit, onReported: (blocked
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     ReportReason.entries.forEach { each ->
                         Choice(
-                            reason == each, onClick = { reason = each }, label = { Text(stringResource(each.labelRes()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            reason == each, onClick = { reason = each },
+                            label = { Text(stringResource(each.labelRes()), Modifier.fitted(REASON_SMALLEST), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.padding(end = 9.dp).testTag("reportReason_${each.word}"), enabled = !busy, several = false,
                         )
                     }

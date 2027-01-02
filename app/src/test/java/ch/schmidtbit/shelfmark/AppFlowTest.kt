@@ -2100,11 +2100,11 @@ class AppFlowTest {
         waitForTag("bookOverview")
         val stored = book("Dune")
 
-        // One tap on "reading" starts the book over: the bookmark and the day it was finished are gone.
+        // One tap on "reading" starts the book over: the bookmark is gone. The day it was finished on stays until it is finished again.
         tap("status_READING")
         waitFor { book("Dune").status == ReadingStatus.READING }
         assertEquals(0, book("Dune").currentPage)
-        assertNull(book("Dune").finishedOn)
+        assertEquals(19_020L, book("Dune").finishedOn)
         // For a few seconds that can be taken back, and the book is exactly what it was.
         waitForText("Nach «Am Lesen» verschoben.")
         shot("15_undo_status")

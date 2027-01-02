@@ -383,9 +383,12 @@ internal fun LibrarySlip(stats: LibraryStats) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp)) {
             SmallHeading(stringResource(R.string.stats_library), Modifier.padding(bottom = 8.dp))
             TypedLine(stringResource(R.string.stats_total), stats.totalBooks.toString())
+            // Every list a book can be on, so that they add up to all of them.
+            TypedLine(stringResource(R.string.status_reading), stats.reading.toString())
             TypedLine(stringResource(R.string.status_read), stats.read.toString())
             TypedLine(stringResource(R.string.status_unread), stats.unread.toString())
             TypedLine(stringResource(R.string.status_wishlist), stats.wishlist.toString())
+            TypedLine(stringResource(R.string.status_abandoned), stats.abandoned.toString())
             TypedLine(stringResource(R.string.stats_average_rating), average(stats.averageRating))
             TypedLine(stringResource(R.string.stats_average_spice), average(stats.averageSpice))
         }

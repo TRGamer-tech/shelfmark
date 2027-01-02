@@ -109,7 +109,9 @@
     <string name="calendar_next">Later</string>
     <string name="calendar_nothing">Nothing read on this day.</string>
     <string name="calendar_previous">Earlier</string>
+    <string name="calendar_this_month">this month</string>
     <string name="calendar_title">Calendar</string>
+    <string name="calendar_today">Today</string>
     <string name="calendar_year">The year %1$d</string>
     <string name="camera_none">The camera cannot be used right now.</string>
     <string name="camera_permission_grant">Allow camera</string>
@@ -618,9 +620,14 @@
     <string name="friends_blocked_hint">These people cannot connect with you.</string>
     <string name="friends_blocked_title">Blocked</string>
     <string name="friends_card_title">Library card</string>
+    <string name="friends_empty_online">Nobody here yet. Share your code, or enter the one a friend gives you.</string>
     <string name="friends_since">Since %1$s</string>
     <string name="friends_unblock">Unblock</string>
     <string name="friends_unblocked">%1$s is no longer blocked. It takes a code to be friends again.</string>
+    <string name="goal_begins">Begins on %1$s</string>
+    <string name="goal_end_before_start">The last day lies before the first one.</string>
+    <string name="goal_hint_book_daily">A book a day gets you there</string>
+    <string name="goal_hint_per_day_one">%1$d %2$s a day gets you there</string>
     <string name="goal_line">Goal: %1$s</string>
     <string name="import_damaged">This file is damaged and cannot be read to its end. Nothing was changed. If you can, fetch or copy it once more.</string>
     <string name="import_no_access">Shelfmark may not read this file any more. Open it again from where it is kept.</string>

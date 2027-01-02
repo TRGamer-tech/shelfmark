@@ -30,9 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
+import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Friend
 import ch.schmidtbit.shelfmark.data.model.FriendBook
@@ -56,6 +59,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
+import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.CoverShelf
@@ -88,6 +92,11 @@ import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.rememberCardState
 import ch.schmidtbit.shelfmark.ui.theme.LocalShelfColors
 import ch.schmidtbit.shelfmark.util.Dates
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** What a friend chose to show of their library. */
 private sealed interface FriendFilter {
@@ -96,24 +105,112 @@ private sealed interface FriendFilter {
     data object Available : FriendFilter
     data class Status(val status: ReadingStatus) : FriendFilter
     data class OnList(val name: String) : FriendFilter
+
+    companion object {
+        private const val STATUS = "status "
+        private const val LIST = "list "
+
+        /** A filter in words, so that the same books are shown after the phone was turned. */
+        val Words = Saver<FriendFilter, String>(
+            save = { filter ->
+                when (filter) {
+                    All -> "all"
+                    Owned -> "owned"
+                    Available -> "available"
+                    is Status -> STATUS + filter.status.name
+                    is OnList -> LIST + filter.name
+                }
+            },
+            restore = { words ->
+                when {
+                    words == "owned" -> Owned
+                    words == "available" -> Available
+                    words.startsWith(STATUS) -> ReadingStatus.entries.firstOrNull { it.name == words.removePrefix(STATUS) }?.let(::Status) ?: All
+                    words.startsWith(LIST) -> OnList(words.removePrefix(LIST))
+                    else -> All
+                }
+            },
+        )
+    }
 }
 
 private fun FriendBook.listNames(): List<String> = shelves.split('\n').filter { it.isNotBlank() }
+
+/** How many of a friend's [books] every filter shows, counted in one go: the lists a book is on are words in a text of its own, which is taken apart once for each book. */
+private class FriendCounts(books: List<FriendBook>) {
+    val all = books.size
+    val owned = books.count { it.ownership == Ownership.OWNED }
+    val available = books.count { it.available }
+    val byStatus: Map<ReadingStatus?, Int> = books.groupingBy { it.status }.eachCount()
+
+    /** The names of the lists in order, each with its number of books. */
+    val byList: List<Pair<String, Int>> = books.flatMap { it.listNames().distinct() }.groupingBy { it }.eachCount().toList().sortedBy { it.first }
+}
+
+/** What the database says about a friend: they, or that there is nobody of this name any more. */
+private class Known(val friend: Friend?)
+
+/** The days a friend read a book on, from when to when. While it is being read it has no end: the day it says then is that of the time before. */
+private fun FriendBook.readOn(): List<Long> {
+    val start = ShareCodec.dayFrom(startedOn)
+    val end = ShareCodec.dayFrom(finishedOn)
+    // A friend may keep to themselves what they are reading. An end before the beginning says it as well.
+    val again = status == ReadingStatus.READING || (status == null && start != null && end != null && end < start)
+    return listOfNotNull(start, end.takeIf { !again })
+}
 
 /** A friend's shelf: what they own, what they have read, and what can be borrowed. */
 @Composable
 fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
     val container = LocalContainer.current
-    val friend by remember(friendId) { container.social.friend(friendId) }.collectAsStateWithLifecycle(initialValue = null)
-    val books by remember(friendId) { container.social.friendBooks(friendId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val context = LocalContext.current
+    // Both are null until they are read for the first time: before that nobody is gone, and no shelf is empty.
+    val known by remember(friendId) { container.social.friend(friendId).map { Known(it) } }.collectAsStateWithLifecycle(initialValue = null)
+    val read by remember(friendId) { container.social.friendBooks(friendId) }.collectAsStateWithLifecycle(initialValue = null)
+    val friend = known?.friend
+    val books = read.orEmpty()
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
-    var filter by remember { mutableStateOf<FriendFilter>(FriendFilter.All) }
+    var chosen by rememberSaveable(stateSaver = FriendFilter.Words) { mutableStateOf<FriendFilter>(FriendFilter.All) }
     // The book whose sheet is open, by the id it has in the friend's library. The rows here are
     // written anew, with new numbers, whenever the friend's shelf arrives again, and a loan
     // makes that happen while the sheet is open.
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val available = LocalShelfColors.current.good
+
+    // The way back is taken once, whoever asks for it first: what the reader did here, or the friend who went.
+    var left by remember { mutableStateOf(false) }
+    var ownDoing by remember { mutableStateOf(false) }
+    fun leave() {
+        if (left) return
+        left = true
+        onBack()
+    }
+    // Whose shelf it is stands over it until the page is gone, also once they are no friend any more.
+    var last by remember { mutableStateOf<Friend?>(null) }
+    if (friend != null) last = friend
+    LaunchedEffect(known) {
+        if (known == null || friend != null || left) return@LaunchedEffect
+        // Their side can end it as well, while one looks at the shelf or while the app is closed, and then it is said. Whoever did it themselves knows.
+        if (!ownDoing && container.social.blocked.first().none { it.id == friendId }) Toast.makeText(context, R.string.loan_error_not_friends, Toast.LENGTH_LONG).show()
+        leave()
+    }
+
+    // Every filter there is, with its name, how many books it shows, and whether it is a list they made themselves.
+    val counts = remember(books) { FriendCounts(books) }
+    val filters = buildList {
+        add(FriendShown(FriendFilter.All, stringResource(R.string.filter_all), counts.all))
+        add(FriendShown(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), counts.owned))
+        add(FriendShown(FriendFilter.Available, stringResource(R.string.friend_filter_available), counts.available))
+        if (friend?.includesStatus == true) {
+            listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status ->
+                add(FriendShown(FriendFilter.Status(status), stringResource(status.labelRes()), counts.byStatus[status] ?: 0))
+            }
+            counts.byList.forEach { (name, count) -> add(FriendShown(FriendFilter.OnList(name), name, count, own = true)) }
+        }
+    }
+    // A list that is no longer there shows nothing, and would not even say its name. Then all of them are shown again.
+    val filter = if (friend == null || read == null || filters.any { it.filter == chosen }) chosen else FriendFilter.All
 
     val visible = remember(books, filter) {
         books.filter { book ->
@@ -134,20 +231,8 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
             ),
         )
     }
-
-    // Every filter there is, with its name, how many books it shows, and whether it is a list they made themselves.
-    val filters = buildList {
-        fun add(target: FriendFilter, name: String, count: Int, own: Boolean = false) = add(FriendShown(target, name, count, own))
-        add(FriendFilter.All, stringResource(R.string.filter_all), books.size)
-        add(FriendFilter.Owned, stringResource(R.string.friend_filter_owned), books.count { it.ownership == Ownership.OWNED })
-        add(FriendFilter.Available, stringResource(R.string.friend_filter_available), books.count { it.available })
-        if (friend?.includesStatus == true) {
-            listOf(ReadingStatus.READ, ReadingStatus.READING, ReadingStatus.WISHLIST).forEach { status -> add(FriendFilter.Status(status), stringResource(status.labelRes()), books.count { it.status == status }) }
-            books.flatMap { it.listNames() }.distinct().sorted().forEach { name -> add(FriendFilter.OnList(name), name, books.count { name in it.listNames() }, own = true) }
-        }
-    }
     val card = rememberCardState()
-    val name = friend?.name.orEmpty()
+    val name = last?.name.orEmpty()
     // A friend's books stand in a bookcase in front of the same painted wall as one's own, which moves with them.
     val wallScroll = remember { WallScroll() }
     CompositionLocalProvider(LocalWallScroll provides wallScroll) {
@@ -158,7 +243,7 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
                         if (visible.isEmpty()) emptyList() else sections,
                         { item -> openId = books.firstOrNull { it.localId == item.key }?.remoteId },
                         contentPadding = PaddingValues(bottom = 24.dp),
-                        header = { FriendNote(name, visible.size, filters.firstOrNull { it.filter == filter }) { filter = FriendFilter.All } },
+                        header = { FriendNote(name, if (read == null) null else visible.size, filters.firstOrNull { it.filter == filter }) { chosen = FriendFilter.All } },
                         above = padding.calculateTopPadding(),
                         covered = padding.calculateBottomPadding(),
                         shown = filter,
@@ -172,13 +257,13 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
         CardHeading(stringResource(R.string.library_show))
         Choices {
             filters.forEach { each ->
-                Choice(filter == each.filter, { filter = each.filter; card.push() }, label = { Text(each.name) }, count = each.count)
+                Choice(filter == each.filter, { chosen = each.filter; card.push() }, label = { Text(each.name) }, count = each.count)
             }
         }
         // Once they are no friend any more there is nothing left to do here.
         friend?.let {
             CardRule()
-            FriendLines(it, onGone = onBack)
+            FriendLines(it, onSure = { sure -> ownDoing = sure }, onGone = ::leave)
         }
     }
 
@@ -188,27 +273,30 @@ fun FriendLibraryScreen(friendId: String, onBack: () -> Unit) {
         // one that is over is what came of asking the last time.
         val mine = loans.filter { !it.lender && it.peerId == friendId && it.bookId == open.remoteId }
         FriendBookSheet(
-            friend = friend!!,
+            friend = friend,
             book = open,
             loan = mine.firstOrNull { !it.over } ?: mine.firstOrNull(),
             // Borrowing goes from account to account: both have to be on the server.
             cannotAsk = when {
                 container.server.available && settings?.signedIn == false -> R.string.friend_borrow_sign_in
-                settings?.signedIn != true || friend?.online != true -> R.string.friend_borrow_needs_account
+                settings?.signedIn != true || !friend.online -> R.string.friend_borrow_needs_account
                 else -> null
             },
             onDismiss = { openId = null },
-            onBlocked = { openId = null; onBack() },
+            onBlocked = { openId = null; leave() },
         )
     }
 }
 
 /** One of the things a friend's shelves can show. */
-private class FriendShown(val filter: FriendFilter, val name: String, val count: Int, val own: Boolean)
+private class FriendShown(val filter: FriendFilter, val name: String, val count: Int, val own: Boolean = false)
 
-/** The note above a friend's bookcase: whose it is, how many books are shown, and while that is not all of them, which ones, with a cross that shows all again. */
+/**
+ * The note above a friend's bookcase: whose it is, how many books are shown, and while that is not all of them, which ones, with a cross that shows all again.
+ * The [count] is null until they are read.
+ */
 @Composable
-private fun FriendNote(name: String, count: Int, shown: FriendShown?, onAll: () -> Unit) {
+private fun FriendNote(name: String, count: Int?, shown: FriendShown?, onAll: () -> Unit) {
     // Beside the ribbon.
     Box(Modifier.fillMaxWidth().padding(start = 62.dp, top = 24.dp, end = 12.dp, bottom = 44.dp), contentAlignment = Alignment.TopCenter) {
         WallNote(Modifier.testTag("friendNote")) {
@@ -221,7 +309,11 @@ private fun FriendNote(name: String, count: Int, shown: FriendShown?, onAll: () 
                         else Text(shown.name, Modifier.padding(top = 4.dp), color = inks.ink, style = Typed(16f, 21f, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        if (count == 0) stringResource(R.string.library_nothing_matches) else pluralStringResource(R.plurals.book_count, count, count),
+                        when (count) {
+                            null -> ""
+                            0 -> stringResource(R.string.library_nothing_matches)
+                            else -> pluralStringResource(R.plurals.book_count, count, count)
+                        },
                         Modifier.padding(top = 1.dp), color = inks.soft, style = Typed(12.5f, 16f, spacing = -0.35f),
                     )
                 }
@@ -235,6 +327,60 @@ private fun FriendNote(name: String, count: Int, shown: FriendShown?, onAll: () 
     }
 }
 
+/** How a friend's book stands in the reader's own library. */
+private enum class Here { NOWHERE, WISHED, ON_SHELF }
+
+/** What [library] says to a book: the same one is there when the ISBN matches, or the title and the first author do. */
+private fun standsHere(book: Book, library: List<Book>): Here {
+    val asked = CsvImporter.Index(listOf(book))
+    val same = library.filter { asked.find(it) >= 0 }
+    return when {
+        same.isEmpty() -> Here.NOWHERE
+        same.all { it.status == ReadingStatus.WISHLIST } -> Here.WISHED
+        else -> Here.ON_SHELF
+    }
+}
+
+/** The word that puts a friend's book on the reader's own wishlist, or that it is there already, or on the shelf: nobody wishes for a book twice. */
+@Composable
+private fun Wish(book: FriendBook, modifier: Modifier) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
+    val wish = remember(book) {
+        Book(
+            title = book.title, authors = book.authors, isbn = book.isbn, coverUrl = book.coverUrl,
+            pageCount = book.pageCount, format = book.format, description = book.description,
+        ).withDefaultsFor(ReadingStatus.WISHLIST, Dates.today())
+    }
+    // Null until the own library has been looked through.
+    val here by remember(wish) { container.library.books.map { standsHere(wish, it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(initialValue = null)
+    var wishing by remember { mutableStateOf(false) }
+    when (here) {
+        Here.WISHED, Here.ON_SHELF -> Text(
+            stringResource(if (here == Here.WISHED) R.string.friend_wishlisted else R.string.cart_already_here), modifier.padding(vertical = 14.dp).testTag("friendWished"),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        else -> Word(
+            enabled = here != null && !wishing,
+            onClick = {
+                wishing = true
+                container.launch {
+                    try {
+                        // Looked up once more: the last tap can have been a moment ago.
+                        if (standsHere(wish, container.library.allBooks()) == Here.NOWHERE) container.library.addBook(wish)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show()
+                    }
+                    wishing = false
+                }
+            },
+            modifier = modifier.testTag("friendWish"),
+        ) { Text(stringResource(R.string.friend_add_to_wishlist)) }
+    }
+}
+
 /** [loan] is my newest loan of this book, [cannotAsk] the text that says why borrowing is not on offer here. */
 @Composable
 private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, cannotAsk: Int?, onDismiss: () -> Unit, onBlocked: () -> Unit) {
@@ -243,7 +389,6 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
     val resources = LocalResources.current
     var note by rememberSaveable { mutableStateOf("") }
     var asking by remember { mutableStateOf(false) }
-    var wished by remember { mutableStateOf(false) }
 
     PulledCard(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("friendBookSheet")) {
@@ -275,9 +420,10 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                     if (book.rating > 0f) Stars(book.rating, starSize = 24.dp)
                     if (book.spice > 0) Chillies(book.spice)
                 }
-                if (book.startedOn != null || book.finishedOn != null) {
+                val days = book.readOn()
+                if (days.isNotEmpty()) {
                     Text(
-                        listOfNotNull(book.startedOn, book.finishedOn).joinToString("  -  ") { Dates.format(it) },
+                        days.joinToString("  -  ") { Dates.format(it) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -351,20 +497,7 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                     ) { Text(stringResource(R.string.friend_ask_to_borrow)) }
                 }
             }
-            Word(
-                enabled = !wished,
-                onClick = {
-                    wished = true
-                    container.launch {
-                        val wish = Book(
-                            title = book.title, authors = book.authors, isbn = book.isbn, coverUrl = book.coverUrl,
-                            pageCount = book.pageCount, format = book.format, description = book.description,
-                        ).withDefaultsFor(ReadingStatus.WISHLIST, Dates.today())
-                        if (container.library.findByIsbn(book.isbn) == null) container.library.addBook(wish)
-                    }
-                },
-                modifier = Modifier.align(Alignment.End),
-            ) { Text(stringResource(if (wished) R.string.friend_wishlisted else R.string.friend_add_to_wishlist)) }
+            Wish(book, Modifier.align(Alignment.End))
         }
     }
 }

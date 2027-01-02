@@ -38,11 +38,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
-import ch.schmidtbit.shelfmark.data.stats.GoalMath
 import ch.schmidtbit.shelfmark.data.stats.GoalProgress
-import ch.schmidtbit.shelfmark.data.stats.Insights
 import ch.schmidtbit.shelfmark.data.stats.LibraryStats
-import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.RunsOn
 import ch.schmidtbit.shelfmark.ui.labelRes
@@ -56,6 +53,7 @@ import ch.schmidtbit.shelfmark.ui.paper.WallPage
 import ch.schmidtbit.shelfmark.ui.paper.furnitureScale
 import ch.schmidtbit.shelfmark.ui.paper.goingOn
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -82,17 +80,11 @@ fun StatsScreen(
     onMilestones: () -> Unit,
     onSettings: () -> Unit = {},
     onOpenBook: (Long) -> Unit = {},
-    today: LocalDate = remember { LocalDate.now() },
+    today: LocalDate = rememberToday(),
 ) {
     val container = LocalContainer.current
-    val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = emptyList())
-    val goals by container.library.goals.collectAsStateWithLifecycle(initialValue = emptyList())
-    val stats = remember(books, sessions, quotes.size, today) { StatsCalculator.compute(books, sessions, quotes.size, today) }
-    val ledger = remember(stats, books, sessions) { ledgerOf(stats, Insights.days(books, sessions).keys) }
-    val progress = remember(goals, books, sessions, today) { goals.filter { !it.archived }.map { GoalMath.progress(it, books, sessions, today) } }
-    val piles = remember(books, today.year) { finishedByMonth(books, today.year).map { pileOf(it, ::thickOf) } }
+    val page by remember(container, today) { container.library.yearPage(today) }.collectAsStateWithLifecycle(initialValue = remember { yearPageOf(NoDiary, 0, emptyList(), today) })
+    val piles = page.piles
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val calendar = stringResource(R.string.calendar_title)
@@ -128,7 +120,7 @@ fun StatsScreen(
                             val case = Parts.getValue("year_case").height
                             Box(Modifier.width(360.dp).heightIn(min = (high - above) / scale - case.dp).goingOn("year_panel", above = case), contentAlignment = Alignment.TopCenter) {
                                 Column(Modifier.padding(top = SLIPS_BELOW, bottom = padding.calculateBottomPadding() / scale + DOOR_FOOT), verticalArrangement = Arrangement.spacedBy(SLIPS_BETWEEN), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Slips(stats, ledger, progress, onGoals)
+                                    Slips(page.stats, page.ledger, page.goals, onGoals)
                                 }
                             }
                         }

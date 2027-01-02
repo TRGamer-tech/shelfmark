@@ -119,7 +119,9 @@ private fun FurnitureScope.MonthOf(month: Int, pile: MonthPile, now: Boolean, ch
     val place = placeOf(part, month)
     val names = part.places.getValue("months${month / 6}")
     val deck = part.lines.getValue("deck")[month / 6] - place.top
-    val says = monthName(month) + ": " + pluralStringResource(R.plurals.book_count, pile.books.size, pile.books.size)
+    // That it is the one that is running is red for the eye.
+    val running = if (now) ", " + stringResource(R.string.calendar_this_month) else ""
+    val says = monthName(month) + running + ": " + pluralStringResource(R.plurals.book_count, pile.books.size, pile.books.size)
     Box(
         Modifier
             .at(place)

@@ -102,6 +102,18 @@ fun serverProblemRes(reason: String): Int = when (reason) {
 /** "ABCDEFGHJK" reads better as "ABCDE-FGHJK". */
 fun displayCode(code: String): String = code.chunked(5).joinToString("-")
 
+/** A friend code as [displayCode] writes it, standing by itself between other words. */
+private val CodeAmongWords = Regex("(?<![\\p{L}\\p{N}])[A-Z2-9]{5}-[A-Z2-9]{5}(?![\\p{L}\\p{N}])")
+
+/** More than a code and the spaces somebody puts into it does not fit into its field. */
+private const val CODE_MOST = 16
+
+/**
+ * What the field for a friend code makes of [text]. Messengers copy a message only as a whole, so it finds the code in
+ * the words that were sent with it ("Share code"). That one is the last thing in there.
+ */
+internal fun friendCodeIn(text: String): String = text.uppercase().let { words -> CodeAmongWords.findAll(words).lastOrNull()?.value ?: words.take(CODE_MOST) }
+
 /** When the app last looked at the server, or that it is doing so. */
 @Composable
 internal fun syncState(running: Boolean, lastSyncAt: Long): String = when {
@@ -192,9 +204,12 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
                 modifier = Modifier.fillMaxWidth().testTag("accountPassword"),
             )
         }
+        // What it says while it goes away.
+        var said by remember { mutableStateOf("") }
+        problem?.let { said = it }
         AnimatedVisibility(visible = problem != null) {
             Text(
-                serverProblem(problem.orEmpty()), Modifier.padding(top = 10.dp).testTag("accountProblem").semantics { liveRegion = LiveRegionMode.Polite },
+                serverProblem(said), Modifier.padding(top = 10.dp).testTag("accountProblem").semantics { liveRegion = LiveRegionMode.Polite },
                 color = inks().red, style = Print(15f, 19f, weight = 600),
             )
         }
@@ -265,7 +280,7 @@ internal fun AddFriendDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.server_add_friend_text))
                 RuledField(
                     value = code,
-                    onValueChange = { code = it.uppercase().take(16); problem = null },
+                    onValueChange = { code = friendCodeIn(it); problem = null },
                     label = stringResource(R.string.server_code_label),
                     singleLine = true,
                     isError = problem != null,

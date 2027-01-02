@@ -245,6 +245,15 @@ object ShareCodec {
         includesRatings = library.includesRatings,
     )
 
+    /** The years 1696 to 2243. */
+    private val DAYS = -100_000L..100_000L
+
+    /**
+     * A day of somebody else's reading, or null for one nobody can have read on. What a file or a friend's own
+     * program says is not checked by anybody before, and a day no calendar knows closes the app where it is shown.
+     */
+    fun dayFrom(day: Long?): Long? = day?.takeIf { it in DAYS }
+
     fun toFriendBooks(library: SharedLibrary): List<FriendBook> = library.books.map { b ->
         FriendBook(
             friendId = library.ownerId,
@@ -262,8 +271,8 @@ object ShareCodec {
             rating = b.rating,
             spice = b.spice,
             review = b.review,
-            startedOn = b.startedOn,
-            finishedOn = b.finishedOn,
+            startedOn = dayFrom(b.startedOn),
+            finishedOn = dayFrom(b.finishedOn),
             shelves = b.shelves.joinToString("\n"),
         )
     }

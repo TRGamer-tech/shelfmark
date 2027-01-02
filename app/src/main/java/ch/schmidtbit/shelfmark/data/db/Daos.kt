@@ -28,6 +28,10 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY addedAt DESC, id DESC")
     fun observeAll(): Flow<List<Book>>
 
+    /** Whether any book is with somebody else, or here from somebody else, by hand or through a loan. */
+    @Query("SELECT EXISTS(SELECT 1 FROM books WHERE TRIM(lentTo) != '' OR ownership = 'BORROWED')")
+    fun observeAnyAway(): Flow<Boolean>
+
     @Query("SELECT * FROM books WHERE id = :id")
     fun observe(id: Long): Flow<Book?>
 
@@ -135,6 +139,10 @@ interface QuoteDao {
             "JOIN books b ON b.id = q.bookId ORDER BY q.createdAt DESC, q.id DESC",
     )
     fun observeAll(): Flow<List<QuoteWithBook>>
+
+    /** How many there are, for whoever only counts them. */
+    @Query("SELECT COUNT(*) FROM quotes")
+    fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM quotes WHERE bookId = :bookId ORDER BY createdAt DESC, id DESC")
     fun observeForBook(bookId: Long): Flow<List<Quote>>

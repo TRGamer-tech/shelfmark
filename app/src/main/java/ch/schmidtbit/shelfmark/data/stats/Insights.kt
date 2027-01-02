@@ -3,28 +3,10 @@ package ch.schmidtbit.shelfmark.data.stats
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.Purchase
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
-import ch.schmidtbit.shelfmark.data.model.ReadingStatus
-import ch.schmidtbit.shelfmark.data.model.genreList
+import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.isAudio
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.roundToInt
-
-/** Everything that happened on one day. */
-data class DaySummary(
-    val day: Long,
-    val pages: Int = 0,
-    val minutes: Int = 0,
-    val sessions: Int = 0,
-    /** Books read in on this day. */
-    val bookIds: Set<Long> = emptySet(),
-    /** Books finished on this day. */
-    val finishedIds: Set<Long> = emptySet(),
-) {
-    /** What the calendar colours by: pages, or minutes for a day of only listening. */
-    val amount: Int get() = if (pages > 0) pages else minutes
-}
 
 enum class TimeOfDay { MORNING, AFTERNOON, EVENING, NIGHT }
 
@@ -62,41 +44,8 @@ object Insights {
         else -> TimeOfDay.NIGHT
     }
 
-    /**
-     * One entry per day on which something was read or finished. A finished book without
-     * any session counts with all its pages on the day it was finished.
-     */
-    fun days(books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId = ZoneId.systemDefault()): Map<Long, DaySummary> {
-        val byId = books.associateBy { it.id }
-        val out = HashMap<Long, DaySummary>()
-        val withSessions = HashSet<Long>()
-        sessions.forEach { session ->
-            val book = byId[session.bookId] ?: return@forEach
-            withSessions += book.id
-            val day = StatsCalculator.dayOf(session.startedAt, zone)
-            val audio = book.isAudio
-            val current = out[day] ?: DaySummary(day)
-            out[day] = current.copy(
-                pages = current.pages + if (audio) 0 else session.pages,
-                minutes = current.minutes + if (audio && session.minutes <= 0f) session.pages else session.minutes.roundToInt(),
-                sessions = current.sessions + 1,
-                bookIds = current.bookIds + book.id,
-            )
-        }
-        books.forEach { book ->
-            val day = book.finishedOn ?: return@forEach
-            if (book.status != ReadingStatus.READ && book.readCount == 0) return@forEach
-            val current = out[day] ?: DaySummary(day)
-            val counted = book.id !in withSessions && book.pageCount > 0
-            out[day] = current.copy(
-                pages = current.pages + if (counted && !book.isAudio) book.pageCount else 0,
-                minutes = current.minutes + if (counted && book.isAudio) book.pageCount else 0,
-                bookIds = current.bookIds + book.id,
-                finishedIds = current.finishedIds + book.id,
-            )
-        }
-        return out
-    }
+    /** One entry per day on which something was read or finished (see [Diary]). */
+    fun days(books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId = ZoneId.systemDefault()): Map<Long, DaySummary> = Diary(books, sessions, zone).days
 
     fun recap(
         books: List<Book>,
@@ -105,15 +54,22 @@ object Insights {
         from: LocalDate,
         to: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): Recap {
+    ): Recap = recap(Diary(books, sessions, zone), purchases, from, to)
+
+    fun recap(diary: Diary, purchases: List<Purchase>, from: LocalDate, to: LocalDate): Recap {
         val start = from.toEpochDay()
         val end = to.toEpochDay()
-        val days = days(books, sessions, zone).filterKeys { it in start..end }
-        val finished = books.filter { it.finishedOn != null && it.finishedOn in start..end && (it.status == ReadingStatus.READ || it.readCount > 0) }
-            .sortedBy { it.finishedOn }
-        val inRange = sessions.filter { StatsCalculator.dayOf(it.startedAt, zone) in start..end }
-        val byTime = inRange.groupingBy { timeOfDay(Instant.ofEpochMilli(it.startedAt).atZone(zone).hour) }.eachCount()
-        val byWeekday = inRange.groupingBy { Instant.ofEpochMilli(it.startedAt).atZone(zone).dayOfWeek.value }.eachCount()
+        val days = diary.days.filterKeys { it in start..end }
+        val finished = diary.finished.filter { it.finishedOn != null && it.finishedOn in start..end }.sortedBy { it.finishedOn }
+        var sessions = 0
+        // Where two came equally often it is the one of the latest session: that is the first one here.
+        val byTime = LinkedHashMap<TimeOfDay, Int>()
+        val byWeekday = LinkedHashMap<Int, Int>()
+        diary.eachSession(start, end) { day, hour ->
+            sessions++
+            timeOfDay(hour).let { byTime[it] = (byTime[it] ?: 0) + 1 }
+            (StatsCalculator.weekdayOf(day) + 1).let { byWeekday[it] = (byWeekday[it] ?: 0) + 1 }
+        }
         val favouriteTime = byTime.maxByOrNull { it.value }?.key
         val weekend = (byWeekday[6] ?: 0) + (byWeekday[7] ?: 0)
         val rated = finished.filter { it.rating > 0f }
@@ -123,20 +79,20 @@ object Insights {
             finished = finished,
             pages = days.values.sumOf { it.pages },
             minutes = days.values.sumOf { it.minutes },
-            sessions = inRange.size,
+            sessions = sessions,
             readingDays = days.size,
             bestStreak = StatsCalculator.streaks(days.keys, end).second,
             bestDay = days.values.filter { it.amount > 0 }.maxByOrNull { it.amount },
             averageRating = if (rated.isEmpty()) 0f else rated.map { it.rating }.average().toFloat(),
             bestRated = rated.maxWithOrNull(compareBy<Book> { it.rating }.thenBy { it.finishedOn }),
             longest = finished.filter { it.pageCount > 0 && !it.isAudio }.maxByOrNull { it.pageCount },
-            topAuthors = ranking(finished.flatMap { it.authors.split(',').map(String::trim).filter(String::isNotEmpty) }, 5),
-            topGenres = ranking(finished.flatMap { it.genreList() }, 5),
+            topAuthors = Names().apply { finished.forEach { add(it.authors) } }.top(5),
+            topGenres = Names().apply { finished.forEach { add(it.genres) } }.top(5),
             favouriteWeekday = byWeekday.maxByOrNull { it.value }?.key,
             favouriteTime = favouriteTime,
             readerType = when {
-                inRange.isEmpty() -> ReaderType.QUIET_SHELF
-                weekend * 7 > inRange.size * 4 -> ReaderType.WEEKEND_READER
+                sessions == 0 -> ReaderType.QUIET_SHELF
+                weekend * 7 > sessions * 4 -> ReaderType.WEEKEND_READER
                 favouriteTime == TimeOfDay.MORNING -> ReaderType.EARLY_BIRD
                 favouriteTime == TimeOfDay.AFTERNOON -> ReaderType.AFTERNOON_ESCAPIST
                 favouriteTime == TimeOfDay.EVENING -> ReaderType.EVENING_UNWINDER
@@ -146,9 +102,6 @@ object Insights {
                 .mapValues { (_, list) -> list.sumOf { it.price } },
         )
     }
-
-    private fun ranking(names: List<String>, take: Int): List<Pair<String, Int>> =
-        names.groupingBy { it }.eachCount().toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).take(take)
 }
 
 enum class MilestoneCategory { BOOKS, PAGES, SESSIONS, HOURS, REVIEWS, QUOTES, STREAK, LONG_BOOKS }
@@ -185,15 +138,18 @@ object Milestones {
         MilestoneCategory.LONG_BOOKS to listOf(1, 5, 10, 25, 50),
     )
 
-    fun compute(books: List<Book>, sessions: List<ReadingSession>, quoteCount: Int, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<Milestone> {
-        val days = Insights.days(books, sessions, zone)
-        val finished = books.filter { it.status == ReadingStatus.READ || it.readCount > 0 }
+    fun compute(books: List<Book>, sessions: List<ReadingSession>, quoteCount: Int, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<Milestone> =
+        compute(Diary(books, sessions, zone), quoteCount, today)
+
+    fun compute(diary: Diary, quoteCount: Int, today: LocalDate): List<Milestone> {
+        val days = diary.days
+        val finished = diary.finished
         val values = mapOf(
             MilestoneCategory.BOOKS to finished.size,
             MilestoneCategory.PAGES to days.values.sumOf { it.pages },
-            MilestoneCategory.SESSIONS to sessions.size,
+            MilestoneCategory.SESSIONS to diary.sessionCount,
             MilestoneCategory.HOURS to days.values.sumOf { it.minutes } / 60,
-            MilestoneCategory.REVIEWS to books.count { it.review.isNotBlank() },
+            MilestoneCategory.REVIEWS to diary.books.count { it.review.isNotBlank() },
             MilestoneCategory.QUOTES to quoteCount,
             MilestoneCategory.STREAK to StatsCalculator.streaks(days.keys, today.toEpochDay()).second,
             MilestoneCategory.LONG_BOOKS to finished.count { !it.isAudio && it.pageCount >= LONG_BOOK_PAGES },
@@ -203,7 +159,7 @@ object Milestones {
 
     /** When each book-count tier was reached, newest first. */
     fun timeline(books: List<Book>): List<MilestoneEvent> {
-        val finished = books.filter { it.finishedOn != null && (it.status == ReadingStatus.READ || it.readCount > 0) }.sortedBy { it.finishedOn }
+        val finished = books.filter { it.finishedOn != null && it.finishedOnce }.sortedBy { it.finishedOn }
         val events = ArrayList<MilestoneEvent>()
         tiers.getValue(MilestoneCategory.BOOKS).forEach { tier ->
             finished.getOrNull(tier - 1)?.let { events += MilestoneEvent(it.finishedOn!!, MilestoneCategory.BOOKS, tier, it) }

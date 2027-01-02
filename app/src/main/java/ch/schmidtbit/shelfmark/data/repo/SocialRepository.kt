@@ -82,6 +82,8 @@ class SocialRepository(private val db: AppDatabase, private val settings: Settin
         if (envelope.v > Envelope.VERSION) return ImportResult.Rejected(RejectReason.NEWER_VERSION)
         val me = settings.ensureUserId()
         envelope.library?.let { library ->
+            // Every version writes who it belongs to. Without that there is nobody to open the shelf of.
+            if (library.ownerId.isBlank()) return ImportResult.Rejected(RejectReason.NOT_SHELFMARK)
             if (library.ownerId == me) return ImportResult.Rejected(RejectReason.OWN_LIBRARY)
             // The shelf of a friend who is connected through the server is what the server says.
             // A file with their id would put other books on it, and loans are asked from that shelf.
