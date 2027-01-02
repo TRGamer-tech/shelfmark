@@ -1,9 +1,9 @@
 // What the pages do when something does not go as it should: when a page is left with something in it that is not saved, when
 // there is no connection, when something breaks. And what they say to whoever goes through them with the keyboard or hears them.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { brotliCompressSync } from "node:zlib";
-import { WEB, WEB_DIR, assert, equal, rpc, test, untilVault, vaultOf } from "./lib.mjs";
+import { KEY, SERVER, WEB, WEB_DIR, assert, equal, rpc, test, untilVault, vaultOf } from "./lib.mjs";
 
 /** [tools] are those of run.mjs: accounts, browsers, and the card of a page. */
 export async function pageTests(tools) {
@@ -794,6 +794,7 @@ export async function pageTests(tools) {
   );
 
   await test(
+<<<<<<< HEAD
     "what was chosen where a book was found goes along to its form, a friend code is not handed on without a name, and a workbook of Excel is no backup",
     async () => {
       const { who, context, page } = await reader("Hilda", SOME, {}, { prefs: { profileName: "" }, shelves: [{ id: 5, name: "Holiday", position: 0, createdAt: 1 }] });
@@ -848,6 +849,170 @@ export async function pageTests(tools) {
       await page.getByTestId("import-problem").waitFor();
       const why = await page.getByTestId("import-problem").innerText();
       assert(why.includes("File > Save as > CSV"), `what is said of a workbook: ${why}`);
+=======
+    "a browser that cannot read the scripts of the site is told at once that it is too old, and the build holds nothing that Safari 15 cannot read",
+    async () => {
+      const folder = `${WEB_DIR}/.next-e2e/static`;
+      const scripts = readdirSync(folder, { recursive: true }).filter((name) => name.endsWith(".js"));
+      assert(scripts.length > 20, `only ${scripts.length} scripts looked at`);
+      for (const name of scripts) {
+        // An expression that looks behind, and a block that belongs to a class. With either of them the whole script is refused.
+        const sign = /\(\?<[=!]|\bstatic\s*\{/.exec(readFileSync(`${folder}/${name}`, "utf8"));
+        assert(!sign, `${name} holds "${sign?.[0]}"`);
+      }
+      const visit = await newContext({ locale: "de-CH" });
+      const page = await visit.newPage();
+      open = page;
+      let broken = "";
+      await page.route("**/_next/static/chunks/*.js", (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (broken === "" && !pathname.includes("turbopack")) broken = pathname;
+        return pathname === broken ? route.fulfill({ contentType: "application/javascript", body: "(globalThis.TURBOPACK ||= []).push(/(?<=a/);" }) : route.continue();
+      });
+      let loads = 0;
+      page.on("load", () => loads++);
+      await page.goto(`${WEB}/login`);
+      // Not after the twenty seconds a page that is stuck is given.
+      await page.getByText("Dieser Browser ist zu alt für Shelfmark.").waitFor({ timeout: 6000 });
+      assert(!(await page.getByText("Vielleicht ist die Verbindung schwach.").first().isVisible()), "the connection is blamed all the same");
+      equal(await page.getByTestId("lost-again").filter({ visible: true }).count(), 0, "buttons to load the page again");
+      await page.waitForTimeout(2500);
+      equal(loads, 1, "how often the page was loaded");
+      problems.splice(0, problems.length, ...problems.filter((problem) => !/Invalid regular expression/.test(problem)));
+      await visit.close();
+    },
+    () => open,
+  );
+
+  await test(
+    "a browser that is old but not too old, as Safari 15.4 is, draws every page of the library",
+    async () => {
+      const { context, page } = await reader("Pavel");
+      // Whatever came after it is taken away before the first script of a page runs. What it cannot read at all is looked for in the test before.
+      await context.addInitScript(() => {
+        for (const [owner, names] of [
+          [AbortSignal, "timeout any"],
+          [window, "OffscreenCanvas requestIdleCallback cancelIdleCallback navigation scheduler cookieStore trustedTypes CompressionStream DecompressionStream"],
+          [Array, "fromAsync"],
+          [Array.prototype, "toSorted toReversed toSpliced with"],
+          [Object, "groupBy"],
+          [Map, "groupBy"],
+          [Promise, "withResolvers try"],
+          [URL, "canParse parse"],
+          [Response, "json"],
+          [Set.prototype, "union intersection difference symmetricDifference isSubsetOf isSupersetOf isDisjointFrom"],
+          [String.prototype, "isWellFormed toWellFormed"],
+          [Element.prototype, "checkVisibility"],
+          [HTMLElement.prototype, "showPopover hidePopover togglePopover"],
+          [Document.prototype, "startViewTransition adoptedStyleSheets"],
+          [Navigator.prototype, "userActivation"],
+        ])
+          for (const name of names.split(" ")) delete owner[name];
+      });
+      await page.goto(`${WEB}/`);
+      await shelfThere(page);
+      equal(await page.evaluate(() => [typeof AbortSignal.timeout, typeof window.OffscreenCanvas, typeof window.navigation].join()), "undefined,undefined,undefined", "what this browser does not have");
+      await page.getByText("Dracula").first().waitFor();
+      for (const path of ["/book?id=1", "/book/edit?id=1", "/add", "/add/manual", "/add/cart", "/lists", "/quotes", "/stats", "/stats/calendar", "/stats/goals", "/stats/recap", "/friends", "/friends/loans", "/settings"]) {
+        await page.goto(`${WEB}${path}`);
+        await page.locator("#content h1").first().waitFor({ state: "attached" });
+        equal(await page.locator('[data-testid="lost"], [data-testid="broken"]').filter({ visible: true }).count(), 0, `slips in place of ${path}`);
+      }
+      await context.close();
+    },
+    () => open,
+  );
+
+  await test(
+    "a link that signs in somebody else asks first and names both, and a sign-in of a kind nobody sent for is not taken",
+    async () => {
+      const { who: yara, context, page } = await reader("Yara");
+      const zeno = account("Zeno");
+      await signUpByApi(zeno);
+      /** Follows a link as a mail has it. The page before it is another one: a browser that is there already would not load it anew. */
+      const follow = async ({ email }, kind) => {
+        const answer = await fetch(`${SERVER}/auth/v1/dev/recovery`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, redirect_to: `${WEB}/` }) });
+        const { link } = await answer.json();
+        await page.goto(`${WEB}/imprint`);
+        await page.goto(link.replace("&type=recovery", kind));
+      };
+      const wiped = () => assert(!page.url().includes("_token"), `the sign-in stays in the address: ${page.url()}`);
+      const asks = page.getByTestId("link-question");
+
+      await follow(zeno, "");
+      await shelfThere(page);
+      await page.getByText("Dracula").first().waitFor();
+      wiped();
+      equal(await asks.count(), 0, "questions about a link that is not taken");
+
+      await follow(zeno, "&type=magiclink");
+      await asks.waitFor();
+      wiped();
+      const words = await asks.innerText();
+      assert(words.includes(`This link signs you in as ${zeno.email}.`) && words.includes(`You are signed in on this device, as ${yara.email}.`), `what is asked: ${words}`);
+      await shot(page, "link-question");
+      await page.getByTestId("link-no").click();
+      await shelfThere(page);
+      await page.getByText("Dracula").first().waitFor();
+
+      await follow(zeno, "&type=magiclink");
+      await page.getByTestId("link-yes").click();
+      await page.getByTestId("empty-library").waitFor();
+      await page.getByText("You are signed in.", { exact: true }).waitFor();
+      await page.getByText(zeno.email, { exact: true }).waitFor();
+
+      // Nobody is signed in any more, and the last one was Zeno. The link for a new password of Yara takes one tap more, and that is all.
+      await page.goto(`${WEB}/settings`);
+      await page.getByTestId("sign-out").click();
+      await page.getByTestId("login-form").waitFor();
+      await follow(yara, "&type=recovery");
+      await asks.waitFor();
+      assert((await asks.innerText()).includes("Somebody else was signed in here last."), "what is asked where nobody is signed in");
+      await page.getByTestId("link-yes").click();
+      await page.getByTestId("new-password").waitFor();
+      assert((await page.getByTestId("reset-box").innerText()).includes(yara.email), "whose password is set");
+      // And her own link again asks nothing: she was here last.
+      await follow(yara, "&type=recovery");
+      await page.getByTestId("new-password").waitFor();
+      equal(await asks.count(), 0, "questions about one's own link");
+      await context.close();
+    },
+    () => open,
+  );
+
+  await test(
+    "a page the browser has translated stays whole when another theme or a month is chosen",
+    async () => {
+      const day = Math.floor(Date.now() / 86_400_000);
+      const { context, page } = await reader("Nadia", [1, 2, 3].map((id) => book(id, `Book ${id}`, { finishedOn: day - 1, readCount: 1 })));
+      /** What the translation of a browser does to a page: every text is taken out, and another one stands there in an element of its own. */
+      const translate = () =>
+        page.evaluate(() => {
+          const walker = document.createTreeWalker(document.querySelector("#content"), NodeFilter.SHOW_TEXT);
+          const texts = [];
+          while (walker.nextNode()) if (walker.currentNode.data.trim() !== "") texts.push(walker.currentNode);
+          for (const text of texts) {
+            const font = document.createElement("font");
+            font.append(`${text.data} (fr)`);
+            text.replaceWith(font);
+          }
+          return texts.length;
+        });
+      for (const [path, ready, choice] of [
+        ["/settings", "theme-card", '[data-testid="theme-card"] button[aria-pressed="false"]'],
+        ["/stats", "year-case", 'button[data-testid^="month-"][aria-pressed="false"]'],
+      ]) {
+        await page.goto(`${WEB}${path}`);
+        await page.locator(choice).first().waitFor();
+        assert((await translate()) > 10, `${ready}: nothing to translate`);
+        const chosen = await page.locator(choice).first().getAttribute("data-testid");
+        await page.getByTestId(chosen).click();
+        await page.locator(`[data-testid="${chosen}"][aria-pressed="true"]`).waitFor();
+        await page.waitForTimeout(400);
+        equal(await page.locator('[data-testid="lost"], [data-testid="broken"]').filter({ visible: true }).count(), 0, `slips in place of ${path}`);
+        assert(await page.getByTestId(chosen).isVisible(), `${path} is gone after ${chosen}`);
+      }
+>>>>>>> work/web3
       await context.close();
     },
     () => open,
