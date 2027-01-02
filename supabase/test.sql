@@ -46,7 +46,7 @@ begin
     -- Without signing in there is the daily check and nothing else.
     perform pg_temp.sign_in(null);
     r := public.shelfmark_ping();
-    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 5, 'ping';
+    assert (r ->> 'ok')::boolean and (r ->> 'schema')::int = 6, 'ping';
     failed := false;
     begin
         perform public.shelfmark_hello('Nobody');
@@ -671,5 +671,204 @@ begin
     delete from auth.users where id = someone;
     assert (select count(*) from shelfmark.vault_history where owner_id = someone) = 0, 'earlier versions go with the account';
     raise notice 'earlier versions are kept as promised';
+end
+$$;
+
+-- Saving, fetching and publishing only what changed, one answer a look, and the bounds that keep
+-- one account from taking the server away from the others.
+insert into auth.users (id, email) values
+    ('66666666-6666-4666-8666-666666666666', 'finn@example.org'),
+    ('77777777-7777-4777-8777-777777777777', 'gina@example.org'),
+    ('88888888-8888-4888-8888-888888888888', 'hugo@example.org');
+set role authenticated;
+
+do $$
+declare
+    finn constant uuid := '66666666-6666-4666-8666-666666666666';
+    gina constant uuid := '77777777-7777-4777-8777-777777777777';
+    hugo constant uuid := '88888888-8888-4888-8888-888888888888';
+    r jsonb;
+    known jsonb;
+    tag text;
+    loan uuid;
+    said text;
+    at_ bigint;
+    ballast jsonb;
+    n int := 0;
+begin
+    perform pg_temp.sign_in(finn);
+    r := public.shelfmark_hello('Finn');
+
+    -- ---- saving what changed ----
+    -- Nothing saved yet: there is nothing to change.
+    begin
+        perform public.shelfmark_vault_patch(0, '{"books":[{"id":1}]}');
+        raise exception 'patched a library that is not there';
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:conflict', 'patch without a library: ' || said;
+    -- With some weight to it: a library that is lighter than its change is sent whole.
+    ballast := (select jsonb_build_object('own', string_agg(md5(i::text), '')) from generate_series(1, 100) i);
+    perform public.shelfmark_vault_push('{"exportedAt":1,"books":[{"id":1,"title":"Emma"},{"id":2,"title":"Dune","rating":3},{"id":3,"title":"Momo"}],"links":[{"bookId":1,"shelfId":7}],"quotes":[{"id":9,"text":"a"}]}'::jsonb || ballast, 0);
+    -- One changed, one new, one gone, a list that was not there, and something that is no list of entries.
+    r := public.shelfmark_vault_patch(1, '{"books":[{"id":2,"title":"Dune","rating":5},{"id":4,"title":"Ronja"}],"notes":[{"id":1,"text":"n"}]}', '{"books":[1],"quotes":[9]}', '{"exportedAt":2,"links":[]}');
+    assert (r ->> 'revision')::int = 2, 'a patch is a revision';
+    assert r -> 'holds' = '{"books":3,"links":0,"notes":1,"quotes":0}', 'what it holds: ' || (r -> 'holds')::text;
+    r := public.shelfmark_vault_pull(0);
+    assert r -> 'payload' = '{"exportedAt":2,"books":[{"id":2,"title":"Dune","rating":5},{"id":3,"title":"Momo"},{"id":4,"title":"Ronja"}],"links":[],"quotes":[],"notes":[{"id":1,"text":"n"}]}'::jsonb || ballast,
+        'the library after a patch: ' || (r -> 'payload')::text;
+    -- Whoever has the revision before gets the change alone, but only when asking for it.
+    r := public.shelfmark_vault_pull(1, true);
+    assert jsonb_typeof(r -> 'payload') = 'null' and jsonb_array_length(r -> 'patches') = 1 and r -> 'patches' -> 0 -> 'gone' -> 'books' = '[1]' and r -> 'holds' -> 'books' = '3', 'a pull with patches';
+    assert not public.shelfmark_vault_pull(1) ? 'patches' and jsonb_typeof(public.shelfmark_vault_pull(1) -> 'payload') = 'object', 'an older client gets the library';
+    assert jsonb_typeof(public.shelfmark_vault_pull(2, true) -> 'payload') = 'null' and not public.shelfmark_vault_pull(2, true) ? 'patches', 'nothing new is nothing';
+    assert jsonb_typeof(public.shelfmark_vault_pull(0, true) -> 'payload') = 'object', 'whoever has nothing gets all';
+    -- Another device was faster.
+    begin
+        perform public.shelfmark_vault_patch(1, '{"books":[{"id":3,"title":"Momo!"}]}');
+        said := 'none';
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:conflict', 'a patch on an old revision: ' || said;
+    -- What is no patch is refused, and changes nothing.
+    declare
+        bad jsonb;
+    begin
+        foreach bad in array array['{"books":{"id":1}}', '{"books":[{"title":"no id"}]}', '{"books":["x"]}', '[]', 'null', '{"books":[{"id":"1"}]}']::jsonb[] loop
+            begin
+                perform public.shelfmark_vault_patch(2, bad);
+                said := 'none';
+            exception when others then said := sqlerrm;
+            end;
+            assert said = 'shelfmark:bad_request', bad::text || ': ' || said;
+        end loop;
+    end;
+    assert (public.shelfmark_vault_pull(2) ->> 'revision')::int = 2, 'nothing was saved';
+    -- A whole save in between ends the row of changes.
+    perform public.shelfmark_vault_push('{"books":[{"id":2}]}', 2);
+    perform public.shelfmark_vault_patch(3, '{"books":[{"id":5}]}');
+    assert jsonb_typeof(public.shelfmark_vault_pull(2, true) -> 'payload') = 'object', 'a gap means all of it';
+    assert jsonb_typeof(public.shelfmark_vault_pull(3, true) -> 'payload') = 'object', 'a library as light as its change is sent whole';
+
+    -- ---- which pictures are shown ----
+    perform public.shelfmark_vault_push(jsonb_build_object('books', jsonb_build_array(
+        jsonb_build_object('id', 1, 'coverUrl', 'https://x.supabase.co/storage/v1/object/public/shelfmark-covers/' || finn || '/old.jpg'),
+        jsonb_build_object('id', 2, 'coverUrl', 'https://x.supabase.co/storage/v1/object/public/shelfmark-covers/' || gina || '/hers.jpg'),
+        jsonb_build_object('id', 3, 'coverUrl', 'https://covers.openlibrary.org/b/id/1-L.jpg'))), 4);
+    r := public.shelfmark_covers_shown();
+    assert r -> 'names' = '["old.jpg"]', 'my own pictures: ' || r::text;
+
+    -- ---- one answer a look ----
+    perform pg_temp.sign_in(gina);
+    perform public.shelfmark_hello('Gina');
+    perform pg_temp.sign_in(finn);
+    tag := public.shelfmark_hello() ->> 'code';
+    perform pg_temp.sign_in(gina);
+    perform public.shelfmark_add_friend(tag);
+    at_ := (public.shelfmark_publish('{"library":{"createdAt":1,"ownerName":"Gina","books":[{"id":1,"title":"Emma"},{"id":2,"title":"Dune"}]}}') ->> 'at')::bigint;
+    perform pg_temp.sign_in(finn);
+    r := public.shelfmark_sync();
+    assert r ? 'tag' and (r ->> 'vault')::int = 5 and (r ->> 'shared')::bigint = 0 and (r ->> 'schema')::int = 6, 'the first look is a whole one: ' || (r - 'libraries')::text;
+    known := jsonb_build_object(gina::text, r -> 'libraries' -> 0 -> 'at');
+    tag := public.shelfmark_sync(known) ->> 'tag';
+    r := public.shelfmark_sync(known, '{}', tag);
+    assert (r ->> 'same')::boolean and not r ? 'friends' and (r ->> 'time')::bigint > 0 and length(r::text) < 120, 'nothing new: ' || r::text;
+    -- The very same shelf from another device of Gina's is no news.
+    perform pg_temp.sign_in(gina);
+    assert (public.shelfmark_publish('{"library":{"createdAt":2,"ownerName":"Gina","books":[{"id":1,"title":"Emma"},{"id":2,"title":"Dune"}]}}') ->> 'at')::bigint = at_, 'the same shelf keeps its time';
+    perform pg_temp.sign_in(finn);
+    assert (public.shelfmark_sync(known, '{}', tag) ->> 'same')::boolean, 'the same shelf again is no news';
+    -- A change of it is, published as a change alone.
+    perform pg_temp.sign_in(gina);
+    r := public.shelfmark_publish_patch(at_, '{"books":[{"id":2,"title":"Dune","rating":5},{"id":3,"title":"Momo"}]}', '{"books":[1]}', '{"createdAt":3}');
+    assert (r ->> 'at')::bigint > at_ and r -> 'holds' = '{"books":2}', 'a shelf in part: ' || r::text;
+    begin
+        perform public.shelfmark_publish_patch(at_, '{"books":[{"id":4}]}');
+        said := 'none';
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:conflict', 'somebody else published: ' || said;
+    perform pg_temp.sign_in(finn);
+    r := public.shelfmark_sync(known, '{}', tag);
+    assert r -> 'libraries' -> 0 -> 'payload' = '{"library":{"createdAt":3,"ownerName":"Gina","books":[{"id":2,"title":"Dune","rating":5},{"id":3,"title":"Momo"}]}}', 'the friend sees it: ' || (r -> 'libraries')::text;
+    known := jsonb_build_object(gina::text, r -> 'libraries' -> 0 -> 'at');
+    tag := public.shelfmark_sync(known) ->> 'tag';
+    -- So are a question and a new revision of the own library.
+    perform pg_temp.sign_in(gina);
+    loan := (public.shelfmark_loan_ask(finn, 7, '{"title":"Emma"}') ->> 'id')::uuid;
+    perform pg_temp.sign_in(finn);
+    r := public.shelfmark_sync(known, '{}', tag);
+    assert jsonb_array_length(r -> 'loans') = 1, 'a question is news';
+    tag := r ->> 'tag';
+    perform public.shelfmark_vault_push('{"books":[]}', 5);
+    assert (public.shelfmark_sync(known, '{}', tag) ->> 'vault')::int = 6, 'so is a new revision';
+
+    -- ---- bounds ----
+    -- A friend cannot fill the list without end, and blocking empties it.
+    perform pg_temp.sign_in(gina);
+    perform public.shelfmark_loan_act(loan, 'withdraw');
+    said := null;
+    begin
+        for i in 1..500 loop
+            loan := (public.shelfmark_loan_ask(finn, 1000 + i, '{"title":"Emma"}', 'words') ->> 'id')::uuid;
+            perform public.shelfmark_loan_act(loan, 'withdraw');
+            n := n + 1;
+        end loop;
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:full', 'questions have an end: ' || coalesce(said, 'none');
+    loan := (public.shelfmark_loan_ask(finn, 2000, '{"title":"Emma"}', 'words') ->> 'id')::uuid;
+    perform public.shelfmark_loan_act(loan, 'withdraw');
+    perform pg_temp.sign_in(finn);
+    assert jsonb_array_length(public.shelfmark_sync() -> 'loans') = 2, 'the list before';
+    perform public.shelfmark_block(gina);
+    assert jsonb_array_length(public.shelfmark_sync() -> 'loans') = 0, 'the list after blocking';
+
+    -- An account that is gone is signed out, and says so.
+    perform pg_temp.sign_in(hugo);
+    perform public.shelfmark_hello('Hugo');
+    perform public.shelfmark_delete_account();
+    said := null;
+    begin
+        perform public.shelfmark_sync();
+    exception when others then said := sqlerrm;
+    end;
+    assert said = 'shelfmark:signed_out', 'a deleted account: ' || coalesce(said, 'none');
+
+    perform pg_temp.sign_in(finn);
+    perform public.shelfmark_delete_account();
+    perform pg_temp.sign_in(gina);
+    perform public.shelfmark_delete_account();
+    raise notice 'only what changed goes up and down';
+end
+$$;
+reset role;
+
+-- A library that is changed a hundred times in parts is the one that was saved whole. Chance decides what changes.
+do $$
+declare
+    whole jsonb := '{"books":[],"quotes":[]}';
+    parts jsonb := '{"books":[],"quotes":[]}';
+    fresh jsonb;
+    gone jsonb;
+begin
+    perform setseed(0.5);
+    for turn in 1..100 loop
+        select coalesce(jsonb_agg(jsonb_build_object('id', id, 'n', turn)), '[]') into fresh from generate_series(1, 40) id where random() < 0.15;
+        select coalesce(jsonb_agg(id), '[]') into gone from generate_series(1, 40) id where random() < 0.05 and not fresh @> jsonb_build_array(jsonb_build_object('id', id));
+        parts := shelfmark.patched(parts, jsonb_build_object('books', fresh), jsonb_build_object('books', gone), jsonb_build_object('exportedAt', turn));
+        -- The same worked out another way: as a set of entries by their ids.
+        select jsonb_build_object('quotes', '[]'::jsonb, 'exportedAt', turn, 'books', coalesce(jsonb_agg(entry order by id), '[]')) into whole from (
+            select distinct on (id) id, entry from (
+                select (value ->> 'id')::int as id, value as entry, 1 as age from jsonb_array_elements(whole -> 'books')
+                union all
+                select (value ->> 'id')::int, value, 0 from jsonb_array_elements(fresh)
+            ) x where not gone @> to_jsonb(id) order by id, age
+        ) y;
+        assert (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(parts -> 'books')) is not distinct from (select jsonb_agg(value order by (value ->> 'id')::int) from jsonb_array_elements(whole -> 'books'))
+            and parts - 'books' = whole - 'books', 'turn ' || turn;
+    end loop;
+    assert (select count(*) from auth.users where email like '%@example.org') = 0 and (select count(*) from shelfmark.vault_patches) = 0, 'something was left behind';
+    raise notice 'a library in parts is the same library';
 end
 $$;
