@@ -973,7 +973,7 @@ begin
             assert sqlerrm = 'shelfmark:bad_request', sqlerrm;
         end;
     end loop;
-    perform public.shelfmark_publish('{"library":{"books":[{"id":1,"title":"Emma","authors":"Jane Austen","coverUrl":"https://covers.example/emma.jpg","pageCount":474}]}}');
+    perform public.shelfmark_publish('{"library":{"books":[{"id":1,"title":"Emma","authors":"Jane Austen","coverUrl":"https://covers.example/emma.jpg","pages":474},{"id":2,"title":"Momo"}]}}');
     assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2' and (select books from shelfmark.vault_history where owner_id = anna) = 2, 'an earlier version knows how many books it has';
     update shelfmark.vault_history set books = null where owner_id = anna;
     assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2', 'one from before is counted';
@@ -984,6 +984,10 @@ begin
     r := public.shelfmark_loan_ask(anna, 1, '{"title":"Something else","coverUrl":"https://his.example/pixel.png"}');
     assert r -> 'book' ->> 'title' = 'Emma' and r -> 'book' ->> 'coverUrl' = 'https://covers.example/emma.jpg' and r -> 'book' ->> 'pageCount' = '474', 'the book of the shelf: ' || r::text;
     id_ := (r ->> 'id')::uuid;
+    r := public.shelfmark_loan_ask(anna, 2, '{"title":"Momo","pageCount":304}');
+    assert r -> 'book' ->> 'pageCount' = '0', 'a book without pages on the shelf: ' || r::text;
+    perform public.shelfmark_loan_act((r ->> 'id')::uuid, 'withdraw');
+    perform public.shelfmark_loan_act((r ->> 'id')::uuid, 'hide');
     r := public.shelfmark_loan_ask(anna, 99, '{"title":"Not on the shelf","coverUrl":"https://his.example/pixel.png"}');
     assert r -> 'book' ->> 'title' = 'Not on the shelf' and r -> 'book' ->> 'coverUrl' = '', 'no picture from anywhere: ' || r::text;
     perform public.shelfmark_loan_act((r ->> 'id')::uuid, 'withdraw');
@@ -1005,7 +1009,7 @@ begin
     perform public.shelfmark_loan_act(id_, 'hide');
     assert jsonb_array_length(public.shelfmark_sync() -> 'loans') = 0, 'he is done with it';
     perform pg_temp.sign_in(anna);
-    assert public.shelfmark_sync() -> 'loans' -> 0 ->> 'state' = 'given_back', 'she still sees it';
+    assert exists (select 1 from jsonb_array_elements(public.shelfmark_sync() -> 'loans') l where (l ->> 'id')::uuid = id_ and l ->> 'state' = 'given_back'), 'she still sees it';
     begin
         perform public.shelfmark_loan_act(id_, 'hide');
         raise exception 'the lender put it away';

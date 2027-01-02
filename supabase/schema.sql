@@ -834,7 +834,8 @@ begin
     limit 1;
     info := coalesce(book, info - 'coverUrl');
     begin
-        pages := greatest(0, least(100000, (info ->> 'pageCount')::int));
+        -- A shelf calls them "pages" and a question "pageCount". Where neither says it there are none: least() would take the bound for an answer.
+        pages := greatest(0, least(100000, coalesce((info ->> 'pages')::int, (info ->> 'pageCount')::int, 0)));
     exception when others then
         pages := 0;
     end;
