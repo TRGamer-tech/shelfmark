@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dayAndMonth, formatDay, formatMoment } from "../src/lib/dates.ts";
-import { emptyVault, makeEnvelope, prefsOf, readVault, writeEnvelope, writeVault } from "../src/lib/model.ts";
-import type { Vault } from "../src/lib/model.ts";
+import { emptyVault, makeEnvelope, prefsOf, readVault, sharedBookCodec, writeEnvelope, writeVault } from "../src/lib/model.ts";
+import type { Vault, SharedLibrary } from "../src/lib/model.ts";
 import {
   addBook,
   addOrnament,
@@ -23,7 +23,7 @@ import {
 } from "../src/lib/mutations.ts";
 import { buildLibrary } from "../src/lib/share.ts";
 import type { ServerLibrary } from "../src/lib/social.ts";
-import { acceptLibraries, displayCode, keptForm, readSyncAnswer, withChanges } from "../src/lib/social.ts";
+import { acceptLibraries, displayCode, keptForm, keptLibraries, readSyncAnswer, withChanges } from "../src/lib/social.ts";
 import { book, sample } from "./helpers.ts";
 
 const ANNA = "11111111-1111-4111-8111-111111111111";
@@ -222,4 +222,58 @@ test("a friend's star is one book as well", () => {
   assert.equal(withChanges(undefined, read({ patches: [star], holds: { books: 200 } })), null);
   // Changes that make it the shelf of somebody else are not taken.
   assert.equal(withChanges(here, read({ patches: [{ set: {}, gone: {}, rest: { ownerId: "me" } }], holds: { books: 200 } })), null);
+});
+
+test("a kept shelf of a friend is read when somebody looks into it, and is what it was when all of them were read at once", () => {
+  const shelf = (ownerId: string, books: number): SharedLibrary => ({
+    ownerId, ownerName: `Name ${ownerId}`, createdAt: 5, includesStatus: true, includesRatings: true,
+    books: Array.from({ length: books }, (_, i) => ({ ...sharedBookCodec.read({}), id: i + 1, title: `Book ${i}`, shelves: ["A"], startedOn: i === 1 ? 1e9 : 20000 })),
+  });
+  const textOf = (library: SharedLibrary) => JSON.stringify(keptForm(library));
+  const kept = [
+    { owner: "ben", at: 11, text: textOf(shelf("ben", 3)) },
+    { owner: 'o"dd', at: 12, text: textOf(shelf('o"dd', 2)) },
+    // As the server handed it out, in another order, with something newer in it.
+    { owner: "cleo", at: 13, text: JSON.stringify({ type: "library", v: 1, app: "shelfmark", library: { books: [{ title: "T", id: 4, mood: 1 }], ownerId: "cleo", ownerName: "C", createdAt: 1, includesStatus: true, includesRatings: false } }) },
+    // None of these is a shelf of who it says: of somebody else, of the reader, of a version to come, no text at all.
+    { owner: "dora", at: 14, text: textOf(shelf("ben", 1)) },
+    { owner: ANNA, at: 15, text: textOf(shelf(ANNA, 1)) },
+    { owner: "emil", at: 16, text: textOf(shelf("emil", 1)).replace('"v":1', '"v":2') },
+    { owner: "finn", at: 17, text: "{" },
+  ];
+  const atOnce = acceptLibraries(
+    kept.flatMap(({ owner, at, text }) => {
+      try {
+        return [{ owner, at, payload: JSON.parse(text) as unknown }];
+      } catch {
+        return [];
+      }
+    }),
+    ANNA,
+  );
+  const parse = JSON.parse;
+  let read = 0;
+  JSON.parse = (...all: Parameters<typeof parse>) => (read++, parse(...all));
+  try {
+    const own = kept.filter(({ owner }) => owner === "ben" || owner === 'o"dd');
+    const two = keptLibraries(own, ANNA);
+    assert.deepEqual(two.map(({ owner, at }) => [owner, at]), [["ben", 11], ['o"dd', 12]]);
+    assert.equal(read, 0, "to ask the server nothing is read");
+    assert.equal(two[0].library.books.length, 3);
+    assert.equal(two[0].library.books[0].title, "Book 0");
+    assert.equal(read, 1, "one is looked into, and it is read once");
+  } finally {
+    JSON.parse = parse;
+  }
+  const now = keptLibraries(kept, ANNA);
+  assert.deepEqual(now.map(({ owner, at, library }) => ({ owner, at, library })), atOnce);
+  assert.deepEqual(now.map(({ owner }) => owner), ["ben", 'o"dd', "cleo"]);
+  // Changes from the server are put onto one that nobody has looked into yet.
+  const patched = withChanges(keptLibraries([kept[0]], ANNA)[0], { owner: "ben", at: 20, payload: null, patches: [{ set: { books: [{ id: 2, title: "Changed" }] }, gone: { books: [3] }, rest: {} }], holds: { books: 2 } });
+  assert.deepEqual(patched?.library.books.map(({ title }) => title), ["Book 0", "Changed"]);
+  // A text that was cut off in the storage: nothing is shown of it, and all of it is asked for again.
+  const spoiled = keptLibraries([{ ...kept[0], text: kept[0].text.slice(0, -9) }], ANNA)[0];
+  assert.equal(spoiled.at, 11);
+  assert.deepEqual(spoiled.library.books, []);
+  assert.equal(spoiled.at, 0);
 });

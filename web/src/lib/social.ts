@@ -147,6 +147,63 @@ export function keptForm(library: SharedLibrary): Record<string, unknown> {
   return writeEnvelope(makeEnvelope(TYPE_LIBRARY, { library }));
 }
 
+type KeptText = { owner: string; at: number; text: string };
+
+function readKept({ owner, at, text }: KeptText, me: string): FriendLibrary | null {
+  try {
+    return acceptLibraries([{ owner, at, payload: JSON.parse(text) as unknown }], me)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** How a text begins that this website wrote of the shelf of [owner] ([keptForm]). One that does is a shelf of theirs, in a format that is known here. */
+function beginningOf(owner: string): string | null {
+  const text = JSON.stringify(keptForm({ ownerId: owner, ownerName: "", createdAt: 0, includesStatus: false, includesRatings: false, books: [] }));
+  const id = `"ownerId":${JSON.stringify(owner)},`;
+  return text.includes(id) ? text.slice(0, text.indexOf(id) + id.length) : null;
+}
+
+/** A shelf that is a text until somebody looks into it. */
+class KeptLibrary implements FriendLibrary {
+  readonly owner: string;
+  at: number;
+  private text: string;
+  private readonly me: string;
+  private opened: SharedLibrary | null = null;
+
+  constructor({ owner, at, text }: KeptText, me: string) {
+    this.owner = owner;
+    this.at = at;
+    this.text = text;
+    this.me = me;
+  }
+
+  get library(): SharedLibrary {
+    if (!this.opened) {
+      const read = readKept({ owner: this.owner, at: this.at, text: this.text }, this.me);
+      // A text that was spoiled after all: no time of its own means that the next look at the server asks for all of it.
+      if (!read) this.at = 0;
+      this.opened = read?.library ?? { ownerId: this.owner, ownerName: "", createdAt: 0, includesStatus: false, includesRatings: false, books: [] };
+      this.text = "";
+    }
+    return this.opened;
+  }
+}
+
+/**
+ * The shelves of friends as this browser kept them from an earlier visit. To ask the server what is new, only their time is
+ * needed, and most visits look at none of them. So a shelf is read when somebody looks into it: on its page, for the number of
+ * its books, or for a book on loan. What was not written by this website as it is now is read at once, as far as it can be.
+ */
+export function keptLibraries(shelves: readonly KeptText[], me: string): FriendLibrary[] {
+  return shelves.flatMap((shelf) => {
+    const beginning = beginningOf(shelf.owner);
+    if (beginning && shelf.owner !== me && shelf.text.startsWith(beginning)) return [new KeptLibrary(shelf, me)];
+    return readKept(shelf, me) ?? [];
+  });
+}
+
 /** "ABCDEFGHJK" reads better as "ABCDE-FGHJK". */
 export function displayCode(code: string): string {
   return code.match(/.{1,5}/g)?.join("-") ?? "";
