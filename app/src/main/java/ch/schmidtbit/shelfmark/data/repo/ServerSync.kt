@@ -378,7 +378,7 @@ class ServerSync(
                 is SyncResult.Done -> SyncStatus(at = now())
             }
         }
-        result ?: SyncResult.Off
+        result
     }
 
     /** One look, and another one where the first only found out how things stand. */
@@ -655,8 +655,8 @@ class ServerSync(
                 try {
                     api.publishPatch(DocumentPatch(it.set, it.gone, JsonObject(it.rest + ("createdAt" to moment))), marks.sharedAt)
                 } catch (e: ServerException) {
-                    // Another device was faster. Then all of it is sent.
-                    if (e.reason != "conflict") throw e
+                    // Another device was faster, or the server cannot make anything of these parts. Then all of it is sent.
+                    if (e.reason != "conflict" && e.reason != BAD_REQUEST) throw e
                     null
                 }
             }
@@ -909,9 +909,16 @@ class ServerSync(
         val revision = try {
             if (patch == null) api.vaultPush(local.savedAt(moment), expected)
             else {
-                val saved = api.vaultPatch(DocumentPatch(patch.set, patch.gone, JsonObject(patch.rest + (MOMENT to JsonPrimitive(moment)))), expected)
+                val saved = try {
+                    api.vaultPatch(DocumentPatch(patch.set, patch.gone, JsonObject(patch.rest + (MOMENT to JsonPrimitive(moment)))), expected)
+                } catch (e: ServerException) {
+                    // A server that cannot make anything of these parts would say so to every look from now on. It gets the whole.
+                    if (e.reason != BAD_REQUEST) throw e
+                    null
+                }
                 // Something differed that neither side knew of. All of it, once, and both have the same again.
-                if (saved.holds.filterKeys { it in LISTS } == DocumentPatch.holds(local.tree, LISTS)) saved.revision else api.vaultPush(local.savedAt(moment), saved.revision)
+                if (saved != null && saved.holds.filterKeys { it in LISTS } == DocumentPatch.holds(local.tree, LISTS)) saved.revision
+                else api.vaultPush(local.savedAt(moment), saved?.revision ?: expected)
             }
         } catch (e: ServerException) {
             // The same library is as large the next time. It is not sent every minute to hear that again.
@@ -1299,6 +1306,7 @@ class ServerSync(
 
         /** The library, or the shelf for friends, is larger than the server takes. */
         const val TOO_LARGE = "too_large"
+        private const val BAD_REQUEST = "bad_request"
 
         /** Something went wrong that nobody foresaw. The step is given up, the app goes on. */
         const val UNEXPECTED = "unexpected"
