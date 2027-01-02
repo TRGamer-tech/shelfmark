@@ -1,7 +1,7 @@
 // What goes over the line on a visit, what the browser keeps for the next one, and what becomes of a visit that is
 // interrupted (lib/sync.ts, lib/kept.ts, components/library.tsx, components/auth.tsx).
 
-import { WEB, assert, equal, rpc, test, untilVault } from "./lib.mjs";
+import { COVER_PNG, KEY, SERVER, WEB, assert, equal, rpc, test, untilVault } from "./lib.mjs";
 
 const BOOKS = 300;
 const shelfOf = (word) =>
@@ -51,7 +51,7 @@ const keptKeys = (page) =>
 const EXPIRED = { status: 401, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ code: "PGRST303", message: "JWT expired", details: null, hint: null }) };
 const ENDED = { status: 400, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token: Refresh Token Not Found" }) };
 
-export async function visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand }) {
+export async function visitTests({ account, signUpByApi, signInOnPage, newContext, until, waitSaved, lookNow, addByHand, askToDelete }) {
   let page;
 
   await test(
@@ -231,6 +231,46 @@ export async function visitTests({ account, signUpByApi, signInOnPage, newContex
         if ((await page.getByTestId("ask-again").count()) > 0) await page.getByTestId("ask-again").click({ timeout: 1000 }).catch(() => undefined);
         return (await page.getByTestId("empty-library").count()) > 0;
       }, "the shelf comes back", 60);
+      await context.close();
+    },
+    () => page,
+  );
+
+  await test(
+    "a picture that an earlier version of the library still shows stays, and any other one goes with its book",
+    async () => {
+      const sela = account("Sela");
+      await signUpByApi(sela);
+      const upload = async (file) => {
+        const sent = await fetch(`${SERVER}/storage/v1/object/shelfmark-covers/${sela.session.id}/${file}`, { method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${sela.session.token}`, "Content-Type": "image/jpeg" }, body: COVER_PNG });
+        assert(sent.ok, `the picture is uploaded: ${sent.status}`);
+        return `${SERVER}/storage/v1/object/public/shelfmark-covers/${sela.session.id}/${file}`;
+      };
+      const answers = async (address) => (await fetch(address)).status;
+      const [old, fresh] = [await upload("old.jpg"), await upload("fresh.jpg")];
+      const books = shelfOf("Volume").slice(0, 3);
+      const save = (list, expected) => rpc(sela.session.token, "shelfmark_vault_push", { p_payload: vaultWith(list), p_expected: expected });
+      await save([{ ...books[0], coverUrl: old }, books[1], books[2]], 0);
+      // The second save keeps the first as an earlier version, and for an hour no other one.
+      await save([{ ...books[0], coverUrl: old }, { ...books[1], coverUrl: fresh }, books[2]], 1);
+      const context = await newContext();
+      page = await context.newPage();
+      await signInOnPage(page, sela);
+      await page.getByTestId("cover").first().waitFor();
+      for (const id of [books[0].id, books[1].id]) {
+        await page.goto(`${WEB}/book?id=${id}`);
+        await page.getByTestId("book-page").waitFor();
+        await askToDelete(page);
+        await page.getByTestId("confirm").click();
+        await untilVault(sela, (vault) => !vault.books.some((each) => each.id === id), "the book is deleted");
+      }
+      await until(async () => (await answers(fresh)) !== 200, "the picture that nothing shows any more is gone");
+      equal(await answers(old), 200, "the picture the earlier version shows");
+      // The version is brought back, and the book has its picture again.
+      await page.goto(`${WEB}/settings`);
+      await rpc(sela.session.token, "shelfmark_vault_restore", { p_revision: 1 });
+      await untilVault(sela, (vault) => vault.books[0].coverUrl === old, "the earlier version is back");
+      equal(await answers(old), 200, "its picture");
       await context.close();
     },
     () => page,
