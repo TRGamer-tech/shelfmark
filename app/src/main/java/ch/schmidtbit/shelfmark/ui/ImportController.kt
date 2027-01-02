@@ -21,6 +21,7 @@ import ch.schmidtbit.shelfmark.data.repo.ImportResult
 import ch.schmidtbit.shelfmark.data.repo.NoRoom
 import ch.schmidtbit.shelfmark.data.repo.OddNames
 import ch.schmidtbit.shelfmark.data.repo.RejectReason
+import ch.schmidtbit.shelfmark.data.repo.Workbook
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.data.share.Envelope
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
@@ -90,7 +91,12 @@ class ImportController(private val container: AppContainer, private val context:
     private fun openedFrom(stream: () -> InputStream?): InputStream = stream() ?: throw FileNotFoundException("The file gives no way in")
 
     /** A library is UTF-8 by its own rules, so a broken byte costs it one letter. A list can be anything. */
-    private fun textOf(bytes: ByteArray): String = if (bytes.firstOrNull() == '{'.code.toByte()) bytes.decodeToString() else decodeText(bytes)
+    private fun textOf(bytes: ByteArray): String = when {
+        bytes.firstOrNull() == '{'.code.toByte() -> bytes.decodeToString()
+        // So the files of Excel began before 2007, when they were no zip yet.
+        bytes.take(OLD_WORKBOOK.size) == OLD_WORKBOOK -> throw Workbook()
+        else -> decodeText(bytes)
+    }
 
     /**
      * Whatever a file from outside does to the code that reads it ends here, and not with a closed app. Nothing of it was
@@ -104,6 +110,7 @@ class ImportController(private val container: AppContainer, private val context:
                 is NoRoom, is SQLiteFullException -> R.string.import_no_room
                 is ShareFiles.TooLarge, is OutOfMemoryError -> R.string.import_too_large
                 is OddNames -> R.string.import_odd_names
+                is Workbook -> R.string.import_excel
                 // The last of them is a backup that names a book twice, say.
                 is ZipException, is EOFException, is SQLiteConstraintException -> R.string.import_damaged
                 is SecurityException -> R.string.import_no_access
@@ -174,5 +181,7 @@ class ImportController(private val container: AppContainer, private val context:
         ShareFiles.send(context, uri, subject, message, ContextCompat.getContextForLanguage(context).getString(R.string.share_chooser))
     }
 }
+
+private val OLD_WORKBOOK = listOf(0xD0, 0xCF, 0x11, 0xE0).map { it.toByte() }
 
 val LocalImporter = staticCompositionLocalOf<ImportController> { error("ImportController not provided") }

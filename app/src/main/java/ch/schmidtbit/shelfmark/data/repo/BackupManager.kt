@@ -25,6 +25,9 @@ import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** A workbook of Excel. It can be read once it is saved as CSV. */
+class Workbook : IOException("A workbook of Excel")
+
 /** A zip with a name in it that leads out of the folder it is unpacked to. Shelfmark writes no such file, so nothing in it is trusted. */
 class OddNames : IOException("A name in the zip leads out of its folder")
 
@@ -294,8 +297,11 @@ open class BackupManager(private val db: AppDatabase, private val covers: CoverS
         try {
             ZipInputStream(input.buffered(BUFFER)).use { zip ->
                 while (true) {
-                    val name = zip.nextName()?.substringAfterLast('/') ?: break
+                    val path = zip.nextName() ?: break
+                    val name = path.substringAfterLast('/')
                     when {
+                        // Excel packs what it saves as a zip too.
+                        path.startsWith("xl/workbook.") -> throw Workbook()
                         name == JSON_NAME -> parseBackup(ShareFiles.readText(zip, MAX_TEXT).decodeToString())?.let { return@withContext it to null }
                         name.endsWith(".csv", ignoreCase = true) -> CsvImporter.parse(decodeText(ShareFiles.readText(zip)))?.let { plans += name.lowercase() to it }
                     }

@@ -226,6 +226,9 @@ class FilesFromOutsideTest {
         val app = phone()
         assertEquals(ImportOutcome.Unreadable(R.string.import_not_shelfmark), app.opens(file("holiday.zip", zipOf("beach.jpg" to photo(1)))))
         assertEquals(ImportOutcome.Unreadable(R.string.import_not_shelfmark), app.opens(file("empty.zip", zipOf())))
+        // A workbook of Excel, as it is saved today and as it was before 2007.
+        assertEquals(ImportOutcome.Unreadable(R.string.import_excel), app.opens(file("books.xlsx", zipOf("[Content_Types].xml" to photo(1), "xl/workbook.xml" to photo(2)))))
+        assertEquals(ImportOutcome.Unreadable(R.string.import_excel), app.opens(file("books.xls", byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()) + ByteArray(600))))
         assertEquals(ImportOutcome.Unreadable(R.string.import_too_large), app.opens(file("film.mp4", ByteArray(16 * 1024 * 1024 + 1) { 'a'.code.toByte() })))
         assertEquals(ImportOutcome.Unreadable(R.string.import_unreadable), app.opens(File(folder.root, "gone.zip")))
         val forbidden = Uri.parse("content://messenger.example/file")
@@ -331,6 +334,6 @@ class TurnedWhileAskedTest : PageScreenTest() {
         assertTrue(says("1 Datum war nicht zu lesen und fehlt dann."))
         // What cannot be opened says why.
         scenario!!.onActivity { it.deliver(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(File(outside.root, "torn.zip").apply { writeBytes(byteArrayOf(0x50, 0x4B, 3, 4, 20)) }), "application/zip")) }
-        waitFor { says("Das ist keine Shelfmark-Datei.") || says("beschädigt") }
+        waitFor { says("Das ist keine Shelfmark-Datei und keine Bücherliste.") || says("beschädigt") }
     }
 }
