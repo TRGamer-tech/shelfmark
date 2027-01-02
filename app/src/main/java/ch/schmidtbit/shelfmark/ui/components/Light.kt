@@ -387,6 +387,9 @@ internal object ShelfStats {
     val wordsSet = AtomicInteger()
     val wordsLaid = AtomicInteger()
 
+    /** How many of them were laid out where frames are drawn. */
+    @Volatile var wordsOnMain = 0
+
     /** How many line calls the fireworks took in one frame, at the most. */
     @Volatile var lineCalls = 0
 }

@@ -7,6 +7,7 @@ import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.repo.SortOrder
 import ch.schmidtbit.shelfmark.util.SortKeys
+import java.text.Normalizer
 
 /** Which slice of the library is on screen. */
 sealed interface LibraryFilter {
@@ -91,33 +92,39 @@ object LibraryLogic {
         LibraryFilter.LentOut -> book.lentTo.isNotBlank()
         LibraryFilter.Borrowed -> book.ownership == Ownership.BORROWED
     }
-
-    /** Those of [books] that [filter] and the words of [query] let through, in the order they come. */
-    fun pick(books: List<Book>, links: List<BookShelf>, filter: LibraryFilter, query: String): List<Book> {
-        val words = query.trim().split(' ').filter { it.isNotBlank() }
-        if (filter == LibraryFilter.All && words.isEmpty()) return books
-        val members = if (filter is LibraryFilter.OnShelf) links.filter { it.shelfId == filter.shelfId }.mapTo(HashSet()) { it.bookId } else emptySet()
-        return books.filter { book -> matches(book, filter, members) && words.all { book.says(it) } }
-    }
-
-    private fun Book.says(word: String): Boolean =
-        title.contains(word, ignoreCase = true) || subtitle.contains(word, ignoreCase = true) || authors.contains(word, ignoreCase = true) || isbn.contains(word)
 }
 
 /**
- * Puts the books of the library in order, over and over while it is open. What a book is sorted by (see [SortKeys]) is worked out once, and again only when the
- * book has changed. One that has not changed also stays the very same object, though it was read anew: whoever compares two lists of them is done at once.
+ * Puts the books of the library in order, over and over while it is open. What a book is sorted by (see [SortKeys]) and the words it is found by are worked out
+ * once, and again only when the book has changed. One that has not changed also stays the very same object, though it was read anew: whoever compares two lists of
+ * them is done at once.
  */
 internal class BookOrder {
-    private class Known(val book: Book) {
+    /** A book with what is known of it. */
+    class Known(val book: Book) {
         val title by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofTitle(book.title) }
         val author by lazy(LazyThreadSafetyMode.NONE) { SortKeys.ofAuthor(book.authors) }
+
+        /** Each on a line of its own, so that nothing is found from the end of one into the next. */
+        val words = soughtFor("${book.title}\n${book.subtitle}\n${book.authors}\n${book.isbn}")
     }
 
-    /** The books as they were read, and in the order they stand in. */
-    class Sorted(val all: List<Book>, val inOrder: List<Book>)
+    /** All books as they were read, and what the shelf takes of them. */
+    class Sorted(val all: List<Book>, private val inOrder: List<Known>) {
+        /** The books that [filter] and the words of [query] let through, in the order they stand in. */
+        fun pick(links: List<BookShelf>, filter: LibraryFilter, query: String): List<Book> {
+            val words = soughtFor(query).split(' ').filter { it.isNotBlank() }
+            val members = if (filter is LibraryFilter.OnShelf) links.filter { it.shelfId == filter.shelfId }.mapTo(HashSet()) { it.bookId } else emptySet()
+            return inOrder.mapNotNull { known -> known.book.takeIf { LibraryLogic.matches(it, filter, members) && words.all { word -> word in known.words } } }
+        }
+    }
 
     private var known = emptyMap<Long, Known>()
+
+    private companion object {
+        /** A text as it is compared with what is looked for: in small letters, and every umlaut as one sign. Some catalogues send it as two, the letter and its dots. */
+        fun soughtFor(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
+    }
 
     fun sort(books: List<Book>, order: SortOrder): Sorted {
         val now = books.map { book -> known[book.id]?.takeIf { it.book == book } ?: Known(book) }
@@ -128,6 +135,6 @@ internal class BookOrder {
             SortOrder.AUTHOR -> now.sortedWith(compareBy<Known> { it.author }.thenBy { it.title })
             SortOrder.RATING -> now.sortedWith(compareByDescending<Known> { it.book.rating }.thenBy { it.title })
         }
-        return Sorted(now.map { it.book }, sorted.map { it.book })
+        return Sorted(now.map { it.book }, sorted)
     }
 }

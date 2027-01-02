@@ -473,14 +473,16 @@ class ShelfSpeedTest {
         "Crime and Punishment" to "Fyodor Dostoevsky", "Die Tribute von Panem: Flammender Zorn" to "Suzanne Collins", "The Picture of Dorian Gray" to "Oscar Wilde", "Middlemarch" to "George Eliot",
     )
 
-    private class Words(val spines: Int, val layouts: Int)
+    private class Words(val spines: Int, val layouts: Int, val onMain: Int)
 
     /** How many spines had their words set during [block], and how often text was laid out for it. */
     private fun words(what: String, block: () -> Unit): Words {
         val spines = ShelfStats.wordsSet.get()
         val layouts = ShelfStats.wordsLaid.get()
+        val onMain = ShelfStats.wordsOnMain
         block()
-        return Words(ShelfStats.wordsSet.get() - spines, ShelfStats.wordsLaid.get() - layouts).also { println("SPEED words, $what: ${it.spines} spines set, ${it.layouts} layouts") }
+        return Words(ShelfStats.wordsSet.get() - spines, ShelfStats.wordsLaid.get() - layouts, ShelfStats.wordsOnMain - onMain)
+            .also { println("SPEED words, $what: ${it.spines} spines set, ${it.layouts} layouts, ${it.onMain} of them on the main thread") }
     }
 
     @Test fun aTitleIsSetWithAFewLooksAndNotAgainWhenItComesBack() {
@@ -528,11 +530,13 @@ class ShelfSpeedTest {
                 play(320)
             }
         }
-        println("SPEED words, all of it: ${listOf(opening, down, up, book, search).sumOf { it.layouts }} layouts")
+        listOf(opening, down, up, book, search).let { all -> println("SPEED words, all of it: ${all.sumOf { it.layouts }} layouts, ${all.sumOf { it.onMain }} of them on the main thread") }
         // The surname, the largest size, the size that should fit and the one above it: with that most titles are set, and those that fit at once need less.
         val fresh = listOf(opening, down, search)
         assertTrue("${down.spines}", opening.spines > 10 && down.spines > 40)
         assertTrue("${fresh.sumOf { it.layouts }} for ${fresh.sumOf { it.spines }}", fresh.sumOf { it.layouts } <= 4 * fresh.sumOf { it.spines })
+        // And most of what comes into sight while the shelves scroll was set before, beside the main thread.
+        assertTrue("${down.onMain} of ${down.layouts}", down.onMain < down.layouts / 2)
         // What was there a moment ago has its words already.
         assertEquals("back up", 0, up.layouts)
         assertEquals("back from a book", 0, book.layouts)
@@ -606,17 +610,22 @@ class ShelfSpeedTest {
             }
             println("SPEED words at $density, letters $letters: $spines spines, ${ShelfStats.wordsLaid.get() - layouts} layouts")
         }
-        // What that takes: the quickest of twenty rounds over the titles that everybody has, as other work on the machine only ever makes one slower.
+        // What that takes, in turns, each with titles nobody has set before: Android knows every line again that it has laid out.
         val here = Density(2.625f)
         val measurer = TextMeasurer(createFontFamilyResolver(app), here, LayoutDirection.Ltr, cacheSize = 0)
+        var number = 0
         fun time(set: (SpineFace, Float, Float) -> Unit): Float {
-            fun round() = known.forEachIndexed { i, (title, author) -> set(SpineFace(title, author, spineStyleOf(title)), spineWidth(PAGES[i % PAGES.size]), spineHeight(title, BookFormat.PAPERBACK)) }
-            repeat(6) { round() }
-            return List(20) { val start = System.nanoTime(); round(); (System.nanoTime() - start) / 1_000_000f }.min()
+            number++
+            val faces = known.map { (title, author) -> SpineFace("$title $number", "$author$number", spineStyleOf(title)) }
+            val start = System.nanoTime()
+            faces.forEachIndexed { i, face -> set(face, spineWidth(PAGES[i % PAGES.size]), spineHeight(face.title, BookFormat.PAPERBACK)) }
+            return (System.nanoTime() - start) / 1_000_000f
         }
-        val before = time { face, width, height -> stepByStep(measurer, here, face, width, height) }
-        val after = time { face, width, height -> setWords(measurer, here, face, spineLook(bookColor(face.title), face.style), width, height) }
-        println("SPEED words of ${known.size} spines: step by step $before ms, set $after ms")
+        val times = List(41) {
+            time { face, width, height -> stepByStep(measurer, here, face, width, height) } to
+                time { face, width, height -> setWords(measurer, here, face, spineLook(bookColor(face.title), face.style), width, height) }
+        }
+        println("SPEED words of ${known.size} new spines: step by step ${times.map { it.first }.sorted()[20]} ms, set ${times.map { it.second }.sorted()[20]} ms")
     }
 
     private companion object {

@@ -17,7 +17,6 @@ import ch.schmidtbit.shelfmark.ui.components.nextRating
 import ch.schmidtbit.shelfmark.ui.components.packRows
 import ch.schmidtbit.shelfmark.ui.library.BookOrder
 import ch.schmidtbit.shelfmark.ui.library.LibraryFilter
-import ch.schmidtbit.shelfmark.ui.library.LibraryLogic
 import ch.schmidtbit.shelfmark.util.BarcodeDecoder
 import ch.schmidtbit.shelfmark.util.OcrText
 import com.google.zxing.BarcodeFormat
@@ -119,7 +118,7 @@ class LogicTest {
     private val links = listOf(BookShelf(1, 7), BookShelf(4, 7))
 
     private fun titles(filter: LibraryFilter, query: String = "", sort: SortOrder = SortOrder.TITLE) =
-        LibraryLogic.pick(BookOrder().sort(books, sort).inOrder, links, filter, query).map { it.title }
+        BookOrder().sort(books, sort).pick(links, filter, query).map { it.title }
 
     @Test fun filtersByListStatusAndOwnership() {
         assertEquals(listOf("Dune", "Emma", "The Hobbit", "Momo", "Der Vorleser"), titles(LibraryFilter.All))
@@ -134,6 +133,9 @@ class LogicTest {
         assertEquals(listOf("Der Vorleser"), titles(LibraryFilter.All, "schlink"))
         assertEquals(listOf("The Hobbit"), titles(LibraryFilter.All, "tolkien hob"))
         assertTrue(titles(LibraryFilter.All, "xyz").isEmpty())
+        // Capitals do not count, and nothing is found from the end of a title into the name behind it.
+        assertEquals(listOf("The Hobbit"), titles(LibraryFilter.All, " HOBBIT  Tolkien "))
+        assertTrue(titles(LibraryFilter.All, "emmajane").isEmpty())
     }
 
     @Test fun sortsIgnoreArticlesAndUseSurnames() {

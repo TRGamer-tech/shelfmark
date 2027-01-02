@@ -107,7 +107,7 @@ class LibraryModelTest {
         container.settings.setSort(SortOrder.TITLE)
     }
 
-    private fun order(order: SortOrder, vararg books: Book) = BookOrder().sort(books.toList(), order).inOrder
+    private fun order(order: SortOrder, vararg books: Book) = BookOrder().sort(books.toList(), order).pick(emptyList(), LibraryFilter.All, "")
 
     @Test fun titlesAndNamesStandAsInACatalogue() {
         fun titles(vararg titles: String) = order(SortOrder.TITLE, *titles.mapIndexed { i, title -> Book(id = i + 1L, title = title) }.toTypedArray()).map { it.title }
@@ -126,6 +126,16 @@ class LibraryModelTest {
         )
         // By stars, and among as many by title.
         assertEquals(listOf("Zorn", "Ära", "Bär"), order(SortOrder.RATING, Book(id = 1, title = "Bär", rating = 3f), Book(id = 2, title = "Zorn", rating = 5f), Book(id = 3, title = "Ära", rating = 3f)).map { it.title })
+    }
+
+    @Test fun anUmlautOfTwoSignsIsOneToo() {
+        // The German National Library sends the letter and its dots one after the other.
+        val books = listOf(Book(id = 1, title = "Das Parfum", authors = "Patrick Su\u0308skind"), Book(id = 2, title = "A\u0308hnlich"), Book(id = 3, title = "Angst", authors = "Stefan Zweig"), Book(id = 4, title = "Zorn"))
+        val sorted = BookOrder().sort(books, SortOrder.TITLE)
+        assertEquals(listOf(1L), sorted.pick(emptyList(), LibraryFilter.All, "Süskind").map { it.id })
+        assertEquals(listOf(1L), sorted.pick(emptyList(), LibraryFilter.All, "SU\u0308SKIND parf").map { it.id })
+        assertEquals(listOf(2L), sorted.pick(emptyList(), LibraryFilter.All, "ähn").map { it.id })
+        assertEquals(listOf(2L, 3L, 1L, 4L), sorted.pick(emptyList(), LibraryFilter.All, "").map { it.id })
     }
 
     @Test fun whatABookIsSortedByIsWorkedOutOnce() {

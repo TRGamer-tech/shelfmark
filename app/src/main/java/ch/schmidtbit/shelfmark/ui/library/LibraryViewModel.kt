@@ -84,7 +84,7 @@ class LibraryViewModel(private val container: AppContainer, private val saved: S
         LibraryState(
             loading = false,
             all = books.all,
-            visible = LibraryLogic.pick(books.inOrder, links, safeFilter, query),
+            visible = books.pick(links, safeFilter, query),
             shelves = shelves,
             links = links,
             ornaments = ornaments,

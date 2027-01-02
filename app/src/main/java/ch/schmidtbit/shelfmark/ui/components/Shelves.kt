@@ -1,6 +1,7 @@
 package ch.schmidtbit.shelfmark.ui.components
 
 import android.graphics.Matrix
+import android.os.Looper
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -420,9 +423,9 @@ private suspend fun LazyListState.show(index: Int, motion: Boolean) {
     if (motion) animateScrollToItem(index) else scrollToItem(index)
 }
 
-/** So many compartments above the first one in sight have their shades ready, and so many from there on down: about two more than there are on the screen. */
-private const val SHADED_ABOVE = 2
-private const val SHADED_BELOW = 7
+/** So many compartments above the first one in sight are ready before they come, and so many from there on down: about two more than there are on the screen. */
+private const val READY_ABOVE = 2
+private const val READY_BELOW = 7
 
 /**
  * A list with a bookcase in it, from its crown to its plinth, each of its compartments an item.
@@ -432,6 +435,7 @@ private const val SHADED_BELOW = 7
  * It runs on behind what lies over its upper end, so high as [above] says, and over its lower one,
  * so high as [covered] says. Neither moves the eye: seen from there everything stays as it is.
  * [picked] are the books that are chosen, where they can be. With another [shown] it begins at its top again.
+ * [prepare] makes what a row needs that takes long: it is called on another thread, before the row comes into sight.
  */
 @Composable
 private fun <R> Bookcase(
@@ -447,6 +451,7 @@ private fun <R> Bookcase(
     picked: Picked?,
     shown: Any?,
     keys: (R) -> List<Long?>,
+    prepare: (R) -> Unit = {},
     content: @Composable (Planned<R>, R) -> Unit,
 ) {
     val density = LocalDensity.current.density
@@ -460,14 +465,20 @@ private fun <R> Bookcase(
     LaunchedEffect(lookAt, goal) { if (goal >= 0) list.show(goal + first, motion) }
     val room = roomLight()
     val open = LocalWall.current.open
+    val ahead by rememberUpdatedState(prepare)
     LaunchedEffect(planned, stack, density, room, open) {
         snapshotFlow { list.firstVisibleItemIndex to list.layoutInfo.viewportSize.width }.distinctUntilChanged().collectLatest { (at, width) ->
             if (width <= 0) return@collectLatest
-            // What is near has its shades before it comes into sight.
+            // What is near has its words and its shades before it comes into sight: the frame with which it does would wait for both.
             val inSight = at - first
-            val near = planned.subList((inSight - SHADED_ABOVE).coerceIn(0, planned.size), (inSight + SHADED_BELOW).coerceIn(0, planned.size)).map { it.lit to stack.high(it.number) }
+            val near = planned.subList((inSight - READY_ABOVE).coerceIn(0, planned.size), (inSight + READY_BELOW).coerceIn(0, planned.size))
+            val seen = near.map { it.lit to stack.high(it.number) }
             withContext(Dispatchers.Default) {
-                near.forEach { (row, high) ->
+                near.forEach {
+                    ensureActive()
+                    it.row?.let(ahead)
+                }
+                seen.forEach { (row, high) ->
                     ensureActive()
                     SoftShades.of(row, width / density - 2 * BOARD_INSET_DP, high / density - BOARD_FRONT_DP, room, open)
                 }
@@ -693,7 +704,11 @@ fun SpineShelf(
             .saysPicked(picked, item.key)
             .semantics { customActions = listOf(CustomAccessibilityAction(label) { onTurn(section, item); true }) }
     }
-    val density = LocalDensity.current.density
+    val letters = LocalDensity.current
+    val density = letters.density
+    val fonts = LocalFontFamilyResolver.current
+    // For the rows that come next, which are made ready on another thread: it keeps nothing, so it can be used there.
+    val measurer = rememberTextMeasurer(cacheSize = 0)
     val reliefs = rememberSpineReliefs()
     PrepareOrnaments(sections, density)
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -712,7 +727,12 @@ fun SpineShelf(
             )
         }
         val goal = remember(planned, lookAt) { planned.at(lookAt, { row -> row.things.count { it !is ShelfThing.Deco } }, { row -> row.things.first() is ShelfThing.Deco }) }
-        Bookcase(planned, "spineShelf", contentPadding, header, decorate = true, lookAt, goal, above, covered, picked, shown, keys = { row -> row.things.map { it.book()?.key } }) { here, row ->
+        Bookcase(
+            planned, "spineShelf", contentPadding, header, decorate = true, lookAt, goal, above, covered, picked, shown, keys = { row -> row.things.map { it.book()?.key } },
+            prepare = { row ->
+                row.things.forEach { thing -> if (thing is ShelfThing.Spine) thing.item.words(letters, fonts) { face, width, height -> setWords(measurer, letters, face, face.look(), width, height) } }
+            },
+        ) { here, row ->
             StandingRow(roomAbove(here.heading != null), ROW_INSET_DP, ROW_SPACING_DP.dp) {
                 row.things.forEachIndexed { i, thing ->
                     val standing = here.lit!!.items[i]
@@ -902,8 +922,7 @@ private fun Spine(item: ShelfItem, standing: Standing, at: Int, reliefs: Map<Spi
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val fonts = LocalFontFamilyResolver.current
     val words = remember(item.title, item.authors, style, paint, width, height, density, fonts) {
-        val face = SpineFace(item.title, item.authors, style)
-        SetWords.of(face, width, height, density, fonts) { setWords(measurer, density, face, paint, width, height) }
+        item.words(density, fonts) { face, wide, high -> setWords(measurer, density, face, paint, wide, high) }
     }
     Box(
         modifier
@@ -995,6 +1014,7 @@ internal fun setWords(measurer: TextMeasurer, density: Density, face: SpineFace,
     ShelfStats.wordsSet.incrementAndGet()
     fun lay(text: String, style: TextStyle, lines: Int = 1, overflow: TextOverflow = TextOverflow.Clip, constraints: Constraints = Constraints()): TextLayoutResult {
         ShelfStats.wordsLaid.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) ShelfStats.wordsOnMain++
         return measurer.measure(text, style, overflow, softWrap = lines > 1, maxLines = lines, constraints = constraints)
     }
     val gold = paint.ink == LeatherGold
@@ -1044,8 +1064,9 @@ internal fun setWords(measurer: TextMeasurer, density: Density, face: SpineFace,
 }
 
 /**
- * The words of the spines that were set last, for the screen alone: a book that comes back into sight, and one that stands on a second shelf, has its words
- * already. The workshop of the light sets its own, as drawing writes the colour into what was laid out, and it does so on other threads.
+ * The words of the spines that were set last, and of those that come next, for the screen alone: a book that comes back into sight, and one that stands on a
+ * second shelf, has its words already. The workshop of the light sets its own: drawing writes the colour into what was laid out, and so only one thread may have
+ * it at a time.
  */
 internal object SetWords {
     /** As many spines as stand on a dozen screens. */
@@ -1062,6 +1083,14 @@ internal object SetWords {
     }
 
     fun clear() = kept.evictAll()
+}
+
+/** The words of the spine of this book, kept from the last time or set now by [set]. */
+private inline fun ShelfItem.words(density: Density, fonts: FontFamily.Resolver, crossinline set: (SpineFace, width: Float, height: Float) -> SpineWords): SpineWords {
+    val face = SpineFace(title, authors, spineStyleOf(title))
+    val width = spineWidth(pageCount)
+    val height = spineHeight(title, format)
+    return SetWords.of(face, width, height, density, fonts) { set(face, width, height) }
 }
 
 /** The title down the spine, and the surname at its foot where it has room. Neither is heard: the book has said its name, and a screen reader would read it a second time. */

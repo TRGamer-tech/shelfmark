@@ -598,13 +598,16 @@ internal object LightCabinet {
 
 /** What is written on a spine: enough to set it again, away from the main thread, exactly as it is drawn. */
 @Immutable
-internal data class SpineFace(val title: String, val authors: String, val style: SpineStyle)
+internal data class SpineFace(val title: String, val authors: String, val style: SpineStyle) {
+    /** Its colour and its ink, which follow from its title. */
+    fun look(): SpineLook = spineLook(bookColor(title), style)
+}
 
 /** Sets the words of spines and presses them, for their relief. It has measurers of its own: the one on the screen belongs to the main thread. */
 private class LetterPress(private val fonts: FontFamily.Resolver, private val density: Density) {
 
     fun words(face: SpineFace, width: Float, height: Float): SpineWords =
-        setWords(TextMeasurer(fonts, density, LayoutDirection.Ltr, cacheSize = 0), density, face, spineLook(bookColor(face.title), face.style), width, height)
+        setWords(TextMeasurer(fonts, density, LayoutDirection.Ltr, cacheSize = 0), density, face, face.look(), width, height)
 
     /** How much ink or foil is at each point of a spine of [width] by [height] dp, on [across] by [down] points. */
     fun letters(words: SpineWords, across: Int, down: Int, width: Float, height: Float): FloatArray {
