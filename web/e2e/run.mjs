@@ -9364,8 +9364,7 @@ async function main() {
         // The question nobody answered is over, the book that is out stays a loan, and nothing Udo wrote is to be read.
         await page.goto(`${WEB}/friends/loans`);
         await page.getByTestId("loans-lent").locator(`[data-loan="${out.id}"][data-state="on_loan"]`).waitFor();
-        // The question that ended with the friendship is put away for her: nothing of him is left among the loans that are over.
-        await until(async () => (await page.locator(`[data-loan="${open.id}"]`).count()) === 0, "the question of the blocked friend is put away");
+        equal(await page.locator(`[data-loan="${open.id}"]`).count(), 0, "a question of his that is over");
         assert((await page.getByTestId("loans-lent").innerText()).includes("Udo"), "his name on the loan that goes on");
         equal(`${await page.getByTestId("loan-note").count()} ${await page.getByTestId("friendReport").count()}`, "0 0", "words of his, and buttons to report them");
         // Neither can add the other. Udo is not told, Ida is.

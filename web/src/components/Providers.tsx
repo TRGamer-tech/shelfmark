@@ -16,11 +16,10 @@ import { FrontDesk } from "./FrontDesk";
 import { I18nProvider, useI18n } from "./i18n";
 import { LibraryProvider } from "./library";
 import { LostOnTheWay, WithoutScripts } from "./Lost";
-import { Slip } from "./paper/papers";
-import { Word } from "./paper/press";
 import { Waiting } from "./paper/Waiting";
 import { ShelfPage } from "./ShelfPage";
 import { TimerProvider } from "./timer";
+import { Unreachable } from "./Unreachable";
 
 /**
  * What is shown while the browser finds out who is here. No words, so no language is
@@ -108,23 +107,6 @@ const LIBRARY_PATHS = new Set([
   "/stats/milestones",
   "/stats/recap",
 ]);
-
-/** This browser remembers a sign-in, and the server that has to renew it cannot be reached. That is said, and nobody is sent to the sign-in page, where they could not sign in either. */
-function Unreachable() {
-  const { t } = useI18n();
-  const { askAgain } = useAuth();
-  return (
-    <div className="splash" data-working="">
-      <p className="splash-name">Shelfmark</p>
-      <Slip className="lost" read tack role="alert" testId="unreachable">
-        <p>{t("server_error_network")}</p>
-        <Word onClick={askAgain} data-testid="ask-again">
-          {t("action_retry")}
-        </Word>
-      </Slip>
-    </div>
-  );
-}
 
 function Gate({ home, children }: { home: boolean; children: ReactNode }) {
   const { status, user, recovering, turnedAway, arrivedAtDesk, dueAtConfirmation, arrivedAtConfirmation } = useAuth();

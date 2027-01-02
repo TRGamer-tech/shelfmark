@@ -221,8 +221,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           const answer = await api.publishPatch({ ...patch, rest: { ...patch.rest, createdAt: Date.now() } }, last.at);
           if (holdsAsSaid(shelf, answer.holds, SHELF_LISTS)) return answer.at;
         } catch (error) {
-          // Another device was faster, or an older server is there again. Then all of it is sent.
-          if (reasonOf(error) !== "conflict" && reasonOf(error) !== "setup") throw error;
+          // Another device was faster, an older server is there again, or it cannot make anything of these parts. Then all of it is sent.
+          if (!["conflict", "setup", "bad_request"].includes(reasonOf(error))) throw error;
         }
       }
       return api.publish(wholeOf(handout, Date.now()));

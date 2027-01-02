@@ -482,9 +482,10 @@ export class VaultStore {
           // Something differed that neither side knew of. All of it, once, and both have the same again.
           return await this.api.push(after, saved.revision);
         } catch (error) {
-          // An older server is there again, which does not know this.
-          if (reasonOf(error) !== "setup") throw error;
-          this.schema = 0;
+          // An older server is there again, which does not know this, or it cannot make anything of these
+          // parts and would say so to every save from now on. It gets the whole.
+          if (reasonOf(error) === "setup") this.schema = 0;
+          else if (reasonOf(error) !== "bad_request") throw error;
         }
       }
     }

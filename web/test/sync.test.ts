@@ -619,6 +619,20 @@ once("a server that went back to an older version is spoken to as one, and nothi
   assert.equal(looking.store.getState().vault.books[8].rating, 4);
 });
 
+once("a server that cannot make anything of the parts gets the whole library", async () => {
+  const { server, store } = await opened(50, 6);
+  const patch = server.patch.bind(server);
+  server.patch = async () => {
+    throw new ServerError("bad_request");
+  };
+  await store.mutate(modifyBook(7, (b) => ({ ...b, rating: 5 }), 1));
+  assert.deepEqual([server.log, store.getState().status], [["save all"], "saved"]);
+  // The next change is tried in parts again: it was something about that one.
+  server.patch = patch;
+  await store.mutate(modifyBook(8, (b) => ({ ...b, rating: 5 }), 2));
+  assert.deepEqual(server.log, ["save all", "save changes"]);
+});
+
 once("when the numbers do not fit, all of it is saved once, or fetched once", async () => {
   const { server, store } = await opened(50, 6);
   // The server has a book this page knows nothing of, and neither side noticed.
