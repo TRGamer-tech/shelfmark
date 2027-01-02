@@ -184,8 +184,8 @@ class BookPageTest : PaperPageTest() {
         assertEquals("Begonnen | 05.12.2026", wordsOf("startedOn"))
         // While a book is being read there is no end to speak of, also not that of the time before, and later there is.
         assertFalse(has("finishedOn"))
-        appDoes { container.library.modify(2) { it.copy(readCount = 1, finishedOn = today - 400) } }
-        rest()
+        appDoes { container.library.modify(2) { it.copy(readCount = 1, finishedOn = today - 400, startedOn = today - 3) } }
+        waitFor { wordsOf("startedOn") == "Begonnen | 23.12.2026" }
         assertFalse(has("finishedOn"))
         appDoes { container.library.modify(2) { it.copy(status = ReadingStatus.READ, finishedOn = today) } }
         waitFor { has("finishedOn") }
