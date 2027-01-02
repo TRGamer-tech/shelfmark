@@ -9,18 +9,33 @@ fun Book.withStatus(newStatus: ReadingStatus, today: Long): Book {
     if (newStatus == status) return this
     val moved = copy(status = newStatus)
     return when (newStatus) {
-        // Picking up a finished book again is a re-read: it starts from the first page.
+        // Picking up a finished book again is a re-read: it starts from the first page. The day it was finished on stays
+        // until it is finished again: what was read in a year was read in it, whatever one does with the book afterwards.
         ReadingStatus.READING ->
-            if (status == ReadingStatus.READ) moved.copy(startedOn = today, finishedOn = null, currentPage = 0)
+            if (status == ReadingStatus.READ) moved.copy(startedOn = today, currentPage = 0)
             else moved.copy(startedOn = startedOn ?: today, finishedOn = null)
-        ReadingStatus.READ -> moved.copy(
-            finishedOn = finishedOn ?: today,
-            currentPage = if (pageCount > 0) pageCount else currentPage,
-            readCount = readCount + 1,
-        )
-        ReadingStatus.ABANDONED, ReadingStatus.WISHLIST, ReadingStatus.NONE -> moved
+        ReadingStatus.READ -> {
+            // An end that does not lie after the beginning is that of the reading before.
+            val before = status == ReadingStatus.READING && readCount > 0 && finishedOn != null && startedOn != null && finishedOn <= startedOn
+            moved.copy(
+                finishedOn = if (before) today else finishedOn ?: today,
+                currentPage = if (pageCount > 0) pageCount else currentPage,
+                readCount = readCount + 1,
+            )
+        }
+        // "Read" that is taken back on the same day was a slip of the finger: the book was never finished. What was
+        // finished on another day stays in the year it was finished in.
+        ReadingStatus.WISHLIST, ReadingStatus.NONE ->
+            if (status == ReadingStatus.READ && finishedOn == today && readCount == 1) moved.copy(finishedOn = null, readCount = 0) else moved
+        ReadingStatus.ABANDONED -> moved
     }
 }
+
+/**
+ * Whether the book was finished at least once. These are the books every count goes by, with [Book.finishedOn] for the
+ * day, and not only those on the list of what is read: one that is being read again was finished all the same.
+ */
+val Book.finishedOnce: Boolean get() = status == ReadingStatus.READ || readCount > 0
 
 /**
  * Takes back a move to another list. [before] is the book as it was when it was moved:

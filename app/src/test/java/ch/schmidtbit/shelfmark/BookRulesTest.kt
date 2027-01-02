@@ -8,6 +8,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.canTurn
+import ch.schmidtbit.shelfmark.data.model.finishedOnce
 import ch.schmidtbit.shelfmark.data.model.linksToSettle
 import ch.schmidtbit.shelfmark.data.model.outOnLoan
 import ch.schmidtbit.shelfmark.data.model.ownedByHand
@@ -50,9 +51,44 @@ class BookRulesTest {
         assertEquals(1, first.readCount)
         val again = first.withStatus(ReadingStatus.READING, 200)
         assertEquals(200L, again.startedOn)
-        assertNull(again.finishedOn)
         assertEquals(0, again.currentPage)
-        assertEquals(2, again.withStatus(ReadingStatus.READ, 230).readCount)
+        val second = again.withStatus(ReadingStatus.READ, 230)
+        assertEquals(2, second.readCount)
+        assertEquals(230L, second.finishedOn)
+    }
+
+    @Test fun aSecondReadingKeepsTheDayOfTheFirstUntilItIsThrough() {
+        val again = book.copy(startedOn = 5).withStatus(ReadingStatus.READ, 9).withStatus(ReadingStatus.READING, 200)
+        // What was finished in a year was finished in it, also while it is being read again.
+        assertEquals(9L, again.finishedOn)
+        assertTrue(again.finishedOnce)
+        // Started and finished again within a day, that of the first reading.
+        val quick = book.withStatus(ReadingStatus.READ, 9).withStatus(ReadingStatus.READING, 9)
+        assertEquals(9L, quick.withStatus(ReadingStatus.READ, 9).finishedOn)
+        assertEquals(11L, quick.withStatus(ReadingStatus.READ, 11).finishedOn)
+        // An end the reader wrote down for this reading stays, and so does one of a book that was never started again.
+        assertEquals(220L, again.copy(finishedOn = 220).withStatus(ReadingStatus.READ, 230).finishedOn)
+        assertEquals(9L, book.copy(startedOn = 9, finishedOn = 9, readCount = 1).withStatus(ReadingStatus.READ, 230).finishedOn)
+        // From every other list the book begins without an end, as always.
+        for (status in listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST, ReadingStatus.ABANDONED)) {
+            assertNull(status.name, book.copy(status = status, readCount = 1, finishedOn = 9).withStatus(ReadingStatus.READING, 200).finishedOn)
+        }
+    }
+
+    @Test fun readTakenBackOnTheSameDayWasNeverRead() {
+        for (status in listOf(ReadingStatus.NONE, ReadingStatus.WISHLIST)) {
+            val back = book.withStatus(ReadingStatus.READ, 50).withStatus(status, 50)
+            assertNull(status.name, back.finishedOn)
+            assertEquals(status.name, 0, back.readCount)
+            assertFalse(status.name, back.finishedOnce)
+            // The day after, and for a book that was read before, it is not a slip of the finger any more.
+            val later = book.withStatus(ReadingStatus.READ, 50).withStatus(status, 51)
+            assertEquals(status.name, 50L to 1, later.finishedOn to later.readCount)
+            val twice = book.copy(readCount = 1).withStatus(ReadingStatus.READ, 50).withStatus(status, 50)
+            assertEquals(status.name, 50L to 2, twice.finishedOn to twice.readCount)
+        }
+        // Given up is not taken back.
+        assertEquals(1, book.withStatus(ReadingStatus.READ, 50).withStatus(ReadingStatus.ABANDONED, 50).readCount)
     }
 
     @Test fun wishlistBooksAreNotOwned() {
