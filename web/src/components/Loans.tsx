@@ -19,6 +19,7 @@ import { formatDay, fromIsoDate, localZone, dayOf, toIsoDate, today } from "@/li
 import type { DueLine, Loan, LoanAction } from "@/lib/loans";
 import { actionsFor, dueLine, givenReason, hintOf, standingOf } from "@/lib/loans";
 import { wroteToMe } from "@/lib/report";
+import { coverAddressOf } from "@/lib/shelf";
 import { stampDay } from "@/lib/stamps";
 import { loanProblemKey } from "@/lib/supabase/errors";
 import { reasonOf } from "@/lib/sync";
@@ -159,7 +160,7 @@ function DueWords({ due }: { due: NonNullable<DueLine> }) {
 
 export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
   const { t, locale } = useI18n();
-  const { actLoan, notify } = useLibrary();
+  const { actLoan, notify, vault } = useLibrary();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<"agree" | "set_due" | "decline" | "cancel" | "close" | null>(null);
 
@@ -194,7 +195,8 @@ export function LoanView({ loan, bookHref, headline = false }: LoanViewProps) {
 
   return (
     <div className={headline ? "loan loan-headed" : "loan"} data-testid="loan" data-loan={loan.id} data-state={loan.state} data-role={loan.role}>
-      {headline ? <BookCover title={loan.book.title} authors={loan.book.authors} url={loan.book.coverUrl.trim() !== "" ? loan.book.coverUrl : null} tiny /> : null}
+      {/* A book of one's own has the cover it has on the shelf, whatever whoever asks for it says. */}
+      {headline ? <BookCover title={loan.book.title} authors={loan.book.authors} url={coverAddressOf((loan.role === "lender" && vault.books.find((book) => book.id === loan.bookId)) || loan.book)} tiny /> : null}
       <div className="loan-words">
         {headline ? (
           <h3 className="loan-line" data-testid="loan-line">

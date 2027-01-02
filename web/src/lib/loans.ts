@@ -11,6 +11,7 @@ import { dayOf } from "./dates.ts";
 import type { Book, BookFormat, Ownership, SharedBook, Vault } from "./model.ts";
 import { newBook } from "./model.ts";
 import { BookIndex, sameBook } from "./sameBook.ts";
+import { theirCover } from "./theirCovers.ts";
 
 /**
  * - asked: the borrower asked.
@@ -107,7 +108,7 @@ export function readLoan(raw: unknown): Loan | null {
       title: text(book.title),
       authors: text(book.authors),
       isbn: text(book.isbn),
-      coverUrl: text(book.coverUrl),
+      coverUrl: theirCover(text(book.coverUrl)),
       pageCount: number(book.pageCount),
       format: (text(book.format) || "UNKNOWN") as BookFormat,
     },

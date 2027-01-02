@@ -6,6 +6,7 @@ import type { Envelope, SharedBook, SharedLibrary } from "./model.ts";
 import { ENVELOPE_VERSION, TYPE_LIBRARY, makeEnvelope, readEnvelope, sharedLibraryCodec, writeEnvelope } from "./model.ts";
 import type { Patch } from "./patches.ts";
 import { SHELF_LISTS, applied, holdsAsSaid, readPatch } from "./patches.ts";
+import { theirCover } from "./theirCovers.ts";
 
 export interface ServerFriend {
   id: string;
@@ -119,6 +120,12 @@ function withKnownDays(book: SharedBook): SharedBook {
   return startedOn === book.startedOn && finishedOn === book.finishedOn ? book : { ...book, startedOn, finishedOn };
 }
 
+/** A picture from anywhere would tell a friend who looks at their shelf (lib/theirCovers.ts). */
+function withSafeCover(book: SharedBook): SharedBook {
+  const coverUrl = theirCover(book.coverUrl);
+  return coverUrl === book.coverUrl ? book : { ...book, coverUrl };
+}
+
 /** The libraries that really are what the server says: a library counts only for the friend it came from. */
 export function acceptLibraries(libraries: ServerLibrary[], me: string): FriendLibrary[] {
   const out: FriendLibrary[] = [];
@@ -126,7 +133,7 @@ export function acceptLibraries(libraries: ServerLibrary[], me: string): FriendL
     const library = envelopeOf(entry.payload)?.library;
     if (!library) continue;
     if (library.ownerId !== entry.owner || library.ownerId === me) continue;
-    out.push({ owner: entry.owner, at: entry.at, library: { ...library, books: library.books.map(withKnownDays) } });
+    out.push({ owner: entry.owner, at: entry.at, library: { ...library, books: library.books.map((book) => withSafeCover(withKnownDays(book))) } });
   }
   return out;
 }
