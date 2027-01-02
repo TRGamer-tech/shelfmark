@@ -40,6 +40,23 @@ export function keptSignIn(memory: () => Memory): (Holder & { endsAt: number }) 
   }
 }
 
+/** So long before its end the client takes a sign-in for one that has to be renewed first (90 seconds), and a little more. */
+const SPENT = 120_000;
+
+/**
+ * Takes a sign-in that has run out away from this browser, for whoever signs out. The client would have it renewed before
+ * it gives it up, and without a connection it tries that for half a minute. Without one it has nothing to ask about.
+ */
+export function dropSpent(memory: () => Memory, now: number): void {
+  const kept = keptSignIn(memory);
+  if (!kept || kept.endsAt - SPENT > now) return;
+  try {
+    memory().removeItem(AUTH_KEY);
+  } catch {
+    // Then the client does it, in its own time.
+  }
+}
+
 /** Writes down who is here, for the day somebody opens a link while nobody is signed in. Only the first signs of a number: no name, and no address. */
 export function rememberLast(memory: () => Memory, id: string): void {
   try {

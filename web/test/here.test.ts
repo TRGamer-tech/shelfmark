@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { forgetLast, holderOf, keptSignIn, rememberLast, strangerIn } from "../src/lib/supabase/here.ts";
+import { createClient } from "@supabase/supabase-js";
+import { dropSpent, forgetLast, holderOf, keptSignIn, rememberLast, strangerIn } from "../src/lib/supabase/here.ts";
 
 const ANNA = { id: "1f0c2a34-0000-4000-8000-000000000001", email: "anna@example.org" };
 const BEN = { id: "9b7d5e61-0000-4000-8000-000000000002", email: "j\u00FCrg.ben@example.org" };
@@ -68,4 +69,32 @@ test("the sign-in that is kept is read without asking anybody, and what is broke
     assert.equal(keptSignIn(annas.memory), null, broken);
   }
   assert.equal(keptSignIn(locked), null);
+});
+
+test("whoever signs out in the morning without a connection is signed out at once", async () => {
+  const annas = browser();
+  annas.signIn(ANNA);
+  const night = 1_900_000_000_000 + 8 * 3_600_000;
+  // One that is good for a while yet is left to the client, which tells the server as well.
+  dropSpent(annas.memory, 1_900_000_000_000 - 600_000);
+  assert.notEqual(keptSignIn(annas.memory), null);
+  const kept = JSON.parse(annas.kept.get("shelfmark.auth")!) as Record<string, unknown>;
+  annas.kept.set("shelfmark.auth", JSON.stringify({ ...kept, expires_at: Math.floor(Date.now() / 1000) - 8 * 3600 }));
+  let asked = 0;
+  const client = createClient("http://server.test", "key", {
+    auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "shelfmark.auth", storage: annas.memory() },
+    global: {
+      fetch: async () => {
+        asked++;
+        throw new TypeError("Failed to fetch");
+      },
+    },
+  });
+  const told: string[] = [];
+  client.auth.onAuthStateChange((event) => void told.push(event));
+  dropSpent(annas.memory, night);
+  const began = Date.now();
+  const { error } = await client.auth.signOut({ scope: "local" });
+  assert.deepEqual([error, asked, annas.kept.has("shelfmark.auth"), told.includes("SIGNED_OUT")], [null, 0, false, true]);
+  assert.ok(Date.now() - began < 2_000, "nobody waits for a server that is not there");
 });
