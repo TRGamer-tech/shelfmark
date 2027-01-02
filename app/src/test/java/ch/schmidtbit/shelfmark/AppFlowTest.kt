@@ -1248,7 +1248,7 @@ class AppFlowTest {
         type("accountPassword", benPassword)
         tap("signUp")
         waitForTag("accountProblem")
-        waitForText("Der Server kann im Moment keine Bestätigungsmails mehr verschicken. Das liegt nicht an dir.")
+        waitForText("Der Server hat alle Mails verschickt, die er im Moment darf. Das liegt nicht an dir.")
         assertTrue(compose.onAllNodesWithText("Zu viele Versuche", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue(!fakeServer.hasAccount(benEmail))
         // An hour later, or with confirmation switched off on the server, the same tap works.
@@ -2425,7 +2425,7 @@ class AppFlowTest {
         tap("onboardingNoAccount")
         waitForText("Wie soll es aussehen?")
         tap("onboardingNext")
-        says { tapText("Backup importieren") }
+        says { tapText("Backup oder Liste importieren") }
         assertFalse(settingsNow().onboarded)
         tap("startSamples")
         waitFor { settingsNow().onboarded }

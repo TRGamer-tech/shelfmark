@@ -130,6 +130,7 @@ import ch.schmidtbit.shelfmark.ui.components.saysPicked
 import ch.schmidtbit.shelfmark.ui.components.seeThrough
 import ch.schmidtbit.shelfmark.ui.components.timeNow
 import ch.schmidtbit.shelfmark.ui.coverModelOf
+import ch.schmidtbit.shelfmark.ui.friends.NotFetched
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.paper.CardHeading
 import ch.schmidtbit.shelfmark.ui.paper.CardLine
@@ -691,8 +692,13 @@ private fun EmptyLibrary(onAdd: () -> Unit, above: Dp, covered: Dp, notice: (@Co
     val perspective = LocalWallScroll.current?.perspective.takeIf { LocalFireworks.current != null }
     val stack = if (perspective == null) null else remember(perspective) { Stack(listOf(0)) }
     val eye = if (perspective == null) Modifier else Modifier.eyeOf(perspective)
+    // Signed in, and what is on the account never got here: then this is not all there is.
+    val container = LocalContainer.current
+    val look by container.server.status.collectAsStateWithLifecycle()
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val missing = look.error != null && settings?.let { it.signedIn && it.lastSyncAt == 0L } == true
     Column(Modifier.fillMaxSize().then(eye).verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
-        Notes(notice) {
+        Notes(if (missing) ({ WallNote(tilt = 0.5f) { NotFetched(look) { container.launch { container.syncNow() } } } }) else notice) {
             WallNote {
                 val inks = inks()
                 Text(stringResource(R.string.library_empty_title), Modifier.semantics { heading() }, color = inks.hand, style = Hand(29f, 31f))

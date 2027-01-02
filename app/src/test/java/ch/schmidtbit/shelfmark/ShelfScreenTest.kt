@@ -12,6 +12,7 @@ import ch.schmidtbit.shelfmark.data.db.AppDatabase
 import ch.schmidtbit.shelfmark.data.remote.BookLookup
 import ch.schmidtbit.shelfmark.data.remote.BookSource
 import ch.schmidtbit.shelfmark.data.remote.ImageProbe
+import ch.schmidtbit.shelfmark.data.server.HttpPoster
 import ch.schmidtbit.shelfmark.data.server.ServerConfig
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.ui.components.FireworkShow
@@ -51,6 +52,7 @@ abstract class ShelfScreenTest {
     /** The catalogues that books are looked for in, and the server of the accounts: none, unless a test says so. */
     protected open val catalogues: List<BookSource> = emptyList()
     protected open val server: ServerConfig? = null
+    protected open val poster: HttpPoster = FakeServer()
 
     /** Whether the app shows around the first times it comes up, as it does on a phone. */
     protected open val showsAround: Boolean = false
@@ -64,7 +66,7 @@ abstract class ShelfScreenTest {
             settingsStore = PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "showcase.preferences_pb") },
             coverProbeOverride = ImageProbe { false },
             serverConfig = server,
-            serverPoster = FakeServer(),
+            serverPoster = poster,
             showsAround = showsAround,
             calendar = { day },
         )

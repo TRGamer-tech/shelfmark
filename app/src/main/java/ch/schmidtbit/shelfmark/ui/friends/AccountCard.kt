@@ -8,10 +8,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,10 +37,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.repo.Keep
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.SyncStatus
+import ch.schmidtbit.shelfmark.data.server.AuthException
 import ch.schmidtbit.shelfmark.data.server.ServerException
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.WebsitePage
@@ -59,11 +65,11 @@ import java.util.Date
 
 /** Says in the user's words why signing in or the server did not do what was asked. */
 @Composable
-fun serverProblem(reason: String): String = stringResource(serverProblemRes(reason), reason)
+fun serverProblem(reason: String): String = stringResource(serverProblemRes(reason), reason.substringAfter(':'))
 
 /** The text for [reason]. It takes the reason itself as its one argument, for the case that there are no better words. */
 @StringRes
-fun serverProblemRes(reason: String): Int = when (reason) {
+fun serverProblemRes(reason: String): Int = when (if (reason.startsWith(AuthException.MAIL_WAIT)) AuthException.MAIL_WAIT else reason) {
     "network" -> R.string.server_error_network
     // The server has no such function: it was set up for an older version of the app.
     "setup" -> R.string.server_error_setup
@@ -92,7 +98,8 @@ fun serverProblemRes(reason: String): Int = when (reason) {
     "weak_password" -> R.string.account_error_weak
     "email_not_confirmed" -> R.string.account_error_unconfirmed
     "validation_failed", "email_address_invalid" -> R.string.account_error_email
-    // Not the reader's doing: the mail service of the server has sent all it may for now.
+    AuthException.MAIL_WAIT -> R.string.account_error_mail_wait
+    // Not the reader's doing: the mail service of the server has sent all it may for now, or writes to nobody but whoever runs it.
     "over_email_send_rate_limit" -> R.string.account_error_mail_limit
     "email_address_not_authorized" -> R.string.account_error_mail_refused
     "over_request_rate_limit" -> R.string.account_error_rate
@@ -124,6 +131,16 @@ internal fun syncState(running: Boolean, lastSyncAt: Long): String = when {
 }
 
 /**
+ * What was asked of the server, whether its answer is still to come, and what there is to say about it. It is not the page's own: the phone may be turned before the
+ * answer is there, and the page that is made anew has to hear it.
+ */
+class Asked : ViewModel() {
+    var busy by mutableStateOf(false)
+    var problem by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<Int?>(null)
+}
+
+/**
  * E-mail and password, to sign in or to make an account. One account is what puts the same
  * library on every phone and on the website, and what friends are connected to.
  * [onSignedIn] hears about it once somebody is in, with what the first exchange brought.
@@ -136,26 +153,24 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
     val context = LocalContext.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<Int?>(null) }
+    val asked = viewModel<Asked>(key = "account")
     // A new account whose owner still has to open the link in the confirmation mail.
     var awaitingConfirmation by rememberSaveable { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /** [quiet] is the try the app makes by itself: it says nothing when it was too early. */
-    fun finish(result: SyncResult?, quiet: Boolean = false) {
-        busy = false
+    suspend fun finish(result: SyncResult?, quiet: Boolean = false) {
+        asked.busy = false
         when (result) {
             // A new account that has to confirm its address first.
-            null -> {
-                notice = R.string.account_confirm_email
-                awaitingConfirmation = true
+            null -> awaitingConfirmation = true
+            is SyncResult.Failed -> {
+                if (!quiet) asked.problem = result.reason
+                // Signed in all the same: only the look at the account after it did not go through. Then this form is gone already, and its page says what is next.
+                if (container.settings.current().signedIn) onSignedIn?.invoke(result)
             }
-            is SyncResult.Failed -> if (!quiet) problem = result.reason
             else -> {
                 awaitingConfirmation = false
-                notice = null
                 container.remember(result)
                 password = ""
                 // What a friend does to a loan should not have to wait until the app is opened.
@@ -168,18 +183,18 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
     }
 
     fun go(create: Boolean) {
-        busy = true
-        problem = null
-        notice = null
+        asked.busy = true
+        asked.problem = null
+        asked.notice = null
         container.launch { finish(if (create) container.server.signUp(email, password) else container.server.signIn(email, password)) }
     }
 
     // Back from the mail or the browser, where the link was opened: nobody should have to
     // guess that "Sign in" is the next thing to tap. The app tries it by itself.
-    val waiting by rememberUpdatedState(awaitingConfirmation && !busy && password.isNotEmpty())
+    val waiting by rememberUpdatedState(awaitingConfirmation && !asked.busy && password.isNotEmpty())
     LifecycleResumeEffect(Unit) {
         if (waiting) {
-            busy = true
+            asked.busy = true
             container.launch { finish(container.server.signIn(email, password), quiet = true) }
         }
         onPauseOrDispose { }
@@ -207,31 +222,34 @@ fun AccountForm(onSignedIn: ((SyncResult) -> Unit)? = null) {
         }
         // What it says while it goes away.
         var said by remember { mutableStateOf("") }
-        problem?.let { said = it }
-        AnimatedVisibility(visible = problem != null) {
+        asked.problem?.let { said = it }
+        AnimatedVisibility(visible = asked.problem != null) {
             Text(
                 serverProblem(said), Modifier.padding(top = 10.dp).testTag("accountProblem").semantics { liveRegion = LiveRegionMode.Polite },
                 color = inks().red, style = Print(15f, 19f, weight = 600),
             )
         }
+        // That there is a link to open is said for as long as it is to be opened, also when Android ended the app behind the mail.
+        val notice = asked.notice ?: R.string.account_confirm_email.takeIf { awaitingConfirmation && asked.problem == null }
         notice?.let { Text(stringResource(it), Modifier.padding(top = 10.dp).testTag("accountNotice").semantics { liveRegion = LiveRegionMode.Polite }, color = inks().green, style = Print(15.5f, 20f, weight = 600)) }
-        val ready = !busy && "@" in email && password.length >= 6
+        val ready = !asked.busy && "@" in email && password.length >= 6
         LeatherButton(onClick = { go(create = false) }, enabled = ready, modifier = Modifier.offset(x = (-8).dp).padding(top = 10.dp).testTag("signIn")) {
-            if (busy) TurningPages(wide = 28.dp)
+            if (asked.busy) TurningPages(wide = 28.dp)
             Text(stringResource(R.string.account_sign_in))
         }
         FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Word(onClick = { go(create = true) }, enabled = ready, modifier = Modifier.testTag("signUp")) { Text(stringResource(R.string.account_sign_up)) }
             Word(
-                enabled = !busy && "@" in email,
+                enabled = !asked.busy && "@" in email,
                 quiet = true,
                 onClick = {
-                    busy = true
-                    problem = null
+                    asked.busy = true
+                    asked.problem = null
+                    asked.notice = null
                     container.launch {
                         val failed = container.server.recover(email)
-                        busy = false
-                        if (failed == null) notice = R.string.account_reset_sent else problem = failed
+                        asked.busy = false
+                        if (failed == null) asked.notice = R.string.account_reset_sent else asked.problem = failed
                     }
                 },
                 modifier = Modifier.testTag("forgotPassword"),
@@ -263,6 +281,25 @@ fun AccountCard(modifier: Modifier = Modifier, onSignedIn: ((SyncResult) -> Unit
 internal fun ServerProblemSlip(reason: String, modifier: Modifier = Modifier) {
     Slip(modifier.padding(horizontal = 18.dp).fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)) {
         Text(serverProblem(reason), Modifier.testTag("serverProblem").semantics { liveRegion = LiveRegionMode.Polite }, color = inks().red, style = Print(15f, 19f, weight = 600))
+    }
+}
+
+/**
+ * Somebody is signed in, and the library on their account could not be fetched yet: why, and the way to try it again. Without this the empty shelf of a new phone
+ * would pass for all they have.
+ */
+@Composable
+internal fun NotFetched(look: SyncStatus, onRetry: () -> Unit) {
+    val reason = look.error ?: return
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.library_not_fetched) + " " + serverProblem(reason), Modifier.testTag("notFetched").semantics { liveRegion = LiveRegionMode.Polite },
+            color = inks().red, style = Print(15f, 19f, weight = 600),
+        )
+        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            if (look.running) TurningPages(wide = 34.dp)
+            else Word(onClick = onRetry, modifier = Modifier.offset(x = (-8).dp).testTag("fetchAgain")) { Text(stringResource(R.string.action_retry)) }
+        }
     }
 }
 
@@ -340,27 +377,49 @@ internal fun NewCodeDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** Asks before the account and everything of it on the server is deleted. */
+/**
+ * Asks before the account and everything of it on the server is deleted, and stays until that is done: every photographed cover goes by itself, which takes its time.
+ * Broken off in the middle the account is still there, and the same button goes on with what is left of it.
+ */
 @Composable
 fun DeleteAccountDialog(onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val context = LocalContext.current
+    val asked = viewModel<Asked>(key = "delete")
+    val done = asked.notice != null
+    val close = {
+        if (!asked.busy) {
+            asked.problem = null
+            asked.notice = null
+            onDismiss()
+        }
+    }
     PaperDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         title = { Text(stringResource(R.string.account_delete)) },
-        text = { Text(stringResource(R.string.account_delete_text)) },
+        text = {
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                asked.problem?.let { Text(serverProblem(it), Modifier.testTag("deleteAccountProblem"), color = inks().red, style = Print(15f, 19f, weight = 600)) }
+                Text(stringResource(asked.notice ?: if (asked.busy) R.string.account_deleting else R.string.account_delete_text), Modifier.testTag("deleteAccountSays"))
+                if (asked.busy) TurningPages(wide = 34.dp)
+            }
+        },
         confirmButton = {
-            Word(
+            if (done) Word(onClick = close, modifier = Modifier.testTag("deleteAccountDone")) { Text(stringResource(R.string.action_ok)) }
+            else Word(
+                enabled = !asked.busy,
                 onClick = {
-                    onDismiss()
+                    asked.busy = true
+                    asked.problem = null
                     container.launch {
-                        container.server.deleteAccount()?.let { Toast.makeText(context, context.getString(serverProblemRes(it), it), Toast.LENGTH_LONG).show() }
+                        val failed = container.server.deleteAccount()
+                        asked.busy = false
+                        if (failed == null) asked.notice = R.string.account_deleted else asked.problem = failed
                     }
                 },
                 modifier = Modifier.testTag("deleteAccountConfirm"),
             ) { Text(stringResource(R.string.account_delete_confirm)) }
         },
-        dismissButton = { Word(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = if (done) null else ({ Word(onClick = close, enabled = !asked.busy) { Text(stringResource(R.string.action_cancel)) } }),
     )
 }
 

@@ -3,9 +3,11 @@ package ch.schmidtbit.shelfmark.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,16 +34,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.SampleBooks
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.data.repo.SyncResult
+import ch.schmidtbit.shelfmark.data.repo.SyncStatus
 import ch.schmidtbit.shelfmark.ui.friends.AccountForm
+import ch.schmidtbit.shelfmark.ui.friends.NotFetched
 import ch.schmidtbit.shelfmark.ui.paper.Cover
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
 import ch.schmidtbit.shelfmark.ui.paper.LeatherButton
@@ -53,16 +60,20 @@ import ch.schmidtbit.shelfmark.ui.paper.SlipColumn
 import ch.schmidtbit.shelfmark.ui.paper.SlipSection
 import ch.schmidtbit.shelfmark.ui.paper.Tacked
 import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
+import ch.schmidtbit.shelfmark.ui.paper.TurningPages
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.settings.SpeedChips
 import ch.schmidtbit.shelfmark.ui.settings.ThemePicker
 import ch.schmidtbit.shelfmark.util.Dates
+import kotlinx.coroutines.flow.first
 
 /**
  * Three short pages on first start, on the desk like all others: the account, who you are and how it should look, how
  * to begin. Somebody who signs in to an account that is lived in already has answered the
  * other two long ago, on another device or on the website, and goes straight to the shelf.
+ * As long as nobody knows what is on the account, because it could not be reached after the
+ * sign-in, every page says so and offers to try it again.
  */
 @Composable
 fun Onboarding(settings: Settings) {
@@ -75,16 +86,55 @@ fun Onboarding(settings: Settings) {
     // The name of the account arrives with the sign-in. What was typed here already stays.
     LaunchedEffect(settings.profileName) { if (name.isBlank()) name = settings.profileName }
 
+    /** The name that was typed on the second page is kept, whichever way this ends. Where an account brought [one of its own][first], that comes first. */
+    suspend fun keepName(first: String = "") {
+        if (name.isNotBlank() && first.isBlank()) container.settings.setProfileName(name)
+    }
     fun signedIn(result: SyncResult) = container.launch {
         val livedIn = container.library.allBooks().isNotEmpty() || container.settings.current().profileName.isNotBlank()
-        // "Which library counts?" is asked on the main screen.
-        if (livedIn || result is SyncResult.Choose) container.settings.setOnboarded() else page = 1
+        when {
+            // "Which library counts?" is asked on the main screen.
+            livedIn || result is SyncResult.Choose -> {
+                keepName(first = container.settings.current().profileName)
+                container.settings.setOnboarded()
+            }
+            // Whose account it is, is known, and not what is on it. The page says so.
+            result is SyncResult.Failed -> Unit
+            page == 0 -> page = 1
+        }
     }
+    val status by container.server.status.collectAsStateWithLifecycle()
+    // Somebody is signed in, and what is on their account never got here.
+    val missing = settings.signedIn && settings.lastSyncAt == 0L
+    var fetching by remember { mutableStateOf(false) }
+    fun fetch() {
+        if (fetching) return
+        fetching = true
+        container.launch {
+            try {
+                signedIn(container.syncNow()).join()
+            } finally {
+                fetching = false
+            }
+        }
+    }
+    // Signed in the last time, and the app was closed before the library was there.
+    LaunchedEffect(Unit) { if (missing && status == SyncStatus()) fetch() }
+    // It may also come later, with a look of its own. Then the questions of these pages were answered long ago.
+    if (settings.signedIn && page > 0) LaunchedEffect(Unit) {
+        container.library.books.first { it.isNotEmpty() }
+        keepName(first = container.settings.current().profileName)
+        container.settings.setOnboarded()
+    }
+    val look = status.copy(running = status.running || fetching || (missing && status.error == null))
     val context = LocalContext.current
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             importer.open(uri)
-            container.launch { container.settings.setOnboarded() }
+            container.launch {
+                keepName()
+                container.settings.setOnboarded()
+            }
         }
     }
 
@@ -95,7 +145,7 @@ fun Onboarding(settings: Settings) {
         beginning = true
         container.launch {
             try {
-                if (name.isNotBlank()) container.settings.setProfileName(name)
+                keepName()
                 if (withSamples) container.library.addBooks(SampleBooks.create(Dates.today()).map { it to emptyList() })
                 container.settings.setOnboarded()
             } catch (e: Exception) {
@@ -115,14 +165,15 @@ fun Onboarding(settings: Settings) {
         title,
         Modifier.testTag("onboarding"),
         back = if (page > 0) ({ page-- }) else null,
-        action = if (page < 2 && !choosing) ({ LeatherButton(onClick = { page++ }, modifier = Modifier.testTag("onboardingNext")) { Text(stringResource(R.string.action_next)) } }) else null,
+        action = if (page < 2 && !choosing && !(page == 0 && settings.signedIn && look.running)) ({ LeatherButton(onClick = { page++ }, modifier = Modifier.testTag("onboardingNext")) { Text(stringResource(R.string.action_next)) } }) else null,
         titled = true,
     ) { padding ->
         // Every page begins at its top.
         key(page) {
             SlipColumn(padding) {
+                if (page > 0 && missing && look.error != null) SlipSection(null) { NotFetched(look, ::fetch) }
                 when (page) {
-                    0 -> Front(settings, accounts, onSignedIn = { signedIn(it) }, onWithout = { page = 1 })
+                    0 -> Front(settings, accounts, look.takeIf { missing || it.running }, ::fetch, onSignedIn = { signedIn(it) }, onWithout = { page = 1 })
                     1 -> {
                         // The form for a library card: whose it is, and how their library should look.
                         TitleSlip(title, kind = Paper.CARD) {
@@ -146,10 +197,11 @@ fun Onboarding(settings: Settings) {
                     }
                     else -> TitleSlip(title) {
                         LeatherButton(onClick = { finish(withSamples = false) }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).testTag("startEmpty")) { Text(stringResource(R.string.onboarding_start_empty)) }
-                        Word(onClick = { finish(withSamples = true) }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("startSamples")) { Text(stringResource(R.string.onboarding_start_samples)) }
+                        // They would stand among the books of the account, on every device and for friends to see.
+                        if (!settings.signedIn) Word(onClick = { finish(withSamples = true) }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("startSamples")) { Text(stringResource(R.string.onboarding_start_samples)) }
                         Word(onClick = { openBackup.launchOrSay(context, "*/*") }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("startImport")) { Text(stringResource(R.string.onboarding_start_import)) }
                         Text(
-                            stringResource(R.string.settings_backup_import_hint),
+                            stringResource(R.string.onboarding_import_hint),
                             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         )
                     }
@@ -159,9 +211,12 @@ fun Onboarding(settings: Settings) {
     }
 }
 
-/** The first thing anybody sees of the app: its name on a label, as on the front of a book, and the form for the account. */
+/**
+ * The first thing anybody sees of the app: its name on a label, as on the front of a book, and the form for the account. Once somebody is signed in, [look] is how far
+ * the way to their library has come, or null when it was there and back.
+ */
 @Composable
-private fun ColumnScope.Front(settings: Settings, accounts: Boolean, onSignedIn: (SyncResult) -> Unit, onWithout: () -> Unit) {
+private fun ColumnScope.Front(settings: Settings, accounts: Boolean, look: SyncStatus?, onFetch: () -> Unit, onSignedIn: (SyncResult) -> Unit, onWithout: () -> Unit) {
     val inks = inks()
     Slip(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp, bottom = 12.dp).widthIn(max = 300.dp).fillMaxWidth(), tilt = -0.8f, tack = Tacked.MIDDLE, padding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -174,6 +229,18 @@ private fun ColumnScope.Front(settings: Settings, accounts: Boolean, onSignedIn:
     if (settings.signedIn) {
         SlipSection(stringResource(R.string.account_title), kind = Paper.CARD) {
             Text(stringResource(R.string.account_signed_in_as, settings.accountEmail), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("onboardingSignedIn"))
+            if (look?.error != null) {
+                Spacer(Modifier.height(8.dp))
+                NotFetched(look, onFetch)
+            } else if (look?.running == true) {
+                Row(
+                    Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("onboardingFetching"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TurningPages(wide = 34.dp)
+                    Text(stringResource(R.string.onboarding_fetching), color = inks.soft, style = Print(16f, 21f))
+                }
+            }
         }
         return
     }
