@@ -24,7 +24,10 @@ export function HistoryCard() {
   // Null until the server has answered.
   const [versions, setVersions] = useState<VaultVersion[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  /** Why an earlier version was not brought back. */
   const [problem, setProblem] = useState<string | null>(null);
+  /** Why the list could not be fetched. It goes with the next look that works. */
+  const [unread, setUnread] = useState<string | null>(null);
   const [asking, setAsking] = useState<VaultVersion | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,11 +40,12 @@ export function HistoryCard() {
     try {
       setVersions(await api.history());
       setUnavailable(false);
+      setUnread(null);
     } catch (error) {
       const reason = reasonOf(error);
       // A server from before this has no list to give. That is said once, in place of the list.
       if (reason === "setup") setUnavailable(true);
-      else setProblem(why(reason));
+      else setUnread(why(reason));
       setVersions([]);
     }
   }, [api, why]);
@@ -76,7 +80,7 @@ export function HistoryCard() {
         <Print size={15} ink="soft" className="below-line" data-testid="history-unavailable">
           {t("history_unavailable")}
         </Print>
-      ) : versions === null ? null : versions.length === 0 && !problem ? (
+      ) : versions === null ? null : versions.length === 0 && !unread ? (
         <Print size={15} ink="soft" className="below-line" data-testid="history-empty">
           {t("history_empty")}
         </Print>
@@ -99,9 +103,9 @@ export function HistoryCard() {
           ))}
         </ul>
       )}
-      {problem ? (
+      {(problem ?? unread) ? (
         <p className="problem" role="alert" data-testid="history-problem">
-          {problem}
+          {problem ?? unread}
         </p>
       ) : null}
       {asking ? (
