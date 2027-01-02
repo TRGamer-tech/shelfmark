@@ -257,6 +257,15 @@ class SafetyNetTest {
         assertTrue("took $seconds s", seconds < 10)
     }
 
+    /** The website is held against the same numbers (price.test.ts and logic.test.ts). */
+    @Test fun threeDigitsAfterAPriceAreNoCents() {
+        for ((text, price) in listOf("1.200" to 1200.0, "1,200" to 1200.0, "1.20" to 1.2, "1,2" to 1.2, "12.50" to 12.5, "1.299,00" to 1299.0, "1,299.00" to 1299.0, "1.234.567" to 1_234_567.0, "12.500" to 12_500.0, "0,999" to 0.999, "1234.567" to 1234.567)) {
+            assertEquals(text, price, Numbers.price(text)!!, 0.0)
+        }
+        // No key on the way there is refused.
+        for (text in listOf("1.200,50", "1,200.50", "1200")) for (so in 1..text.length) assertTrue(text.take(so), Numbers.typablePrice(text.take(so)))
+    }
+
     @Test fun aPercentageIsNeitherDoneBeforeTheEndNorNothingAfterTheBeginning() {
         for (done in listOf(29, 53, 57, 58, 59)) assertEquals(done, Numbers.percent(done, 100))
         assertEquals(listOf(0, 1, 1, 99, 100, 100), listOf(0 to 900, 1 to 900, 17 to 900, 899 to 900, 900 to 900, 1_000 to 900).map { (done, whole) -> Numbers.percent(done, whole) })

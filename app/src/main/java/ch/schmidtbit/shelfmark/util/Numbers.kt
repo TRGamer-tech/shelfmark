@@ -24,11 +24,14 @@ object Numbers {
         return plain.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
-    /** A price with its thousands set apart: "1.299,00" here, "1,299.00" there. Which sign is which is only sure once both are there. */
-    private val THOUSANDS = Regex("""\d{1,3}(\.\d{3})+,\d{0,2}|\d{1,3}(,\d{3})+\.\d{0,2}""")
+    /** A price with its thousands set apart: "1.299,00" here, "1,299.00" there, and "1.299" or "1,299": no price has three digits behind its point. */
+    private val THOUSANDS = Regex("""[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?|[1-9]\d{0,2}(,\d{3})+(\.\d{0,2})?""")
 
-    /** What was paid, in any of the ways people write it. Null for what is no number. */
-    fun price(text: String): Double? = text.trim().let { typed -> decimal(if (THOUSANDS.matches(typed)) typed.filterIndexed { i, sign -> sign.isDigit() || i == typed.indexOfLast { !it.isDigit() } } else typed) }
+    /** What was paid, in any of the ways people write it. Null for what is no number. The website reads it the same way. */
+    fun price(text: String): Double? = text.trim().let { typed ->
+        val between = if (THOUSANDS.matches(typed)) typed.first { !it.isDigit() } else null
+        decimal(typed.filter { it != between })
+    }
 
     /**
      * How much [done] of [whole] is in percent, counted in whole numbers: 53 of 100 as a fraction are a little less than 0.53.
