@@ -3,6 +3,7 @@ package ch.schmidtbit.shelfmark.data.repo
 import ch.schmidtbit.shelfmark.data.importer.CsvImporter
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookShelf
+import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.linksToSettle
 import ch.schmidtbit.shelfmark.data.share.BackupPayload
 import ch.schmidtbit.shelfmark.util.Ids
@@ -15,7 +16,8 @@ import ch.schmidtbit.shelfmark.util.Ids
  *
  *  - Two books are the same book by the rule of the import ([CsvImporter.sameBook]): an
  *    equal ISBN, or the same title and first author. They become one. The copy that was
- *    changed last is the one that stays, and what it leaves empty is filled from the other.
+ *    changed last is the one that stays, and what it leaves empty is filled from the other. A
+ *    book that was only put on the shelf leaves open whether it was read: the other copy says it.
  *    One copy of the device goes with one copy of the account: whoever has a book twice on
  *    one side has it twice afterwards as well.
  *  - Everything that belongs to either copy is kept: reading sessions, quotes, notes,
@@ -23,7 +25,7 @@ import ch.schmidtbit.shelfmark.util.Ids
  *  - Books that only one side has stay as they are.
  *  - Lists with the same name, whatever the capitals, become one list.
  *  - Ornaments and goals of both are kept, identical ones once.
- *  - The settings are the account's.
+ *  - The settings are the account's. Themes somebody made on the device come along.
  *
  * The numbers that books and lists go by are the account's wherever the account has the
  * book or the list: those are the numbers the website, the other devices and the loans
@@ -122,7 +124,10 @@ object LibraryJoin {
                 account.ornaments, device.ornaments.mapNotNull { ornament -> keyOf(ornament.shelfKey)?.let { ornament.copy(shelfKey = it) } },
                 { it.id }, { it.copy(id = 0) }, { ornament, id -> ornament.copy(id = id) }, newId,
             ).sortedBy { it.id },
-            prefs = account.prefs ?: device.prefs,
+            prefs = account.prefs?.let { prefs ->
+                val known = prefs.customThemes.mapTo(HashSet()) { it.id }
+                prefs.copy(customThemes = prefs.customThemes + device.prefs?.customThemes.orEmpty().filter { it.id !in known })
+            } ?: device.prefs,
         )
     }
 
@@ -148,21 +153,44 @@ object LibraryJoin {
         return account + device.filter { says(it) !in said }.map { numbered(it, free(id(it), taken, newId)) }
     }
 
+    /** Whether anybody has said anything about reading this book. A wish is not about reading. */
+    private val Book.wasRead: Boolean
+        get() = status == ReadingStatus.READING || status == ReadingStatus.READ || status == ReadingStatus.ABANDONED ||
+            startedOn != null || finishedOn != null || currentPage > 0 || readCount > 0
+
+    /** Whether somebody else has it or had it, by name or through a loan. */
+    private val Book.changedHands: Boolean
+        get() = lentTo.isNotBlank() || borrowedFrom.isNotBlank() || loanId.isNotBlank()
+
     /**
      * The copy that stays, with what it leaves empty taken from [other]. The import fills
      * the same way ([CsvImporter.fillGaps]). On top of that come the fields a file from
-     * another app never has. Which list a book is on, who has it and how far it was read
-     * are no gaps: there the copy that was changed last simply says how it is.
+     * another app never has. How far a book was read and who has it are each one thing: the copy
+     * that was changed last says it, unless it says nothing at all. Somebody who scanned the
+     * books in front of them before signing in has not said that they never read them.
      */
     private fun fill(kept: Book, other: Book): Book {
         // A cover is a picture and where it came from. It is taken over whole or not at all.
         val bare = kept.coverUrl.isBlank() && kept.coverPath.isBlank()
+        val reading = if (!kept.wasRead && other.wasRead) other else kept
+        val hands = if (!kept.changedHands && other.changedHands) other else kept
         return CsvImporter.fillGaps(kept, other).copy(
             subtitle = kept.subtitle.ifBlank { other.subtitle },
             authors = kept.authors.ifBlank { other.authors },
             language = kept.language.ifBlank { other.language },
             coverUrl = if (bare) other.coverUrl else kept.coverUrl,
             coverPath = if (bare) other.coverPath else kept.coverPath,
+            status = reading.status,
+            startedOn = reading.startedOn,
+            finishedOn = reading.finishedOn,
+            currentPage = reading.currentPage,
+            readCount = maxOf(kept.readCount, other.readCount),
+            ownership = hands.ownership,
+            borrowedFrom = hands.borrowedFrom,
+            lentTo = hands.lentTo,
+            lentSince = hands.lentSince,
+            loanId = hands.loanId,
+            favorite = kept.favorite || other.favorite,
             spice = if (kept.spice > 0) kept.spice else other.spice,
             seriesPosition = if (kept.seriesPosition > 0f) kept.seriesPosition else other.seriesPosition,
         )
