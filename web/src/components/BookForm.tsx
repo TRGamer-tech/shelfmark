@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { chosenWhereFound } from "@/lib/cart";
+import type { Chosen } from "@/lib/draft";
 import type { RemoteBook } from "@/lib/catalogue/remoteBook";
 import { today } from "@/lib/dates";
 import { findCovers } from "@/lib/findCovers";
@@ -127,13 +128,15 @@ export function draftOf(record: RemoteBook, base: Book): Book {
 interface Props {
   initial: Book;
   isNew: boolean;
+  /** What was chosen for a new book where it was found. The form goes on with that. */
+  chosen?: Chosen;
   backHref: string;
   onSaved: (id: number) => void;
   /** A new book can go onto the book cart instead of the shelf. Called once it is there. */
   onCarted?: () => void;
 }
 
-export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props) {
+export function BookForm({ initial, isNew, chosen, backHref, onSaved, onCarted }: Props) {
   const { t, plural, lang } = useI18n();
   const { config, client, user } = useAuth();
   const [adults] = useAdultBooks();
@@ -143,8 +146,8 @@ export function BookForm({ initial, isNew, backHref, onSaved, onCarted }: Props)
   /** The book as the form found it. The library may change under an open form, and [initial] with it. */
   const [opened] = useState<Book>(initial);
   const [seriesPosition, setSeriesPosition] = useState(initial.seriesPosition > 0 ? String(initial.seriesPosition) : "");
-  const [status, setStatus] = useState<ReadingStatus>(isNew ? "NONE" : initial.status);
-  const [listIds, setListIds] = useState<number[]>([]);
+  const [status, setStatus] = useState<ReadingStatus>(isNew ? (chosen?.status ?? "NONE") : initial.status);
+  const [listIds, setListIds] = useState<number[]>(() => [...(chosen?.listIds ?? [])]);
   const [picking, setPicking] = useState(false);
   const [address, setAddress] = useState("");
   const [uploading, setUploading] = useState(false);
