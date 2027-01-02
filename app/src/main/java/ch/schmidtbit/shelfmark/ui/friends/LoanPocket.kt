@@ -107,7 +107,9 @@ internal fun LoanPocket(slip: DueSlip, byHand: Boolean, onOpen: () -> Unit, modi
     // What a screen reader hears of the slip are the sentences the loans themselves have.
     val said = slip.lines.map { line ->
         val what = stringResource(if (line.mine) R.string.loan_line_borrower else R.string.loan_line_lender, line.loan.title, loanPeer(resources, line.loan))
-        listOfNotNull(what, loanDue(resources, line.loan, today = if (line.late) (line.due ?: 0) + 1 else (line.due ?: 1) - 1)?.text).joinToString(": ")
+        // What I gave back has a date on its loan still, and none on the slip.
+        val due = if (line.due == null && line.loan.dueOn != null) null else loanDue(resources, line.loan, today = if (line.late) (line.due ?: 0) + 1 else (line.due ?: 1) - 1)
+        listOfNotNull(what, due?.text).joinToString(": ")
     }
     val late = slip.lines.any { it.late }
     val shown = HEAD + COLUMNS + LINE * slip.lines.size + BELOW

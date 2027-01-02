@@ -1514,10 +1514,11 @@ abstract class ServerStory {
         day = 20_021
         assertEquals(listOf(id), (ben.server.sync() as SyncResult.Done).due.map { it.id })
         assertEquals(listOf(id), (anna.server.sync() as SyncResult.Done).due.map { it.id })
-        // Given back but not confirmed, it still counts as out. Once it is back, nothing is due.
+        // Given back but not confirmed, it still counts as out for the lender. The borrower has done their part. Once it is back, nothing is due.
         assertNull(ben.server.loanAct(id, LoanAction.GIVE_BACK))
-        assertTrue(ben.loan().dueBy(day))
+        assertFalse(ben.loan().dueBy(day))
         anna.server.sync()
+        assertTrue(anna.loan().dueBy(day))
         assertNull(anna.server.loanAct(id, LoanAction.TAKE_BACK))
         assertFalse(anna.loan().dueBy(day))
         assertTrue((ben.server.sync() as SyncResult.Done).due.isEmpty())

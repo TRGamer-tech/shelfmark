@@ -38,6 +38,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -158,6 +159,17 @@ class ServerSync(
 
     private val mutex = Mutex()
 
+    /**
+     * Who is signed in here, and with which token. Held for a moment only: while a token is renewed, which the server does
+     * once for each of them, and while what a single call brought is written down. A look holds [mutex] for as long as it
+     * takes, minutes on a slow line with many photos, and nobody who taps on a loan or types in a friend code waits for
+     * that. Whoever needs both takes [mutex] first.
+     */
+    private val account = Mutex()
+
+    /** Counts what the reader did to a loan, a block or the friend code. What a look was told before the last of it is older than what is here. */
+    private val steps = AtomicInteger()
+
     // ---- the account ----
 
     /** Signs in and brings this device in step with the account. */
@@ -197,19 +209,21 @@ class ServerSync(
     }
 
     private suspend fun welcome(session: Session) = mutex.withLock {
-        val sameAccount = settings.current().userId == session.userId && baseFile.exists()
-        // Another account, or the first one: what this device knew about a server was about somebody else.
-        if (!sameAccount) {
-            baseFile.delete()
-            sharedFile.delete()
-            // So were the friends. Those whose shelf came as a file are this phone's own and stay.
-            db.social().throughServer().forEach { db.social().deleteFriend(it.id) }
-            db.social().markAllOffline()
-            db.social().clearLoans()
-            db.social().clearBlocked()
+        account.withLock {
+            val sameAccount = settings.current().userId == session.userId && baseFile.exists()
+            // Another account, or the first one: what this device knew about a server was about somebody else.
+            if (!sameAccount) {
+                baseFile.delete()
+                sharedFile.delete()
+                // So were the friends. Those whose shelf came as a file are this phone's own and stay.
+                db.social().throughServer().forEach { db.social().deleteFriend(it.id) }
+                db.social().markAllOffline()
+                db.social().clearLoans()
+                db.social().clearBlocked()
+            }
+            settings.setSession(session.accessToken, session.refreshToken, session.expiresAt, session.email, session.userId.takeIf { !sameAccount })
+            status.value = SyncStatus()
         }
-        settings.setSession(session.accessToken, session.refreshToken, session.expiresAt, session.email, session.userId.takeIf { !sameAccount })
-        status.value = SyncStatus()
     }
 
     /** Has a mail sent with a link for choosing a new password. Null when it worked, else the reason. */
@@ -289,7 +303,7 @@ class ServerSync(
         if (changed != current) db.books().update(changed)
     }
 
-    private suspend fun forget() {
+    private suspend fun forget() = account.withLock {
         settings.clearSession()
         db.social().markAllOffline()
         // Loans are read from the server by whoever is signed in. Signed out, a book that was
@@ -299,27 +313,55 @@ class ServerSync(
         status.value = SyncStatus()
     }
 
-    /** A token the server accepts right now, renewed when the old one is about to run out. Null when signed out. */
-    private suspend fun token(): String? {
+    /** A token the server accepts right now, renewed when the old one is about to run out. Null when signed out. For whoever holds [mutex]. */
+    private suspend fun token(): String? = try {
+        renewed()
+    } catch (e: AuthException) {
+        if (!e.endsSignIn) throw e
+        signedOutElsewhere()
+        null
+    }
+
+    /**
+     * The same for a single call outside of any look, which does not wait for one that is on its way. Only when the sign-in turns
+     * out to be over the look has to end first: it would go on writing down what it hears for somebody who is not here any more.
+     */
+    private suspend fun tokenNow(): String? {
+        val mine = settings.current().refreshToken
+        return try {
+            renewed()
+        } catch (e: AuthException) {
+            if (!e.endsSignIn) throw e
+            mutex.withLock { if (settings.current().refreshToken == mine) signedOutElsewhere() }
+            null
+        }
+    }
+
+    private suspend fun renewed(): String? = account.withLock {
         val config = config ?: return null
         val s = settings.current()
         if (!s.signedIn) return null
         if (s.accessToken.isNotBlank() && s.tokenExpiresAt - 60 > now() / 1000) return s.accessToken
-        return try {
-            // Asked for and written down in one go, whatever becomes of whoever asked. The server
-            // trades the old sign-in for a new one once. A look that is called off between the answer
-            // and the writing (the reader leaves the app at that moment) would leave this device
-            // holding the old one, and the next look would find itself signed out.
-            withContext(NonCancellable) {
-                val fresh = AuthApi(config, poster, now).refresh(s.refreshToken)
-                settings.setSession(fresh.accessToken, fresh.refreshToken, fresh.expiresAt, fresh.email)
-                fresh.accessToken
-            }
-        } catch (e: AuthException) {
-            if (!e.endsSignIn) throw e
-            signedOutElsewhere()
-            null
+        // Asked for and written down in one go, whatever becomes of whoever asked. The server
+        // trades the old sign-in for a new one once. A look that is called off between the answer
+        // and the writing (the reader leaves the app at that moment) would leave this device
+        // holding the old one, and the next look would find itself signed out.
+        withContext(NonCancellable) {
+            val fresh = AuthApi(config, poster, now).refresh(s.refreshToken)
+            settings.setSession(fresh.accessToken, fresh.refreshToken, fresh.expiresAt, fresh.email)
+            fresh.accessToken
         }
+    }
+
+    /**
+     * Writes down what a single call for the account [me] brought. Not when the reader signed out or deleted the account while it
+     * was on its way: then it is about somebody who is not here any more, and nothing of them stays. False in that case.
+     */
+    private suspend fun takeIn(me: String, write: suspend () -> Unit): Boolean = account.withLock {
+        val s = settings.current()
+        if (!s.signedIn || s.userId != me) return false
+        write()
+        true
     }
 
     /** This sign-in is over without the reader having ended it here, and they may not be looking: the shelf says that it happened. */
@@ -415,8 +457,11 @@ class ServerSync(
         when {
             // The token ran out a moment early, by the server's clock. A fresh one, once.
             e.reason == "expired" -> {
-                val s = settings.current()
-                settings.setSession("", s.refreshToken, 0, s.accountEmail)
+                account.withLock {
+                    val s = settings.current()
+                    // Unless a single call had it renewed meanwhile: the new sign-in must not be written over with the one from before.
+                    if (s.accessToken == lookingWith) settings.setSession("", s.refreshToken, 0, s.accountEmail)
+                }
                 exchange(config)
             }
             // The server no longer knows something it said it knew. So it is asked as one that never did.
@@ -524,7 +569,7 @@ class ServerSync(
 
     private suspend fun historyNow(): History {
         val config = config ?: return History.Failed(NO_SERVER)
-        val token = mutex.withLock { token() } ?: return History.Failed("signed_out")
+        val token = tokenNow() ?: return History.Failed("signed_out")
         return try {
             History.Versions(ServerApi(config, poster, token).vaultHistory())
         } catch (e: ServerException) {
@@ -553,7 +598,7 @@ class ServerSync(
             is SyncResult.Choose -> return NOT_IN_STEP
             SyncResult.Off -> return "signed_out"
         }
-        val token = mutex.withLock { token() } ?: return "signed_out"
+        val token = tokenNow() ?: return "signed_out"
         ServerApi(config, poster, token).vaultRestore(revision)
         return (sync() as? SyncResult.Failed)?.reason
     }
@@ -578,9 +623,12 @@ class ServerSync(
 
     private suspend fun exchange(config: ServerConfig): SyncResult {
         val token = token() ?: return SyncResult.Off
+        lookingWith = token
         val api = ServerApi(config, poster, token)
         val marks = settings.marks()
         removedWhile.clear()
+        addedWhile.clear()
+        missed = false
 
         // Most looks find nothing new, here or there, and there is one every minute while the app is open and every quarter of
         // an hour while it is not. So they cost next to nothing: what has not changed since the last look is not read.
@@ -588,6 +636,7 @@ class ServerSync(
 
         // What is new from friends, where the loans stand, and which revision my library has there: a server that says
         // all of this at once is asked first, and when it says that nothing is new, and nothing is new here, that was all.
+        var asked = steps.get()
         var answer = if (marks.schema >= SyncAnswer.SAVES_IN_PARTS) api.sync(known(), marks.tag, parts = true) else null
         if (answer?.same == true) {
             if (quiet != null) return allQuiet(quiet)
@@ -600,6 +649,7 @@ class ServerSync(
 
         // 1. My own library, between this device and the account.
         val there = answer?.let { if (it.same) settings.current().vaultRevision else it.vault }
+        val inStep = there != null && there == settings.current().vaultRevision
         var met = vault(api, quiet, there)
         met.question?.let { return it }
 
@@ -612,18 +662,19 @@ class ServerSync(
         }
 
         // 3. The friends and the loans. The first look at the loans of an account has nothing to compare with, and tells no news.
+        if (answer == null) asked = steps.get()
         val news = answer ?: api.sync(known())
         answer = news
-        var done = if (news.same) SyncResult.Done(due = dueNow(db.social().loans())) else takeAndTell(news, first = !s.loansSeen)
-        if (news.code.isNotBlank() && news.code != s.friendCode) settings.setFriendCode(news.code)
-        if (!s.loansSeen) settings.setLoansSeen()
+        var done = if (news.same) SyncResult.Done(due = dueNow(db.social().loans())) else takeAndTell(news, first = !s.loansSeen, asked)
+        if (!s.loansSeen && !missed) settings.setLoansSeen()
         if (news.same && done.tells) announce(done)
         // The shelves of friends come twenty at a time. For somebody with more of them it goes on right away.
         var last = news
         while (last.libraries.size >= SyncAnswer.SHELVES_AT_ONCE && last.schema >= SyncAnswer.SAVES_IN_PARTS) {
             val before = known()
+            asked = steps.get()
             last = api.sync(before, parts = true)
-            done += takeAndTell(last, first = false)
+            done += takeAndTell(last, first = !settings.current().loansSeen, asked)
             if (known() == before) break
         }
 
@@ -634,10 +685,15 @@ class ServerSync(
         // 5. The part of the library friends may see, when it differs from what the server has.
         // After the loans, because a book that is promised to somebody cannot be asked for.
         val stands = standing()
-        if (stands == null || stands.mark != marks.settled) publish(api, s, marks, last, met)
+        // Another device was slow: the shelf it handed out came after the one of this device and was made before it. Nobody else would put that
+        // right, and for this device nothing is new. So friends get the shelf of this one again, once: should the other one come with its own
+        // after that as well, it stays like that until something changes, and the two do not answer each other for ever.
+        val again = inStep && marks.sharedAt > 0 && !marks.sharedTwice && last.shared - marks.sharedAt in 1..TWO_LOOKS_MS
+        if (stands == null || stands.mark != marks.settled || again) publish(api, s, marks, last, met, again)
 
-        // What the reader changed while this was on its way was not told yet: then the next look is a close one again.
-        settings.setLooked(now(), stands?.takeIf { covered && it.library == met.at }?.mark.orEmpty(), last.tag, last.schema, last.shared)
+        // What the reader changed while this was on its way was not told yet: then the next look is a close one again. And
+        // what was not taken in because the reader had gone on is not to be called the same the next time.
+        settings.setLooked(now(), stands?.takeIf { covered && it.library == met.at }?.mark.orEmpty(), if (missed) "" else last.tag, last.schema, last.shared)
         return done
     }
 
@@ -659,9 +715,9 @@ class ServerSync(
 
     /**
      * Hands out the part of the library friends may see, when it is another one than the last time. [news] is the last answer of
-     * the server and [met] how the library and the account came together in this look.
+     * the server and [met] how the library and the account came together in this look. With [again] also when it is the same.
      */
-    private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met) {
+    private suspend fun publish(api: ServerApi, s: Settings, marks: SyncMarks, news: SyncAnswer, met: Met, again: Boolean) {
         var shared = social.exportLibrary(s.shareStatus, s.shareRatings)
         var shelf = handoutOf(shared)
         if (shelf.text.toByteArray().size > SHELF_MOST) {
@@ -669,7 +725,8 @@ class ServerSync(
             shared = shared.copy(library = shared.library?.let { library -> library.copy(books = library.books.map { it.copy(description = "") }) })
             shelf = handoutOf(shared)
         }
-        if (shelf.print == s.publishedHash || shelf.print in marks.refused) return
+        val same = shelf.print == s.publishedHash
+        if ((same && !again) || shelf.print in marks.refused) return
 
         // The change came from another device of the account, and that one has handed it out already, after it had saved it. Unless it was this one that
         // handed something out since, or a book that is asked for or free again was none yet when the other one did: then friends have to be told.
@@ -677,7 +734,7 @@ class ServerSync(
         if (met.adoptedAt in 1..news.shared && news.shared > marks.sharedAt && lent.none { it.updatedAt > news.shared - TWO_LOOKS_MS }) {
             val kept = writeWhole(sharedFile, shelf.text)
             // With loans under way the other one may have put it together a little differently. Then the next change of this device goes as a whole, and is the ground for the ones after it.
-            settings.setPublished(shelf.print, if (kept && lent.all { it.over }) news.shared else 0)
+            settings.setPublished(shelf.print, if (kept && lent.all { it.over }) news.shared else 0, twice = true)
             return
         }
         val fields = shelf.tree["library"] as JsonObject
@@ -704,7 +761,7 @@ class ServerSync(
         }
         // The shelf first and then the mark, as in [agreeOn]: should the phone go off in between, the next look hands out all of it.
         val kept = writeWhole(sharedFile, shelf.text)
-        settings.setPublished(shelf.print, if (kept) at else 0)
+        settings.setPublished(shelf.print, if (kept) at else 0, twice = same)
     }
 
     /** What friends get, as a document. The time it was made is left at zero in it, as with [Document]. */
@@ -1076,15 +1133,20 @@ class ServerSync(
     private val refusedPictures = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var fullFor: String? = null
 
-    /** Friends the reader removed or blocked while a look was on its way. What it brings of them is not taken in. */
+    /** Friends the reader removed or blocked while a look was on its way. What it brings of them is not taken in. And those who were added: it does not know them yet. */
     private val removedWhile = ConcurrentHashMap.newKeySet<String>()
+    private val addedWhile = ConcurrentHashMap.newKeySet<String>()
+
+    /** The last answer was older than what the reader did in the meantime, so not all of it was taken in. And the token this look goes by. Both belong to whoever holds [mutex]. */
+    private var missed = false
+    private var lookingWith = ""
 
     /**
      * Takes in what the server said and has the reader told right away: whatever goes wrong further down, they have heard it, and
      * it will not be news again. The two belong together also when the look is called off at this very moment.
      */
-    private suspend fun takeAndTell(answer: SyncAnswer, first: Boolean): SyncResult.Done = withContext(NonCancellable) {
-        take(answer, first).also { if (it.tells) announce(it) }
+    private suspend fun takeAndTell(answer: SyncAnswer, first: Boolean, asked: Int): SyncResult.Done = withContext(NonCancellable) {
+        take(answer, first, asked).also { if (it.tells) announce(it) }
     }
 
     /** The books that should be back by now. A reminder is given once per loan and day it was due on. Another day is another reminder. */
@@ -1093,7 +1155,8 @@ class ServerSync(
         return loans.filter { it.dueBy(day) && it.dueSaid != it.dueOn }.onEach { db.social().markDueSaid(it.id) }
     }
 
-    private suspend fun take(answer: SyncAnswer, first: Boolean): SyncResult.Done {
+    /** [asked] is how many [steps] the reader had taken when the server was asked. */
+    private suspend fun take(answer: SyncAnswer, first: Boolean, asked: Int): SyncResult.Done {
         // Whoever is a friend through the server on this device already, before anything of this answer is taken in.
         val seen = db.social().onlineFriends().mapTo(HashSet()) { it.id }
         var libraries = 0
@@ -1115,30 +1178,35 @@ class ServerSync(
             }
         }
 
-        // Friends without a library yet still show up, and friends who left disappear.
-        val friends = answer.friends.filter { it.id !in removedWhile }
-        val serverIds = friends.map { it.id }.toSet()
-        for (friend in friends) {
-            if (db.social().getFriend(friend.id) == null) {
-                db.social().upsertFriend(
-                    Friend(id = friend.id, name = friend.name.ifBlank { "?" }, sharedAt = 0, importedAt = now(), includesStatus = false, includesRatings = false, online = true, since = friend.since),
-                )
-            } else {
-                db.social().setSince(friend.id, friend.since)
-            }
-        }
-        // Also those who left while nobody was signed in here. Only a shelf that came as a file is this phone's own.
-        db.social().throughServer().filter { it.id !in serverIds }.forEach { db.social().deleteFriend(it.id) }
+        val (before, friends, loans) = account.withLock {
+            // Friends without a library yet still show up, and friends who left disappear.
+            val friends = answer.friends.filter { it.id !in removedWhile }
+            val serverIds = friends.map { it.id }.toSet() + addedWhile
+            friends.forEach { meetFriend(it.id, it.name, it.since) }
+            // Also those who left while nobody was signed in here. Only a shelf that came as a file is this phone's own.
+            db.social().throughServer().filter { it.id !in serverIds }.forEach { db.social().deleteFriend(it.id) }
 
-        // The loans are what the server says, no more and no less. What only this phone
-        // knows about one (that it reminded of the day) stays with it.
-        val before = db.social().loans().associateBy { it.id }
-        val loans = answer.loans.map { it.copy(dueSaid = before[it.id]?.dueSaid) }
-        if (loans.toSet() != before.values.toSet()) {
-            db.withTransaction {
-                db.social().clearLoans()
-                db.social().upsertLoans(loans)
+            // The loans are what the server says, no more and no less. What only this phone
+            // knows about one (that it reminded of the day) stays with it. Unless the reader took a step
+            // while this was on its way: then it is older than what is here, and the next look says the rest.
+            missed = steps.get() != asked
+            val before = db.social().loans().associateBy { it.id }
+            val loans = if (missed) before.values.toList() else answer.loans.map { it.copy(dueSaid = before[it.id]?.dueSaid) }
+            if (loans.toSet() != before.values.toSet()) {
+                db.withTransaction {
+                    db.social().clearLoans()
+                    db.social().upsertLoans(loans)
+                }
             }
+            // Whom the reader blocked is what the server says as well, and so is the friend code.
+            if (!missed && answer.blocked.toSet() != db.social().blocked().toSet()) {
+                db.withTransaction {
+                    db.social().clearBlocked()
+                    db.social().upsertBlocked(answer.blocked)
+                }
+            }
+            if (!missed && answer.code.isNotBlank() && answer.code != settings.current().friendCode) settings.setFriendCode(answer.code)
+            Triple(before, friends, loans)
         }
         val news = if (first) emptyList() else loans
             .filter { !it.byMe && it.updatedAt > (before[it.id]?.updatedAt ?: 0) }
@@ -1147,20 +1215,17 @@ class ServerSync(
         // another device, and when there is no such loan any more.
         val current = loans.associateBy { it.id }
         val answered = if (first) emptyList() else before.values.filter { was -> current[was.id].let { it == null || (it.byMe && it.updatedAt > was.updatedAt) } }.map { it.id }
-        val back = before.values.filter { was -> was.state.out && current[was.id]?.state?.out != true }.map { it.id }
+        // A reminder goes when the book is back, and when the reader says that they gave it back.
+        val back = before.values.filter { was ->
+            val loan = current[was.id]
+            was.state.out && (loan?.state?.out != true || (was.stillDue != null && loan.dueOn != null && loan.stillDue == null))
+        }.map { it.id }
         val due = dueNow(loans)
         // Somebody who typed in the reader's code is a friend at once, and nobody asked the reader.
         // So they are told, once: from now on this device knows the friend. Whoever typed in a
         // code themselves needs no telling, and the first look at an account is quiet as with loans.
         val joined = if (first) emptyList() else friends.filter { it.joined && it.id !in seen }
 
-        // Whom the reader blocked is what the server says as well.
-        if (answer.blocked.toSet() != db.social().blocked().toSet()) {
-            db.withTransaction {
-                db.social().clearBlocked()
-                db.social().upsertBlocked(answer.blocked)
-            }
-        }
         // Reports wait for whoever runs the server, and nobody else hears of them. More of them than at
         // the last look is news, also at the first look: that is how things stand. Those that were
         // dealt with are forgotten, so that the next one is news again.
@@ -1169,6 +1234,12 @@ class ServerSync(
         if (waiting != known) settings.setReports(waiting)
         val reports = if (waiting == known) null else waiting.takeIf { it > known } ?: 0
         return SyncResult.Done(news, due, libraries, joined, reports, answered, back)
+    }
+
+    /** Somebody is a friend through the server. They are on the page also before anything of their shelf is here. */
+    private suspend fun meetFriend(id: String, name: String, since: Long) {
+        if (db.social().getFriend(id) != null) return db.social().setSince(id, since)
+        db.social().upsertFriend(Friend(id = id, name = name.ifBlank { "?" }, sharedAt = 0, importedAt = now(), includesStatus = false, includesRatings = false, online = true, since = since))
     }
 
     /** Brings the books in line with the loans (see [LoanBooks]). True when a book had to change. */
@@ -1196,10 +1267,11 @@ class ServerSync(
     /**
      * Asks a friend for one of the books on their shelf. Returns null when the question
      * is with them, otherwise the reason it is not: "taken" when the book went to somebody
-     * else in the meantime, "network", or what else the server said.
+     * else in the meantime, "network", or what else the server said. Without [look] it returns as soon as
+     * the server has answered, and a [sync] has to follow: friends are to hear of it, and one may be on its way.
      */
-    suspend fun loanAsk(book: FriendBook, note: String): String? = withContext(work) {
-        safely<String?>({ it }) { loanStep { api -> api.loanAsk(book, note.trim()) } }
+    suspend fun loanAsk(book: FriendBook, note: String, look: Boolean = true): String? = withContext(work) {
+        safely<String?>({ it }) { loanStep(look) { api -> api.loanAsk(book, note.trim()) } }
     }
 
     /**
@@ -1207,46 +1279,59 @@ class ServerSync(
      * a yes and with another day: the epoch day the book is wanted back by, or null for no
      * fixed date. Returns null when it is done, otherwise the reason it is not: "not_allowed"
      * when the loan has moved on in the meantime, in which case the loans were fetched again
-     * and show where it stands.
+     * and show where it stands. [look] as with [loanAsk].
      */
-    suspend fun loanAct(loanId: String, action: LoanAction, due: Long? = null, reason: String = ""): String? = withContext(work) {
-        safely<String?>({ it }) { loanStep(putAway = action == LoanAction.HIDE) { api -> api.loanAct(loanId, action, due, reason.trim()) } }
+    suspend fun loanAct(loanId: String, action: LoanAction, due: Long? = null, reason: String = "", look: Boolean = true): String? = withContext(work) {
+        safely<String?>({ it }) { loanStep(look, putAway = action == LoanAction.HIDE) { api -> api.loanAct(loanId, action, due, reason.trim()) } }
     }
 
-    private suspend fun loanStep(putAway: Boolean = false, step: suspend (ServerApi) -> Loan): String? {
+    private suspend fun loanStep(look: Boolean, putAway: Boolean = false, step: suspend (ServerApi) -> Loan): String? {
         val config = config ?: return NO_SERVER
         val failed = try {
-            val token = mutex.withLock { token() } ?: return "signed_out"
+            val me = settings.current().userId
+            val token = tokenNow() ?: return "signed_out"
             val loan = step(ServerApi(config, poster, token))
             // The screens show the step at once, before the rest has caught up. So do the books: a loan that is put away is gone
             // from here, and nothing would free its book any more if the sync below did not get through.
-            db.social().upsertLoans(listOf(loan.copy(dueSaid = db.social().getLoan(loan.id)?.dueSaid)))
-            followLoans()
-            if (putAway) db.social().deleteLoan(loan.id)
-            announce(SyncResult.Done(answered = listOf(loan.id), back = if (loan.state.out) emptyList() else listOf(loan.id)))
+            val mine = takeIn(me) {
+                steps.incrementAndGet()
+                db.social().upsertLoans(listOf(loan.copy(dueSaid = db.social().getLoan(loan.id)?.dueSaid)))
+                followLoans()
+                if (putAway) db.social().deleteLoan(loan.id)
+            }
+            if (mine) announce(SyncResult.Done(answered = listOf(loan.id), back = if (loan.state.out && loan.stillDue == loan.dueOn) emptyList() else listOf(loan.id)))
             null
         } catch (e: Exception) {
             reasonOf(e)
         }
         // The books follow the loan, and what friends may ask for changes with it. After a
         // refusal too: the loan is not where this device thought it was.
-        if (failed != NETWORK) sync()
+        if (look && failed != NETWORK) sync()
         return failed
     }
 
     // ---- friends ----
 
-    /** Connects with the owner of [code]. Returns their name, or the reason it did not work. */
-    suspend fun addFriend(code: String): Result<String> = withContext(work) {
-        safely({ Result.failure(ServerException(it, 0)) }) { addFriendNow(code) }
+    /**
+     * Connects with the owner of [code]. Returns their name, or the reason it did not work. Without [look] it returns as soon as the
+     * server has answered: the friend is on the page then, and their shelf comes with the [sync] that has to follow.
+     */
+    suspend fun addFriend(code: String, look: Boolean = true): Result<String> = withContext(work) {
+        safely({ Result.failure(ServerException(it, 0)) }) { addFriendNow(code, look) }
     }
 
-    private suspend fun addFriendNow(code: String): Result<String> {
+    private suspend fun addFriendNow(code: String, look: Boolean): Result<String> {
         val config = config ?: return Result.failure(ServerException(NO_SERVER, 0))
         return try {
-            val token = mutex.withLock { token() } ?: return Result.failure(ServerException("signed_out", 0))
+            val me = settings.current().userId
+            val token = tokenNow() ?: return Result.failure(ServerException("signed_out", 0))
             val friend = ServerApi(config, poster, token).addFriend(code)
-            sync()
+            takeIn(me) {
+                removedWhile -= friend.id
+                addedWhile += friend.id
+                if (db.social().getFriend(friend.id)?.online != true) meetFriend(friend.id, friend.name, now())
+            }
+            if (look) sync()
             Result.success(friend.name)
         } catch (e: Exception) {
             Result.failure(e as? ServerException ?: ServerException(reasonOf(e), 0))
@@ -1260,12 +1345,15 @@ class ServerSync(
         val friend = db.social().getFriend(id) ?: return null
         val config = config
         if (friend.online && config != null && settings.current().signedIn) {
-            val token = mutex.withLock { token() } ?: return "signed_out"
+            val token = tokenNow() ?: return "signed_out"
             ServerApi(config, poster, token).removeFriend(id)
         }
         // A look that is on its way may have been answered before this.
-        removedWhile += id
-        db.social().deleteFriend(id)
+        account.withLock {
+            removedWhile += id
+            addedWhile -= id
+            db.social().deleteFriend(id)
+        }
         return null
     }
 
@@ -1280,13 +1368,18 @@ class ServerSync(
 
     private suspend fun blockNow(id: String, name: String): String? {
         val config = config ?: return NO_SERVER
-        val token = mutex.withLock { token() } ?: return "signed_out"
+        val me = settings.current().userId
+        val token = tokenNow() ?: return "signed_out"
         val code = ServerApi(config, poster, token).block(id)
-        if (code.isNotBlank()) settings.setFriendCode(code)
-        removedWhile += id
-        db.withTransaction {
-            db.social().deleteFriend(id)
-            db.social().upsertBlocked(listOf(Blocked(id, name, now())))
+        takeIn(me) {
+            steps.incrementAndGet()
+            if (code.isNotBlank()) settings.setFriendCode(code)
+            removedWhile += id
+            addedWhile -= id
+            db.withTransaction {
+                db.social().deleteFriend(id)
+                db.social().upsertBlocked(listOf(Blocked(id, name, now())))
+            }
         }
         return null
     }
@@ -1296,9 +1389,13 @@ class ServerSync(
 
     private suspend fun unblockNow(id: String): String? {
         val config = config ?: return NO_SERVER
-        val token = mutex.withLock { token() } ?: return "signed_out"
+        val me = settings.current().userId
+        val token = tokenNow() ?: return "signed_out"
         ServerApi(config, poster, token).unblock(id)
-        db.social().deleteBlocked(id)
+        takeIn(me) {
+            steps.incrementAndGet()
+            db.social().deleteBlocked(id)
+        }
         return null
     }
 
@@ -1307,7 +1404,7 @@ class ServerSync(
 
     private suspend fun reportNow(report: Report): String? {
         val config = config ?: return NO_SERVER
-        val token = mutex.withLock { token() } ?: return "signed_out"
+        val token = tokenNow() ?: return "signed_out"
         ServerApi(config, poster, token).report(report.copy(words = report.words.trim()))
         return null
     }
@@ -1317,8 +1414,13 @@ class ServerSync(
 
     private suspend fun newCodeNow(): String? {
         val config = config ?: return NO_SERVER
-        val token = mutex.withLock { token() } ?: return "signed_out"
-        settings.setFriendCode(ServerApi(config, poster, token).newCode())
+        val me = settings.current().userId
+        val token = tokenNow() ?: return "signed_out"
+        val code = ServerApi(config, poster, token).newCode()
+        takeIn(me) {
+            steps.incrementAndGet()
+            settings.setFriendCode(code)
+        }
         return null
     }
 

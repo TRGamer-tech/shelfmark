@@ -59,6 +59,7 @@ import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
 import ch.schmidtbit.shelfmark.data.model.withDefaultsFor
+import ch.schmidtbit.shelfmark.data.repo.ServerSync
 import ch.schmidtbit.shelfmark.data.share.ShareCodec
 import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -502,10 +503,14 @@ private fun FriendBookSheet(friend: Friend, book: FriendBook, loan: Loan?, canno
                         onClick = {
                             asking = true
                             container.launch {
-                                val failed = container.server.loanAsk(book, note)
+                                val failed = container.server.loanAsk(book, note, look = false)
+                                if (failed == null) {
+                                    asking = false
+                                    note = ""
+                                }
+                                if (failed != ServerSync.NETWORK) container.server.sync()
                                 asking = false
-                                if (failed == null) note = ""
-                                else Toast.makeText(context, context.getString(loanProblemRes(failed), failed), Toast.LENGTH_LONG).show()
+                                if (failed != null) Toast.makeText(context, context.getString(loanProblemRes(failed), failed), Toast.LENGTH_LONG).show()
                             }
                         },
                         modifier = Modifier.align(Alignment.End).testTag("askToBorrow"),

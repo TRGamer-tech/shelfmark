@@ -3,7 +3,7 @@
 // same slip, and both are held against test/fixtures/paper-cases.json.
 
 import type { Loan } from "./loans.ts";
-import { isOut, waitingCount } from "./loans.ts";
+import { isOut, stillDue, waitingCount } from "./loans.ts";
 
 /** So many lines the slip has. */
 export const SLIP_LINES = 4;
@@ -34,11 +34,14 @@ export interface DueSlip {
  */
 export function dueSlip(loans: Loan[], today: number): DueSlip {
   const out = loans.filter(isOut);
-  const dated = out.filter((loan) => loan.dueOn !== null).sort((a, b) => (a.dueOn ?? 0) - (b.dueOn ?? 0));
-  const open = out.filter((loan) => loan.dueOn === null);
+  const dated = out.filter((loan) => stillDue(loan) !== null).sort((a, b) => (stillDue(a) ?? 0) - (stillDue(b) ?? 0));
+  const open = out.filter((loan) => stillDue(loan) === null);
   const here = out.filter((loan) => loan.role === "borrower").length;
   return {
-    lines: [...dated, ...open].slice(0, SLIP_LINES).map((loan) => ({ loan, mine: loan.role === "borrower", due: loan.dueOn, late: loan.dueOn !== null && loan.dueOn < today })),
+    lines: [...dated, ...open].slice(0, SLIP_LINES).map((loan) => {
+      const due = stillDue(loan);
+      return { loan, mine: loan.role === "borrower", due, late: due !== null && due < today };
+    }),
     here,
     away: out.length - here,
     waiting: waitingCount(loans),

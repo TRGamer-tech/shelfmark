@@ -70,8 +70,8 @@ fun loanDue(resources: Resources, loan: Loan, today: Long): LoanDue? {
     if (!loan.state.holdsBook) return null
     val day = loan.dueOn ?: return LoanDue(resources.getString(R.string.loan_due_open), late = false)
     return when {
-        // A book that was not handed over yet is not late, whatever the day.
-        !loan.state.out || day > today -> LoanDue(resources.getString(R.string.loan_due_by, resources.dated(day)), late = false)
+        // A book that was not handed over yet is not late, whatever the day, and neither is one the reader says they gave back.
+        !loan.state.out || loan.stillDue == null || day > today -> LoanDue(resources.getString(R.string.loan_due_by, resources.dated(day)), late = false)
         day == today -> LoanDue(resources.getString(R.string.loan_due_today), late = false)
         else -> LoanDue(resources.getString(R.string.loan_due_over, resources.dated(day)), late = true)
     }

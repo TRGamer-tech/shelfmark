@@ -43,6 +43,7 @@ import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanRules
+import ch.schmidtbit.shelfmark.data.repo.ServerSync
 import ch.schmidtbit.shelfmark.data.share.picture
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.BookCover
@@ -125,7 +126,10 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier, more: (@Composable ()
         asking = null
         busy = true
         container.launch {
-            val failed = container.server.loanAct(loan.id, action, due, reason)
+            val failed = container.server.loanAct(loan.id, action, due, reason, look = false)
+            // The step is on the card. The look that follows is for friends and the other devices, and may have to wait for one that is on its way.
+            if (failed == null) busy = false
+            if (failed != ServerSync.NETWORK) container.server.sync()
             busy = false
             if (failed != null) Toast.makeText(context, context.getString(loanProblemRes(failed), failed), Toast.LENGTH_LONG).show()
         }

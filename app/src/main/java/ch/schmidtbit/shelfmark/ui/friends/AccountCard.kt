@@ -303,12 +303,14 @@ internal fun AddFriendDialog(onDismiss: () -> Unit) {
                 onClick = {
                     busy = true
                     container.launch {
-                        val result = container.server.addFriend(code)
+                        val result = container.server.addFriend(code, look = false)
                         busy = false
                         result.onSuccess { name ->
                             Toast.makeText(context, context.getString(R.string.server_friend_added, name.ifBlank { context.getString(R.string.friends_someone) }), Toast.LENGTH_LONG).show()
                             onDismiss()
                         }.onFailure { problem = (it as? ServerException)?.reason ?: "network" }
+                        // Their shelf comes with the next look. That may have to wait for one that is on its way, and nobody has to wait with it.
+                        if (result.isSuccess) container.remember(container.server.sync())
                     }
                 },
                 modifier = Modifier.testTag("friendCodeAdd"),

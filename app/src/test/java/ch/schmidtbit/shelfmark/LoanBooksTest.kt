@@ -298,7 +298,9 @@ class LoanBooksTest {
         assertFalse(out.dueBy(20_799))
         assertTrue(out.dueBy(20_800))
         assertTrue(out.dueBy(20_900))
-        assertTrue(out.copy(state = LoanState.GIVEN_BACK).dueBy(20_800))
+        // Whoever said that they gave it back is not reminded any more. The lender is, as long as the book is not confirmed as back.
+        assertFalse(out.copy(state = LoanState.GIVEN_BACK).dueBy(20_900))
+        assertTrue(out.copy(lender = true, state = LoanState.GIVEN_BACK).dueBy(20_800))
         assertFalse(out.copy(state = LoanState.HANDED).dueBy(20_900))
         assertFalse(out.copy(state = LoanState.RETURNED).dueBy(20_900))
         assertFalse(out.copy(dueOn = null).dueBy(20_900))

@@ -166,8 +166,14 @@ test("only a book that is out can be due, for the lender and for the borrower", 
     assert.deepEqual(me.told, [], state);
   }
   const borrower = browser();
-  borrower.look({ loans: [loan({ role: "borrower", state: "given_back", dueOn: DAY })], time: 100 });
+  borrower.look({ loans: [loan({ role: "borrower", state: "on_loan", dueOn: DAY })], time: 100 });
   assert.deepEqual(borrower.told, [`notify_due_borrower ${aboutDue(L1)}`]);
+  // Whoever said that they gave it back has done their part. The lender still waits for the book.
+  const [done, lender] = [browser(), browser()];
+  done.look({ loans: [loan({ role: "borrower", state: "given_back", dueOn: DAY })], time: 100 });
+  assert.deepEqual(done.told, []);
+  lender.look({ loans: [loan({ role: "lender", state: "given_back", dueOn: DAY })], time: 100 });
+  assert.deepEqual(lender.told, [`notify_due_lender ${aboutDue(L1)}`]);
   // No fixed date is never due.
   const open = browser();
   open.look({ loans: [out(null)], time: 100 });

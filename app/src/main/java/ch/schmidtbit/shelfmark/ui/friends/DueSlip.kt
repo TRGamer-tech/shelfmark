@@ -27,10 +27,10 @@ internal data class DueSlip(val lines: List<SlipLine>, val here: Int, val away: 
  */
 internal fun dueSlip(loans: List<Loan>, today: Long): DueSlip {
     val out = loans.filter { it.state.out }
-    val (dated, open) = out.partition { it.dueOn != null }
+    val (dated, open) = out.partition { it.stillDue != null }
     val here = out.count { !it.lender }
     return DueSlip(
-        lines = (dated.sortedBy { it.dueOn } + open).take(SLIP_LINES).map { loan -> SlipLine(loan, mine = !loan.lender, due = loan.dueOn, late = loan.dueOn != null && loan.dueOn < today) },
+        lines = (dated.sortedBy { it.stillDue } + open).take(SLIP_LINES).map { loan -> SlipLine(loan, mine = !loan.lender, due = loan.stillDue, late = loan.stillDue.let { it != null && it < today }) },
         here = here,
         away = out.size - here,
         waiting = loans.count { it.waitsForMe },
