@@ -267,7 +267,7 @@ class ScanViewModel(private val container: AppContainer) : ViewModel() {
     /** Whoever scans it is 18: books for adults are shown from now on, and this one is looked up again. */
     fun grownUp(isbn: String) {
         viewModelScope.launch {
-            container.settings.setAdultBooks(true)
+            container.launch { container.settings.setAdultBooks(true) }.join()
             // That is an answer for all of the pile.
             val others = questions.filterIsInstance<ScanState.ForAdults>()
             questions.removeAll(others)

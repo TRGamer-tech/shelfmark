@@ -67,7 +67,7 @@ fun NotificationsCard(modifier: Modifier = Modifier) {
     }
     // Once they can be shown, what was remembered about Android's question is out of date.
     LaunchedEffect(block, current.notifyNoDialog) {
-        if (block == Notifier.Block.NONE && current.notifyNoDialog) container.settings.setNotifyNoDialog(false)
+        if (block == Notifier.Block.NONE && current.notifyNoDialog) container.launch { container.settings.setNotifyNoDialog(false) }
     }
 
     fun openSettings() {

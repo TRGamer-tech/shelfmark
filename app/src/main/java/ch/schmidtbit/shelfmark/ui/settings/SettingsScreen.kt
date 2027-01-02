@@ -386,7 +386,8 @@ private fun SavedField(value: String, label: String, hint: String, tag: String, 
     LaunchedEffect(text) {
         if (touched && text != value) {
             delay(500)
-            onSave(text)
+            // By the app, which stays open when the phone has no room for it, and says so.
+            container.launch { onSave(text) }
         }
     }
     // Whoever types and leaves within that half second has typed all the same.

@@ -198,6 +198,9 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val current = settings ?: return
     val importer = container.importer
+    // What could not be saved is said, whatever page is open: whoever typed it takes it for done otherwise.
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { container.problems.collect { Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show() } }
     // The festive season is decided from the calendar day: an app left open over 6 January packs the lights away by itself.
     val day = rememberToday(container::calendarDay)
     val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
@@ -292,14 +295,14 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
         delay(PEEK_AFTER_MS)
         val waiting = nav.currentDestination?.hasRoute(LibraryRoute::class) == true && libraryViewModel.decorating.value == null && libraryViewModel.chosen.value == null
         if (!waiting || card.up || adding) return@LaunchedEffect
-        container.settings.countCardPeek()
+        container.launch { container.settings.countCardPeek() }
         card.peek(peek)
     }
     // A book that is gone, here or on another device, takes its timer along: there is nothing left to write the time down for.
     LaunchedEffect(timer?.bookId) {
         val timed = timer?.bookId ?: return@LaunchedEffect
         container.library.book(timed).first { it == null }
-        container.settings.stopTimerOf(timed)
+        container.launch { container.settings.stopTimerOf(timed) }
     }
     // While a book is being timed a strip of paper says so: behind the tabs of the index, or at the lower edge of a page without one.
     val strip: (@Composable () -> Unit)? = timer?.let { timed -> { TimedBook(timed) { open(TimerRoute(timed.bookId)) } } }
@@ -494,9 +497,6 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             }
         }
     }
-
-    // What could not be saved is said: whoever typed it takes it for done otherwise.
-    LaunchedEffect(Unit) { container.problems.collect { Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show() } }
 
     // In front, the app looks at the server right away and then once a minute: the other
     // side of a loan may tap at any time. Out of sight it asks nothing.

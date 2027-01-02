@@ -207,7 +207,7 @@ class SearchViewModel(private val container: AppContainer, initialQuery: String)
         notAsked()
         job?.cancel()
         job = viewModelScope.launch {
-            container.settings.setAdultBooks(true)
+            container.launch { container.settings.setAdultBooks(true) }.join()
             if (book != null) preview(book)
             if (state.query.trim().length >= MIN_CHARS) run(state.suggestions, if (state.suggestions) FEW else MANY)
         }
