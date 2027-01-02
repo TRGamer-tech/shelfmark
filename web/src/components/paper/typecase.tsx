@@ -92,7 +92,7 @@ const Day = memo(function Day({ day, number, column, row, summary, light, books,
         {now ? <span className="case-today" /> : null}
         <span className={`circled ${now ? "" : "pressed-in-wood"}`} data-read={summary ? "" : undefined}>
           {chosen ? <PencilCircle /> : null}
-          {number}
+          <span>{number}</span>
         </span>
       </span>
     </button>

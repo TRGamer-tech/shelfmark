@@ -26,12 +26,16 @@ export function PencilCircle() {
   );
 }
 
-/** A word circled in red pencil, while it is the one ([on]). */
+/**
+ * A word circled in red pencil, while it is the one ([on]). The word stands in an element of its own, here and wherever else
+ * the circle comes and goes: a browser that translates the page wraps every bare text into something of its own, and React
+ * then finds no place to put the circle before it, and takes the page away.
+ */
 export function Circled({ on = true, className, children, ...rest }: { on?: boolean } & HTMLAttributes<HTMLSpanElement>) {
   return (
     <span className={className ? `circled ${className}` : "circled"} {...rest}>
       {on ? <PencilCircle /> : null}
-      {children}
+      <span>{children}</span>
     </span>
   );
 }

@@ -133,7 +133,7 @@ export function YearCase({ books, year, now, chosen, onMonth, drawers }: { books
             <span className={month === now ? "pressed-in-wood case-month case-month-now" : "pressed-in-wood case-month"} aria-hidden="true" style={{ height: CASE.places.months0[3] - CASE.places.months0[1] }}>
               <span className="circled">
                 {month === chosen ? <PencilCircle /> : null}
-                {shortMonth(month, lang)}
+                <span>{shortMonth(month, lang)}</span>
               </span>
             </span>
           );

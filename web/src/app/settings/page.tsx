@@ -64,7 +64,7 @@ function Swatch({ preset, night, selected, onPick, label, testId }: { preset: Th
       </span>
       <span className="cloth-name circled">
         {selected ? <PencilCircle /> : null}
-        {label}
+        <span>{label}</span>
       </span>
     </button>
   );
