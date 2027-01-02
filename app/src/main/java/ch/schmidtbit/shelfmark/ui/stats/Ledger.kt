@@ -59,8 +59,8 @@ internal val GoalProgress.marks: GoalMarks
         else -> GoalMarks.NUMBER
     }
 
-/** So few books are left that the ledger says it ("One to go!"). Null for every other goal, and for one whose time is over: that is not cheered on. */
-internal val GoalProgress.toGo: Int? get() = remaining.takeIf { goal.kind == GoalKind.BOOKS && daysLeft > 0 && it in 1..3 }
+/** So few books are left that the ledger says it ("One to go!"). Null for every other goal, and for one whose time is over or still to come: that is not cheered on. */
+internal val GoalProgress.toGo: Int? get() = remaining.takeIf { goal.kind == GoalKind.BOOKS && begun && daysLeft > 0 && it in 1..3 }
 
 /** A number as it stands in the ledger and on the seals: from five digits on with a gap between the thousands, "8730" and "10 000". */
 internal fun spaced(number: Int): String {

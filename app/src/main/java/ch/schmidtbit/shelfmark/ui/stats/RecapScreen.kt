@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,7 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
-import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.stats.Insights
 import ch.schmidtbit.shelfmark.data.stats.ReaderType
 import ch.schmidtbit.shelfmark.data.stats.Recap
@@ -72,6 +72,7 @@ import ch.schmidtbit.shelfmark.ui.paper.TitleSlip
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import ch.schmidtbit.shelfmark.util.Dates
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -106,17 +107,16 @@ private fun TimeOfDay.labelRes(): Int = when (this) {
 
 /** Looks back at one month or one year, as the pages of a diary: what was read, how much, and when. [today] is only given by tests. */
 @Composable
-fun RecapScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = remember { LocalDate.now() }) {
+fun RecapScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = rememberToday()) {
     val container = LocalContainer.current
-    val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val diary by remember(container) { container.library.diary() }.collectAsStateWithLifecycle(initialValue = NoDiary)
     val purchases by container.library.purchases.collectAsStateWithLifecycle(initialValue = emptyList())
     var yearly by rememberSaveable { mutableStateOf(false) }
     var monthIndex by rememberSaveable { mutableStateOf(today.year * 12 + today.monthValue - 1) }
     val month = YearMonth.of(monthIndex / 12, monthIndex % 12 + 1)
     val from = if (yearly) LocalDate.of(month.year, 1, 1) else month.atDay(1)
     val to = if (yearly) LocalDate.of(month.year, 12, 31) else month.atEndOfMonth()
-    val recap = remember(books, sessions, purchases, from, to) { Insights.recap(books, sessions, purchases, from, to) }
+    val recap = remember(diary, purchases, from, to) { Insights.recap(diary, purchases, from, to) }
     val step = if (yearly) 12 else 1
 
     DeskPage(stringResource(R.string.recap_title), back = onBack, titled = true) { padding ->
@@ -145,9 +145,9 @@ fun RecapScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate
                 Written(stringResource(R.string.stats_time), formatDuration(recap.minutes))
                 Written(stringResource(R.string.stats_sessions), spaced(recap.sessions))
                 Written(stringResource(R.string.recap_reading_days), spaced(recap.readingDays))
-                Written(stringResource(R.string.stats_streak_best), pluralStringResource(R.plurals.days, recap.bestStreak, recap.bestStreak), last = true)
+                Written(stringResource(R.string.milestone_streak), pluralStringResource(R.plurals.days, recap.bestStreak, recap.bestStreak), last = true)
             }
-            if (recap.finished.isNotEmpty()) SlipSection(stringResource(R.string.recap_finished), kind = Paper.BOOK) { Album(recap.finished, onOpenBook) }
+            if (recap.finished.isNotEmpty()) SlipSection(stringResource(R.string.recap_finished), kind = Paper.BOOK) { Album(recap, onOpenBook) }
             Highlights(recap, onOpenBook)
             if (recap.topAuthors.isNotEmpty() || recap.topGenres.isNotEmpty()) {
                 SlipSection(stringResource(R.string.recap_favourites), kind = Paper.BOOK) {
@@ -227,16 +227,19 @@ private fun Highlights(recap: Recap, onOpenBook: (Long) -> Unit) {
 
 // ---- the finished books ----
 
-/** A cover in the diary is this wide, and so many of them are there at first: a year can have more than anybody wants to scroll past. */
+/** A cover in the diary is this wide, and so many of them are there at first: a year can have more than anybody wants to scroll past. So many more come with every tap. */
 private val ALBUM_WIDE = 84.dp
 private const val ALBUM_FIRST = 12
+private const val ALBUM_MORE = 24
 
 /** The finished books as covers that are stuck into the diary, held by paper corners. A tap opens the book. */
 @Composable
-private fun ColumnScope.Album(books: List<Book>, onOpenBook: (Long) -> Unit) {
+private fun ColumnScope.Album(recap: Recap, onOpenBook: (Long) -> Unit) {
     val coverDir = LocalContainer.current.covers.dir
-    var all by rememberSaveable { mutableStateOf(false) }
-    val shown = if (all) books else books.take(ALBUM_FIRST)
+    val books = recap.finished
+    // Another month or year begins with its first ones again.
+    var most by rememberSaveable(recap.from, recap.to) { mutableIntStateOf(ALBUM_FIRST) }
+    val shown = books.take(most)
     FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         shown.forEach { book ->
             Box(Modifier.clickable(role = Role.Button) { onOpenBook(book.id) }.semantics { contentDescription = book.title }.testTag("recapBook_${book.id}").cornered()) {
@@ -244,7 +247,7 @@ private fun ColumnScope.Album(books: List<Book>, onOpenBook: (Long) -> Unit) {
             }
         }
     }
-    if (shown.size < books.size) Word({ all = true }, Modifier.align(Alignment.CenterHorizontally).testTag("recapAll")) { Text(stringResource(R.string.action_show_more)) }
+    if (shown.size < books.size) Word({ most += ALBUM_MORE }, Modifier.align(Alignment.CenterHorizontally).testTag("recapAll")) { Text(stringResource(R.string.action_show_more)) }
 }
 
 /** What a corner of dark paper covers of a picture, and how far it reaches beyond it, in dp. */

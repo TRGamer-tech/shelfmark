@@ -69,7 +69,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.stats.DaySummary
-import ch.schmidtbit.shelfmark.data.stats.Insights
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.components.formatDuration
 import ch.schmidtbit.shelfmark.ui.coverModelOf
@@ -99,6 +98,7 @@ import ch.schmidtbit.shelfmark.ui.paper.piece
 import ch.schmidtbit.shelfmark.ui.paper.pressedIn
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
 import ch.schmidtbit.shelfmark.ui.paper.uprights
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -132,12 +132,11 @@ private const val DEEPER = 0.99f
  * year, a hole for every day. [today] is only given by tests.
  */
 @Composable
-fun CalendarScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = remember { LocalDate.now() }) {
+fun CalendarScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = rememberToday()) {
     val container = LocalContainer.current
-    val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val days = remember(books, sessions) { Insights.days(books, sessions) }
-    val byId = remember(books) { books.associateBy { it.id } }
+    val diary by remember(container) { container.library.diary() }.collectAsStateWithLifecycle(initialValue = NoDiary)
+    val days = diary.days
+    val byId = diary.byId
     var monthIndex by rememberSaveable { mutableStateOf(today.year * 12 + today.monthValue - 1) }
     var chosen by rememberSaveable { mutableStateOf<Long?>(null) }
     val month = YearMonth.of(monthIndex / 12, monthIndex % 12 + 1)
@@ -273,6 +272,8 @@ private fun BoxScope.Day(number: Int, day: Long, row: Part, column: Int, summary
     val left = column * wide
     val standing = remember(summary, books) { summary?.standing(books).orEmpty() }
     val says = listOfNotNull(
+        // The brass plate is for the eye.
+        if (now) stringResource(R.string.calendar_today) else null,
         LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.getDefault())),
         summary?.let { amountOf(it) },
         standing.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.title },

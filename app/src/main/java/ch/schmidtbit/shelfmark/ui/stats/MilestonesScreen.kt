@@ -49,7 +49,6 @@ import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.data.stats.Milestone
 import ch.schmidtbit.shelfmark.data.stats.MilestoneCategory
 import ch.schmidtbit.shelfmark.data.stats.MilestoneEvent
-import ch.schmidtbit.shelfmark.data.stats.Milestones
 import ch.schmidtbit.shelfmark.ui.LocalContainer
 import ch.schmidtbit.shelfmark.ui.paper.Cover
 import ch.schmidtbit.shelfmark.ui.paper.DeskPage
@@ -63,6 +62,7 @@ import ch.schmidtbit.shelfmark.ui.paper.fitted
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.saidAs
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import java.time.LocalDate
 
 private fun MilestoneCategory.labelRes(): Int = when (this) {
@@ -91,14 +91,11 @@ private const val SEAL_WIDE = 58f
 
 /** How far the reader has come in each discipline, as a printed pass with seals, and when the big moments happened. [today] is only given by tests. */
 @Composable
-fun MilestonesScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = remember { LocalDate.now() }) {
+fun MilestonesScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: LocalDate = rememberToday()) {
     val container = LocalContainer.current
-    val books by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sessions by container.library.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val quotes by container.library.quotes.collectAsStateWithLifecycle(initialValue = emptyList())
+    val page by remember(container, today) { container.library.passPage(today) }.collectAsStateWithLifecycle(initialValue = remember { passPageOf(NoDiary, 0, today) })
+    val journey = page.journey
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
-    val milestones = remember(books, sessions, quotes.size, today) { Milestones.compute(books, sessions, quotes.size, today).associateBy { it.category } }
-    val journey = remember(books) { Milestones.timeline(books) }
 
     DeskPage(stringResource(R.string.milestones_title), back = onBack) { padding ->
         Column(
@@ -115,7 +112,7 @@ fun MilestonesScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit, today: Loca
                             Box(Modifier.fitted()) { Text(settings.profileName, color = inks().hand, style = Hand(25f, 28f, weight = 600), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                     }
-                    PassRows.forEach { kind -> milestones[kind]?.let { PassRow(it) } }
+                    PassRows.forEach { kind -> page.milestones[kind]?.let { PassRow(it) } }
                 }
             }
             if (journey.isNotEmpty()) Journey(journey, onOpenBook)

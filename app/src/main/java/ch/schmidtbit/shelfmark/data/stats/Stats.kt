@@ -3,18 +3,14 @@ package ch.schmidtbit.shelfmark.data.stats
 import ch.schmidtbit.shelfmark.data.model.Book
 import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.Goal
-import ch.schmidtbit.shelfmark.data.model.GoalKind
 import ch.schmidtbit.shelfmark.data.model.GoalRepeat
 import ch.schmidtbit.shelfmark.data.model.ReadingSession
 import ch.schmidtbit.shelfmark.data.model.ReadingStatus
-import ch.schmidtbit.shelfmark.data.model.genreList
-import ch.schmidtbit.shelfmark.data.model.isAudio
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 
 data class YearStats(
     val year: Int,
@@ -50,96 +46,83 @@ data class LibraryStats(
     val lastYear: YearStats,
 )
 
-/** One day's amount of reading, the common currency of statistics and goals. */
-private data class DayAmount(val day: Long, val pages: Int, val minutes: Int)
+/** Counts names that stand in texts such as "Jane Austen, Mary Shelley". */
+internal class Names {
+    private val counts = HashMap<String, Int>()
+
+    fun add(list: String) {
+        var from = 0
+        while (from < list.length) {
+            val comma = list.indexOf(',', from)
+            val to = if (comma < 0) list.length else comma
+            val name = list.substring(from, to).trim()
+            if (name.isNotEmpty()) counts[name] = (counts[name] ?: 0) + 1
+            from = to + 1
+        }
+    }
+
+    /** The names that came most often, in the order of the alphabet where two came equally often. */
+    fun top(most: Int): List<Pair<String, Int>> = counts.toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).take(most)
+}
 
 object StatsCalculator {
-    fun compute(books: List<Book>, sessions: List<ReadingSession>, quoteCount: Int, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): LibraryStats {
-        val amounts = dayAmounts(books, sessions, zone)
-        val finished = books.filter { it.readCount > 0 || it.status == ReadingStatus.READ }
-        val rated = books.filter { it.rating > 0f }
-        val spiced = books.filter { it.spice > 0 }
-        val days = amounts.map { it.day }.toSet() + finished.mapNotNull { it.finishedOn }
-        val (current, best) = streaks(days, today.toEpochDay())
-        val weekday = IntArray(7)
-        amounts.forEach { weekday[LocalDate.ofEpochDay(it.day).dayOfWeek.value - 1] += it.pages }
+    private const val STARS = 5
+
+    /** Monday is 0. The first day of 1970 was a Thursday. */
+    internal fun weekdayOf(day: Long): Int = Math.floorMod(day + 3, 7L).toInt()
+
+    fun compute(books: List<Book>, sessions: List<ReadingSession>, quoteCount: Int, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): LibraryStats =
+        compute(Diary(books, sessions, zone), quoteCount, today)
+
+    fun compute(diary: Diary, quoteCount: Int, today: LocalDate): LibraryStats {
+        val books = diary.books
+        val byStatus = IntArray(ReadingStatus.entries.size)
+        val byFormat = LinkedHashMap<BookFormat, Int>()
+        val byRating = IntArray(STARS)
+        val genres = Names()
+        var stars = 0.0
+        var rated = 0
+        var chillies = 0.0
+        var spiced = 0
+        books.forEach { book ->
+            byStatus[book.status.ordinal]++
+            if (book.format != BookFormat.UNKNOWN) byFormat[book.format] = (byFormat[book.format] ?: 0) + 1
+            if (book.rating > 0f) {
+                rated++
+                stars += book.rating
+                if (book.rating <= STARS) byRating[ceil(book.rating).toInt() - 1]++
+            }
+            if (book.spice > 0) {
+                spiced++
+                chillies += book.spice
+            }
+            genres.add(book.genres)
+        }
+        val authors = Names().apply { diary.finished.forEach { add(it.authors) } }
+        val pagesByWeekday = IntArray(7)
+        diary.days.values.forEach { pagesByWeekday[weekdayOf(it.day)] += it.pages }
+        val (current, best) = streaks(diary.days.keys, today.toEpochDay())
         return LibraryStats(
             totalBooks = books.size,
-            read = books.count { it.status == ReadingStatus.READ },
-            reading = books.count { it.status == ReadingStatus.READING },
-            unread = books.count { it.status == ReadingStatus.NONE },
-            wishlist = books.count { it.status == ReadingStatus.WISHLIST },
-            abandoned = books.count { it.status == ReadingStatus.ABANDONED },
-            averageRating = if (rated.isEmpty()) 0f else rated.map { it.rating }.average().toFloat(),
-            averageSpice = if (spiced.isEmpty()) 0f else spiced.map { it.spice }.average().toFloat(),
+            read = byStatus[ReadingStatus.READ.ordinal],
+            reading = byStatus[ReadingStatus.READING.ordinal],
+            unread = byStatus[ReadingStatus.NONE.ordinal],
+            wishlist = byStatus[ReadingStatus.WISHLIST.ordinal],
+            abandoned = byStatus[ReadingStatus.ABANDONED.ordinal],
+            averageRating = if (rated == 0) 0f else (stars / rated).toFloat(),
+            averageSpice = if (spiced == 0) 0f else (chillies / spiced).toFloat(),
             quotes = quoteCount,
             currentStreak = current,
             bestStreak = best,
-            byFormat = books.filter { it.format != BookFormat.UNKNOWN }.groupingBy { it.format }.eachCount().toList().sortedByDescending { it.second },
-            byRating = (1..5).map { star -> rated.count { it.rating > star - 1 && it.rating <= star } },
-            topAuthors = finished.flatMap { it.authors.split(',').map(String::trim).filter(String::isNotEmpty) }
-                .groupingBy { it }.eachCount().toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).take(5),
-            topGenres = books.flatMap { it.genreList() }.groupingBy { it }.eachCount().toList()
-                .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).take(6),
-            pagesByWeekday = weekday.toList(),
-            thisYear = yearStats(today.year, books, sessions, amounts, zone),
-            lastYear = yearStats(today.year - 1, books, sessions, amounts, zone),
+            byFormat = byFormat.toList().sortedByDescending { it.second },
+            byRating = byRating.toList(),
+            topAuthors = authors.top(5),
+            topGenres = genres.top(6),
+            pagesByWeekday = pagesByWeekday.toList(),
+            thisYear = diary.year(today.year),
+            lastYear = diary.year(today.year - 1),
         )
     }
-
-    private fun yearStats(year: Int, books: List<Book>, sessions: List<ReadingSession>, amounts: List<DayAmount>, zone: ZoneId): YearStats {
-        val booksPerMonth = IntArray(12)
-        val pagesPerMonth = IntArray(12)
-        books.forEach { book ->
-            val day = book.finishedOn?.let(LocalDate::ofEpochDay) ?: return@forEach
-            if (day.year == year && (book.status == ReadingStatus.READ || book.readCount > 0)) booksPerMonth[day.monthValue - 1]++
-        }
-        var minutes = 0
-        amounts.forEach { amount ->
-            val day = LocalDate.ofEpochDay(amount.day)
-            if (day.year == year) {
-                pagesPerMonth[day.monthValue - 1] += amount.pages
-                minutes += amount.minutes
-            }
-        }
-        return YearStats(
-            year = year,
-            booksFinished = booksPerMonth.sum(),
-            pagesRead = pagesPerMonth.sum(),
-            minutesRead = minutes,
-            sessions = sessions.count { dayOf(it.startedAt, zone).let(LocalDate::ofEpochDay).year == year },
-            booksPerMonth = booksPerMonth.toList(),
-            pagesPerMonth = pagesPerMonth.toList(),
-        )
-    }
-
-    /**
-     * Pages and minutes per day. Logged sessions count on their day. A finished book without
-     * any session counts with all its pages on the day it was finished, so people who only
-     * tick books off still get page totals.
-     */
-    private fun dayAmounts(books: List<Book>, sessions: List<ReadingSession>, zone: ZoneId): List<DayAmount> {
-        val byId = books.associateBy { it.id }
-        val withSessions = sessions.map { it.bookId }.toSet()
-        val fromSessions = sessions.mapNotNull { session ->
-            val book = byId[session.bookId] ?: return@mapNotNull null
-            val audio = book.isAudio
-            DayAmount(
-                day = dayOf(session.startedAt, zone),
-                pages = if (audio) 0 else session.pages,
-                // An audiobook's positions are minutes, so listening time is the distance covered.
-                minutes = if (audio && session.minutes <= 0f) session.pages else session.minutes.roundToInt(),
-            )
-        }
-        val fromFinished = books.mapNotNull { book ->
-            val day = book.finishedOn ?: return@mapNotNull null
-            if (book.id in withSessions || book.pageCount <= 0 || book.status != ReadingStatus.READ) return@mapNotNull null
-            if (book.isAudio) DayAmount(day, 0, book.pageCount) else DayAmount(day, book.pageCount, 0)
-        }
-        return fromSessions + fromFinished
-    }
-
-    fun dayOf(millis: Long, zone: ZoneId): Long = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
 
     /**
      * Current and best run of consecutive reading days. The current streak still counts
@@ -147,7 +130,7 @@ object StatsCalculator {
      */
     fun streaks(days: Set<Long>, today: Long): Pair<Int, Int> {
         if (days.isEmpty()) return 0 to 0
-        val sorted = days.sorted()
+        val sorted = days.toLongArray().apply { sort() }
         var best = 1
         var run = 1
         for (i in 1 until sorted.size) {
@@ -162,16 +145,6 @@ object StatsCalculator {
         }
         return current to best
     }
-
-    /** Amount done towards [goal] between two days (both included). */
-    internal fun done(goal: Goal, books: List<Book>, sessions: List<ReadingSession>, start: Long, end: Long, zone: ZoneId): Int = when (goal.kind) {
-        GoalKind.BOOKS -> books.count { book ->
-            val day = book.finishedOn
-            day != null && day in start..end && (book.status == ReadingStatus.READ || book.readCount > 0)
-        }
-        GoalKind.PAGES -> dayAmounts(books, sessions, zone).filter { it.day in start..end }.sumOf { it.pages }
-        GoalKind.MINUTES -> dayAmounts(books, sessions, zone).filter { it.day in start..end }.sumOf { it.minutes }
-    }
 }
 
 data class GoalProgress(
@@ -180,9 +153,12 @@ data class GoalProgress(
     val start: Long,
     val end: Long,
     val done: Int,
+    /** The days there still are to read on, today among them. Before the first day they are all still to come. */
     val daysLeft: Int,
-    /** Share of the period that has passed, 0 to 1. */
+    /** Share of the period that is over, 0 to 1. */
     val timeFraction: Float,
+    /** False while the first day is still to come: then nobody can be ahead or behind. */
+    val begun: Boolean = true,
 ) {
     val fraction: Float get() = if (goal.target <= 0) 0f else (done.toFloat() / goal.target).coerceIn(0f, 1f)
     val reached: Boolean get() = done >= goal.target
@@ -204,19 +180,23 @@ object GoalMath {
         GoalRepeat.YEARLY -> today.withDayOfYear(1).toEpochDay() to today.with(TemporalAdjusters.lastDayOfYear()).toEpochDay()
     }
 
-    fun progress(goal: Goal, books: List<Book>, sessions: List<ReadingSession>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): GoalProgress {
+    fun progress(goal: Goal, books: List<Book>, sessions: List<ReadingSession>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): GoalProgress =
+        progress(goal, Diary(books, sessions, zone), today)
+
+    fun progress(goal: Goal, diary: Diary, today: LocalDate): GoalProgress {
         val (start, end) = window(goal, today)
         val now = today.toEpochDay()
         val total = (end - start + 1).coerceAtLeast(1)
-        val elapsed = (now - start + 1).coerceIn(0, total)
         return GoalProgress(
             goal = goal,
             start = start,
             end = end,
-            done = StatsCalculator.done(goal, books, sessions, start, end, zone),
+            done = diary.done(goal.kind, start, end),
             // Today still counts as a day to read on.
-            daysLeft = (end - now + 1).coerceAtLeast(0).toInt(),
-            timeFraction = elapsed.toFloat() / total,
+            daysLeft = (end - maxOf(now, start) + 1).coerceAtLeast(0).toInt(),
+            // And it is not over yet: on the morning of the first day nobody is behind.
+            timeFraction = (now - start).coerceIn(0, total).toFloat() / total,
+            begun = now >= start,
         )
     }
 }

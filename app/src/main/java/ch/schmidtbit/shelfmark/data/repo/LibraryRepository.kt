@@ -41,6 +41,12 @@ class LibraryRepository(private val db: AppDatabase, private val covers: CoverSt
     val shelves: Flow<List<Shelf>> = db.shelves().observeAll()
     val links: Flow<List<BookShelf>> = db.shelves().observeLinks()
     val quotes: Flow<List<QuoteWithBook>> = db.quotes().observeAll()
+
+    /** How many quotes there are, without reading them. */
+    val quoteCount: Flow<Int> = db.quotes().observeCount()
+
+    /** Whether any book is lent or borrowed, without reading the library. */
+    val anyAway: Flow<Boolean> = db.books().observeAnyAway()
     val sessions: Flow<List<ReadingSession>> = db.sessions().observeAll()
     val goals: Flow<List<Goal>> = db.goals().observeAll()
     val purchases: Flow<List<Purchase>> = db.purchases().observeAll()
