@@ -8,13 +8,12 @@
 // sorting, the same rule for where an ornament stands.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { Lang } from "@/i18n/index";
+import type { Lang } from "@/i18n/lang";
 import type { LandingTexts } from "@/i18n/landing";
 import { sortBooks } from "@/lib/libraryLogic";
 import type { Book, SortOrder, ViewMode } from "@/lib/model";
 import { SORT_ORDERS, VIEW_MODES, newBook } from "@/lib/model";
 import { BookLine, BookSheet } from "../BookSheet";
-import { I18nProvider } from "../i18n";
 import type { ShelfItem } from "../Shelves";
 import type { FestivePhase } from "@/lib/festive";
 import { CoverShelf, FestiveShelves, SpineShelf, useFestivePhase } from "../Shelves";
@@ -22,6 +21,7 @@ import { Fireworks } from "../Fireworks";
 import { BrassPlate } from "../paper/press";
 import { ShelfSpace, ShelfWall } from "../Space";
 import { wallLook } from "@/lib/walls";
+import { FrontTexts } from "./FrontTexts";
 import { Scaled } from "./Scaled";
 
 // The sample library. Titles and authors are real, the stars are those of a reader who
@@ -71,6 +71,8 @@ interface Props {
   lang: Lang;
   texts: LandingTexts["twin"];
   labels: Labels;
+  /** What the shelves say by themselves, in this language (FrontTexts). */
+  words: Record<string, string>;
 }
 
 function Shelf({ settings, labels, wide, phase }: { settings: Settings; labels: Labels; wide: boolean; phase: FestivePhase | null }) {
@@ -151,7 +153,7 @@ function Controls({ device, settings, texts, labels, onChange }: { device: Devic
   );
 }
 
-export function TwinShelves({ lang, texts, labels }: Props) {
+export function TwinShelves({ lang, texts, labels, words }: Props) {
   const [shown, setShown] = useState<Record<Device, Settings>>({ browser: START, phone: START });
   const [said, setSaid] = useState("");
   // In the festive season the frames are festive as the shelf above them is, and as still.
@@ -191,7 +193,7 @@ export function TwinShelves({ lang, texts, labels }: Props) {
   );
 
   return (
-    <I18nProvider fixed={lang}>
+    <FrontTexts lang={lang} texts={words}>
       <div className="twin-stage">
         <div className="twin-left">
           {device("browser", 640)}
@@ -202,6 +204,6 @@ export function TwinShelves({ lang, texts, labels }: Props) {
         </div>
         {device("phone", 300)}
       </div>
-    </I18nProvider>
+    </FrontTexts>
   );
 }

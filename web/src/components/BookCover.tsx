@@ -35,7 +35,7 @@ export function BookCover({ title, authors, url, tiny = false, width, height, cl
     <span className={`cover ${className ?? ""}`} style={{ background: clothGradient(title), color: ink }} data-book={at}>
       {tiny ? (
         <span className="cover-letter" aria-hidden="true">
-          {title.trim().slice(0, 1).toUpperCase()}
+          {(Array.from(title.trim())[0] ?? "").toUpperCase()}
         </span>
       ) : (
         <Printed title={title} authors={authors} width={width} height={height} marked={!!ribbon} />

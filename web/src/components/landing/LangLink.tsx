@@ -6,7 +6,7 @@
 // somebody who asked for English there must not be sent back.
 
 import type { ReactNode } from "react";
-import type { Lang } from "@/i18n/index";
+import type { Lang } from "@/i18n/lang";
 import { rememberLang } from "../i18n";
 
 /** Without [href] it leads to the front page in that language. */

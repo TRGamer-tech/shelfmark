@@ -2,7 +2,10 @@
 // (app-en.ts). A key that is in both files takes its wording from here: those are the
 // few places where the app speaks of "this phone" and the website cannot.
 
+import { LOST } from "./lost.ts";
+
 export const strings: Record<string, string> = {
+  ...LOST.en,
   account_delete_text: "Your account, your library on the server (books, lists, quotes, notes, reading sessions and goals), what you share with friends, your loans with them and your connections to them are deleted for good. This cannot be undone. A copy on a phone stays on that phone.",
   account_everywhere: "Your library is kept in step with your account. With the same sign-in it is the same on your phone, in the Shelfmark app.",
   book_delete_text: "“%1$s” will be removed together with its quotes, notes, purchases and reading sessions.",
@@ -12,7 +15,7 @@ export const strings: Record<string, string> = {
   friends_empty: "No friends yet. Give your code to someone, or enter theirs.",
   library_empty_text: "Search by title or author, look a book up by its ISBN, or type it in by hand.",
   quote_empty: "No quotes yet. Type a passage in or paste one from an e-book.",
-  settings_about_text: "Book data comes from Open Library, Google Books, Apple Books, lobid, the German National Library, K10plus and swisscovery. Fonts: Playfair Display and Lato (SIL Open Font License).",
+  settings_about_text: "Book data comes from Open Library, Google Books, Apple Books, lobid, the German National Library, K10plus and swisscovery. Fonts: Playfair Display, Lato, EB Garamond, Caveat, Courier Prime and Reenie Beanie (SIL Open Font License).",
   settings_backup_text: "Your library is kept on the server. A backup is one file with all of it, to keep somewhere safe or to carry elsewhere.",
   web_about_app: "Shelfmark is open source. The same library opens in the Android app.",
   web_account_delete_check: "I understand that this cannot be undone",
@@ -86,9 +89,6 @@ export const strings: Record<string, string> = {
   web_load_failed: "Your library could not be fetched.",
   web_loading: "Opening your library ...",
   web_login_intro: "Your books, your shelves, your quotes. The same library here and on your phone.",
-  web_lost: "This page did not arrive in full. The connection may be weak.",
-  web_lost_again: "Load again",
-  web_without_scripts: "This page needs JavaScript. Switch it on in your browser and load the page again.",
   web_menu: "Menu",
   web_missing_home: "To the entrance",
   web_missing_spines: "This page is out on loan",
@@ -131,6 +131,8 @@ export const strings: Record<string, string> = {
   web_theme_delete: "Delete theme",
   web_to_shelf: "To the shelf",
   web_unsaved_leave: "Some changes are not saved yet.",
+  web_unsaved_leave_anyway: "Sign out all the same",
+  web_unsaved_leave_text: "They only exist on this page and would be lost. With a connection they are saved by themselves.",
   web_welcome_email_changed: "Your new e-mail address is confirmed.",
   web_welcome_link_used: "That link was used before or is too old. You are signed in all the same.",
   web_welcome_signed_in: "You are signed in.",
@@ -140,6 +142,8 @@ export const plurals: Record<string, { one: string; other: string }> = {
   web_cart_left_out: { one: "%d book is already on your shelf and is left out", other: "%d books are already on your shelf and are left out" },
   web_covers_found: { one: "%d cover found", other: "%d covers found" },
   web_friend_books: { one: "%d book", other: "%d books" },
+  web_hits: { one: "%d book found", other: "%d books found" },
+  web_hits_suggested: { one: "%d suggestion", other: "%d suggestions" },
   web_import_found: { one: "%d book found in the file", other: "%d books found in the file" },
   web_loans_waiting: { one: "%d loan waits for you", other: "%d loans wait for you" },
 };

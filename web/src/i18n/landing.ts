@@ -302,7 +302,7 @@ const en: LandingTexts = {
       },
       {
         q: "Can the website do everything the app does?",
-        a: "Nearly. It leaves to the phone what needs a phone: scanning a barcode and reading a quote off a page with the camera, zip backups with the cover photos in them, the library file of the desktop Shelfmark, and notifications when a friend writes.",
+        a: "Nearly. It leaves to the phone what needs a phone: scanning a barcode and reading a quote off a page with the camera, zip backups with the cover photos in them, the library file of the desktop Shelfmark, and news from friends while Shelfmark is closed: the website tells you of them only as long as one of its tabs is open.",
       },
       {
         q: "Is there an app for the iPhone?",
@@ -517,7 +517,7 @@ const de: LandingTexts = {
       },
       {
         q: "Kann die Website alles, was die App kann?",
-        a: "Fast. Sie überlässt dem Handy, was ein Handy braucht: einen Barcode scannen und ein Zitat mit der Kamera von einer Seite ablesen, Zip-Backups mit den Coverfotos darin, die Bibliotheksdatei des Desktop-Shelfmark, und Benachrichtigungen, wenn Freunde schreiben.",
+        a: "Fast. Sie überlässt dem Handy, was ein Handy braucht: einen Barcode scannen und ein Zitat mit der Kamera von einer Seite ablesen, Zip-Backups mit den Coverfotos darin, die Bibliotheksdatei des Desktop-Shelfmark, und Neuigkeiten von Freunden, solange Shelfmark geschlossen ist: Die Website meldet sie nur, solange ein Tab von ihr offen ist.",
       },
       {
         q: "Gibt es eine App für das iPhone?",

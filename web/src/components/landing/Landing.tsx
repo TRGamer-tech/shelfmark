@@ -16,6 +16,9 @@ import { HeroShelf } from "./HeroShelf";
 import { LangLink } from "./LangLink";
 import { TwinShelves } from "./TwinShelves";
 
+/** The texts of the library that are said by the shelves on this page themselves: what stands between the books, and how many stars a book has. */
+const SHELF_TEXTS = ["ornament_candle", "ornament_cat", "ornament_globe", "rating_description"];
+
 const sortKeyOf: Record<string, string> = { ADDED: "sort_added", TITLE: "sort_title", AUTHOR: "sort_author", RATING: "sort_rating" };
 const viewKeyOf: Record<string, string> = { SPINES: "view_spines", COVERS: "view_covers", LIST: "view_list" };
 
@@ -42,6 +45,7 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
   const day = release ? dayOf(release, lang, "long") : "";
   const stamp = release ? dayOf(release, lang, "stamp") : "";
 
+  const words = Object.fromEntries(SHELF_TEXTS.map((key) => [key, translate(lang, key)]));
   const labels = {
     views: Object.fromEntries(VIEW_MODES.map((mode) => [mode, translate(lang, viewKeyOf[mode])])),
     sorts: Object.fromEntries(SORT_ORDERS.map((order) => [order, translate(lang, sortKeyOf[order])])),
@@ -106,7 +110,7 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
             </div>
           </div>
           <div id="shelf" className="hero-case">
-            <HeroShelf lang={lang} features={features} texts={texts.shelf} note={texts.hero.note} />
+            <HeroShelf lang={lang} features={features} texts={texts.shelf} note={texts.hero.note} words={words} />
           </div>
         </section>
 
@@ -116,7 +120,7 @@ export function Landing({ lang, release }: { lang: Lang; release: Release | null
             <p>{texts.twin.text}</p>
           </div>
           <p className="twin-sample">{texts.twin.sample}</p>
-          <TwinShelves lang={lang} texts={texts.twin} labels={labels} />
+          <TwinShelves lang={lang} texts={texts.twin} labels={labels} words={words} />
           <noscript>
             <p className="twin-plain">{texts.twin.plain}</p>
           </noscript>
