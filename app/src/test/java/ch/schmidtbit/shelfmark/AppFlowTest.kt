@@ -2854,7 +2854,7 @@ class AppFlowTest {
             }
             lookAtServer()
             waitFor { dune().loanId == third }
-            runBlocking { assertTrue(ben.server.deleteAccount()) }
+            runBlocking { assertNull(ben.server.deleteAccount()) }
             lookAtServer()
             waitFor { loans().isEmpty() }
             waitForText("Noch keine Ausleihen")

@@ -189,7 +189,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
         CardLine(Icons.AutoMirrored.Rounded.MenuBook, stringResource(R.string.loans_title), { index.push(); onLoans() }, Modifier.testTag("cardLoans"))
         CardLine(Icons.Rounded.FileOpen, stringResource(R.string.friends_open_file), { index.push(); openFile.launchOrSay(context, "*/*") }, Modifier.testTag("openFile"))
         if (online) CardLine(
-            Icons.Rounded.Refresh, stringResource(R.string.server_sync_now), { container.launch { container.refreshFriends(force = true) } }, Modifier.testTag("syncNow"),
+            Icons.Rounded.Refresh, stringResource(R.string.server_sync_now), { container.launch { container.syncNow() } }, Modifier.testTag("syncNow"),
             hint = listOf(syncState(status.running, current.lastSyncAt), stringResource(R.string.account_signed_in_as, current.accountEmail)).joinToString("\n"), enabled = !status.running,
         )
         CardRule()

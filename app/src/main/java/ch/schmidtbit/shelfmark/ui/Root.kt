@@ -453,7 +453,8 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     choice?.let { open ->
         ChooseLibraryDialog(open) { keep ->
             container.choice.value = null
-            if (keep != null) container.launch {
+            if (keep == null) container.decideLater()
+            else container.launch {
                 val result = container.remember(container.server.choose(keep))
                 // Two libraries became one: how large it is now is the first thing anybody wants to know.
                 if (keep == Keep.BOTH && result is SyncResult.Done) {
@@ -464,6 +465,9 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
             }
         }
     }
+
+    // What could not be saved is said: whoever typed it takes it for done otherwise.
+    LaunchedEffect(Unit) { container.problems.collect { Toast.makeText(context, R.string.save_failed, Toast.LENGTH_LONG).show() } }
 
     // In front, the app looks at the server right away and then once a minute: the other
     // side of a loan may tap at any time. Out of sight it asks nothing.

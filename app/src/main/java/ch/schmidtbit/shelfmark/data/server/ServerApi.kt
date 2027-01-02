@@ -7,6 +7,7 @@ import ch.schmidtbit.shelfmark.data.model.Loan
 import ch.schmidtbit.shelfmark.data.model.LoanAction
 import ch.schmidtbit.shelfmark.data.model.LoanState
 import ch.schmidtbit.shelfmark.data.model.Report
+import ch.schmidtbit.shelfmark.data.share.DocumentPatch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -81,6 +82,9 @@ fun interface HttpPoster {
 
     /** For what is not JSON: sends [body] as it is, or nothing, with the given method. */
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpAnswer = HttpAnswer(501, "")
+
+    /** Fetches what is at [url], a picture say. Null when there is nothing, or the server does not hand it out. */
+    suspend fun fetch(url: String): ByteArray? = null
 }
 
 /**
@@ -93,6 +97,8 @@ class LazyPoster(make: () -> HttpPoster) : HttpPoster {
     override suspend fun post(url: String, headers: Map<String, String>, body: String): HttpAnswer = real.post(url, headers, body)
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpAnswer = real.send(method, url, headers, body)
+
+    override suspend fun fetch(url: String): ByteArray? = real.fetch(url)
 }
 
 class OkHttpPoster(private val client: OkHttpClient) : HttpPoster {
@@ -113,10 +119,14 @@ class OkHttpPoster(private val client: OkHttpClient) : HttpPoster {
         return run(Request.Builder().url(url).method(method, content).apply { headers.forEach { (k, v) -> header(k, v) } }.build())
     }
 
+    override suspend fun fetch(url: String): ByteArray? = run(Request.Builder().url(url).build()) { if (it.isSuccessful) it.body.bytes() else null }
+
     /** The call for [request], with the time it is given: more for what carries a library or a picture. */
     internal fun callFor(request: Request): Call = (if (isLarge(request.url.encodedPath)) patient else client).newCall(request)
 
-    private suspend fun run(request: Request): HttpAnswer = suspendCancellableCoroutine { cont ->
+    private suspend fun run(request: Request): HttpAnswer = run(request) { HttpAnswer(it.code, it.body.string()) }
+
+    private suspend fun <T> run(request: Request, read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
         val call = callFor(request)
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -127,7 +137,7 @@ class OkHttpPoster(private val client: OkHttpClient) : HttpPoster {
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     try {
-                        cont.resume(HttpAnswer(it.code, it.body.string()))
+                        cont.resume(read(it))
                     } catch (e: IOException) {
                         if (cont.isActive) cont.resumeWithException(e)
                     }
@@ -181,13 +191,35 @@ data class SyncAnswer(
     val blocked: List<Blocked> = emptyList(),
     /** How many reports are waiting, for whoever runs the server. Null for everybody else. */
     val reports: Int? = null,
-)
+    /** Nothing is new since the answer whose tag was named: everything above is left empty. */
+    val same: Boolean = false,
+    /** What to name next time, to hear only what is new. Empty from a server that does not know about it. */
+    val tag: String = "",
+    /** The revision my library has on the server, null from a server that does not say. */
+    val vault: Long? = null,
+    /** When the part of it that friends see was published last, by whichever device. */
+    val shared: Long = 0,
+    /** What the server can do. From [SAVES_IN_PARTS] on it takes and gives only what changed. */
+    val schema: Int = 0,
+) {
+    companion object {
+        const val SAVES_IN_PARTS = 6
+
+        /** So many shelves of friends come with one answer. Whoever gets that many asks again for the rest. */
+        const val SHELVES_AT_ONCE = 20
+    }
+}
 
 /**
- * The library of an account as the server holds it. [payload] is null when the caller has
- * this revision already, and when the account has no library yet (revision 0).
+ * The library of an account as the server holds it, saved [at] that moment. [payload] is null when the caller
+ * has this revision already, and when the account has no library yet (revision 0). When only
+ * [patches] came, they lead there from the revision the caller named, the oldest first, and
+ * [holds] says how many entries each list has then.
  */
-data class VaultAnswer(val revision: Long, val payload: JsonElement?)
+class VaultAnswer(val revision: Long, val payload: JsonElement?, val at: Long = 0, val patches: List<DocumentPatch>? = null, val holds: Map<String, Int> = emptyMap())
+
+/** What a save in parts came to: the new [revision], or the moment [at] for a shelf, and how many entries each list has on the server now. */
+class PatchAnswer(val revision: Long, val at: Long, val holds: Map<String, Int>)
 
 /**
  * The calls the app makes, each one a function of supabase/schema.sql. All but [ping]
@@ -243,9 +275,13 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
         )
     }
 
-    suspend fun publish(library: JsonElement) {
-        call("shelfmark_publish", buildJsonObject { put("p_library", library) })
-    }
+    /** Puts the part of my library that friends see on the server. Returns the moment it is known by there. */
+    suspend fun publish(library: JsonElement): Long =
+        call("shelfmark_publish", buildJsonObject { put("p_library", library) }).jsonObject.number("at") ?: 0
+
+    /** The same for what changed in it. [at] is what was answered last: refused with "conflict" when something else has been published since. */
+    suspend fun publishPatch(patch: DocumentPatch, at: Long): PatchAnswer =
+        patched(call("shelfmark_publish_patch", buildJsonObject { put("p_at", at); put("p_set", patch.set); put("p_gone", patch.gone); put("p_rest", patch.rest) }))
 
     /**
      * Asks a friend for one of their books. [book] is the book as their shared library shows it.
@@ -290,9 +326,19 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
         return readLoan(answer) ?: throw ServerException("bad_answer", 200)
     }
 
-    /** [known] maps a friend's id to the library version this phone has. */
-    suspend fun sync(known: Map<String, Long>): SyncAnswer {
-        val answer = call("shelfmark_sync", buildJsonObject { put("p_known", JsonObject(known.mapValues { JsonPrimitive(it.value) })) }).jsonObject
+    /**
+     * [known] maps a friend's id to the library version this phone has. [tag] is that of the answer
+     * this phone had last, and only for a server that gave one: an older one does not know the word.
+     */
+    suspend fun sync(known: Map<String, Long>, tag: String = ""): SyncAnswer {
+        val answer = call(
+            "shelfmark_sync",
+            buildJsonObject {
+                put("p_known", JsonObject(known.mapValues { JsonPrimitive(it.value) }))
+                if (tag.isNotEmpty()) put("p_tag", tag)
+            },
+        ).jsonObject
+        if (answer.text("same") == "true") return SyncAnswer("", "", emptyList(), emptyList(), emptyList(), same = true, tag = answer.text("tag"), schema = SyncAnswer.SAVES_IN_PARTS)
         return SyncAnswer(
             id = answer.text("id"),
             code = answer.text("code"),
@@ -304,15 +350,36 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
             // One from before blocking names nobody and no reports.
             blocked = answer.list("blocked").map { Blocked(it.text("id"), it.text("name"), it.number("at") ?: 0) },
             reports = answer.number("reports")?.toInt(),
+            tag = answer.text("tag"),
+            vault = answer.number("vault"),
+            shared = answer.number("shared") ?: 0,
+            schema = answer.number("schema")?.toInt() ?: 0,
         )
     }
 
-    /** My whole library. Costs next to nothing when [known] is still the revision on the server. */
-    suspend fun vaultPull(known: Long): VaultAnswer {
-        val answer = call("shelfmark_vault_pull", buildJsonObject { put("p_known", known) }).jsonObject
+    /**
+     * My library. Costs next to nothing when [known] is still the revision on the server. With [patches] only what
+     * changed since [known] may come, which is for a server that [SyncAnswer.SAVES_IN_PARTS].
+     */
+    suspend fun vaultPull(known: Long, patches: Boolean = false): VaultAnswer {
+        val answer = call("shelfmark_vault_pull", buildJsonObject { put("p_known", known); if (patches) put("p_patches", true) }).jsonObject
         // Whatever is there is handed on, a document or not: what cannot be read must not be taken for "nothing there".
-        return VaultAnswer(answer.getValue("revision").jsonPrimitive.long, answer["payload"]?.takeIf { it !is JsonNull })
+        return VaultAnswer(
+            revision = answer.getValue("revision").jsonPrimitive.long,
+            payload = answer["payload"]?.takeIf { it !is JsonNull },
+            at = answer.number("at") ?: 0,
+            patches = (answer["patches"] as? JsonArray)?.map { DocumentPatch.read(it as? JsonObject ?: JsonObject(emptyMap())) ?: throw ServerException("bad_answer", 200) },
+            holds = answer.holds(),
+        )
     }
+
+    /** Saves what changed in my library since revision [expected], and nothing else. Refused with "conflict" when that is not the newest one any more. */
+    suspend fun vaultPatch(patch: DocumentPatch, expected: Long): PatchAnswer =
+        patched(call("shelfmark_vault_patch", buildJsonObject { put("p_expected", expected); put("p_set", patch.set); put("p_gone", patch.gone); put("p_rest", patch.rest) }))
+
+    /** The names of the pictures in my folder that my library or one of its earlier versions shows. */
+    suspend fun coversShown(): Set<String> =
+        (call("shelfmark_covers_shown", buildJsonObject { }).jsonObject["names"] as? JsonArray ?: throw ServerException("bad_answer", 200)).mapTo(HashSet()) { it.jsonPrimitive.content }
 
     /** Saves my library if the server is still at revision [expected]. Returns the new revision. Refused with "conflict" otherwise. */
     suspend fun vaultPush(payload: JsonElement, expected: Long): Long =
@@ -371,9 +438,14 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
         return names
     }
 
+    private fun patched(answer: JsonElement): PatchAnswer = answer.jsonObject.let { PatchAnswer(it.number("revision") ?: 0, it.number("at") ?: 0, it.holds()) }
+
+    private fun JsonObject.holds(): Map<String, Int> =
+        (get("holds") as? JsonObject).orEmpty().mapNotNull { (name, count) -> (count as? JsonPrimitive)?.longOrNull?.toInt()?.takeIf { it > 0 }?.let { name to it } }.toMap()
+
     private suspend fun call(function: String, arguments: JsonObject, signedIn: Boolean = true): JsonElement {
         if (signedIn && token == null) throw ServerException("signed_out", 0)
-        val answer = poster.post(config.rpc(function), config.headers(token.takeIf { signedIn }), arguments.toString())
+        val answer = poster.post(config.rpc(function), config.headers(token.takeIf { signedIn }), withoutNul(arguments.toString()))
         if (answer.code in 200..299) {
             return runCatching { json.parseToJsonElement(answer.body) }.getOrElse { throw ServerException("bad_answer", answer.code) }
         }
@@ -402,6 +474,15 @@ class ServerApi(private val config: ServerConfig, private val poster: HttpPoster
         private const val LIST_PAGE = 100
         private const val LIST_PAGES = 200
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** The sign with the number zero, as JSON writes it. What stands before it must not be a backslash that is meant itself. */
+        private val Nul = Regex("""(?<!\\)((?:\\\\)*)\\u0000""")
+
+        /**
+         * A database cannot keep the sign with the number zero, and refuses everything that has one in it. It comes
+         * along in texts that are pasted or that a catalogue sent, where nobody sees it, and there it is left out.
+         */
+        internal fun withoutNul(body: String): String = if ("\\u0000" in body) Nul.replace(body, "$1") else body
 
         private fun JsonObject.text(name: String): String = (get(name) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content.orEmpty()
         private fun JsonObject.number(name: String): Long? = (get(name) as? JsonPrimitive)?.longOrNull
@@ -455,7 +536,18 @@ data class Session(val accessToken: String, val refreshToken: String, val expire
  * validation_failed, email_address_invalid, signup_disabled, refresh_token_not_found,
  * over_email_send_rate_limit, over_request_rate_limit. Otherwise "http_NNN".
  */
-class AuthException(val reason: String, val status: Int) : IOException("Sign-in: $reason ($status)")
+class AuthException(val reason: String, val status: Int) : IOException("Sign-in: $reason ($status)") {
+    /**
+     * Whether the sign-in service itself says that this sign-in is over: the password was changed, the account
+     * deleted, or the session ended elsewhere. Anything else that says no stands in front of it or is a matter of
+     * waiting: a project over its quota, a key that is being replaced, a firewall. Nobody is signed out for that.
+     */
+    val endsSignIn: Boolean get() = reason in OVER
+
+    private companion object {
+        val OVER = setOf("refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired", "user_not_found", "user_banned", "invalid_grant", "bad_jwt")
+    }
+}
 
 /** Accounts: Supabase Auth with e-mail and password, the few calls of it the app needs. */
 class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, private val now: () -> Long = System::currentTimeMillis) {
@@ -508,7 +600,8 @@ class AuthApi(private val config: ServerConfig, private val poster: HttpPoster, 
         return Session(
             accessToken = token,
             refreshToken = (tree["refresh_token"] as? JsonPrimitive)?.content.orEmpty(),
-            expiresAt = (tree["expires_at"] as? JsonPrimitive)?.content?.toLongOrNull() ?: (now() / 1000 + expiresIn),
+            // By the clock of this phone, which is the one it is held against. The server names a moment as well, but by its own.
+            expiresAt = now() / 1000 + expiresIn,
             userId = (user?.get("id") as? JsonPrimitive)?.content.orEmpty(),
             email = (user?.get("email") as? JsonPrimitive)?.content.orEmpty(),
         )

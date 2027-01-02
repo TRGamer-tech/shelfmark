@@ -137,7 +137,13 @@ private fun AskingAbout(friend: Friend, asking: Asking?, onDone: () -> Unit, onG
             onDismiss = onDone,
         ) {
             onDone()
-            container.launch { if (container.server.removeFriend(friend.id)) onGone() else say(context, R.string.server_error_network) }
+            container.launch {
+                val failed = container.server.removeFriend(friend.id)
+                if (failed != null) return@launch say(context, serverProblemRes(failed), failed)
+                onGone()
+                // The open questions between the two ended with the friendship.
+                container.launch { container.remember(container.server.sync()) }
+            }
         }
         Asking.BLOCK -> BlockDialog(friend.id, friend.name, onDismiss = onDone, onBlocked = { onDone(); onGone() })
         Asking.REPORT -> ReportDialog(ReportAbout(friend.id, friend.name), onDismiss = onDone, onReported = { blocked -> onDone(); if (blocked) onGone() })

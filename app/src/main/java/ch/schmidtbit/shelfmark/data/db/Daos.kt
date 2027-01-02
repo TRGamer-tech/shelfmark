@@ -40,6 +40,10 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE isbn = :isbn AND isbn != '' LIMIT 1")
     suspend fun findByIsbn(isbn: String): Book?
 
+    /** The books whose cover is a picture that somebody else put below [storage]: not [mine], and no file here. */
+    @Query("SELECT * FROM books WHERE coverPath = '' AND coverUrl LIKE :storage || '%' AND coverUrl NOT LIKE :mine || '%' ORDER BY id")
+    suspend fun withCoverOfOthers(storage: String, mine: String): List<Book>
+
     /** The books whose cover the reader photographed or picked. */
     @Query("SELECT * FROM books WHERE coverPath != '' ORDER BY id")
     suspend fun withPhoto(): List<Book>
@@ -346,12 +350,17 @@ interface SocialDao {
     @Query("UPDATE friends SET online = 1, serverAt = :at WHERE id = :id")
     suspend fun markOnline(id: String, at: Long)
 
-    @Query("UPDATE friends SET online = 0, serverAt = 0, since = 0")
+    /** Nobody is signed in any more. Since when they are friends stays: by that a friend from the server is told from one whose shelf came as a file. */
+    @Query("UPDATE friends SET online = 0, serverAt = 0")
     suspend fun markAllOffline()
 
-    /** Remembers when the friendship began, as the server says it. */
-    @Query("UPDATE friends SET since = :since WHERE id = :id AND since != :since")
+    /** The server names them as a friend, and since when. */
+    @Query("UPDATE friends SET since = :since, online = 1 WHERE id = :id AND (since != :since OR online = 0)")
     suspend fun setSince(id: String, since: Long)
+
+    /** Everybody who is or was a friend through a server. */
+    @Query("SELECT * FROM friends WHERE online = 1 OR since > 0")
+    suspend fun throughServer(): List<Friend>
 
     /** The newest question first, as the server hands them out. */
     @Query("SELECT * FROM loans ORDER BY askedAt DESC, id")

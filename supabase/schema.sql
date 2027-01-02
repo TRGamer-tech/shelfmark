@@ -981,7 +981,8 @@ begin
             select 2, fresh.place, fresh.entry
             from fresh
             left join old on old.id = fresh.id
-            where old.id is null
+            left join gone on gone.id = fresh.id
+            where old.id is null or gone.id is not null
         ) e;
         document := jsonb_set(document, array[name], coalesce(entries, '[]'::jsonb), true);
     end loop;
