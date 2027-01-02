@@ -26,6 +26,16 @@
 
 create schema if not exists shelfmark;
 
+-- Run over a server that is in use, this file and the calls of its readers would wait for each other. So it takes first
+-- what nearly every one of those calls begins with.
+do $$
+begin
+    if to_regclass('shelfmark.profiles') is not null then
+        lock table shelfmark.profiles in access exclusive mode;
+    end if;
+end
+$$;
+
 -- ---------------------------------------------------------------------------------
 -- Leaving the first version behind
 -- ---------------------------------------------------------------------------------
@@ -290,6 +300,29 @@ begin
     end loop;
     return result;
 end
+$$;
+
+-- Whether every number in a document is as short as a library has them. PostgreSQL keeps 1e131071 in ten bytes and
+-- writes it out with 131,072 digits: a few thousand of them in a save, or in what a friend publishes, take all the
+-- memory there is as soon as somebody makes a text of it. So this comes before any bound that counts the signs.
+create or replace function shelfmark.plain(p_document jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+set jit = off
+as $$
+    select not exists (
+        -- Lists, entries and their fields one by one, and only what lies deeper by a path.
+        select 1
+        from jsonb_each(case when jsonb_typeof(p_document) = 'object' then p_document else jsonb_build_object('', p_document) end) l,
+        jsonb_array_elements(case when jsonb_typeof(l.value) = 'array' then l.value else jsonb_build_array(l.value) end) e,
+        jsonb_each(case when jsonb_typeof(e.value) = 'object' then e.value else jsonb_build_object('', e.value) end) f
+        where (jsonb_typeof(f.value) = 'number' and octet_length(f.value::text) > 40)
+           or (jsonb_typeof(f.value) in ('object', 'array') and exists (
+               select 1 from jsonb_path_query(f.value, '$.** ? (@.type() == "number")') n where octet_length(n::text) > 40
+           ))
+    )
 $$;
 
 -- Who is calling. Stops the call when nobody is signed in. Makes sure the caller has a
@@ -623,7 +656,7 @@ declare
     me uuid := shelfmark.me();
     stamp timestamptz := now();
 begin
-    if p_library is null or jsonb_typeof(p_library) <> 'object' then
+    if p_library is null or jsonb_typeof(p_library) <> 'object' or not shelfmark.plain(p_library) then
         raise exception 'shelfmark:bad_request';
     end if;
     if octet_length(p_library::text) > 4000000 then
@@ -752,6 +785,7 @@ declare
     info jsonb := coalesce(p_info, '{}'::jsonb);
     pages int;
     loan shelfmark.loans;
+    book jsonb;
     moment bigint := shelfmark.millis(now());
 begin
     if p_friend is null or p_book is null or p_friend = me then
@@ -791,6 +825,14 @@ begin
     if (select count(*) from shelfmark.loans where borrower_id = me and lender_id = p_friend and asked_at > moment - 30 * 86400000::bigint) >= 100 then
         raise exception 'shelfmark:full';
     end if;
+    -- The book is the one on the lender's shelf, whatever the question says about it. One that is not there (the shelf came as a file)
+    -- goes by the words of the one who asks, but without the address of a picture: the lender would load it from wherever it leads.
+    select b.value into book
+    from shelfmark.libraries l,
+         jsonb_array_elements(case when jsonb_typeof(l.payload #> '{library,books}') = 'array' then l.payload #> '{library,books}' else '[]'::jsonb end) b
+    where l.owner_id = p_friend and b.value ->> 'id' = p_book::text
+    limit 1;
+    info := coalesce(book, info - 'coverUrl');
     begin
         pages := greatest(0, least(100000, (info ->> 'pageCount')::int));
     exception when others then
@@ -1078,6 +1120,9 @@ begin
     if (select count(*) from jsonb_object_keys(p_set)) > 20 or (select count(*) from jsonb_object_keys(p_gone)) > 20 then
         return false;
     end if;
+    if not (shelfmark.plain(p_set) and shelfmark.plain(p_gone) and shelfmark.plain(p_rest)) then
+        return false;
+    end if;
     return not exists (select 1 from jsonb_each(p_set) l, jsonb_array_elements(l.value) e where jsonb_typeof(e.value -> 'id') is distinct from 'number');
 end
 $$;
@@ -1237,7 +1282,7 @@ declare
     current_revision bigint;
     stamp timestamptz := now();
 begin
-    if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
+    if p_payload is null or jsonb_typeof(p_payload) <> 'object' or not shelfmark.plain(p_payload) then
         raise exception 'shelfmark:bad_request';
     end if;
     if octet_length(p_payload::text) > 12000000 then
@@ -1456,7 +1501,8 @@ begin
         security definer
         set search_path = ''
         as $fit$
-            select count(*) < 3000 and coalesce(sum((metadata ->> 'size')::bigint), 0) < 200000000
+            -- The sign-in of an account that was deleted lives on for up to an hour on its other devices.
+            select count(*) < 3000 and coalesce(sum((metadata ->> 'size')::bigint), 0) < 200000000 and exists (select 1 from auth.users where id = auth.uid())
             from storage.objects
             where bucket_id = 'shelfmark-covers' and name collate "C" >= auth.uid()::text || '/' and name collate "C" < auth.uid()::text || '0'
         $fit$;

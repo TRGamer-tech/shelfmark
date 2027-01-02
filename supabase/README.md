@@ -449,8 +449,22 @@ To be told by the app and the website when one is waiting, enter your own accoun
 insert into shelfmark.operators (user_id) select id from auth.users where email = 'you@example.org' on conflict do nothing;
 ```
 
-An account that breaks the rules is deleted under Authentication, Users: everything it wrote goes
-with it. When a report is dealt with, close it: `update shelfmark.reports set closed_at = now()
+An account that breaks the rules, or whose owner cannot sign in any more and asks for it, is deleted by
+hand: first its photographed covers (Storage, `shelfmark-covers`, the folder named like the id of the
+account), then the account itself (Authentication, Users). The rows of the tables go with it, the
+files do not. This names the folders that were left behind; remove them in the dashboard and not by
+SQL, which takes the row and leaves the file:
+
+```sql
+select distinct (storage.foldername(o.name))[1] from storage.objects o where o.bucket_id = 'shelfmark-covers'
+and not exists (select 1 from auth.users u where u.id::text = (storage.foldername(o.name))[1]);
+```
+
+Supabase can write its log of sign-ins into the database (Authentication, Audit Logs, "Write audit logs
+to the database"). Switch that off: the log keeps the e-mail addresses of accounts that are gone, and
+with a phone that signs in again every hour it fills a free project in months.
+
+When a report is dealt with, close it: `update shelfmark.reports set closed_at = now()
 where id = '...';`. The daily check deletes it 90 days later. A report also goes when the account of
 either side is deleted.
 

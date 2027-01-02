@@ -146,6 +146,7 @@ const en: LegalTexts = {
               "a fingerprint of what you last shared with friends, and when that was, so that the same shelf is not sent twice. It is a row of letters and digits from which nothing of it can be read. Signing out removes it, and so does deleting the account;",
               "your library and the shelves your friends share with you, as they were at your last visit, so that they need not be loaded anew each time. They lie in the database your browser keeps for this website (IndexedDB), and nothing of them is shown before the server has said that it is still the newest. Signing out removes them, and so does deleting the account, or somebody else signing in;",
               "the name you typed in when creating an account, kept under your e-mail address until your first sign-in puts it into your library;",
+              "how often the card of the shelf has looked out from below, because it does so the first two times only;",
               "that you put the card about notifications away, if you did. It belongs to the browser, not to an account, and stays until you clear the website's data.",
             ],
           },
@@ -162,14 +163,15 @@ const en: LegalTexts = {
           { p: "An account is optional in the app and needed for the website. With one, the following is kept on the server:" },
           {
             list: [
-              "Your e-mail address and your password. Signing in is done by the sign-in service of Supabase. According to Supabase the password is kept there in hashed form only. Shelfmark's own code passes it on when you type it and never stores it.",
+              "Your e-mail address and your password. Signing in is done by the sign-in service of Supabase. According to Supabase the password is kept there in hashed form only. Shelfmark's own code passes it on when you type it and never stores it. For each sign-in the service also keeps the time, the IP address and what the browser or phone says about itself.",
               "A name, if you give one, and a friend code that is made for you. Also the time the account was set up, and the time it was last in touch with the server.",
               "Your whole library, as one document that only you get: books with your ratings, reviews and reading dates, lists, notes, quotes, reading sessions, goals, purchases with price and shop, the ornaments on your shelf, your themes and your settings.",
               "Up to ten earlier versions of that library, so that a mistake can be undone: a few from the last hours and one for each of the last days on which it changed. Only you can list them and bring one back. What you delete from your library can therefore still be in an earlier version, until newer versions have taken its place or the account is deleted.",
+              "The last fifty small changes to it, so that your other devices only have to fetch what is new. A word that you wrote and took back can be among them until newer changes have taken its place.",
               "Who your friends are, and for each of them since when, and whether they came by your code or you by theirs.",
               "Whom you have blocked, with their name at that moment and the day. They are not told.",
               "If you report somebody: who reported whom, the reason, what you wrote, and what there was to see (the name, the review or the note). Only the person who runs Shelfmark reads it. It is deleted 90 days after it was dealt with, and when either of the two accounts is deleted.",
-              "Cover photos you upload. They are kept as files, and a picture can be loaded by anybody who has its full address, without signing in. That is how friends get to see the covers on a shared shelf. The address is long and random, so it cannot be guessed. A picture is removed when its book is deleted or gets another cover, unless another book of yours still shows it.",
+              "Cover photos you upload. They are kept as files, and a picture can be loaded by anybody who has its full address, without signing in. That is how friends get to see the covers on a shared shelf. The address is long and random, so it cannot be guessed. A picture is removed once neither your library nor one of its earlier versions shows it any more. The app looks after that about once a week. If you only use the website, it can stay until you delete the account.",
             ],
           },
           {
@@ -261,7 +263,7 @@ const en: LegalTexts = {
           {
             p: "Deleting the account, in the app or in the settings of the website, removes your library and its earlier versions, every cover photo you uploaded, what you shared with friends, your loans, your connections to friends, and the sign-in itself. Should the server not let the sign-in be removed along with the rest, the website tells you so. Should a cover photo not let itself be removed, with its book or with the account, nothing tells you: it stays on the server, and nothing points at it any more. Whoever runs the server can remove both by hand: write to the address above.",
           },
-          { p: "A copy of your library on a phone stays on that phone until you remove it there. So does what a friend's own library says about a book they lent to you or borrowed from you: your name on that book stays with them." },
+          { p: "A copy of your library on a phone stays on that phone until you remove it there. So does what a friend's own library says about a book they lent to you or borrowed from you: your name on that book stays with them. And the shelf you shared stays on the phone of a friend who is signed out of the app." },
           { p: "The backup in the settings is the export of your own data: one file with all of it." },
         ],
       },
@@ -453,6 +455,7 @@ const de: LegalTexts = {
               "einen Fingerabdruck dessen, was du zuletzt mit Freunden geteilt hast, und wann das war, damit dasselbe Regal nicht zweimal gesendet wird. Das ist eine Reihe von Buchstaben und Ziffern, aus der sich nichts davon herauslesen lässt. Beim Abmelden wird er entfernt, beim Löschen des Kontos ebenso;",
               "deine Bibliothek und die Regale, die deine Freunde mit dir teilen, so wie sie bei deinem letzten Besuch waren, damit sie nicht jedes Mal neu geladen werden müssen. Sie liegen in der Datenbank, die dein Browser für diese Website führt (IndexedDB), und nichts davon wird gezeigt, bevor der Server gesagt hat, dass es noch das Neueste ist. Beim Abmelden werden sie entfernt, beim Löschen des Kontos ebenso und auch, wenn sich jemand anders anmeldet;",
               "den Namen, den du beim Erstellen des Kontos eingetippt hast, abgelegt unter deiner E-Mail-Adresse, bis ihn die erste Anmeldung in deine Bibliothek schreibt;",
+              "wie oft die Karte des Regals von unten hervorgeschaut hat, denn das tut sie nur die ersten zwei Male;",
               "dass du die Karte zu den Mitteilungen weggelegt hast, falls du das getan hast. Das gehört zum Browser, nicht zu einem Konto, und bleibt, bis du die Daten der Website löschst.",
             ],
           },
@@ -469,14 +472,15 @@ const de: LegalTexts = {
           { p: "In der App ist ein Konto freiwillig, für die Website braucht es eines. Mit Konto liegt Folgendes auf dem Server:" },
           {
             list: [
-              "Deine E-Mail-Adresse und dein Passwort. Die Anmeldung läuft über den Anmeldedienst von Supabase. Laut Supabase liegt das Passwort dort nur als Hash vor. Der Code von Shelfmark reicht es beim Eintippen weiter und speichert es nie.",
+              "Deine E-Mail-Adresse und dein Passwort. Die Anmeldung läuft über den Anmeldedienst von Supabase. Laut Supabase liegt das Passwort dort nur als Hash vor. Der Code von Shelfmark reicht es beim Eintippen weiter und speichert es nie. Zu jeder Anmeldung hält der Dienst ausserdem die Zeit, die IP-Adresse und das fest, was der Browser oder das Handy über sich sagt.",
               "Ein Name, wenn du einen angibst, und ein Freundescode, der für dich erzeugt wird. Dazu der Zeitpunkt, an dem das Konto eingerichtet wurde, und der Zeitpunkt des letzten Kontakts mit dem Server.",
               "Deine ganze Bibliothek als ein Dokument, das nur du bekommst: Bücher mit deinen Bewertungen, Rezensionen und Lesedaten, Listen, Notizen, Zitate, Lesesitzungen, Ziele, Käufe mit Preis und Laden, die Deko auf deinem Regal, deine Designs und deine Einstellungen.",
               "Bis zu zehn frühere Stände dieser Bibliothek, damit sich ein Fehler rückgängig machen lässt: einige aus den letzten Stunden und je einer der letzten Tage, an denen sie sich geändert hat. Nur du kannst sie auflisten und einen zurückholen. Was du aus deiner Bibliothek löschst, kann darum noch in einem früheren Stand stehen, bis neuere Stände an seine Stelle getreten sind oder das Konto gelöscht wird.",
+              "Die letzten fünfzig kleinen Änderungen daran, damit deine anderen Geräte nur holen müssen, was neu ist. Ein Wort, das du geschrieben und wieder gestrichen hast, kann darunter sein, bis neuere Änderungen an seine Stelle getreten sind.",
               "Mit wem du befreundet bist, jeweils seit wann, und ob die Person über deinen Code dazugekommen ist oder du über ihren.",
               "Wen du blockiert hast, mit dem Namen von damals und dem Tag. Die Person erfährt es nicht.",
               "Wenn du jemanden meldest: wer wen gemeldet hat, der Grund, was du dazu schreibst und was zu sehen war (der Name, die Rezension oder die Notiz). Das liest nur die Person, die Shelfmark betreibt. Es wird 90 Tage nach der Bearbeitung gelöscht, und auch, wenn eines der beiden Konten gelöscht wird.",
-              "Cover-Fotos, die du hochlädst. Sie liegen als Dateien vor, und ein Bild kann laden, wer seine vollständige Adresse hat, ohne Anmeldung. So sehen Freunde die Cover eines geteilten Regals. Die Adresse ist lang und zufällig, erraten lässt sie sich nicht. Ein Bild wird entfernt, wenn sein Buch gelöscht wird oder ein anderes Cover bekommt, es sei denn, ein anderes deiner Bücher zeigt es noch.",
+              "Cover-Fotos, die du hochlädst. Sie liegen als Dateien vor, und ein Bild kann laden, wer seine vollständige Adresse hat, ohne Anmeldung. So sehen Freunde die Cover eines geteilten Regals. Die Adresse ist lang und zufällig, erraten lässt sie sich nicht. Ein Bild wird entfernt, sobald weder deine Bibliothek noch einer ihrer früheren Stände es zeigt. Die App sieht etwa einmal in der Woche danach. Wenn du nur die Website benutzt, kann es bleiben, bis du das Konto löschst.",
             ],
           },
           {
@@ -568,7 +572,7 @@ const de: LegalTexts = {
           {
             p: "Das Löschen des Kontos, in der App oder in den Einstellungen der Website, entfernt deine Bibliothek und ihre früheren Stände, alle Cover-Fotos, die du hochgeladen hast, was du mit Freunden geteilt hast, deine Ausleihen, deine Verbindungen zu Freunden und die Anmeldung selbst. Sollte der Server die Anmeldung nicht zusammen mit dem Rest entfernen lassen, sagt dir die Website das. Lässt sich ein Cover-Foto einmal nicht entfernen, mit seinem Buch oder mit dem Konto, sagt dir das niemand: Es bleibt auf dem Server liegen, und nichts verweist mehr darauf. Wer den Server betreibt, kann beides von Hand entfernen: Schreib an die Adresse oben.",
           },
-          { p: "Eine Kopie deiner Bibliothek auf einem Handy bleibt auf diesem Handy, bis du sie dort entfernst. Ebenso bleibt, was die Bibliothek von jemand anderem über ein Buch sagt, das ihr einander geliehen habt: Dein Name auf diesem Buch bleibt dort stehen." },
+          { p: "Eine Kopie deiner Bibliothek auf einem Handy bleibt auf diesem Handy, bis du sie dort entfernst. Ebenso bleibt, was die Bibliothek von jemand anderem über ein Buch sagt, das ihr einander geliehen habt: Dein Name auf diesem Buch bleibt dort stehen. Und das Regal, das du geteilt hast, bleibt auf dem Handy von Freunden, die in der App abgemeldet sind." },
           { p: "Das Backup in den Einstellungen ist der Export deiner eigenen Daten: eine Datei mit allem." },
         ],
       },

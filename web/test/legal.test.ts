@@ -232,8 +232,8 @@ test("the notice says what a loan between friends keeps, and nothing of the borr
 test("the notice says when an uploaded picture goes, and what the end of a friendship does to loans", () => {
   const sentences = {
     en: [
-      // Pictures go with their books (lib/supabase/covers.ts, droppedCoverFiles), and all of them with the account.
-      "A picture is removed when its book is deleted or gets another cover, unless another book of yours still shows it.",
+      // Pictures go when nothing shows them any more (lib/supabase/covers.ts, droppedCoverFiles), and all of them with the account.
+      "A picture is removed once neither your library nor one of its earlier versions shows it any more.",
       "every cover photo you uploaded",
       // A removal that fails is not reported to the reader, so the notice has to say that it can happen.
       "Should a cover photo not let itself be removed, with its book or with the account, nothing tells you",
@@ -241,7 +241,7 @@ test("the notice says when an uploaded picture goes, and what the end of a frien
       "Removing a friend deletes no loan: questions nobody answered yet end with it, and a book that is reserved or out stays a loan until it is back.",
     ],
     de: [
-      "Ein Bild wird entfernt, wenn sein Buch gelöscht wird oder ein anderes Cover bekommt, es sei denn, ein anderes deiner Bücher zeigt es noch.",
+      "Ein Bild wird entfernt, sobald weder deine Bibliothek noch einer ihrer früheren Stände es zeigt.",
       "alle Cover-Fotos, die du hochgeladen hast",
       "Lässt sich ein Cover-Foto einmal nicht entfernen, mit seinem Buch oder mit dem Konto, sagt dir das niemand",
       "Wer eine Freundschaft beendet, löscht damit keine Ausleihe: Fragen, auf die noch niemand geantwortet hat, enden damit, und ein Buch, das reserviert oder unterwegs ist, bleibt eine Ausleihe, bis es zurück ist.",
@@ -292,17 +292,17 @@ test("the notice says what the server keeps of earlier versions and of who joine
 
 test("what the notice says about the browser is what the code keeps there", () => {
   // Every key the website writes into the storage of the browser, found in its own code.
-  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/lib/palette.ts", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx"];
+  const sources = ["../src/lib/adults.ts", "../src/lib/supabase/api.ts", "../src/components/i18n.tsx", "../src/components/Providers.tsx", "../src/components/theme.tsx", "../src/lib/palette.ts", "../src/components/timer.tsx", "../src/components/cart.tsx", "../src/components/library.tsx", "../src/components/telling.tsx", "../src/components/auth.tsx", "../src/app/login/page.tsx", "../src/app/settings/page.tsx", "../src/components/AppShell.tsx"];
   const keys = new Set<string>();
   for (const path of sources) for (const match of read(path).matchAll(/["`](shelfmark\.[a-z]+)/g)) keys.add(match[1]);
   // One entry of the notice for each of them. A new key means a new sentence there.
-  assert.deepEqual([...keys].sort(), ["shelfmark.adults", "shelfmark.auth", "shelfmark.cart", "shelfmark.lang", "shelfmark.loans", "shelfmark.name", "shelfmark.notice", "shelfmark.notify", "shelfmark.palette", "shelfmark.ping", "shelfmark.published", "shelfmark.theme", "shelfmark.timer"]);
+  assert.deepEqual([...keys].sort(), ["shelfmark.adults", "shelfmark.auth", "shelfmark.card", "shelfmark.cart", "shelfmark.lang", "shelfmark.loans", "shelfmark.name", "shelfmark.notice", "shelfmark.notify", "shelfmark.palette", "shelfmark.ping", "shelfmark.published", "shelfmark.theme", "shelfmark.timer"]);
   const section = LEGAL.en.privacy.sections.find((s) => s.id === "browser");
   const list = section?.blocks.find((block): block is { list: string[] } => "list" in block);
   // Language, daily check, sign-in, theme (two keys), timer, book cart, books for adults, news told (loans, friends, due
-  // books), fingerprint of what was shared, name, the card about notifications: eleven entries, and the note for the next
-  // page as a sentence. The twelfth is the library itself, which lies in the database of the browser (lib/kept.ts).
-  assert.equal(list?.list.length, 12);
+  // books), fingerprint of what was shared, name, the card of the shelf, the card about notifications: twelve entries, and the note
+  // for the next page as a sentence. The thirteenth is the library itself, which lies in the database of the browser (lib/kept.ts).
+  assert.equal(list?.list.length, 13);
   // What is remembered of the news is one entry of the browser (lib/news.ts, NewsMemory), and the notice names its three
   // parts. The fourth, how many reports wait, is only ever there for whoever runs the site, who wrote the notice.
   const told = list?.list.find((entry) => entry.includes("loans stood")) ?? "";

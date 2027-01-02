@@ -949,6 +949,7 @@ declare
     anna uuid := gen_random_uuid();
     ben uuid := gen_random_uuid();
     code text;
+    word text;
     id_ uuid;
     r jsonb;
 begin
@@ -957,13 +958,36 @@ begin
     code := public.shelfmark_hello('Anna') ->> 'code';
     perform public.shelfmark_vault_push('{"books":[{"id":1,"title":"Emma"},{"id":2,"title":"Momo"}]}', 0);
     perform public.shelfmark_vault_push('{"books":[{"id":1,"title":"Emma"}]}', 1);
+    -- A number that takes ten bytes here and a hundred thousand signs when it is sent to somebody is no number of a library.
+    for word in select unnest(array['1e131071', '0e-16383', '[1e131071]', '{"deep":[{"n":1e131071}]}']) loop
+        begin
+            perform public.shelfmark_vault_push(('{"books":[{"id":1,"pageCount":' || word || '}]}')::jsonb, 2);
+            raise exception 'a monster was saved';
+        exception when others then
+            assert sqlerrm = 'shelfmark:bad_request', sqlerrm;
+        end;
+        begin
+            perform public.shelfmark_vault_patch(2, '{}', ('{"books":[' || word || ']}')::jsonb, '{}');
+            raise exception 'a monster in a patch';
+        exception when others then
+            assert sqlerrm = 'shelfmark:bad_request', sqlerrm;
+        end;
+    end loop;
+    perform public.shelfmark_publish('{"library":{"books":[{"id":1,"title":"Emma","authors":"Jane Austen","coverUrl":"https://covers.example/emma.jpg","pageCount":474}]}}');
     assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2' and (select books from shelfmark.vault_history where owner_id = anna) = 2, 'an earlier version knows how many books it has';
     update shelfmark.vault_history set books = null where owner_id = anna;
     assert public.shelfmark_vault_history() -> 'versions' -> 0 ->> 'books' = '2', 'one from before is counted';
     perform pg_temp.sign_in(ben);
     perform public.shelfmark_hello('Ben');
     perform public.shelfmark_add_friend(code);
-    id_ := (public.shelfmark_loan_ask(anna, 1, '{"title":"Emma"}') ->> 'id')::uuid;
+    -- The book is the one on her shelf, whatever he says about it.
+    r := public.shelfmark_loan_ask(anna, 1, '{"title":"Something else","coverUrl":"https://his.example/pixel.png"}');
+    assert r -> 'book' ->> 'title' = 'Emma' and r -> 'book' ->> 'coverUrl' = 'https://covers.example/emma.jpg' and r -> 'book' ->> 'pageCount' = '474', 'the book of the shelf: ' || r::text;
+    id_ := (r ->> 'id')::uuid;
+    r := public.shelfmark_loan_ask(anna, 99, '{"title":"Not on the shelf","coverUrl":"https://his.example/pixel.png"}');
+    assert r -> 'book' ->> 'title' = 'Not on the shelf' and r -> 'book' ->> 'coverUrl' = '', 'no picture from anywhere: ' || r::text;
+    perform public.shelfmark_loan_act((r ->> 'id')::uuid, 'withdraw');
+    perform public.shelfmark_loan_act((r ->> 'id')::uuid, 'hide');
     perform pg_temp.sign_in(anna);
     perform public.shelfmark_loan_act(id_, 'agree');
     perform public.shelfmark_loan_act(id_, 'hand');
