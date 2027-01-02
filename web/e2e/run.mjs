@@ -365,6 +365,9 @@ async function lookUntilShown(page, locator, what, seconds = 15) {
 const FRONT_LINK_FAILED =
   "This link does not work any more: it is too old, or it was used before. If your address is confirmed already, sign in. If signing in tells you to confirm your address, you can have the mail sent again from there. For a new password, choose “Forgot the password?”.";
 
+/** Whether an address is the one of a save: of the whole library, or of what changed in it. */
+const isSave = (url) => /\/rest\/v1\/rpc\/shelfmark_vault_(push|patch)$/.test(url);
+
 async function waitSaved(page) {
   // Give the page a moment to notice that there is something to save at all.
   await page.waitForTimeout(150);
@@ -4869,7 +4872,7 @@ async function main() {
       let conflicts = 0;
       const watch = (tab) =>
         tab.on("response", async (response) => {
-          if (!response.url().endsWith("/rpc/shelfmark_vault_push") || response.status() !== 400) return;
+          if (!isSave(response.url()) || response.status() !== 400) return;
           if ((await response.text().catch(() => "")).includes("shelfmark:conflict")) conflicts++;
         });
       watch(page);
@@ -4918,7 +4921,7 @@ async function main() {
     "without a connection the page says so, keeps what was typed, and saves later",
     async () => {
       await openBook(page, anna, "Dracula");
-      await page.route("**/rest/v1/rpc/shelfmark_vault_push", (route) => route.abort());
+      await page.route((url) => isSave(url.href), (route) => route.abort());
       await page.getByTestId("review").fill("Fangs. Written on a train, in a tunnel.");
       const state = page.locator('[data-testid="save-state"]:visible');
       await page.locator('[data-testid="save-state"][data-state="error"]:visible').waitFor();
@@ -4927,7 +4930,7 @@ async function main() {
       await page.getByTestId("spice5").click();
       equal(await page.getByTestId("review").inputValue(), "Fangs. Written on a train, in a tunnel.", "what was typed");
       assert(!bookOf((await vaultOf(anna)).vault, "Dracula").review.includes("tunnel"), "the server has not seen it yet");
-      await page.unroute("**/rest/v1/rpc/shelfmark_vault_push");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       await state.getByRole("button", { name: "Try again" }).click();
       const vault = await untilVault(anna, (v) => bookOf(v, "Dracula").review === "Fangs. Written on a train, in a tunnel." && bookOf(v, "Dracula").spice === 5, "both changes, once the connection is back");
       assert(vault, "saved");
@@ -5591,7 +5594,7 @@ async function main() {
         ],
         "/privacy": [
           "<title>Privacy notice - Shelfmark</title>",
-          "As of 27 December 2026",
+          "As of 2 January 2027",
           'href="mailto:martin@schmidtbit.ch"',
           "Vercel (Vercel Inc., USA)",
           "Shelfmark itself sets no cookies.",
@@ -5607,7 +5610,7 @@ async function main() {
         "/de/impressum": ["<title>Impressum - Shelfmark</title>", "privates, nicht kommerzielles Projekt und Open Source unter der MIT-Lizenz", 'href="mailto:martin@schmidtbit.ch"', "Deutsche Nationalbibliothek", 'href="/de/datenschutz"'],
         "/de/datenschutz": [
           "<title>Datenschutzerklärung - Shelfmark</title>",
-          "Stand: 27. Dezember 2026",
+          "Stand: 2. Januar 2027",
           "Shelfmark selbst setzt keine Cookies.",
           "an 7 Kataloge: Open Library, Google Books, Apple Books, lobid, Deutsche Nationalbibliothek, K10plus und swisscovery",
           "Laut Google sendet das ML Kit Nutzungs- und Diagnosezahlen über sich selbst an Google.",
@@ -5652,7 +5655,7 @@ async function main() {
       await page.goto(`${WEB}/privacy`);
       await page.getByTestId("legal-privacy").waitFor();
       equal(await page.locator("h1").innerText(), "Privacy notice", "the headline");
-      equal(await page.getByTestId("as-of").innerText(), "As of 27 December 2026", "the day the notice is from");
+      equal(await page.getByTestId("as-of").innerText(), "As of 2 January 2027", "the day the notice is from");
       equal(await page.getByTestId("operator").innerText(), "E-mail: martin@schmidtbit.ch", "who answers, as far as it is filled in");
       equal(await page.evaluate(() => document.documentElement.lang), "en", "the language the page says it is in");
       equal(await page.evaluate(() => document.documentElement.dataset.world), "front", "the look of the page");
@@ -5682,7 +5685,7 @@ async function main() {
       await page.getByTestId("legal-privacy").waitFor();
       equal(page.url(), `${WEB}/de/datenschutz`, "the address of the German notice");
       equal((await page.locator("h1").innerText()).replaceAll(String.fromCharCode(0xad), ""), "Datenschutzerklärung", "its headline");
-      equal(await page.getByTestId("as-of").innerText(), "Stand: 27. Dezember 2026", "the day, in German");
+      equal(await page.getByTestId("as-of").innerText(), "Stand: 2. Januar 2027", "the day, in German");
       equal(await page.getByTestId("operator").innerText(), "E-Mail: martin@schmidtbit.ch", "who answers");
       equal(await page.evaluate(() => document.documentElement.lang), "de", "the language the page says it is in");
       equal(await page.evaluate(() => localStorage.getItem("shelfmark.lang")), "de", "the choice of language is remembered");
@@ -6271,7 +6274,7 @@ async function main() {
       });
       const saves = [];
       gp.on("request", (r) => {
-        if (r.url().endsWith("/rest/v1/rpc/shelfmark_vault_push")) saves.push(r.postDataJSON());
+        if (isSave(r.url())) saves.push(r.url());
       });
       const choose = async (file) => {
         await gp.getByTestId("import-file").setInputFiles(file);
@@ -6313,7 +6316,7 @@ async function main() {
       const first = await untilVault(gina, (v) => v.books.length === 3, "the books of the Goodreads list");
       await waitSaved(gp);
       equal(saves.length, 1, "the whole import is one save");
-      equal(saves[0].p_payload.books.length, 3, "and that save holds all of it");
+      equal((await vaultOf(gina)).vault.books.length, 3, "and that save holds all of it");
       const dune = bookOf(first, "Dune");
       equal(dune.id, mine.id, "the book that was here is the same book");
       equal(dune.rating, 3, "Gina's own stars stay");
@@ -6829,7 +6832,7 @@ async function main() {
       await until(async () => (await listed()).startsWith("4:3 3:2"), "the list after taking it back");
 
       // A change that is not saved yet is not thrown away by bringing a version back: nothing is brought back until it is saved.
-      await page.route("**/rest/v1/rpc/shelfmark_vault_push", (route) => route.abort());
+      await page.route((url) => isSave(url.href), (route) => route.abort());
       await page.getByTestId("profile-name-field").fill("Edda E.");
       await page.getByTestId("profile-name-field").blur();
       await page.locator('[data-testid="save-state"][data-state="error"]:visible').waitFor();
@@ -6842,7 +6845,7 @@ async function main() {
       equal((await vaultOf(edda)).revision, revisionBefore, "the revision on the server after a refused try");
       equal(await page.getByTestId("profile-name-field").inputValue(), "Edda E.", "what Edda typed is still there");
       // Once the change is saved, it works, and the change is in the version that is kept in turn.
-      await page.unroute("**/rest/v1/rpc/shelfmark_vault_push");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       await untilVault(edda, (v) => v.prefs.profileName === "Edda E.", "the change is saved once the connection is back", 20);
       await waitSaved(page);
       const withName = (await vaultOf(edda)).revision;
@@ -7282,7 +7285,7 @@ async function main() {
         await waitSaved(cp);
         const saves = [];
         cp.on("request", (r) => {
-          if (r.url().endsWith("/rest/v1/rpc/shelfmark_vault_push")) saves.push(r.postDataJSON());
+          if (isSave(r.url())) saves.push(r.url());
         });
         equal(await cp.getByTestId("nav-cart-count").count(), 0, "a cart counted in the navigation while it is empty");
         await cp.getByTestId("add-book").click();
@@ -7378,7 +7381,7 @@ async function main() {
         // Long enough for a second save to show, should there be one.
         await cp.waitForTimeout(1200);
         equal(saves.length, 1, "saves for shelving the whole cart");
-        equal(saves[0].p_payload.books.length, 4, "books in that one save");
+        equal((await vaultOf(cora)).vault.books.length, 4, "books after that one save");
         const vorleser = bookOf(shelved, "Der Vorleser");
         const apartBook = bookOf(shelved, "Der Vorleser von Bernhard Schlink");
         const guide = bookOf(shelved, "Der Vorleser von Bernhard Schlink (Lektürehilfe)");
@@ -9588,7 +9591,8 @@ async function main() {
         let waiting = 2;
         await context.route("**/rest/v1/rpc/shelfmark_sync", async (route) => {
           try {
-            const response = await route.fetch();
+            // Asked without the mark of the last answer: the server does not know of these reports, and would say that nothing is new.
+            const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_tag: undefined }) });
             await route.fulfill({ response, json: { ...(await response.json()), reports: waiting } });
           } catch {
             // The page has gone to another address in the meantime, and wants no answer any more.

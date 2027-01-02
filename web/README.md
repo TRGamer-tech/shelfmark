@@ -250,11 +250,13 @@ pictures `same-*` and `wall-*` show the library of
 `../tools/render/reference/showcase-vault.json` in the frame of the app's own pictures of it
 (`same-*`, `160_wall_*` and `161_new_year_night_sky` among those its tests leave in
 `app/build/outputs/roborazzi`), to be laid side by side. What is new about a book, its timer, the
-quotes, the friends and the loans is tested in `e2e/paper.mjs`, which `run.mjs` runs last. What a page
+quotes, the friends and the loans is tested in `e2e/paper.mjs`, which `run.mjs` runs near the end. What a page
 does when something goes wrong (nothing is saved, no connection, an error), what it says to whoever
 hears it, and how much it loads is in `e2e/pages.mjs`. The
 pictures `paper-*` show `../tools/render/reference/showcase-pages.json` on 26 December 2026, like
-the app's `paper_*`.
+the app's `paper_*`. What goes over the line on a visit, what the browser keeps for the next one, and
+what becomes of an edit when the sign-in ends is tested after that, in `e2e/visits.mjs`. Those
+tests know both kinds of server: with one that only takes whole libraries they ask for less.
 
 The run leaves pictures in `e2e/screenshots` and the library of its test account, as the
 server holds it, in `e2e/fixtures/vault-from-web.json`. A test of the Android app reads
