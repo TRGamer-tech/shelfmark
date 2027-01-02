@@ -26,6 +26,8 @@ class FriendsPageTest : PaperPageTest() {
     private fun friends(night: Boolean = false, letters: Float = 1f) {
         show(night, tab = 4, letters = letters) { FriendsScreen(onOpenFriend = { went = "friend $it" }, onLoans = { went = "loans" }, onSettings = { went = "settings" }) }
         waitForTag("friends")
+        // The cards come from the database, which takes its time on a busy machine.
+        if (appDoes { container.social.friends.first() }.isNotEmpty()) waitForTag("friendCard")
         rest()
     }
 
