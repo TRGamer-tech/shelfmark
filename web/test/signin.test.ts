@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emptyVault, readVault, writeVault } from "../src/lib/model.ts";
 import { addBook } from "../src/lib/mutations.ts";
-import { call, makeApi } from "../src/lib/supabase/api.ts";
+import { call, heard, makeApi } from "../src/lib/supabase/api.ts";
 import { readSyncAnswer } from "../src/lib/social.ts";
 import { ServerError, VaultStore, reasonOf } from "../src/lib/sync.ts";
 import { book } from "./helpers.ts";
@@ -23,6 +23,8 @@ class ClockServer {
   renewal: "granted" | "refused" | "unreachable" | "busy" = "granted";
   /** Every token is refused, also one that was just given out. */
   deaf = false;
+  /** Something on the way answers in the place of the server, with this number and a page of its own. */
+  filter = 0;
   /** What was asked, with everything that was said. */
   asked: [string, Record<string, unknown>][] = [];
   fixed: unknown = null;
@@ -38,7 +40,7 @@ class ClockServer {
         storageKey: "k",
         storage: { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => void memory.set(key, value), removeItem: (key) => void memory.delete(key) },
       },
-      global: { fetch: (input, init) => this.answer(String(input instanceof Request ? input.url : input), init) },
+      global: { fetch: heard((input, init) => this.answer(String(input instanceof Request ? input.url : input), init)) },
     });
   }
 
@@ -59,6 +61,7 @@ class ClockServer {
   }
 
   private async answer(url: string, init?: RequestInit): Promise<Response> {
+    if (this.filter > 0) return new Response("<html>This address is blocked here.</html>", { status: this.filter, headers: { "Content-Type": "text/html; charset=utf-8" } });
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     if (url.includes("/auth/v1/token")) {
       this.renewals++;
@@ -197,4 +200,20 @@ test("the answer of a look says what the server can do, whichever server it is",
   assert.deepEqual([now.same, now.tag, now.vault, now.shared, now.schema], [false, "mark", 12, 99, 6]);
   const same = readSyncAnswer({ same: true, tag: "mark", time: 6 });
   assert.deepEqual([same.same, same.tag, same.time, same.vault], [true, "mark", 6, null]);
+});
+
+test("the page of a filter on the way signs nobody out, whatever was asked", async () => {
+  for (const status of [401, 403, 407, 511]) {
+    const server = new ClockServer();
+    server.signIn("anna");
+    const ask = () => call(server.client, "shelfmark_ping", {}, "anna");
+    server.filter = status;
+    await assert.rejects(ask, refused("network"), `a question, ${status}`);
+    // And where the sign-in has to be renewed first. The client tries that for a while (see below), so its clock is not waited for here.
+    const { error } = await server.client.auth.updateUser({ password: "another one" });
+    assert.equal(error?.status, 0, `the client itself takes it for no answer, ${status}`);
+    assert.notEqual(server.memory.get("k"), undefined, "the sign-in stays");
+    server.filter = 0;
+    assert.deepEqual(await ask(), { who: "anna" }, "and the next question is answered");
+  }
 });
