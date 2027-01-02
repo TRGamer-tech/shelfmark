@@ -2,7 +2,9 @@ package ch.schmidtbit.shelfmark
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import ch.schmidtbit.shelfmark.data.cart.CartStore
 import ch.schmidtbit.shelfmark.data.cart.ShelfCheck
@@ -57,7 +59,13 @@ import java.util.Locale
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+/**
+ * What becomes of a settings file that cannot be read: it begins anew. Without this every look at the settings
+ * fails, and the app closes at every start, with a library in it that nothing is wrong with. The reader signs in again.
+ */
+internal val unreadableSettings = ReplaceFileCorruptionHandler { emptyPreferences() }
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = unreadableSettings)
 
 /** Hand-rolled dependency container. One instance lives in [ShelfmarkApp]. */
 @OptIn(FlowPreview::class)
