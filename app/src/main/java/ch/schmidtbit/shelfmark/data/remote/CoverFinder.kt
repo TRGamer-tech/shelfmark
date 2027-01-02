@@ -11,12 +11,16 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import kotlin.coroutines.resume
 
 /** Answers whether an address really serves a picture (and not a "no cover" page). */
 fun interface ImageProbe {
     suspend fun isImage(url: String): Boolean
+
+    /** Which picture Open Library has for an ISBN, by the number it has there. Null when it has none, or does not say. */
+    suspend fun pictureOf(isbn: String): Int? = null
 }
 
 class OkHttpImageProbe(private val client: OkHttpClient) : ImageProbe {
@@ -38,6 +42,9 @@ class OkHttpImageProbe(private val client: OkHttpClient) : ImageProbe {
             }
         })
     }
+
+    override suspend fun pictureOf(isbn: String): Int? =
+        OkHttpFetcher(client, retries = 0).get("https://covers.openlibrary.org/b/isbn/$isbn.json")?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }.asObject()?.int("id")
 }
 
 /**
@@ -68,13 +75,20 @@ class CoverFinder(private val lookup: BookLookup, private val probe: ImageProbe)
         return known.firstOrNull() ?: ofTheTitle(title, authors, lang, adults).firstOrNull()
     }
 
-    /** What the ISBN leads to. Null when it leads to a book for adults, and nobody wants those. */
+    /**
+     * What the ISBN leads to. Null when it leads to a book for adults, and nobody wants those. The first address is the one that
+     * is taken without asking, so it is one that lasts: [BY_ISBN] comes last, for whoever picks a cover by hand.
+     */
     private suspend fun known(isbn: String, lang: String, adults: Boolean): List<String>? = coroutineScope {
         if (isbn.isBlank()) return@coroutineScope emptyList()
         val addresses = isbnAddresses(isbn).map { url -> async { url.takeIf { safely { probe.isImage(it) } == true } } }
         val book = safely { withTimeoutOrNull(10_000) { lookup.byIsbn(isbn, lang) } }
         if (book?.adult == true && !adults) return@coroutineScope null.also { addresses.forEach { it.cancel() } }
-        (addresses.awaitAll().filterNotNull() + listOfNotNull(book?.coverUrl)).filter { it.isNotBlank() }.distinct()
+        val (limited, exact) = addresses.awaitAll().filterNotNull().partition { BY_ISBN in it }
+        // Where the catalogue did not answer in time, or named another picture, this one still has a number of its own.
+        val lasting = book?.coverUrl?.takeIf { BY_ID in it }
+            ?: if (limited.isEmpty()) null else safely { probe.pictureOf(isbn) }?.takeIf { it > 0 }?.let { "https://covers.openlibrary.org$BY_ID$it-L.jpg" }
+        (listOfNotNull(lasting) + exact + listOfNotNull(book?.coverUrl) + limited).filter { it.isNotBlank() }.distinct()
     }
 
     private suspend fun ofTheTitle(title: String, authors: String, lang: String, adults: Boolean): List<String> {
@@ -96,6 +110,13 @@ class CoverFinder(private val lookup: BookLookup, private val probe: ImageProbe)
     }
 
     companion object {
+        /**
+         * Open Library answers only a hundred addresses like this one in five minutes, and then no more: a shelf of covers
+         * found by ISBN stays without them. Those by the number of the picture have no such limit.
+         */
+        private const val BY_ISBN = "covers.openlibrary.org/b/isbn/"
+        private const val BY_ID = "/b/id/"
+
         /** Cover services that answer directly by ISBN, and say "not found" honestly when they have none. */
         fun isbnAddresses(isbn: String): List<String> = listOf(
             "https://covers.openlibrary.org/b/isbn/$isbn-L.jpg?default=false",

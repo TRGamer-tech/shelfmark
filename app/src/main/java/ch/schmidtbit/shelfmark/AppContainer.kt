@@ -60,6 +60,10 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicInteger
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = unreadableSettings)
 
@@ -316,14 +320,17 @@ class AppContainer(
         if (bookIds.isEmpty()) return
         launch {
             // Piece by piece: for many books this takes minutes, and whoever leaves the app in between keeps what was found until then.
-            bookIds.chunked(COVERS_AT_ONCE).forEach { some ->
-                val found = some.mapNotNull { id -> coverFor(id)?.let { id to it } }
+            bookIds.chunked(COVERS_A_SAVE).forEach { some ->
+                val found = coroutineScope { some.map { id -> async { coverTurn.withPermit { coverFor(id) }?.let { id to it } } }.awaitAll() }.filterNotNull()
                 if (found.isNotEmpty()) bulk {
                     found.forEach { (id, url) -> library.modify(id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it } }
                 }
             }
         }
     }
+
+    /** Several covers are looked for at a time, but few enough that no catalogue is asked more than a handful of things at once. */
+    private val coverTurn = Semaphore(COVERS_AT_ONCE)
 
     /** The cover the catalogues offer for a book that has none, or null. */
     private suspend fun coverFor(bookId: Long): String? {
@@ -369,10 +376,7 @@ class AppContainer(
     /** When the catalogues were last asked for the cover of a book, by its number. Only for the order in which [findMissingCovers] goes through the books. */
     private val coversAskedFor by lazy { context.getSharedPreferences("covers_asked_for", Context.MODE_PRIVATE) }
 
-    /**
-     * Goes through every book without a cover, e.g. after importing a list from another app. Several at a time, but few enough that no catalogue is asked more than a
-     * handful of things at once.
-     */
+    /** Goes through every book without a cover, e.g. after importing a list from another app. */
     fun findMissingCovers() {
         if (coverJob.value != null) return
         // Taken at once, so that a second tap does not start a second search.
@@ -383,20 +387,19 @@ class AppContainer(
                     // A search over a long list ends with the app. The next one goes on where that was, and comes last to the books nobody had a cover of.
                     val books = library.booksWithoutCover().sortedBy { coversAskedFor.getLong(it.id.toString(), 0) }
                     coverJob.value = 0 to books.size
-                    var done = 0
-                    val turn = Semaphore(COVERS_AT_ONCE)
+                    val done = AtomicInteger()
                     coroutineScope {
                         books.forEach { book ->
-                            turn.acquire()
+                            coverTurn.acquire()
                             launch {
                                 try {
                                     val url = bestCover(book)
                                     if (url != null) library.modify(book.id) { if (it.coverUrl.isBlank() && it.coverPath.isBlank()) it.copy(coverUrl = url) else it }
                                     coversAskedFor.edit().putLong(book.id.toString(), System.currentTimeMillis()).apply()
                                 } finally {
-                                    turn.release()
+                                    coverTurn.release()
                                 }
-                                coverJob.value = ++done to books.size
+                                coverJob.value = done.incrementAndGet() to books.size
                             }
                         }
                     }
@@ -417,12 +420,12 @@ class AppContainer(
     var lastPreview: RemoteBook? = null
 
     companion object {
-        /** So many books are looked for side by side when the whole library goes through the catalogues. */
+        /** So many books are looked for side by side. */
         private const val COVERS_AT_ONCE = 4
         private const val WATCH_MS = 60_000L
 
         /** So many covers are looked for before what was found is written down. */
-        private const val COVERS_AT_ONCE = 10
+        private const val COVERS_A_SAVE = 10
 
         /** How long after the start pictures that nothing shows are cleared away. */
         private const val CLEAR_MS = 30_000L

@@ -266,6 +266,27 @@ class MoreCataloguesTest {
         assertTrue(Thread.currentThread() !in threads)
     }
 
+    @Test fun aCoverIsTakenFromAnAddressThatLasts() = runBlocking {
+        val isbn = "9783522202558"
+        // Open Library answers a hundred of these in five minutes and then no more. It has the same picture by its number, too.
+        val byIsbn = "https://covers.openlibrary.org/b/isbn/$isbn-L.jpg?default=false"
+        val dnb = "https://portal.dnb.de/opac/mvb/cover?isbn=$isbn"
+        val asked = ArrayList<String>()
+        fun covers(named: String, number: Int?) = runBlocking {
+            val probe = object : ImageProbe {
+                override suspend fun isImage(url: String) = true
+                override suspend fun pictureOf(isbn: String): Int? { asked += isbn; return number }
+            }
+            CoverFinder(BookLookup(listOf(Canned("c", true, RemoteBook("Momo", isbn = isbn, coverUrl = named)))), probe).candidates("", "", isbn)
+        }
+        assertEquals(listOf("https://covers.openlibrary.org/b/id/12-L.jpg", dnb, byIsbn), covers("https://covers.openlibrary.org/b/id/12-L.jpg", 34))
+        assertEquals("the catalogue had named it", emptyList<String>(), asked)
+        assertEquals(listOf("https://covers.openlibrary.org/b/id/34-L.jpg", dnb, "https://example.org/momo.jpg", byIsbn), covers("https://example.org/momo.jpg", 34))
+        assertEquals(listOf(isbn), asked)
+        // It does not say. Then the other services come first.
+        assertEquals(listOf(dnb, byIsbn), covers("", null))
+    }
+
     @Test fun aCoverThatIsKnownByItsNumberNeedsNoSearchForTheTitle() = runBlocking {
         val catalogue = Canned("c", true, RemoteBook("Momo", authors = listOf("Michael Ende"), isbn = "9783522202558", coverUrl = "https://example.org/momo.jpg"))
         val finder = CoverFinder(BookLookup(listOf(catalogue))) { false }

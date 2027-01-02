@@ -378,8 +378,11 @@ private fun SavedField(value: String, label: String, hint: String, tag: String, 
     val latest by rememberUpdatedState(text)
     val stored by rememberUpdatedState(value)
     val typed by rememberUpdatedState(touched)
-    // The stored value arrives a moment after the screen opens.
-    LaunchedEffect(value) { if (!touched) text = value }
+    // What is stored arrives a moment after the screen opens, and again when it changes, on another device too. Once it is
+    // what was typed, the field holds on to nothing any more.
+    LaunchedEffect(value, text) {
+        if (text.trim() == value.trim()) touched = false else if (!touched) text = value
+    }
     LaunchedEffect(text) {
         if (touched && text != value) {
             delay(500)

@@ -63,6 +63,14 @@ class ShareCodecTest {
         assertFalse(byId.getValue(4).available)   // not mine to lend
     }
 
+    @Test fun theLastDayOfTheReadingBeforeIsNotHandedOn() {
+        val dune = Book(id = 1, title = "Dune", status = ReadingStatus.READ, readCount = 1, startedOn = 5, finishedOn = 9)
+        fun days(book: Book) = ShareCodec.buildLibrary("me", "Martin", listOf(book), emptyList(), emptyList(), includeStatus = true, includeRatings = true, now = 1).books.single().let { it.startedOn to it.finishedOn }
+        assertEquals(5L to 9L, days(dune))
+        // It is being read again: friends would see an end that lies before the beginning.
+        assertEquals(200L to null, days(dune.copy(status = ReadingStatus.READING, startedOn = 200)))
+    }
+
     @Test fun aBookThatIsPromisedToSomebodyCannotBeAskedFor() {
         // A loan that has a book reserved or out leaves no trace on the book until it is handed over.
         val held = ShareCodec.buildLibrary("me", "Martin", books, shelves, links, includeStatus = true, includeRatings = true, now = 1, held = setOf(1L, 3L))

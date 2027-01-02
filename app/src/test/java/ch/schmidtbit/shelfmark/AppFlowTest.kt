@@ -2243,7 +2243,17 @@ class AppFlowTest {
         back()
         back()
 
-        // A name typed in the settings and left at once is saved all the same.
+        // A name typed in the settings is saved, and from then on the field shows what becomes of it elsewhere.
+        tap("openSettings")
+        scrollTo("profileName")
+        retype("profileName", "Ann")
+        waitFor { settingsNow().profileName == "Ann" }
+        settle()
+        runBlocking { container.settings.setProfileName("Anna B.") }
+        waitFor { compose.onNodeWithTag("profileName").fetchSemanticsNode().config[SemanticsProperties.EditableText].text == "Anna B." }
+        back()
+        assertEquals("Anna B.", settingsNow().profileName)
+        // And one that is left at once is saved all the same.
         tap("openSettings")
         scrollTo("profileName")
         retype("profileName", "Anna")

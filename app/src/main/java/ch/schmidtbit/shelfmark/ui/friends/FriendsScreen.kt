@@ -206,7 +206,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
         CardLine(Icons.Rounded.FileOpen, stringResource(R.string.friends_open_file), { index.push(); openFile.launchOrSay(context, "*/*") }, Modifier.testTag("openFile"))
         if (online) CardLine(
             Icons.Rounded.Refresh, stringResource(R.string.server_sync_now), { container.launch { container.syncNow() } }, Modifier.testTag("syncNow"),
-            hint = listOf(syncState(status.running, current.lastSyncAt), stringResource(R.string.account_signed_in_as, current.accountEmail)).joinToString("\n"), enabled = !status.running,
+            hint = listOf(syncState(status.running, maxOf(status.at, current.lastSyncAt)), stringResource(R.string.account_signed_in_as, current.accountEmail)).joinToString("\n"), enabled = !status.running,
         )
         CardRule()
         CardLine(Icons.Rounded.SettingsIcon, stringResource(R.string.settings_title), { index.push(); onSettings() }, Modifier.testTag("cardSettings"))

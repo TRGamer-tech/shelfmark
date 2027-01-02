@@ -230,7 +230,8 @@ object ShareCodec {
                     spice = if (includeRatings) b.spice else 0,
                     review = if (includeRatings) b.review else "",
                     startedOn = if (includeRatings) b.startedOn else null,
-                    finishedOn = if (includeRatings) b.finishedOn else null,
+                    // Of a book that is being read again it is the day the reading before ended on.
+                    finishedOn = if (includeRatings && b.status != ReadingStatus.READING) b.finishedOn else null,
                 )
             }
         return SharedLibrary(ownerId, ownerName, now, includeStatus, includeRatings, shared)
