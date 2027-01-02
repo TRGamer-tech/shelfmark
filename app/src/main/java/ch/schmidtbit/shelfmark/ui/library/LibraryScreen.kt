@@ -99,7 +99,9 @@ import ch.schmidtbit.shelfmark.ui.components.HEADROOM_DP
 import ch.schmidtbit.shelfmark.ui.components.LivelyScope
 import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.LocalFireworks
+import ch.schmidtbit.shelfmark.ui.components.LocalMotion
 import ch.schmidtbit.shelfmark.ui.components.LocalOnWall
+import ch.schmidtbit.shelfmark.ui.components.LocalPerspective
 import ch.schmidtbit.shelfmark.ui.components.LocalReadingSession
 import ch.schmidtbit.shelfmark.ui.components.LocalWallScroll
 import ch.schmidtbit.shelfmark.ui.components.OrnamentView
@@ -111,19 +113,22 @@ import ch.schmidtbit.shelfmark.ui.components.ShelfSection
 import ch.schmidtbit.shelfmark.ui.components.ShelfWall
 import ch.schmidtbit.shelfmark.ui.components.Snow
 import ch.schmidtbit.shelfmark.ui.components.SpineShelf
+import ch.schmidtbit.shelfmark.ui.components.Stack
 import ch.schmidtbit.shelfmark.ui.components.UNDER_BOARD_DP
 import ch.schmidtbit.shelfmark.ui.components.WallScroll
 import ch.schmidtbit.shelfmark.ui.components.awayAmount
 import ch.schmidtbit.shelfmark.ui.components.awayLine
 import ch.schmidtbit.shelfmark.ui.components.bookColor
-import ch.schmidtbit.shelfmark.ui.components.clockTime
 import ch.schmidtbit.shelfmark.ui.components.dashedOutline
+import ch.schmidtbit.shelfmark.ui.components.eyeOf
 import ch.schmidtbit.shelfmark.ui.components.festivePhase
 import ch.schmidtbit.shelfmark.ui.components.litStillLife
+import ch.schmidtbit.shelfmark.ui.components.rememberAsTimeGoesBy
 import ch.schmidtbit.shelfmark.ui.components.rememberFireworks
 import ch.schmidtbit.shelfmark.ui.components.runsOn
 import ch.schmidtbit.shelfmark.ui.components.saysPicked
 import ch.schmidtbit.shelfmark.ui.components.seeThrough
+import ch.schmidtbit.shelfmark.ui.components.timeNow
 import ch.schmidtbit.shelfmark.ui.coverModelOf
 import ch.schmidtbit.shelfmark.ui.labelRes
 import ch.schmidtbit.shelfmark.ui.paper.CardHeading
@@ -269,16 +274,16 @@ fun LibraryScreen(
 // ---- the card ----
 
 /** One of the things the shelf can show: the books of a list, with its [name] and how many they are. [own]: a list of the reader's own. */
-private class Shown(val filter: LibraryFilter, val name: String, val count: Int, val key: String, val own: Boolean = false)
+private class Shown(val filter: LibraryFilter, val name: String, val count: Int, val own: Boolean = false)
 
 /** Everything the shelf can show now. Books that are lent or borrowed are only among it while there are any. */
 @Composable
 private fun shown(state: LibraryState): List<Shown> = buildList {
-    add(Shown(LibraryFilter.All, stringResource(R.string.filter_all), state.all.size, "ALL"))
-    StatusOrder.forEach { status -> add(Shown(LibraryFilter.Status(status), stringResource(status.labelRes()), state.count(status), status.name)) }
-    if (state.lentOut > 0 || state.filter == LibraryFilter.LentOut) add(Shown(LibraryFilter.LentOut, stringResource(R.string.filter_lent_out), state.lentOut, "LENT"))
-    if (state.borrowed > 0 || state.filter == LibraryFilter.Borrowed) add(Shown(LibraryFilter.Borrowed, stringResource(R.string.filter_borrowed), state.borrowed, "BORROWED"))
-    state.shelves.forEach { shelf -> add(Shown(LibraryFilter.OnShelf(shelf.id), shelf.name, state.count(shelf), listKey(shelf.id), own = true)) }
+    add(Shown(LibraryFilter.All, stringResource(R.string.filter_all), state.all.size))
+    StatusOrder.forEach { status -> add(Shown(LibraryFilter.Status(status), stringResource(status.labelRes()), state.count(status))) }
+    if (state.lentOut > 0 || state.filter == LibraryFilter.LentOut) add(Shown(LibraryFilter.LentOut, stringResource(R.string.filter_lent_out), state.lentOut))
+    if (state.borrowed > 0 || state.filter == LibraryFilter.Borrowed) add(Shown(LibraryFilter.Borrowed, stringResource(R.string.filter_borrowed), state.borrowed))
+    state.shelves.forEach { shelf -> add(Shown(LibraryFilter.OnShelf(shelf.id), shelf.name, state.count(shelf), own = true)) }
 }
 
 /** The views in the order of the card, each with its name. */
@@ -288,12 +293,13 @@ private val Views = listOf(ViewMode.SPINES to R.string.view_spines, ViewMode.COV
 @Composable
 private fun ColumnScope.ShowOnTheShelf(state: LibraryState, viewModel: LibraryViewModel, onChosen: (() -> Unit)?) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val query by viewModel.query.collectAsStateWithLifecycle()
     RuledField(
-        value = state.query,
+        value = query,
         onValueChange = viewModel::setQuery,
         placeholder = stringResource(R.string.library_search_hint),
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-        trailingIcon = if (state.query.isEmpty()) null else ({
+        trailingIcon = if (query.isEmpty()) null else ({
             Box(Modifier.size(40.dp, 29.dp).clickable(role = Role.Button) { viewModel.setQuery("") }.testTag("clearSearch"), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear), modifier = Modifier.size(20.dp))
             }
@@ -307,7 +313,7 @@ private fun ColumnScope.ShowOnTheShelf(state: LibraryState, viewModel: LibraryVi
     CardHeading(stringResource(R.string.library_show))
     Choices {
         shown(state).forEach { each ->
-            Choice(state.filter == each.filter, { viewModel.setFilter(each.filter); onChosen?.invoke() }, label = { Text(each.name) }, modifier = Modifier.testTag("filter_${each.key}"), count = each.count)
+            Choice(state.filter == each.filter, { viewModel.setFilter(each.filter, search = true); onChosen?.invoke() }, label = { Text(each.name) }, modifier = Modifier.testTag("filter_${each.filter.key}"), count = each.count)
         }
     }
     CardHeading(stringResource(R.string.library_view))
@@ -331,13 +337,16 @@ private fun ColumnScope.ShowOnTheShelf(state: LibraryState, viewModel: LibraryVi
 private fun Shelves(
     state: LibraryState, viewModel: LibraryViewModel, onOpenBook: (Long) -> Unit, above: Dp, covered: Dp, picked: Picked, notice: (@Composable () -> Unit)?,
 ) {
-    val onFilter = viewModel::setFilter
+    val onFilter: (LibraryFilter) -> Unit = { viewModel.setFilter(it) }
     val coverDir = LocalContainer.current.covers.dir
     val reading = MaterialTheme.colorScheme.secondary
     val lent = LocalShelfColors.current.spice
     val resources = LocalResources.current
     val container = LocalContainer.current
     val faceOutReading = state.settings.faceOutReading
+    val readingSays = stringResource(R.string.status_reading)
+    // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
+    val grouped = state.filter == LibraryFilter.All && state.query.isBlank()
     /** A book as it stands on the shelf of its status, or on the list that [link] puts it on: each shelf has a say of its own whether it shows its cover there. */
     fun item(book: Book, link: BookShelf? = null) = ShelfItem(
         key = book.id,
@@ -351,6 +360,8 @@ private fun Shelves(
             book.status == ReadingStatus.READING -> reading
             else -> null
         },
+        // On the shelf of its status the heading has said it, and a lent book says so itself.
+        says = readingSays.takeIf { book.status == ReadingStatus.READING && book.lentTo.isBlank() && (link != null || !grouped) && state.filter != LibraryFilter.Status(ReadingStatus.READING) },
         // A book that is lent, or was given back unfinished, stands on its shelf as an outline of itself.
         away = awayWords(resources, book),
         faceOut = if (link == null) book.standsFaceOut(faceOutReading) else book.standsFaceOut(link, faceOutReading),
@@ -373,8 +384,6 @@ private fun Shelves(
     }
     // While books are being chosen a tap on one chooses it or lets it go, and nothing opens.
     val tap: (Long) -> Unit = { book -> if (picked.choosing) viewModel.choose(book) else onOpenBook(book) }
-    // With no filter the bookcase has a shelf per list, like sorting books by where they stand in life.
-    val grouped = state.filter == LibraryFilter.All && state.query.isBlank()
     val labels = StatusOrder.associateWith { stringResource(it.labelRes()) }
     val emptyList = stringResource(R.string.list_empty_shelf)
     val sections = remember(state.visible, state.ornaments, state.filter, state.shelves, state.links, coverDir, grouped, labels, emptyList, resources, faceOutReading) {
@@ -421,10 +430,7 @@ private fun Shelves(
     val header: @Composable () -> Unit = {
         Notes(notice) {
             if (grouped) Welcome(state, current, cover = current?.let { coverModelOf(coverDir, it) }, still = picked.choosing, onOpen = onOpenBook)
-            else ShownNote(state) {
-                viewModel.setQuery("")
-                onFilter(LibraryFilter.All)
-            }
+            else ShownNote(state) { onFilter(LibraryFilter.All) }
         }
     }
     val chooseLabel = stringResource(R.string.select_books)
@@ -459,6 +465,7 @@ private fun BookList(
 ) {
     val list = rememberLazyListState()
     BeginsAnew(list, shown)
+    val glides = LocalMotion.current
     val sheet = Modifier.padding(horizontal = 14.dp).widthIn(max = SHEET_WIDEST).fillMaxWidth()
     // One for all lines, so that none has to mix its inks itself.
     PaperTheme(Paper.WHITE) {
@@ -473,7 +480,7 @@ private fun BookList(
                     }
                 }
                 itemsIndexed(books, key = { _, book -> book.id }) { i, book ->
-                    BookLine(book, cover(book), Modifier.animateItem().then(sheet).onSheet(HEAD_DP + i * LINE_DP), picked, onHold = { onHold(book.id) }, holdLabel = holdLabel) { onClick(book.id) }
+                    BookLine(book, cover(book), (if (glides) Modifier.animateItem() else Modifier).then(sheet).onSheet(HEAD_DP + i * LINE_DP), picked, onHold = { onHold(book.id) }, holdLabel = holdLabel) { onClick(book.id) }
                 }
                 if (books.isNotEmpty()) item(key = "foot") { Spacer(sheet.onSheet(HEAD_DP + books.size * LINE_DP, last = true).height(FOOT_DP.dp)) }
             }
@@ -578,7 +585,7 @@ private fun SignedOutNotice(onSignIn: () -> Unit, onClose: () -> Unit) {
 @Composable
 private fun Welcome(state: LibraryState, current: Book?, cover: Any?, still: Boolean, onOpen: (Long) -> Unit) {
     val name = state.settings.profileName
-    val hour = remember { (clockTime ?: java.time.LocalTime.now()).hour }
+    val hour by rememberAsTimeGoesBy { timeNow().hour }
     val text = when (LocalFestive.current?.let(FestiveSeason::greeting)) {
         FestiveGreeting.CHRISTMAS -> if (name.isBlank()) stringResource(R.string.greeting_christmas) else stringResource(R.string.greeting_christmas_name, name)
         FestiveGreeting.NEW_YEARS_EVE -> if (name.isBlank()) stringResource(R.string.greeting_new_years_eve) else stringResource(R.string.greeting_new_years_eve_name, name)
@@ -674,7 +681,10 @@ private const val STILL_LIFE_SPACING_DP = 10f
 /** A library without a book: what there is to do is on the note, and below it is a shelf that is ready and waiting. */
 @Composable
 private fun EmptyLibrary(onAdd: () -> Unit, above: Dp, covered: Dp, notice: (@Composable () -> Unit)?) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
+    // The fireworks of the New Year burn in this bookcase too, so they have to know where it is and from where it is seen.
+    val perspective = LocalWallScroll.current?.perspective.takeIf { LocalFireworks.current != null }
+    val stack = if (perspective == null) null else remember(perspective) { Stack(listOf(0)) }
+    Column(Modifier.fillMaxSize().then(if (perspective == null) Modifier else Modifier.eyeOf(perspective)).verticalScroll(rememberScrollState()).padding(top = above, bottom = covered + 82.dp)) {
         Notes(notice) {
             WallNote {
                 val inks = inks()
@@ -686,17 +696,19 @@ private fun EmptyLibrary(onAdd: () -> Unit, above: Dp, covered: Dp, notice: (@Co
         // Light on, tea poured, the cat already asleep: a small bookcase of one compartment.
         val waiting = listOf(OrnamentKind.LAMP, OrnamentKind.BOOKSTACK, OrnamentKind.MUG, OrnamentKind.CAT)
         BookcaseCrown()
-        BoxWithConstraints {
-            val width = maxWidth.value
-            Compartment(0, row = remember(width) { litStillLife(waiting, STILL_LIFE_SPACING_DP, width) }) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    Row(
-                        Modifier.padding(top = (UNDER_BOARD_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp).testTag("emptyStillLife"),
-                        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(STILL_LIFE_SPACING_DP.dp),
-                    ) { waiting.forEachIndexed { i, kind -> OrnamentView(kind, index = i) } }
+        CompositionLocalProvider(LocalPerspective provides perspective) {
+            BoxWithConstraints {
+                val width = maxWidth.value
+                Compartment(0, stack = stack, row = remember(width) { litStillLife(waiting, STILL_LIFE_SPACING_DP, width) }) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        Row(
+                            Modifier.padding(top = (UNDER_BOARD_DP + HEADROOM_DP).dp, bottom = STAND_DP.dp).testTag("emptyStillLife"),
+                            verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(STILL_LIFE_SPACING_DP.dp),
+                        ) { waiting.forEachIndexed { i, kind -> OrnamentView(kind, index = i) } }
+                    }
                 }
             }
         }
-        BookcasePlinth(null, 1)
+        BookcasePlinth(stack, 1)
     }
 }

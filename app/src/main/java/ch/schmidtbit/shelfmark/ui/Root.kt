@@ -84,6 +84,7 @@ import ch.schmidtbit.shelfmark.ui.add.ScanScreen
 import ch.schmidtbit.shelfmark.ui.add.SearchScreen
 import ch.schmidtbit.shelfmark.ui.components.LocalFestive
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
+import ch.schmidtbit.shelfmark.ui.components.rememberToday
 import ch.schmidtbit.shelfmark.ui.components.systemAnimationsOff
 import ch.schmidtbit.shelfmark.ui.detail.BookScreen
 import ch.schmidtbit.shelfmark.ui.detail.TimerScreen
@@ -96,10 +97,10 @@ import ch.schmidtbit.shelfmark.ui.friends.LoansScreen
 import ch.schmidtbit.shelfmark.ui.friends.serverProblemRes
 import ch.schmidtbit.shelfmark.ui.library.DecorateView
 import ch.schmidtbit.shelfmark.ui.library.LibraryScreen
-import ch.schmidtbit.shelfmark.ui.library.LibraryViewModel
 import ch.schmidtbit.shelfmark.ui.library.PANEL_WIDTH
 import ch.schmidtbit.shelfmark.ui.library.decorateSheetHeight
 import ch.schmidtbit.shelfmark.ui.library.decoratesBeside
+import ch.schmidtbit.shelfmark.ui.library.libraryViewModel
 import ch.schmidtbit.shelfmark.ui.lists.ListsScreen
 import ch.schmidtbit.shelfmark.ui.nav.BookRoute
 import ch.schmidtbit.shelfmark.ui.nav.CalendarRoute
@@ -192,13 +193,8 @@ fun ShelfmarkRoot(container: AppContainer, incoming: MutableStateFlow<Intent?>) 
     val current = settings ?: return
     val context = LocalContext.current
     val importer = remember(container) { ImportController(container, context) }
-    // The festive season is decided from the calendar day, looked at again whenever the app
-    // comes to the front: an app left open over 6 January packs the lights away by itself.
-    var day by remember(container) { mutableStateOf(container.calendarDay()) }
-    LifecycleResumeEffect(container) {
-        day = container.calendarDay()
-        onPauseOrDispose { }
-    }
+    // The festive season is decided from the calendar day: an app left open over 6 January packs the lights away by itself.
+    val day by rememberToday(container)
     val festive = day.takeIf { current.festive && FestiveSeason.contains(it) }
     CompositionLocalProvider(LocalContainer provides container, LocalImporter provides importer) {
         ShelfmarkTheme(current.theme, current.customThemes, current.wallpaper, current.wall) {
@@ -219,7 +215,7 @@ private fun MainNav(incoming: MutableStateFlow<Intent?>, timer: TimerState?) {
     val context = LocalContext.current
     val importer = LocalImporter.current
     val nav = rememberNavController()
-    val libraryViewModel = containerViewModel { LibraryViewModel(it) }
+    val libraryViewModel = libraryViewModel()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     // Loans in which the next tap is the reader's own.

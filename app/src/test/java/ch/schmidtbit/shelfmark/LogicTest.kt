@@ -15,6 +15,7 @@ import ch.schmidtbit.shelfmark.data.stats.GoalMath
 import ch.schmidtbit.shelfmark.data.stats.StatsCalculator
 import ch.schmidtbit.shelfmark.ui.components.nextRating
 import ch.schmidtbit.shelfmark.ui.components.packRows
+import ch.schmidtbit.shelfmark.ui.library.BookOrder
 import ch.schmidtbit.shelfmark.ui.library.LibraryFilter
 import ch.schmidtbit.shelfmark.ui.library.LibraryLogic
 import ch.schmidtbit.shelfmark.util.BarcodeDecoder
@@ -26,9 +27,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class LogicTest {
     // ---- barcode ----
 
@@ -113,7 +119,7 @@ class LogicTest {
     private val links = listOf(BookShelf(1, 7), BookShelf(4, 7))
 
     private fun titles(filter: LibraryFilter, query: String = "", sort: SortOrder = SortOrder.TITLE) =
-        LibraryLogic.apply(books, links, filter, query, sort).map { it.title }
+        LibraryLogic.pick(BookOrder().sort(books, sort).inOrder, links, filter, query).map { it.title }
 
     @Test fun filtersByListStatusAndOwnership() {
         assertEquals(listOf("Dune", "Emma", "The Hobbit", "Momo", "Der Vorleser"), titles(LibraryFilter.All))

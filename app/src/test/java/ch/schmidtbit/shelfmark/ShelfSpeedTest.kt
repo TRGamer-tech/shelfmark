@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark
 
+import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.RenderNode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,7 +44,6 @@ import ch.schmidtbit.shelfmark.ui.components.LightOrder
 import ch.schmidtbit.shelfmark.ui.components.LightRoom
 import ch.schmidtbit.shelfmark.ui.components.LightWorkshop
 import ch.schmidtbit.shelfmark.ui.components.OrnamentPictures
-import ch.schmidtbit.shelfmark.ui.components.SetWords
 import ch.schmidtbit.shelfmark.ui.components.ShelfItem
 import ch.schmidtbit.shelfmark.ui.components.ShelfStats
 import ch.schmidtbit.shelfmark.ui.components.ShelfThing
@@ -52,6 +52,7 @@ import ch.schmidtbit.shelfmark.ui.components.SpineFace
 import ch.schmidtbit.shelfmark.ui.components.SpineWords
 import ch.schmidtbit.shelfmark.ui.components.WallTiles
 import ch.schmidtbit.shelfmark.ui.components.bookColor
+import ch.schmidtbit.shelfmark.ui.components.letPicturesGo
 import ch.schmidtbit.shelfmark.ui.components.litRow
 import ch.schmidtbit.shelfmark.ui.components.setWords
 import ch.schmidtbit.shelfmark.ui.components.spineHeight
@@ -59,6 +60,7 @@ import ch.schmidtbit.shelfmark.ui.components.spineLook
 import ch.schmidtbit.shelfmark.ui.components.spineStyleOf
 import ch.schmidtbit.shelfmark.ui.components.spineWidth
 import ch.schmidtbit.shelfmark.ui.components.surnameOf
+import ch.schmidtbit.shelfmark.ui.paper.Pieces
 import ch.schmidtbit.shelfmark.ui.theme.Sans
 import ch.schmidtbit.shelfmark.ui.theme.Serif
 import ch.schmidtbit.shelfmark.ui.theme.Wall
@@ -120,9 +122,8 @@ class ShelfSpeedTest {
         compose.mainClock.autoAdvance = false
         // A test before this one may have ended while a light was being worked out, which then nobody counted off.
         ShelfStats.working.set(0)
-        LightCabinet.clear()
-        OrnamentPictures.forget()
-        SetWords.clear()
+        letPicturesGo(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        WallTiles.keep(0)
     }
 
     @After fun tearDown() {
@@ -186,11 +187,13 @@ class ShelfSpeedTest {
         private val worked = ShelfStats.worked.get()
         private val drawn = ShelfStats.lightsDrawn
         private val set = ShelfStats.strengthsSet
+        private val ticks = ShelfStats.ticks
 
         val composedSince: Int get() = ShelfStats.composed - composed
         val workedSince: Int get() = ShelfStats.worked.get() - worked
         val drawnSince: Int get() = ShelfStats.lightsDrawn - drawn
         val setSince: Int get() = ShelfStats.strengthsSet - set
+        val ticksSince: Int get() = ShelfStats.ticks - ticks
     }
 
     @Test fun whileACandleBurnsNothingIsComposedWorkedOutOrDrawnAgain() {
@@ -201,8 +204,29 @@ class ShelfSpeedTest {
         assertEquals("composed", 0, before.composedSince)
         assertEquals("worked out", 0, before.workedSince)
         assertEquals("light drawn", 0, before.drawnSince)
-        // It does flicker: the strength of its light, and of what it does to the ornaments beside it, follows the flame.
-        assertTrue("${before.setSince}", before.setSince > 300)
+        // It does flicker: the strength of its light, and of what it does to the ornaments beside it, follows the flame, twelve times a second. There are
+        // sixty frames or more in one, and the shelf asks for no other: what is not asked for is not drawn, all over the screen, for hours.
+        assertTrue("${before.ticksSince}", before.ticksSince in 50..70)
+        assertTrue("${before.setSince}", before.setSince in 80..160)
+    }
+
+    @Test fun theClockOfTheShelfGoesAsFastAsWhatMovesThere() {
+        day = LocalDate.of(2026, 12, 14)
+        open(festive = true)
+        // Snow falls faster than dust drifts: thirty times a second.
+        val snow = Counts()
+        play(5000)
+        println("SPEED snow, 5 s: ${snow.ticksSince} ticks, composed ${snow.composedSince}")
+        assertTrue("${snow.ticksSince}", snow.ticksSince in 110..170)
+        assertEquals("composed", 0, snow.composedSince)
+        // After the season it is as calm as ever.
+        appDoes { container.settings.setFestive(false) }
+        play(640)
+        val dust = Counts()
+        play(5000)
+        assertTrue("${dust.ticksSince}", dust.ticksSince in 50..70)
+        // To wait for the next tick is not to be slow: nothing was taken from the light for it, or it would have been worked out again.
+        assertEquals("worked out", 0, dust.workedSince)
     }
 
     @Test fun whileTheShelvesScrollNothingIsComposedOrWorkedOutAgain() {
@@ -230,6 +254,60 @@ class ShelfSpeedTest {
         assertTrue("${LightCabinet.bytes}", LightCabinet.bytes in 1..LightCabinet.KEEP_BYTES)
     }
 
+    @Test fun whatIsWrittenDownAboutTheServerComposesNothing() {
+        open()
+        val before = Counts()
+        repeat(5) { i ->
+            appDoes { container.settings.setLooked(1_000L + i, "$i") }
+            play(160)
+        }
+        assertEquals("composed", 0, before.composedSince)
+    }
+
+    @Test fun noWallIsReadWhereFramesAreDrawn() {
+        ShelfStats.wallsOnMain = 0
+        open()
+        assertEquals(setOf(Wall.COCOA.face.picture), WallTiles.kept)
+        // Another page with the same wall has it at once, and a new wall comes up when it is there.
+        tap("tabLists")
+        tap("tabLibrary")
+        waitFor { compose.onAllNodesWithTag("spineShelf").fetchSemanticsNodes().isNotEmpty() }
+        appDoes { container.settings.setWall("night_sky") }
+        play(640)
+        waitFor { ShelfStats.working.get() == 0 }
+        assertTrue(WallKind.NIGHT_SKY.face(Wall.SAGE).picture in WallTiles.kept)
+        assertEquals(0, ShelfStats.wallsOnMain)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun whatIsOnlyKeptToBeQuickGoesWhenNobodyLooks() {
+        open()
+        appDoes { container.settings.setWall("brick") }
+        play(640)
+        waitFor { ShelfStats.working.get() == 0 }
+        play(640)
+        assertTrue(LightCabinet.bytes > 0 && Pieces.bytes > 0 && WallTiles.kept.size == 2)
+        // While the app is there nothing goes.
+        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertTrue(LightCabinet.bytes > 0 && WallTiles.kept.size == 2)
+        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals(0, LightCabinet.bytes)
+        assertEquals(setOf(WallKind.BRICK.face(Wall.SAGE).picture), WallTiles.kept)
+        assertTrue(Pieces.bytes > 0)
+        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        assertEquals(0, Pieces.bytes)
+        // Who comes back finds everything that was on the screen: nothing of it is made again.
+        val back = Counts()
+        play(1600)
+        assertEquals("composed", 0, back.composedSince)
+        assertEquals("worked out", 0, back.workedSince)
+        // And what comes into sight then gets its light as ever.
+        compose.onNodeWithTag("spineShelf").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 900f) }
+        play(640)
+        waitFor { ShelfStats.working.get() == 0 }
+        assertTrue(back.composedSince > 0)
+    }
+
     @Test fun aBurstIsWorkedOutOnceBeforeItBegins() {
         day = LocalDate.of(2026, 12, 31)
         ShelfStats.lineCalls = 0
@@ -248,6 +326,8 @@ class ShelfSpeedTest {
         // Its light is drawn once on the compartment and once on each ornament there, not once a frame: nine seconds are more than five hundred.
         assertTrue("${before.drawnSince} for ${before.workedSince}", before.drawnSince <= 7 * before.workedSince)
         assertTrue("${ShelfStats.lineCalls}", ShelfStats.lineCalls in 6..36)
+        // Stars fly fast: for them the clock goes with every frame.
+        assertTrue("${before.ticksSince}", before.ticksSince >= 9000 / 16 - 2)
     }
 
     private fun tap(tag: String) {
@@ -428,7 +508,10 @@ class ShelfSpeedTest {
             play(640)
         }
         val down = words("6000 px down") { repeat(12) { scroll(500f) } }
+        val shaded = ShelfStats.shaded.get()
         val up = words("and back up") { repeat(12) { scroll(-500f) } }
+        // The soft shades of a compartment are kept as well, and those of the ones further down were ready before they came.
+        assertEquals("shades on the way back", 0, ShelfStats.shaded.get() - shaded)
         scroll(900f)
         val book = words("into a book and back") {
             compose.onAllNodes(hasContentDescription("D", substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
