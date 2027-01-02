@@ -59,6 +59,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.appLanguage
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.stampDay
+import ch.schmidtbit.shelfmark.ui.rememberToday
 import ch.schmidtbit.shelfmark.util.Dates
 
 // A loan shows up in three places: the list of loans, the page of the book it is about, and
@@ -78,7 +79,7 @@ fun LoanStatus(loan: Loan, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(loanLine(resources, loan), Modifier.testTag("loanLine"), color = inks.ink, style = Print(17f, 22f))
         loanReason(resources, loan)?.let { Text(it, color = inks.soft, style = Print(15f, 19f)) }
-        loanDue(resources, loan, Dates.today())?.let { DueWords(loan, it) }
+        loanDue(resources, loan, rememberToday().toEpochDay())?.let { DueWords(loan, it) }
         if (loan.note.isNotBlank()) Text(stringResource(R.string.loan_note, loan.note), color = inks.hand, style = Hand(21f, 25f, weight = 500))
     }
 }
@@ -115,8 +116,8 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier, more: (@Composable ()
     val context = LocalContext.current
     val resources = LocalResources.current
     var busy by remember { mutableStateOf(false) }
-    // The step that waits for an answer in a dialog.
-    var asking by remember { mutableStateOf<LoanAction?>(null) }
+    // The step that waits for an answer in a dialog. It is still asked about after the phone was turned.
+    var asking by rememberSaveable { mutableStateOf<LoanAction?>(null) }
 
     fun take(action: LoanAction, due: Long? = null, reason: String = "") {
         asking = null
@@ -152,7 +153,8 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier, more: (@Composable ()
     }
 
     val who = loanPeer(resources, loan)
-    when (asking) {
+    // While it was asked the loan can have moved on, on the other side or while the app was closed. Then the question is no longer one.
+    when (asking?.takeIf { it in LoanRules.actions(loan) }) {
         LoanAction.AGREE -> DueDialog(
             title = stringResource(R.string.loan_yes_title, loan.title, who),
             text = stringResource(R.string.loan_yes_text, who),
@@ -196,7 +198,7 @@ fun LoanButtons(loan: Loan, modifier: Modifier = Modifier, more: (@Composable ()
  */
 @Composable
 private fun DueDialog(title: String, text: String?, initial: Long?, onDismiss: () -> Unit, onChosen: (Long?) -> Unit) {
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     if (!picking) {
         val words: (@Composable () -> Unit)? = if (text == null) null else { -> Text(text) }
         PaperDialog(

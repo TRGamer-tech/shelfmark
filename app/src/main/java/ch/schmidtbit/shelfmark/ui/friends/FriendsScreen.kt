@@ -1,5 +1,6 @@
 package ch.schmidtbit.shelfmark.ui.friends
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -45,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.schmidtbit.shelfmark.R
-import ch.schmidtbit.shelfmark.data.model.Ownership
 import ch.schmidtbit.shelfmark.data.repo.Settings
 import ch.schmidtbit.shelfmark.data.share.ShareFiles
 import ch.schmidtbit.shelfmark.ui.LocalContainer
@@ -68,6 +68,8 @@ import ch.schmidtbit.shelfmark.ui.paper.TickLine
 import ch.schmidtbit.shelfmark.ui.paper.Word
 import ch.schmidtbit.shelfmark.ui.paper.dotted
 import ch.schmidtbit.shelfmark.ui.paper.inks
+import ch.schmidtbit.shelfmark.ui.rememberToday
+import kotlinx.coroutines.CancellationException
 
 /** From the status bar to the first card, and between two cards. */
 private val ABOVE = 9.dp
@@ -77,7 +79,7 @@ private val BETWEEN = 12.dp
 internal val CARDS_WIDEST = 432.dp
 
 /** The question that is open on this page. */
-private enum class Question { NAME, NAME_TO_ADD, NAME_TO_SHARE, FRIEND, NEW_CODE }
+private enum class Question { NAME, NAME_TO_ADD, NAME_TO_SHARE, NAME_TO_SHARE_CODE, FRIEND, NEW_CODE }
 
 /**
  * The reader's own library card, a card for each friend, and the loans in their pocket; below that what friends may see. A shelf can
@@ -92,7 +94,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val friends by container.social.friends.collectAsStateWithLifecycle(initialValue = null)
     val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
-    val library by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
+    val byHand by container.library.anyAway.collectAsStateWithLifecycle(initialValue = false)
     val blocked by container.social.blocked.collectAsStateWithLifecycle(initialValue = emptyList())
     val status by container.server.status.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf<Question?>(null) }
@@ -105,21 +107,34 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
     fun shareLibrary() {
         val shared = current ?: return
         container.launch {
-            val envelope = container.social.exportLibrary(shared.shareStatus, shared.shareRatings)
-            val name = container.settings.current().profileName
-            importer.share(
-                envelope,
-                baseName = context.getString(R.string.share_library_file, name),
-                subject = context.getString(R.string.share_library_subject, name),
-                message = context.getString(R.string.share_library_message, name),
-            )
+            try {
+                val envelope = container.social.exportLibrary(shared.shareStatus, shared.shareRatings)
+                val name = container.settings.current().profileName
+                importer.share(
+                    envelope,
+                    baseName = context.getString(R.string.share_library_file, name),
+                    subject = context.getString(R.string.share_library_subject, name),
+                    message = context.getString(R.string.share_library_message, name),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // On a phone without any room left there is nowhere to write the file.
+                Toast.makeText(context, R.string.error_not_saved, Toast.LENGTH_LONG).show()
+            }
         }
     }
-    // Friends see a name, so there has to be one before the first friend, and before a shelf goes out.
-    val named = !current?.profileName.isNullOrBlank()
+    fun sendCode(name: String) {
+        if (current == null) return
+        ShareFiles.sendText(context, context.getString(R.string.server_code_message, name, displayCode(current.friendCode)), context.getString(R.string.share_chooser))
+    }
+    // Friends see a name, so there has to be one before the first friend, and before a shelf or a code goes out.
+    val profile = current?.profileName.orEmpty()
+    val named = profile.isNotBlank()
     val addFriend = { asking = if (named) Question.FRIEND else Question.NAME_TO_ADD }
     val shareFile = { if (named) shareLibrary() else asking = Question.NAME_TO_SHARE }
-    val shareCode = { if (current != null) ShareFiles.sendText(context, context.getString(R.string.server_code_message, current.profileName, displayCode(current.friendCode)), context.getString(R.string.share_chooser)) }
+    val shareCode = { if (named) sendCode(profile) else asking = Question.NAME_TO_SHARE_CODE }
+    val today = rememberToday(container::calendarDay).toEpochDay()
 
     DeskPage(stringResource(R.string.tab_friends)) { covered ->
         if (current == null) return@DeskPage
@@ -146,10 +161,12 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
 
             if (friends?.isEmpty() == true) item(key = "noFriends") {
                 Slip(Modifier.widthIn(max = CARDS_WIDEST).padding(horizontal = 18.dp).fillMaxWidth(), padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
-                    Text(stringResource(R.string.friends_empty), color = inks().ink, style = Print(16f, 21f))
+                    // Who has an account finds friends by the code above. For everybody else a shelf comes as a file.
+                    Text(stringResource(if (hasServer && current.signedIn) R.string.friends_empty_online else R.string.friends_empty), color = inks().ink, style = Print(16f, 21f))
                 }
             }
-            itemsIndexed(friends.orEmpty(), key = { _, it -> it.friend.id }) { i, friend ->
+            // An id comes out of a file as it is. By itself it could be one of the words the other items go by, and two of the same close the app.
+            itemsIndexed(friends.orEmpty(), key = { _, it -> "friend_" + it.friend.id }) { i, friend ->
                 Box {
                     // What the cards are is plain to see. Whoever goes from heading to heading by ear is told.
                     val title = stringResource(R.string.friends_libraries)
@@ -160,8 +177,7 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
 
             item(key = "allLoans") {
                 LoanPocket(
-                    dueSlip(loans, container.calendarDay().toEpochDay()),
-                    byHand = library.any { it.lentTo.isNotBlank() || it.ownership == Ownership.BORROWED },
+                    dueSlip(loans, today), byHand = byHand,
                     onOpen = onLoans, Modifier.widthIn(max = CARDS_WIDEST).padding(start = 18.dp, end = 18.dp, top = 9.dp),
                 )
             }
@@ -197,12 +213,13 @@ fun FriendsScreen(onOpenFriend: (String) -> Unit, onLoans: () -> Unit, onSetting
     }
 
     when (asking) {
-        Question.NAME, Question.NAME_TO_ADD, Question.NAME_TO_SHARE -> NameDialog(stringResource(R.string.friends_name_title), current?.profileName.orEmpty(), { asking = null }) { name ->
+        Question.NAME, Question.NAME_TO_ADD, Question.NAME_TO_SHARE, Question.NAME_TO_SHARE_CODE -> NameDialog(stringResource(R.string.friends_name_title), profile, { asking = null }) { name ->
             val then = asking
             asking = if (then == Question.NAME_TO_ADD) Question.FRIEND else null
             container.launch {
                 container.settings.setProfileName(name)
                 if (then == Question.NAME_TO_SHARE) shareLibrary()
+                if (then == Question.NAME_TO_SHARE_CODE) sendCode(name)
             }
         }
         Question.FRIEND -> AddFriendDialog(onDismiss = { asking = null })

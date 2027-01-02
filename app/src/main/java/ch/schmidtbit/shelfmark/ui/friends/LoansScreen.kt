@@ -49,6 +49,7 @@ import ch.schmidtbit.shelfmark.ui.paper.Typed
 import ch.schmidtbit.shelfmark.ui.paper.byNight
 import ch.schmidtbit.shelfmark.ui.paper.inks
 import ch.schmidtbit.shelfmark.ui.paper.shapedPaper
+import ch.schmidtbit.shelfmark.ui.rememberToday
 
 /** The book of the reader's own library that a loan is about, if it is there: the book lent, or the copy borrowed. */
 fun bookOfLoan(loan: Loan, library: List<Book>): Book? =
@@ -61,7 +62,10 @@ fun bookOfLoan(loan: Loan, library: List<Book>): Book? =
 @Composable
 fun LoansScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit) {
     val container = LocalContainer.current
-    val loans by container.social.loans.collectAsStateWithLifecycle(initialValue = emptyList())
+    // Null until they are read: nobody should be told for a moment that there are none.
+    val read by container.social.loans.collectAsStateWithLifecycle(initialValue = null)
+    val loans = read.orEmpty()
+    val today = rememberToday(container::calendarDay).toEpochDay()
     val library by container.library.books.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val todo = loans.filter { it.waitsForMe }
@@ -85,9 +89,9 @@ fun LoansScreen(onBack: () -> Unit, onOpenBook: (Long) -> Unit) {
             item(key = "title") {
                 Column(Modifier.widthIn(max = CARDS_WIDEST)) {
                     TitleSlip(stringResource(R.string.loans_title)) {
-                        val inside = hereAndAway(dueSlip(loans, container.calendarDay().toEpochDay()))
+                        val inside = hereAndAway(dueSlip(loans, today))
                         if (inside.isNotEmpty()) Text(inside, Modifier.padding(start = 30.dp), color = inks().soft, style = Typed(12.5f, 16f))
-                        if (loans.isEmpty()) Text(stringResource(R.string.loans_empty), Modifier.padding(top = 4.dp), color = inks().ink, style = Print(17f, 23f))
+                        if (read?.isEmpty() == true) Text(stringResource(R.string.loans_empty), Modifier.padding(top = 4.dp), color = inks().ink, style = Print(17f, 23f))
                     }
                     NotificationsCard()
                 }
