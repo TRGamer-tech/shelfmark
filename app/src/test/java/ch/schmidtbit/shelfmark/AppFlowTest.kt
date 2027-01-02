@@ -928,8 +928,12 @@ class AppFlowTest {
     }
 
     @Test fun statisticsGoalsQuotesAndSettingsScreens() {
+        val samples = SampleBooks.create(Dates.today())
+        // Early in a year some of them were read in the one before, and a goal for the year does not count those.
+        val year = LocalDate.now().year
+        val read = samples.count { it.status == ReadingStatus.READ && LocalDate.ofEpochDay(it.finishedOn!!).year == year }
         runBlocking {
-            SampleBooks.create(Dates.today()).forEach { container.library.addBook(it) }
+            samples.forEach { container.library.addBook(it) }
             val prozess = book("Der Prozess")
             val now = System.currentTimeMillis()
             container.database.sessions().insert(ReadingSession(bookId = prozess.id, startedAt = now - 2 * 86_400_000L, startPage = 0, endPage = 60, minutes = 75f))
@@ -945,7 +949,7 @@ class AppFlowTest {
         scrollTo("openGoals")
         tap("openGoals")
         waitForTag("goalCard")
-        waitForText("4 von 12 Bücher")
+        waitForText("$read von 12 Bücher")
         shot("91_goals")
         scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         tap("tabQuotes")

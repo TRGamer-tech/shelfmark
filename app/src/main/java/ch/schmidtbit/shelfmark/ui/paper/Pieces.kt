@@ -163,15 +163,24 @@ internal object Pieces {
 
     fun get(resources: Resources, texture: Texture, px: Float): Bitmap = get(resources, texture.picture, PAPER_WIDE, px)
 
+    /** A small picture that is repeated as it comes: the grain of leather, the worn places of a stamp. Everything that wears it shares one. */
+    fun tile(resources: Resources, @DrawableRes picture: Int): Bitmap = ownWidth(resources, picture).let { keep(resources, picture, it, it) }
+
     private fun get(resources: Resources, @DrawableRes picture: Int, width: Float, px: Float): Bitmap {
-        val own = synchronized(comes) { comes.getOrPut(picture) { widthOf(resources, picture) } }
+        val own = ownWidth(resources, picture)
         val asked = (width * px).roundToInt()
         // On a screen that is less fine than the picture it is made as small as it is drawn while it is read.
-        val key = Key(picture, if (asked < own * 0.97f) asked else own)
+        return keep(resources, picture, own, if (asked < own * 0.97f) asked else own)
+    }
+
+    private fun keep(resources: Resources, @DrawableRes picture: Int, own: Int, target: Int): Bitmap {
+        val key = Key(picture, target)
         synchronized(kept) { kept[key] }?.let { return it }
-        val image = decode(resources, picture, own, key.target)
+        val image = decode(resources, picture, own, target)
         return synchronized(kept) { kept[key] ?: image.also { kept.put(key, it) } }
     }
+
+    private fun ownWidth(resources: Resources, @DrawableRes picture: Int): Int = synchronized(comes) { comes.getOrPut(picture) { widthOf(resources, picture) } }
 
     private fun widthOf(resources: Resources, @DrawableRes picture: Int): Int =
         BitmapFactory.Options().apply {
@@ -242,7 +251,7 @@ private const val LEATHER_ROUND = 7.5f
 
 private class Grain(resources: Resources, private val px: Float) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        val tile = BitmapFactory.decodeResource(resources, R.drawable.shelf_spine_leather, BitmapFactory.Options().apply { inScaled = false })
+        val tile = Pieces.tile(resources, R.drawable.shelf_spine_leather)
         shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(GRAIN_TILE * px / tile.width, GRAIN_TILE * px / tile.width) }) }
         val rest = (1f - GRAIN_STRONG) * 255f
         colorFilter = ColorMatrixColorFilter(floatArrayOf(GRAIN_STRONG, 0f, 0f, 0f, rest, 0f, GRAIN_STRONG, 0f, 0f, rest, 0f, 0f, GRAIN_STRONG, 0f, rest, 0f, 0f, 0f, 1f, 0f))

@@ -468,6 +468,19 @@ class PaperKitTest {
         assertEquals(100, Pieces.get(resources, "knob", false, 2f).width)
     }
 
+    @Test fun theGrainOfLeatherAndTheInkOfAStampAreReadOnce() {
+        Pieces.forget()
+        show {
+            Column {
+                repeat(3) { i -> Stamp("Stempel $i") }
+                repeat(3) { i -> LeatherButton({}) { Text("Knopf $i") } }
+            }
+        }
+        compose.waitForIdle()
+        // The ink, the grain, the white leather and its gold: nothing of it once more for the second and the third.
+        assertEquals(4, Pieces.decoded)
+    }
+
     // ---- what they are made of ----
 
     @Test fun everyInkCanBeReadOnThePapersItIsUsedOn() {

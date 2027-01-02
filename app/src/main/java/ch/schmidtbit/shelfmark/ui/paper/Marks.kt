@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
@@ -51,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -65,7 +65,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -358,7 +357,7 @@ fun Inked(id: String, modifier: Modifier = Modifier, tilt: Float = stampTilt(id)
     val resources = LocalContext.current.resources
     val density = LocalDensity.current.density
     val worn = remember(resources, density, id) {
-        val picture = ImageBitmap.imageResource(resources, R.drawable.lib_ink)
+        val picture = Pieces.tile(resources, R.drawable.lib_ink).asImageBitmap()
         val chance = Chance(id)
         val scale = INK_TILE * density / picture.width
         ShaderBrush(ImageShader(picture, TileMode.Repeated, TileMode.Repeated).apply {

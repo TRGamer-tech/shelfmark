@@ -277,25 +277,28 @@ class CardIndexTest : PageScreenTest() {
     // ---- the first times ----
 
     @Test fun theCardLooksOutTheFirstTwoTimesOnly() {
-        /** How far the tab of the shelf rises out of its box in the first seconds after the app came up, in dp. */
-        fun highest(): Float {
+        /** How far the tab of the shelf rises out of its box in the first seconds after the app came up, in dp. By then it has looked out [times] times in all. */
+        fun highest(times: Int): Float {
             scenario!!.close()
             scenario = ActivityScenario.launch(MainActivity::class.java)
             waitFor { has("spineShelf") }
             var most = 0f
+            fun look() { if (has("pulledCard")) most = maxOf(most, 780f - 16f - bounds("tabLibrary").bottom / px) }
+            // How often it did is read on another thread, which does not wait for the clock of the test.
+            waitFor { look(); appDoes { container.settings.current().cardPeeks } == times }
             repeat(100) {
                 turn()
-                if (has("pulledCard")) most = maxOf(most, 780f - 16f - bounds("tabLibrary").bottom / px)
+                look()
             }
             return most
         }
         open("paper", library = "showcase-pages")
         // The first time went by while the shelf was lit.
         waitFor { appDoes { container.settings.current().cardPeeks } == 1 }
-        assertEquals(40f, highest(), 1.5f)
+        assertEquals(40f, highest(2), 1.5f)
         waitFor { !has("pulledCard") }
         assertEquals(2, appDoes { container.settings.current().cardPeeks })
-        assertEquals(0f, highest(), 1.5f)
+        assertEquals(0f, highest(2), 1.5f)
         assertEquals(2, appDoes { container.settings.current().cardPeeks })
     }
 

@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Path
@@ -58,6 +57,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -67,7 +67,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -96,6 +95,7 @@ import ch.schmidtbit.shelfmark.data.model.BookFormat
 import ch.schmidtbit.shelfmark.data.model.OrnamentKind
 import ch.schmidtbit.shelfmark.ui.paper.BrassLabel
 import ch.schmidtbit.shelfmark.ui.paper.Knob
+import ch.schmidtbit.shelfmark.ui.paper.Pieces
 import ch.schmidtbit.shelfmark.ui.paper.Print
 import ch.schmidtbit.shelfmark.ui.paper.Slip
 import ch.schmidtbit.shelfmark.ui.paper.Tacked
@@ -819,7 +819,7 @@ internal fun rememberSpineReliefs(): Map<SpineStyle, Brush> {
                 SpineStyle.LEATHER -> R.drawable.shelf_spine_leather to 40f
                 SpineStyle.PAPERBACK, SpineStyle.JACKET -> R.drawable.shelf_spine_paper to 64f
             }
-            val tile = ImageBitmap.imageResource(resources, picture)
+            val tile = Pieces.tile(resources, picture).asImageBitmap()
             val scale = wide * density / tile.width
             ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated).apply { setLocalMatrix(Matrix().apply { setScale(scale, scale) }) })
         }
