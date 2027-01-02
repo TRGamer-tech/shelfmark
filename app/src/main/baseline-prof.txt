@@ -1,0 +1,35 @@
+# What runs while the app starts and while the shelf scrolls. Android compiles it when the app is installed, so that
+# the first start after an installation and after every update is as quick as those a few days later, when the phone has
+# seen for itself what is used often. The libraries bring such lists of their own.
+#
+# It is written by hand and in wildcards: no name of a function in it can grow old, and no phone is needed to make it.
+# H is what runs often, S what runs at the start, P what runs after that. The second half are the classes of the start.
+
+HSPLch/schmidtbit/shelfmark/MainActivity;->**(**)**
+HSPLch/schmidtbit/shelfmark/ShelfmarkApp;->**(**)**
+HSPLch/schmidtbit/shelfmark/AppContainer;->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/RootKt;->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/CommonKt;->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/components/**->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/library/**->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/paper/**->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/theme/**->**(**)**
+HSPLch/schmidtbit/shelfmark/ui/nav/**->**(**)**
+HSPLch/schmidtbit/shelfmark/data/model/**->**(**)**
+HSPLch/schmidtbit/shelfmark/data/db/**->**(**)**
+HSPLch/schmidtbit/shelfmark/data/repo/Settings**->**(**)**
+HSPLch/schmidtbit/shelfmark/data/repo/LibraryRepository**->**(**)**
+HSPLch/schmidtbit/shelfmark/util/SortKeys**->**(**)**
+HSPLch/schmidtbit/shelfmark/util/Dates**->**(**)**
+HSPLch/schmidtbit/shelfmark/util/Festive**->**(**)**
+
+Lch/schmidtbit/shelfmark/MainActivity;
+Lch/schmidtbit/shelfmark/ShelfmarkApp;
+Lch/schmidtbit/shelfmark/AppContainer;
+Lch/schmidtbit/shelfmark/ui/RootKt;
+Lch/schmidtbit/shelfmark/ui/components/**;
+Lch/schmidtbit/shelfmark/ui/library/**;
+Lch/schmidtbit/shelfmark/ui/paper/**;
+Lch/schmidtbit/shelfmark/ui/theme/**;
+Lch/schmidtbit/shelfmark/data/model/**;
+Lch/schmidtbit/shelfmark/data/db/**;

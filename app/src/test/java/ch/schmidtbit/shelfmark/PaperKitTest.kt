@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import ch.schmidtbit.shelfmark.ui.components.BookCover
 import ch.schmidtbit.shelfmark.ui.components.LocalMotion
+import ch.schmidtbit.shelfmark.ui.components.ShelfStats
 import ch.schmidtbit.shelfmark.ui.components.contrast
 import ch.schmidtbit.shelfmark.ui.paper.BarCode
 import ch.schmidtbit.shelfmark.ui.paper.BarSize
@@ -167,6 +168,9 @@ class PaperKitTest {
     }
 
     private fun shot(name: String) {
+        compose.waitForIdle()
+        // The wall is read beside the main thread and comes up when it is there.
+        compose.waitUntil(60_000) { ShelfStats.working.get() == 0 }
         compose.waitForIdle()
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
